@@ -191,6 +191,30 @@ namespace DraCode.KoboldLair.Services
         /// <summary>
         /// Stages specific files
         /// </summary>
+        /// <summary>
+        /// Commits exactly <paramref name="files"/> (added, changed or removed), whatever else is staged in the repository
+        /// (TASK-213: KoboldLair's lifecycle files, never a person's own work in progress).
+        /// </summary>
+        public async Task<CommitResult> CommitFilesAsync(string projectFolder, string message, IReadOnlyList<string> files,
+            string? authorName = null)
+        {
+            if (files.Count == 0)
+                return CommitResult.NoChanges;
+            var add = new List<string> { "add", "-A", "--" };
+            add.AddRange(files);
+            if (!(await RunGitCommandAsync(projectFolder, add.ToArray())).Success)
+                return CommitResult.Failed;
+            var author = authorName ?? "KoboldLair";
+            var email = System.Text.RegularExpressions.Regex.Replace(author.ToLowerInvariant(), @"[^a-z0-9\-]", "-");
+            var commit = new List<string> { "commit", "-m", message, $"--author={author} <{email}@koboldlair.local>", "--" };
+            commit.AddRange(files);
+            var result = await RunGitCommandAsync(projectFolder, commit.ToArray());
+            if (result.Success)
+                return CommitResult.Committed;
+            _logger.LogWarning("Could not commit {Count} lifecycle file(s) in {Path}: {Error}", files.Count, projectFolder, result.Error);
+            return CommitResult.Failed;
+        }
+
         public async Task<bool> StageFilesAsync(string projectFolder, params string[] files)
         {
             var args = new List<string> { "add" };

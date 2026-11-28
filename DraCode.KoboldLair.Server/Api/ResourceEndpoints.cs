@@ -74,6 +74,7 @@ public static class ResourceEndpoints
                 await projects.CreateProjectFolderAsync(dto.Name);
                 var spec = await specs.SaveContentAsync(dto.Name, dto.SpecificationContent ?? string.Empty);
                 var project = projects.RegisterProject(dto.Name, spec.FilePath, owner, dto.LifecycleEnabled ?? true);
+                await projects.RefreshLifecycleLayerAsync(project); // a switched-on project starts with the layer (TASK-213)
                 return Results.Created($"/api/v1/projects/{project.Id}", ProjectView(project));
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
@@ -146,17 +147,21 @@ public static class ResourceEndpoints
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 
-        // PATCH /projects/{id}/lifecycle — switch the project's lifecycle layer on or off (TASK-211, FEATURE-078 D5)
+        // PATCH /projects/{id}/lifecycle — switch the project's lifecycle layer on or off (TASK-211, FEATURE-078 D5), and/or
+        // whether KoboldLair commits its lifecycle files (TASK-213)
         api.MapPatch("/projects/{id}/lifecycle", async (string id, SetLifecycleDto dto, ICurrentUser user, ProjectService projects) =>
             {
                 var project = projects.GetProject(id);
                 if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
                     return Results.NotFound();
-                if (dto.Enabled is null)
-                    return Results.BadRequest(new { error = "enabled is required" });
-                if (!await projects.SetLifecycleEnabledAsync(project.Id, dto.Enabled.Value))
+                if (dto.Enabled is null && dto.Commit is null)
+                    return Results.BadRequest(new { error = "enabled or commit is required" });
+                if (dto.Commit is { } commit && !await projects.SetLifecycleCommitsAsync(project.Id, commit))
                     return Results.NotFound();
-                return Results.Ok(new { projectId = project.Id, lifecycleEnabled = dto.Enabled.Value });
+                if (dto.Enabled is { } enabled && !await projects.SetLifecycleEnabledAsync(project.Id, enabled))
+                    return Results.NotFound();
+                var updated = projects.GetProject(project.Id)!;
+                return Results.Ok(new { projectId = project.Id, lifecycleEnabled = updated.LifecycleEnabled, lifecycleCommits = updated.LifecycleCommits });
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 
@@ -388,6 +393,7 @@ public static class ResourceEndpoints
         status = p.Status.ToString(),
         executionState = p.ExecutionState.ToString(),
         lifecycleEnabled = p.LifecycleEnabled,
+        lifecycleCommits = p.LifecycleCommits,
         createdAt = p.Timestamps.CreatedAt
     };
 
@@ -471,7 +477,8 @@ public static class ResourceEndpoints
 
     /// <param name="LifecycleEnabled">Whether the project uses the lifecycle layer (TASK-211); on when left out.</param>
     public sealed record CreateProjectDto(string Name, string? SpecificationContent, bool? LifecycleEnabled = null);
-    public sealed record SetLifecycleDto(bool? Enabled);
+    /// <param name="Commit">Whether KoboldLair commits the lifecycle files it writes (TASK-213).</param>
+    public sealed record SetLifecycleDto(bool? Enabled, bool? Commit = null);
     public sealed record CancelTaskDto(string? Reason);
     public sealed record UpdateSpecDto(string? Content);
     public sealed record CreateFeatureDto(string Name, string Description, string? Priority);

@@ -791,6 +791,12 @@ namespace DraCode.KoboldLair.Factories
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> PlanLocks = new();
 
         /// <summary>
+        /// Called after a project's plan is rendered (TASK-213): <see cref="ProjectService"/> brings the project's lifecycle
+        /// layer up to date (its features and conventions follow the work).
+        /// </summary>
+        public Func<Models.Projects.Project, Task>? AfterPlanRendered { get; set; }
+
+        /// <summary>
         /// Renders a project's plan in the lifecycle layout (TASK-212, <see cref="ProjectPlanRenderer"/>) from its area task
         /// files and its specification's features, when its lifecycle layer is on. One rendering of a project at a time.
         /// </summary>
@@ -825,6 +831,8 @@ namespace DraCode.KoboldLair.Factories
                 await ProjectPlanRenderer.RenderAsync(projectFolder, project.Name, spec.Features, tasks);
             }
             finally { gate.Release(); }
+            if (AfterPlanRendered != null)
+                await AfterPlanRendered(project);
         }
 
         /// <summary>
