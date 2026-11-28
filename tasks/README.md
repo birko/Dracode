@@ -1,17 +1,17 @@
 # Tasks — DraCode
 
-_Generated 2026-11-28 16:16. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-11-28 16:25. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 10                 | 33                 | —                   |
+| planned      | 10                 | 32                 | —                   |
 | todo         | —                  | —                  | 67                  |
 | in-progress  | 7                  | 12                 | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 8                  | 155                 |
+| done         | 1                  | 9                  | 155                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
 `todo` by priority: 9× P1 · 39× P2 · 19× P3.
@@ -22,7 +22,7 @@ _None_
 
 ## Tree
 
-> Parents out of step (10): EPIC-020 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-025 in-progress, every child closed → `/tasks close STORY-025`, or keep it open; STORY-027 in-progress, every child closed → `/tasks close STORY-027`, or keep it open; STORY-032 in-progress, every child closed → `/tasks close STORY-032`, or keep it open; STORY-043 planned, every child closed → `/tasks close STORY-043`, or keep it open; STORY-046 planned, every child closed → `/tasks close STORY-046`, or keep it open; STORY-047 planned, every child closed → `/tasks close STORY-047`, or keep it open; STORY-048 planned, every child closed → `/tasks close STORY-048`, or keep it open; STORY-052 planned, 2 of 7 children started → `/tasks pick` of one of its open tasks; STORY-053 planned, every child closed → `/tasks close STORY-053`, or keep it open.
+> Parents out of step (9): EPIC-020 planned, 2 of 4 children started → `/tasks pick` of one of its open tasks; STORY-025 in-progress, every child closed → `/tasks close STORY-025`, or keep it open; STORY-027 in-progress, every child closed → `/tasks close STORY-027`, or keep it open; STORY-032 in-progress, every child closed → `/tasks close STORY-032`, or keep it open; STORY-043 planned, every child closed → `/tasks close STORY-043`, or keep it open; STORY-046 planned, every child closed → `/tasks close STORY-046`, or keep it open; STORY-047 planned, every child closed → `/tasks close STORY-047`, or keep it open; STORY-048 planned, every child closed → `/tasks close STORY-048`, or keep it open; STORY-052 planned, 2 of 7 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -287,7 +287,7 @@ _None_
     - [ ] [TASK-214](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-214-dragon-s-interview-records-a-decision-ledger-per-f.md) Dragon's interview records a decision ledger per feature · FEATURE-078
     - [x] [TASK-215](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-215-wyrm-records-the-project-s-conventions-vocabulary.md) Wyrm records the project's conventions, vocabulary and hard-to-reverse choices · FEATURE-078
     - [ ] [TASK-216](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-216-merging-a-feature-updates-the-project-changelog.md) Merging a feature updates the project changelog · FEATURE-078
-  - STORY-053 Verify gate and self-healing — planned (7/7 done)
+  - STORY-053 Verify gate and self-healing — done (7/7 done)
     - [x] [TASK-217](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-217-the-acceptance-check-runs-checker-agents-on-every.md) The acceptance check runs checker agents on every task, cheapest first · FEATURE-078
     - [x] [TASK-218](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-218-a-checker-confirms-a-task-built-what-was-asked.md) A checker confirms a task built what was asked · FEATURE-078
     - [x] [TASK-222](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-222-checker-findings-go-back-to-the-worker-twice-at-mo.md) Checker findings go back to the worker, twice at most, then escalate · FEATURE-078

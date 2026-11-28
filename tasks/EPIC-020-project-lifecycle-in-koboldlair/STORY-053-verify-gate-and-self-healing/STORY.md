@@ -1,7 +1,7 @@
 ---
 id: STORY-053
 parent: EPIC-020
-status: planned
+status: done
 created: 2026-11-25
 theme: verify-gate-and-self-healing
 ---
@@ -21,3 +21,7 @@ As a person using KoboldLair, I want a finished task checked for what was asked,
 - [[TASK-221]]
 - [[TASK-222]]
 - [[TASK-223]]
+
+## Notes
+
+- 2026-11-28: closed. All seven tasks done (TASK-217 runner, 218 intent, 221 correctness, 219 conventions, 220 comments checkers; 222 escalation after two reopens; 223 fix tasks for repeated failures), PRs #86-#98.
