@@ -1249,7 +1249,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 return;
 
             // A parked task leaves its state only through its pending decision, never from a Kobold's status
-            if (task.Status == TaskStatus.AwaitingHumanDecision)
+            if (TaskLifecycle.IsParked(task.Status))
                 return;
 
             // Store previous status to detect transitions
@@ -1614,7 +1614,7 @@ namespace DraCode.KoboldLair.Orchestrators
             string? keep = null;
             if (task.CommitFailed)
                 keep = "its commit failed — manual recovery required";
-            else if (task.Status == TaskStatus.AwaitingHumanDecision)
+            else if (TaskLifecycle.IsParked(task.Status))
                 keep = "its task waits on a decision";
             else if (others > 0)
                 keep = "another task of this feature is still running in it";
@@ -2679,7 +2679,7 @@ namespace DraCode.KoboldLair.Orchestrators
         private async Task<bool> ParkTaskLockedAsync(TaskRecord task, PendingDecision decision, bool cancelRun)
         {
 
-            if (task.Status == TaskStatus.AwaitingHumanDecision)
+            if (TaskLifecycle.IsParked(task.Status))
             {
                 _logger?.LogWarning("Task {TaskId} is already parked", task.Id[..Math.Min(8, task.Id.Length)]);
                 return false;
@@ -2690,7 +2690,8 @@ namespace DraCode.KoboldLair.Orchestrators
             decision.ProjectId = _projectId ?? task.ProjectId ?? "";
             await _pendingDecisions!.CreateAsync(decision);
 
-            await UpdateTaskWithWalAsync(task, TaskStatus.AwaitingHumanDecision, task.AssignedAgent);
+            // A review or approval is verify (TASK-210): the work is done and waits on its sign-off
+            await UpdateTaskWithWalAsync(task, TaskLifecycle.ParkedStatus(decision.Source), task.AssignedAgent);
             _taskToKoboldMap.TryRemove(task.Id, out _);
             SaveTasksToFile();
 
@@ -2718,7 +2719,33 @@ namespace DraCode.KoboldLair.Orchestrators
 
         /// <summary>True while the task waits on a pending decision.</summary>
         public bool IsTaskParked(string taskId) =>
-            _taskTracker.GetTaskById(taskId)?.Status == TaskStatus.AwaitingHumanDecision;
+            _taskTracker.GetTaskById(taskId) is { } task && TaskLifecycle.IsParked(task.Status);
+
+        /// <summary>
+        /// Cancels a task (TASK-210, FEATURE-078 D1): it is never picked up again, its run (if any) is stopped, and
+        /// <paramref name="reason"/> is kept as its message. A task that is done, already cancelled, or waits on a person's
+        /// decision (answer that instead) is not cancelled.
+        /// </summary>
+        public async Task<TaskCancel> CancelTaskAsync(string taskId, string? reason)
+        {
+            var task = _taskTracker.GetTaskById(taskId);
+            if (task == null)
+                return new TaskCancel(TaskCancelOutcome.NotFound, null);
+            if (task.Status is TaskStatus.Done or TaskStatus.Cancelled || TaskLifecycle.IsParked(task.Status))
+                return new TaskCancel(TaskCancelOutcome.NotCancellable, task.Status);
+
+            var previous = task.Status;
+            var message = string.IsNullOrWhiteSpace(reason) ? "Cancelled" : $"Cancelled: {reason.Trim()}";
+            CancelRun(task.Id);
+            if (GetKoboldForTask(task.Id) is { } kobold)
+                UnsummonKobold(kobold.Id);
+            _taskToKoboldMap.TryRemove(task.Id, out _);
+            await UpdateTaskWithWalAsync(task, TaskStatus.Cancelled, task.AssignedAgent, message);
+            await SaveTasksToFileAsync();
+            PublishStatusChange(task, previous, message);
+            _logger?.LogInformation("Task {TaskId} cancelled: {Reason}", task.Id[..Math.Min(8, task.Id.Length)], message);
+            return new TaskCancel(TaskCancelOutcome.Cancelled, TaskStatus.Cancelled);
+        }
 
         /// <summary>
         /// Makes this Drake's task statuses agree with the stored decisions, which win: a task with an unresolved
@@ -2730,11 +2757,11 @@ namespace DraCode.KoboldLair.Orchestrators
             if (_pendingDecisions == null || string.IsNullOrEmpty(_projectId))
                 return;
 
-            HashSet<string> unresolved;
+            Dictionary<string, TaskStatus> unresolved;
             try
             {
                 unresolved = (await _pendingDecisions.GetUnresolvedForProjectAsync(_projectId))
-                    .Select(d => d.TaskId).ToHashSet();
+                    .GroupBy(d => d.TaskId).ToDictionary(g => g.Key, g => TaskLifecycle.ParkedStatus(g.First().Source));
             }
             catch (Exception ex)
             {
@@ -2746,19 +2773,20 @@ namespace DraCode.KoboldLair.Orchestrators
             var changed = false;
             foreach (var task in _taskTracker.GetAllTasks())
             {
-                var shouldBeParked = unresolved.Contains(task.Id);
+                var shouldBeParked = unresolved.TryGetValue(task.Id, out var parkedAs);
                 if (shouldBeParked && task.Status is TaskStatus.Done or TaskStatus.Failed)
                 {
                     _logger?.LogWarning("Task {TaskId} is {Status} but has an unresolved decision; left as it is",
                         task.Id[..Math.Min(8, task.Id.Length)], task.Status);
                 }
-                else if (shouldBeParked && task.Status != TaskStatus.AwaitingHumanDecision)
+                else if (shouldBeParked && task.Status != parkedAs)
                 {
-                    await UpdateTaskWithWalAsync(task, TaskStatus.AwaitingHumanDecision, task.AssignedAgent);
+                    // Parked as its decision says: a review in verify (TASK-210; also moves a review parked before it)
+                    await UpdateTaskWithWalAsync(task, parkedAs, task.AssignedAgent);
                     _taskToKoboldMap.TryRemove(task.Id, out _);
                     changed = true;
                 }
-                else if (!shouldBeParked && task.Status == TaskStatus.AwaitingHumanDecision)
+                else if (!shouldBeParked && TaskLifecycle.IsParked(task.Status))
                 {
                     // Answered while no Drake held the task: "Handle it automatically" still runs its automatic route,
                     // and a review is applied rather than rerun
@@ -3090,7 +3118,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
             // A parked task waits on its person: a late escalation must not run an automatic route under the open
             // decision. Only an explicit disposition (a timeout, or "Handle it automatically") goes through.
-            if (disposition == null && task?.Status == TaskStatus.AwaitingHumanDecision)
+            if (disposition == null && task != null && TaskLifecycle.IsParked(task.Status))
             {
                 alert.Status = EscalationStatus.Resolved;
                 alert.Resolution = "Already awaiting a human decision";
@@ -3122,7 +3150,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 return true;
 
             // Another escalation parked it first: this one is absorbed, as for any task already parked
-            if (task.Status == TaskStatus.AwaitingHumanDecision)
+            if (TaskLifecycle.IsParked(task.Status))
             {
                 alert.Status = EscalationStatus.Resolved;
                 alert.Resolution = "Already awaiting a human decision";
@@ -3365,7 +3393,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>Returns a still-parked task to the queue; the automatic route may already have moved it on.</summary>
         private async Task UnparkAsync(TaskRecord task)
         {
-            if (task.Status != TaskStatus.AwaitingHumanDecision)
+            if (!TaskLifecycle.IsParked(task.Status))
                 return;
             await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
             SaveTasksToFile();
@@ -3697,7 +3725,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         private async Task ApplyReviewAsync(TaskRecord task, PendingDecision decision)
         {
-            if (task.Status != TaskStatus.AwaitingHumanDecision)
+            if (!TaskLifecycle.IsParked(task.Status))
                 return;
 
             var answer = decision.Resolution ?? "";
@@ -3723,7 +3751,7 @@ namespace DraCode.KoboldLair.Orchestrators
             if (!string.IsNullOrEmpty(_projectId) && _planService != null)
                 _ = _planService.DeleteConversationCheckpointAsync(_projectId, task.Id);
             await SaveTasksToFileAsync();
-            PublishStatusChange(task, TaskStatus.AwaitingHumanDecision, null);
+            PublishStatusChange(task, TaskStatus.Verify, null);
             _logger?.LogInformation("Task {TaskId} approved by a person", task.Id[..Math.Min(8, task.Id.Length)]);
         }
 
@@ -3818,7 +3846,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 DoneTasks = allTasks.Count(t => t.Status == TaskStatus.Done),
                 FailedTasks = allTasks.Count(t => t.Status == TaskStatus.Failed),
                 BlockedTasks = allTasks.Count(t => t.Status == TaskStatus.BlockedByFailure),
-                AwaitingDecisionTasks = allTasks.Count(t => t.Status == TaskStatus.AwaitingHumanDecision),
+                AwaitingDecisionTasks = allTasks.Count(t => TaskLifecycle.IsParked(t.Status)),
                 ActiveAssignments = _taskToKoboldMap.Count
             };
         }

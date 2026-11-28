@@ -750,7 +750,10 @@ namespace DraCode.KoboldLair.Server.Services
                 lifecycleLayerTool: new LifecycleLayerTool(
                     nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
                     (id, on) => _projectService.SetLifecycleEnabledAsync(id, on),
-                    () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()));
+                    () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()),
+                cancelTaskTool: _drakeFactory != null
+                    ? new CancelTaskTool(_drakeFactory, _projectService, () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList())
+                    : null);
 
             // Create Dragon coordinator with delegation function
             session.Dragon = new DragonAgent(

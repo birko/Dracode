@@ -39,6 +39,15 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// <summary>
         /// Task is parked until a person answers its pending decision (or the decision times out)
         /// </summary>
-        AwaitingHumanDecision = 6
+        AwaitingHumanDecision = 6,
+
+        /// <summary>
+        /// The work is finished and waits on a person's review or approval card (TASK-210, FEATURE-078 D1: verify, code done
+        /// and sign-off pending). Parked like <see cref="AwaitingHumanDecision"/>; see <see cref="TaskLifecycle.IsParked"/>
+        /// </summary>
+        Verify = 7,
+
+        /// <summary>Won't be done (TASK-210): never picked up, and the tasks waiting on it are flagged blocked</summary>
+        Cancelled = 8
     }
 }

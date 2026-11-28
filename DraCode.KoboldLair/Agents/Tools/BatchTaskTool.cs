@@ -220,7 +220,7 @@ Examples:
 
                     if (task.Status == TaskStatus.Done)
                         return $"Task {taskId[..Math.Min(8, taskId.Length)]} is already Done and cannot be reassigned.";
-                    if (task.Status == TaskStatus.AwaitingHumanDecision)
+                    if (TaskLifecycle.IsParked(task.Status))
                         return $"Task {taskId[..Math.Min(8, taskId.Length)]} is waiting on a pending decision and cannot be reassigned until it is answered.";
 
                     var oldAgent = task.AssignedAgent;
@@ -255,7 +255,7 @@ Examples:
 
                         if (task.Status == TaskStatus.Done)
                             return $"Task {taskId[..Math.Min(8, taskId.Length)]} is already Done and cannot be reassigned.";
-                        if (task.Status == TaskStatus.AwaitingHumanDecision)
+                        if (TaskLifecycle.IsParked(task.Status))
                             return $"Task {taskId[..Math.Min(8, taskId.Length)]} is waiting on a pending decision and cannot be reassigned until it is answered.";
 
                         var oldAgent = task.AssignedAgent;

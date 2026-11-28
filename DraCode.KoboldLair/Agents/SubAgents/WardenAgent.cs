@@ -48,6 +48,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         private readonly ViewCostReportTool? _viewCostReportTool;
         private readonly PendingDecisionsTool? _pendingDecisionsTool;
         private readonly LifecycleLayerTool? _lifecycleLayerTool;
+        private readonly CancelTaskTool? _cancelTaskTool;
         private readonly Func<string, bool, Task<(bool Success, string Message)>>? _resetProject;
 
         protected override string SystemPrompt => GetWardenSystemPrompt();
@@ -87,7 +88,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             Func<string, bool, Task<(bool Success, string Message)>>? resetProject = null,
             ViewCostReportTool? viewCostReportTool = null,
             PendingDecisionsTool? pendingDecisionsTool = null,
-            LifecycleLayerTool? lifecycleLayerTool = null)
+            LifecycleLayerTool? lifecycleLayerTool = null,
+            CancelTaskTool? cancelTaskTool = null)
             : base(provider, options)
         {
             _getProjectConfig = getProjectConfig;
@@ -123,6 +125,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             _viewCostReportTool = viewCostReportTool;
             _pendingDecisionsTool = pendingDecisionsTool;
             _lifecycleLayerTool = lifecycleLayerTool;
+            _cancelTaskTool = cancelTaskTool;
             RebuildTools();
         }
 
@@ -172,6 +175,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
                 tools.Add(_pendingDecisionsTool);
             if (_lifecycleLayerTool != null)
                 tools.Add(_lifecycleLayerTool);
+            if (_cancelTaskTool != null)
+                tools.Add(_cancelTaskTool);
 
             return tools;
         }
@@ -201,6 +206,7 @@ You have ~20 tools spanning agent configuration, project lifecycle, task managem
 - **Visibility**: `view_workspace`, `view_notifications`
 - **Decisions**: `pending_decisions` (questions and escalations waiting on the user)
 - **Lifecycle layer**: `lifecycle_layer` (show it, or switch it on or off for a project, when the user asks)
+- **Cancel a task**: `cancel_task` (only when the user asks for a task not to be done)
 - **Cleanup**: `delete_project` (cancelled projects only)
 - **Verification**: `retry_verification`, `view_verification_report`, `skip_verification`
 - **Costs**: `view_cost_report` (usage, cost, budget and rate-limit status)

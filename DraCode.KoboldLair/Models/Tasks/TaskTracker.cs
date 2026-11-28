@@ -277,18 +277,26 @@ namespace DraCode.KoboldLair.Models.Tasks
 
                     var statusDisplay = task.Status.ToString().ToLower();
 
-                    // Add emoji for visual clarity
-                    var statusWithEmoji = task.Status switch
+                    // The lifecycle word, the blocked flag, then the stored word, which the reader takes from the end of
+                    // the cell (TASK-210, FEATURE-078 D1): "🟡 in progress · working", "🟠 to do · blocked · blockedbyfailure"
+                    var emoji = task.Status switch
                     {
-                        TaskStatus.Unassigned => "⚪ unassigned",
-                        TaskStatus.NotInitialized => "🔵 notinitialized",
-                        TaskStatus.Working => "🟡 working",
-                        TaskStatus.Done => "🟢 done",
-                        TaskStatus.Failed => "🔴 failed",
-                        TaskStatus.BlockedByFailure => "🟠 blockedbyfailure",
-                        TaskStatus.AwaitingHumanDecision => "⏸️ awaitinghumandecision",
-                        _ => statusDisplay
+                        TaskStatus.Unassigned => "⚪",
+                        TaskStatus.NotInitialized => "🔵",
+                        TaskStatus.Working => "🟡",
+                        TaskStatus.Done => "🟢",
+                        TaskStatus.Failed => "🔴",
+                        TaskStatus.BlockedByFailure => "🟠",
+                        TaskStatus.AwaitingHumanDecision => "⏸️",
+                        TaskStatus.Verify => "🔍",
+                        TaskStatus.Cancelled => "⚫",
+                        _ => "•"
                     };
+                    var state = TaskLifecycle.State(task.Status);
+                    var blocked = TaskLifecycle.BlockedReason(task, _tasks) != null ? " · blocked" : "";
+                    var statusWithEmoji = state == statusDisplay && blocked.Length == 0
+                        ? $"{emoji} {state}"
+                        : $"{emoji} {state}{blocked} · {statusDisplay}";
 
                     // "error" marks a finished task with an error message, and reads back as Done: any other status keeps its
                     // own word, or a parked, failed or blocked task would come back finished (TASK-166)
@@ -306,13 +314,11 @@ namespace DraCode.KoboldLair.Models.Tasks
                 sb.AppendLine("## Summary");
                 sb.AppendLine();
                 sb.AppendLine($"- **Total Tasks**: {_tasks.Count}");
-                sb.AppendLine($"- **Unassigned**: {_tasks.Count(t => t.Status == TaskStatus.Unassigned)}");
-                sb.AppendLine($"- **Not Initialized**: {_tasks.Count(t => t.Status == TaskStatus.NotInitialized)}");
-                sb.AppendLine($"- **Working**: {_tasks.Count(t => t.Status == TaskStatus.Working)}");
-                sb.AppendLine($"- **Done**: {_tasks.Count(t => t.Status == TaskStatus.Done)}");
-                sb.AppendLine($"- **Failed**: {_tasks.Count(t => t.Status == TaskStatus.Failed)}");
-                sb.AppendLine($"- **Blocked by Failure**: {_tasks.Count(t => t.Status == TaskStatus.BlockedByFailure)}");
-                sb.AppendLine($"- **Awaiting Human Decision**: {_tasks.Count(t => t.Status == TaskStatus.AwaitingHumanDecision)}");
+                foreach (var (state, label) in new[] { (TaskLifecycle.ToDo, "To do"), (TaskLifecycle.InProgress, "In progress"),
+                             (TaskLifecycle.VerifyState, "Verify"), (TaskLifecycle.DoneState, "Done"),
+                             (TaskLifecycle.FailedState, "Failed"), (TaskLifecycle.CancelledState, "Cancelled") })
+                    sb.AppendLine($"- **{label}**: {_tasks.Count(t => TaskLifecycle.State(t.Status) == state)}");
+                sb.AppendLine($"- **Blocked**: {_tasks.Count(t => TaskLifecycle.BlockedReason(t, _tasks) != null)}");
                 
                 var errorCount = _tasks.Count(t => !string.IsNullOrEmpty(t.ErrorMessage));
                 if (errorCount > 0)

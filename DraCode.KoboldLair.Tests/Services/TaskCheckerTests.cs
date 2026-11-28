@@ -178,7 +178,7 @@ public class TaskCheckerTests : IAsyncLifetime
             await drake.SyncTaskFromKoboldAsync(Finished(task));
         }
 
-        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        task.Status.Should().Be(TaskStatus.Verify);
         task.AcceptanceAttempts.Should().Be(2);
         PendingDecisionNotification.QuestionText((await _decisions.GetUnresolvedForTaskAsync(task.Id))!)
             .Should().Contain("failed its checks 3 times").And.Contain("[intent] missing: greet() ignores the empty name");
@@ -223,7 +223,7 @@ public class TaskCheckerTests : IAsyncLifetime
 
         await drake.SyncTaskFromKoboldAsync(Finished(task));
 
-        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        task.Status.Should().Be(TaskStatus.Verify);
         var card = (await _decisions.GetUnresolvedForTaskAsync(task.Id))!;
         card.Source.Should().Be(PendingDecisionSource.Approval);
         PendingDecisionNotification.QuestionText(card).Should().Contain("The intent check could not run: no reply");

@@ -66,6 +66,7 @@ public class ParkedTaskTrackerTests
     {
         var (tracker, _) = TrackerWithParkedTask();
 
-        tracker.GenerateMarkdown().Should().Contain("**Awaiting Human Decision**: 1");
+        // In the lifecycle vocabulary (TASK-210): a task waiting on an answer is in progress, flagged blocked
+        tracker.GenerateMarkdown().Should().Contain("**In progress**: 1").And.Contain("**Blocked**: 1");
     }
 }

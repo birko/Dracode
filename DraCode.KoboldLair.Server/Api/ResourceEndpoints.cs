@@ -238,7 +238,7 @@ public static class ResourceEndpoints
                 if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
                     return Results.NotFound();
                 var list = await tasks.GetByProjectAsync(id);
-                return Results.Ok(list.Select(TaskView));
+                return Results.Ok(list.Select(t => TaskView(t, list)));
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
 
@@ -250,7 +250,8 @@ public static class ResourceEndpoints
                 var task = await tasks.GetByIdAsync(id);
                 if (task is null || !CanAccessTask(user, projects, task))
                     return Results.NotFound();
-                return Results.Ok(TaskView(task));
+                var siblings = task.ProjectId is { } projectId ? await tasks.GetByProjectAsync(projectId) : null;
+                return Results.Ok(TaskView(task, siblings));
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
 
@@ -277,6 +278,31 @@ public static class ResourceEndpoints
                         id, status = TaskStatus.Unassigned.ToString(), projectReopenedFrom = retry.ReopenedFrom?.ToString()
                     }),
                     TaskRetryOutcome.NotFailed => Results.BadRequest(new { error = $"task is {status}; only Failed tasks can be retried" }),
+                    _ => Results.NotFound()
+                };
+            })
+            .RequirePermission(KoboldLairPermissionChecker.ExecuteAgents);
+
+        // POST /tasks/{id}/cancel — won't do (TASK-210, FEATURE-078 D1). Through Drake, like retry: never picked up again;
+        // a done task, or one waiting on a person's decision, is refused.
+        api.MapPost("/tasks/{id}/cancel", async (string id, CancelTaskDto? dto, ICurrentUser user,
+                ProjectService projects, DrakeFactory drakes, ITaskRepository? tasks) =>
+            {
+                if (tasks is null) return TaskStoreUnavailable();
+                var task = await tasks.GetByIdAsync(id);
+                if (task is null || !CanAccessTask(user, projects, task))
+                    return Results.NotFound();
+                var project = projects.GetProject(task.ProjectId);
+                if (project is null)
+                    return Results.NotFound();
+                var cancel = await drakes.CancelTaskAsync(project, id, dto?.Reason);
+                return cancel.Outcome switch
+                {
+                    TaskCancelOutcome.Cancelled => Results.Ok(new { id, status = TaskStatus.Cancelled.ToString(), state = TaskLifecycle.CancelledState }),
+                    TaskCancelOutcome.NotCancellable => Results.BadRequest(new
+                    {
+                        error = $"task is {TaskLifecycle.State(cancel.Status!.Value)}; a done or cancelled task, or one waiting on a decision, cannot be cancelled"
+                    }),
                     _ => Results.NotFound()
                 };
             })
@@ -396,12 +422,16 @@ public static class ResourceEndpoints
         status = f.Status.ToString()
     };
 
-    private static object TaskView(TaskRecord t) => new
+    /// <param name="siblings">The project's tasks, to see a cancelled dependency (TASK-210); null skips that.</param>
+    private static object TaskView(TaskRecord t, IEnumerable<TaskRecord>? siblings = null) => new
     {
         t.Id,
         task = t.Task,
         projectId = t.ProjectId,
         status = t.Status.ToString(),
+        // The lifecycle vocabulary (TASK-210, FEATURE-078 D1) and the blocked flag with its reason
+        state = TaskLifecycle.State(t.Status),
+        blocked = TaskLifecycle.BlockedReason(t, siblings),
         priority = t.Priority.ToString(),
         assignedAgent = t.AssignedAgent,
         featureId = t.FeatureId,
@@ -442,6 +472,7 @@ public static class ResourceEndpoints
     /// <param name="LifecycleEnabled">Whether the project uses the lifecycle layer (TASK-211); on when left out.</param>
     public sealed record CreateProjectDto(string Name, string? SpecificationContent, bool? LifecycleEnabled = null);
     public sealed record SetLifecycleDto(bool? Enabled);
+    public sealed record CancelTaskDto(string? Reason);
     public sealed record UpdateSpecDto(string? Content);
     public sealed record CreateFeatureDto(string Name, string Description, string? Priority);
     public sealed record SetPriorityDto(string Priority);

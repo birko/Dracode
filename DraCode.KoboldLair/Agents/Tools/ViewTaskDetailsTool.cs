@@ -56,8 +56,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                 status_filter = new
                 {
                     type = "string",
-                    description = "Optional: filter tasks by status (for 'list' action)",
-                    @enum = new[] { "all", "unassigned", "working", "done", "failed", "blocked", "awaiting_decision" }
+                    description = "Optional: filter tasks by lifecycle state, or the blocked flag (for 'list' action)",
+                    @enum = new[] { "all", "todo", "in_progress", "verify", "done", "failed", "cancelled", "blocked" }
                 },
                 show_areas = new
                 {
@@ -105,14 +105,17 @@ namespace DraCode.KoboldLair.Agents.Tools
                     ? filterVal?.ToString()?.ToLowerInvariant()
                     : "all";
 
+                // The lifecycle vocabulary (TASK-210); the older filter words still work
+                List<TaskRecord> InState(string state) => tasks.Where(t => TaskLifecycle.State(t.Status) == state).ToList();
                 var filtered = statusFilter switch
                 {
-                    "unassigned" => tasks.Where(t => t.Status == TaskStatus.Unassigned).ToList(),
-                    "working" => tasks.Where(t => t.Status == TaskStatus.Working || t.Status == TaskStatus.NotInitialized).ToList(),
-                    "done" => tasks.Where(t => t.Status == TaskStatus.Done).ToList(),
-                    "failed" => tasks.Where(t => t.Status == TaskStatus.Failed).ToList(),
-                    "blocked" => tasks.Where(t => t.Status == TaskStatus.BlockedByFailure).ToList(),
-                    "awaiting_decision" => tasks.Where(t => t.Status == TaskStatus.AwaitingHumanDecision).ToList(),
+                    "todo" or "to_do" or "unassigned" => InState(TaskLifecycle.ToDo),
+                    "in_progress" or "working" => InState(TaskLifecycle.InProgress),
+                    "verify" => InState(TaskLifecycle.VerifyState),
+                    "done" => InState(TaskLifecycle.DoneState),
+                    "failed" => InState(TaskLifecycle.FailedState),
+                    "cancelled" => InState(TaskLifecycle.CancelledState),
+                    "blocked" or "awaiting_decision" => tasks.Where(t => TaskLifecycle.BlockedReason(t, tasks) != null).ToList(),
                     _ => tasks
                 };
 
@@ -120,12 +123,9 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 // Calculate overall progress
                 var total = tasks.Count;
-                var done = tasks.Count(t => t.Status == TaskStatus.Done);
-                var failed = tasks.Count(t => t.Status == TaskStatus.Failed);
-                var working = tasks.Count(t => t.Status == TaskStatus.Working || t.Status == TaskStatus.NotInitialized);
-                var blocked = tasks.Count(t => t.Status == TaskStatus.BlockedByFailure);
-                var unassigned = tasks.Count(t => t.Status == TaskStatus.Unassigned);
-                var awaiting = tasks.Count(t => t.Status == TaskStatus.AwaitingHumanDecision);
+                int Count(string state) => tasks.Count(t => TaskLifecycle.State(t.Status) == state);
+                var done = Count(TaskLifecycle.DoneState);
+                var blocked = tasks.Count(t => TaskLifecycle.BlockedReason(t, tasks) != null);
                 var percent = total > 0 ? (done * 100.0 / total) : 0;
 
                 // Progress bar
@@ -136,7 +136,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                 // Overall progress summary at the top
                 sb.AppendLine($"# Project: {projectIdOrName}\n");
                 sb.AppendLine($"**Overall Progress:** [{bar}] {percent:F1}% ({done}/{total} tasks completed)\n");
-                sb.AppendLine($"**Task Breakdown:** ✅ {done} done | 🔨 {working} working | ⏳ {unassigned} unassigned | ❌ {failed} failed | 🚫 {blocked} blocked | ⏸️ {awaiting} awaiting decision\n");
+                sb.AppendLine($"**Task Breakdown:** ⏳ {Count(TaskLifecycle.ToDo)} to do | 🔨 {Count(TaskLifecycle.InProgress)} in progress | " +
+                              $"🔍 {Count(TaskLifecycle.VerifyState)} verify | ✅ {done} done | ❌ {Count(TaskLifecycle.FailedState)} failed | " +
+                              $"⚫ {Count(TaskLifecycle.CancelledState)} cancelled | 🚫 {blocked} blocked\n");
                 sb.AppendLine($"**Filter:** Showing {filtered.Count} of {total} tasks\n");
 
                 if (filtered.Count > 0)
@@ -154,7 +156,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                         if (task.Dependencies.Count > 3) deps += $" +{task.Dependencies.Count - 3}";
 
                         var commitWarn = task.CommitFailed ? " ⚠️" : "";
-                        sb.AppendLine($"| {statusIcon} {task.Status}{commitWarn} | {prioIcon} {task.Priority} | {task.Id[..8]} | {desc} | {agent} | {deps} |");
+                        var flag = TaskLifecycle.BlockedReason(task, tasks) is { } why ? $" · blocked: {why}" : "";
+                        sb.AppendLine($"| {statusIcon} {TaskLifecycle.State(task.Status)}{flag}{commitWarn} | {prioIcon} {task.Priority} | {task.Id[..8]} | {desc} | {agent} | {deps} |");
                     }
                 }
                 else
@@ -214,7 +217,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                 sb.AppendLine($"## Task: {task.Id[..8]}");
                 sb.AppendLine();
                 sb.AppendLine($"**Description:** {task.Task}");
-                sb.AppendLine($"**Status:** {GetStatusIcon(task.Status)} {task.Status}");
+                sb.AppendLine($"**Status:** {GetStatusIcon(task.Status)} {TaskLifecycle.State(task.Status)}" +
+                              (TaskLifecycle.BlockedReason(task, tasks) is { } blockedWhy ? $" · blocked: {blockedWhy}" : ""));
                 sb.AppendLine($"**Priority:** {GetPriorityIcon(task.Priority)} {task.Priority}");
                 sb.AppendLine($"**Agent:** {(string.IsNullOrEmpty(task.AssignedAgent) ? "Unassigned" : task.AssignedAgent)}");
                 sb.AppendLine($"**Created:** {task.CreatedAt:yyyy-MM-dd HH:mm}");
@@ -443,6 +447,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             TaskStatus.Unassigned => "⏳",
             TaskStatus.BlockedByFailure => "🚫",
             TaskStatus.AwaitingHumanDecision => "⏸️",
+            TaskStatus.Verify => "🔍",
+            TaskStatus.Cancelled => "⚫",
             _ => "❓"
         };
 

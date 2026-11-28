@@ -3,6 +3,8 @@ using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Models.Projects;
+using DraCode.KoboldLair.Models.Tasks;
+using TaskStatus = DraCode.KoboldLair.Models.Tasks.TaskStatus;
 using DraCode.KoboldLair.Services;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
@@ -141,6 +143,36 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
         (await SpecificationService.ReadLifecycleChoiceAsync(Path.Combine(_dir, "with"))).Should().BeTrue();
         unanswered.Should().StartWith("Error: lifecycle_layer is required").And.Contain("Ask them");
         File.Exists(Path.Combine(_dir, "unanswered", "specification.md")).Should().BeFalse("no answer, no specification");
+    }
+
+    [Fact]
+    public async Task Wardens_cancel_tool_cancels_a_task_by_its_tag_in_the_task_file_and_refuses_what_cannot_be_cancelled()
+    {
+        var project = Register("cancelling");
+        var file = Path.Combine(_dir, "cancelling", "tasks", "api-tasks.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var tracker = new TaskTracker();
+        var open = tracker.AddTask("[api-1] Build the store");
+        var done = tracker.AddTask("[api-2] Docs");
+        tracker.UpdateTask(done, TaskStatus.Done, "documentation");
+        tracker.SaveToFile(file);
+        project.Paths.TaskFiles["api"] = file;
+        await _projects.UpdateAsync(project);
+        var tool = new CancelTaskTool(_drakes, _service, () => [(project.Id, project.Name)]);
+
+        var cancelled = await tool.ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = "api-1", ["reason"] = "out of scope" });
+        var refused = await tool.ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = done.Id[..8] });
+        var unknown = await tool.ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = "api-9" });
+        var hidden = await new CancelTaskTool(_drakes, _service, () => []).ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = "api-1" });
+
+        cancelled.Should().StartWith("Cancelled task api-1");
+        refused.Should().Contain("is done").And.Contain("cannot be cancelled");
+        unknown.Should().Contain("No task 'api-9'");
+        hidden.Should().Contain("not found", "another person's project");
+        var reloaded = new TaskTracker();
+        reloaded.LoadFromFile(file);
+        reloaded.GetTaskById(open.Id)!.Status.Should().Be(TaskStatus.Cancelled);
+        reloaded.GetTaskById(open.Id)!.ErrorMessage.Should().Be("Cancelled: out of scope");
     }
 
     [Fact]

@@ -560,7 +560,7 @@ namespace DraCode.KoboldLair.Factories
                 var task = tracker.GetTaskById(taskId);
                 if (task == null)
                     continue;
-                if (task.Status is TaskStatus.Unassigned or TaskStatus.AwaitingHumanDecision)
+                if (task.Status == TaskStatus.Unassigned || TaskLifecycle.IsParked(task.Status))
                     return;
                 tracker.Repository = _taskRepository;
                 tracker.ProjectId = projectId;
@@ -571,7 +571,7 @@ namespace DraCode.KoboldLair.Factories
                 break;
             }
             if (_taskRepository != null && await _taskRepository.GetByIdAsync(taskId) is { } row
-                && row.Status is not (TaskStatus.Unassigned or TaskStatus.AwaitingHumanDecision))
+                && row.Status != TaskStatus.Unassigned && !TaskLifecycle.IsParked(row.Status))
                 await _taskRepository.SetStatusAsync(taskId, TaskStatus.Unassigned);
         }
 
@@ -782,6 +782,54 @@ namespace DraCode.KoboldLair.Factories
             _projectRepository!.Update(stored);
             _loggerFactory?.CreateLogger<DrakeFactory>().LogInformation("Project {ProjectId} reopened from {Status} to InProgress for a retried task", projectId, was);
             return was;
+        }
+
+        /// <summary>
+        /// Cancels a task wherever it lives (TASK-210), like <see cref="RetryFailedTaskAsync"/>: through the project's Drake
+        /// that holds it, else in its task file, else only in the task store.
+        /// </summary>
+        public async Task<TaskCancel> CancelTaskAsync(Models.Projects.Project project, string taskId, string? reason)
+        {
+            foreach (var (drake, _) in GetDrakesForProject(project.Id))
+                if (drake.GetAllTasks().Any(t => t.Id == taskId))
+                    return await drake.CancelTaskAsync(taskId, reason);
+
+            var message = string.IsNullOrWhiteSpace(reason) ? "Cancelled" : $"Cancelled: {reason.Trim()}";
+            static bool Cancellable(TaskStatus status) =>
+                status is not (TaskStatus.Done or TaskStatus.Cancelled) && !TaskLifecycle.IsParked(status);
+            foreach (var filePath in project.Paths.TaskFiles.Values)
+            {
+                var tracker = new TaskTracker();
+                tracker.LoadFromFile(filePath);
+                var task = tracker.GetTaskById(taskId);
+                if (task == null)
+                    continue;
+                if (!Cancellable(task.Status))
+                    return new TaskCancel(TaskCancelOutcome.NotCancellable, task.Status);
+                // Attached after loading, so the load adds no rows and only this change reaches the store
+                tracker.Repository = _taskRepository;
+                tracker.ProjectId = project.Id;
+                tracker.AreaName = ExtractAreaName(filePath);
+                tracker.UpdateTask(task, TaskStatus.Cancelled);
+                tracker.SetError(task, message);
+                await tracker.SaveToFileAsync(filePath);
+                if (_taskRepository != null)
+                {
+                    // The message first: SetErrorAsync also marks a row Failed
+                    await _taskRepository.SetErrorAsync(taskId, message);
+                    await _taskRepository.SetStatusAsync(taskId, TaskStatus.Cancelled);
+                }
+                return new TaskCancel(TaskCancelOutcome.Cancelled, TaskStatus.Cancelled);
+            }
+
+            var row = _taskRepository == null ? null : await _taskRepository.GetByIdAsync(taskId);
+            if (row == null || row.ProjectId != project.Id)
+                return new TaskCancel(TaskCancelOutcome.NotFound, null);
+            if (!Cancellable(row.Status))
+                return new TaskCancel(TaskCancelOutcome.NotCancellable, row.Status);
+            await _taskRepository!.SetErrorAsync(taskId, message); // before the status: it also marks a row Failed
+            await _taskRepository.SetStatusAsync(taskId, TaskStatus.Cancelled);
+            return new TaskCancel(TaskCancelOutcome.Cancelled, TaskStatus.Cancelled);
         }
 
         private async Task<TaskRetry> ResetFailedTaskAsync(Models.Projects.Project project, string taskId)

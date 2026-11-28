@@ -25,27 +25,51 @@ export interface TaskView {
   featureId: string | null;
   errorMessage: string | null;
   commitFailed: boolean;
+  /** The lifecycle state (TASK-210): to do, in progress, verify, done, failed or cancelled. */
+  state?: string;
+  /** Why the task is blocked (a flag in any state), or null. */
+  blocked?: string | null;
 }
 
-type ColumnId = 'todo' | 'progress' | 'blocked' | 'done';
+type ColumnId = 'todo' | 'progress' | 'verify' | 'done' | 'failed';
 
+/** The lifecycle's columns (TASK-210, FEATURE-078 D1); failed and cancelled share the last. */
 const COLUMNS: { id: ColumnId; label: string }[] = [
   { id: 'todo', label: 'To do' },
   { id: 'progress', label: 'In progress' },
-  { id: 'blocked', label: 'Blocked·Failed' },
+  { id: 'verify', label: 'Verify' },
   { id: 'done', label: 'Done' },
+  { id: 'failed', label: 'Failed · Cancelled' },
 ];
 
-/** Status → column. Picked up but not started counts as in progress, as on the homepage. */
-const COLUMN_OF: Record<string, ColumnId> = {
-  Unassigned: 'todo',
-  NotInitialized: 'progress',
-  Working: 'progress',
-  Failed: 'blocked',
-  BlockedByFailure: 'blocked',
-  AwaitingHumanDecision: 'blocked',
-  Done: 'done',
+/** Lifecycle state → column. */
+const COLUMN_OF_STATE: Record<string, ColumnId> = {
+  'to do': 'todo', 'in progress': 'progress', verify: 'verify', done: 'done', failed: 'failed', cancelled: 'failed',
 };
+
+/** A task's lifecycle state, from the server or else from its stored status. */
+export function lifecycleState(t: Pick<TaskView, 'state' | 'status'>): string {
+  if (t.state) return t.state;
+  switch (t.status) {
+    case 'Unassigned': case 'BlockedByFailure': return 'to do';
+    case 'NotInitialized': case 'Working': case 'AwaitingHumanDecision': return 'in progress';
+    case 'Verify': return 'verify';
+    case 'Done': return 'done';
+    case 'Cancelled': return 'cancelled';
+    default: return 'failed';
+  }
+}
+
+/** Why a task is blocked: the server's flag, or what its stored status says. */
+function blockedReason(t: TaskView): string | null {
+  if (t.blocked !== undefined) return t.blocked;
+  return t.status === 'BlockedByFailure' ? 'blocked by a failed task'
+    : t.status === 'AwaitingHumanDecision' ? 'waiting on your answer' : null;
+}
+
+/** Whether a person may cancel it here: not done, not cancelled, not waiting on their decision. */
+const cancellable = (t: TaskView) =>
+  !['done', 'cancelled', 'verify'].includes(lifecycleState(t)) && t.status !== 'AwaitingHumanDecision';
 
 const PRIORITY_ORDER: Record<string, number> = { Critical: 0, High: 1, Normal: 2, Low: 3 };
 const PRIORITY_VARIANT: Record<string, string> = { Critical: 'danger', High: 'warning', Normal: 'neutral', Low: 'neutral' };
@@ -59,8 +83,6 @@ const LANES = PRIORITIES.map((p) => ({
 const laneOf = (priority: string) => (PRIORITIES.includes(priority) ? priority.toLowerCase() : 'normal');
 
 const STATUS_NOTE: Record<string, string> = {
-  BlockedByFailure: 'Blocked by a failed task',
-  AwaitingHumanDecision: 'Waiting for your decision',
   NotInitialized: 'Starting',
 };
 
@@ -93,6 +115,10 @@ export class BoardTab extends KoboldComponent {
   private _timer: ReturnType<typeof setTimeout> | null = null;
   private _retrying = new Set<string>();
   private _retryErrors = new Map<string, string>();
+  /** Cards asking "cancel it?", being cancelled, and why a cancel was refused (TASK-210). */
+  private _confirmingCancel = new Set<string>();
+  private _cancelling = new Set<string>();
+  private _cancelErrors = new Map<string, string>();
   private _kanban: BKanban | null = null;
   /** Priorities being saved, by task id: the card stays in its new lane while a refresh still has the old one. */
   private _priorityChanges = new Map<string, string>();
@@ -172,7 +198,7 @@ export class BoardTab extends KoboldComponent {
     }
     // The error line is always rendered, so b-kanban keeps its place and is never rebuilt by a re-render.
     const note = this._readOnly
-      ? `<p class="read-only-note">Read only here. Reprioritising and Retry are on a computer.</p>`
+      ? `<p class="read-only-note">Read only here. Reprioritising, Retry and Cancel are on a computer.</p>`
       : '';
     return `${note}<p class="move-error" role="alert"${this._moveError ? '' : ' hidden'}>${escapeHtml(this._moveError ?? '')}</p>
       <b-kanban empty-text="Nothing here"></b-kanban>`;
@@ -188,8 +214,15 @@ export class BoardTab extends KoboldComponent {
     kanban.addEventListener('card-move', (e) => void this.moved((e as CustomEvent<CardMove>).detail));
     // Retry is the card's own control: b-kanban starts no drag and fires no card-click for it.
     kanban.shadowRoot!.addEventListener('click', (e) => {
-      const button = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches('b-button[data-retry]'));
-      if (button) void this.retry(button.dataset.retry!);
+      const button = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches('b-button[data-action]'));
+      if (!button) return;
+      const id = button.dataset.task!;
+      switch (button.dataset.action) {
+        case 'retry': void this.retry(id); break;
+        case 'cancel': this.askCancel(id, true); break;
+        case 'keep': this.askCancel(id, false); break;
+        case 'confirm-cancel': void this.cancel(id); break;
+      }
     });
   }
 
@@ -218,13 +251,16 @@ export class BoardTab extends KoboldComponent {
       .sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9))
       .map((t, i) => ({
         id: t.id,
-        columnId: COLUMN_OF[t.status] ?? 'todo',
+        columnId: COLUMN_OF_STATE[lifecycleState(t)] ?? 'todo',
         laneId: laneOf(t.priority),
         title: taskTitle(t.task),
         order: i,
         color: t.status === 'Failed' ? 'var(--b-color-danger)' : undefined,
         // The card re-renders when any of this changes.
-        metadata: { task: t, retrying: this._retrying.has(t.id), retryError: this._retryErrors.get(t.id) ?? null },
+        metadata: {
+          task: t, retrying: this._retrying.has(t.id), retryError: this._retryErrors.get(t.id) ?? null,
+          confirming: this._confirmingCancel.has(t.id), cancelling: this._cancelling.has(t.id), cancelError: this._cancelErrors.get(t.id) ?? null,
+        },
       }));
   }
 
@@ -234,12 +270,15 @@ export class BoardTab extends KoboldComponent {
    */
   private renderCard(t: TaskView): string {
     const failed = t.status === 'Failed';
+    const state = lifecycleState(t);
     const compact = this._kanban?.hasAttribute('stacked') ?? false;
-    const error = failed && t.errorMessage
+    const error = (failed || state === 'cancelled') && t.errorMessage
       ? t.errorMessage.length > ERROR_PREVIEW ? `${t.errorMessage.slice(0, ERROR_PREVIEW)}…` : t.errorMessage
       : '';
     const retryError = this._retryErrors.get(t.id);
+    const cancelError = this._cancelErrors.get(t.id);
     const note = STATUS_NOTE[t.status];
+    const blocked = blockedReason(t);
     const small = 'font-size:var(--b-text-xs, 0.75rem);';
     const muted = `${small} color:var(--b-text-muted);`;
     const errorStyle = `margin:var(--b-space-xs, 0.25rem) 0 0; ${small} color:var(--b-color-danger-text, var(--b-color-danger)); overflow-wrap:anywhere;`;
@@ -252,12 +291,34 @@ export class BoardTab extends KoboldComponent {
           <b-badge variant="${PRIORITY_VARIANT[t.priority] ?? 'neutral'}">${escapeHtml(t.priority)}</b-badge>
           <span class="agent" style="${muted}">${escapeHtml(t.assignedAgent || 'no agent yet')}</span>
           ${note ? `<span class="note" style="${muted}">· ${escapeHtml(note)}</span>` : ''}
+          ${blocked ? `<span class="blocked" style="${small} max-width:100%; padding:0 var(--b-space-xs, 0.25rem); border-radius:var(--b-radius-full, 999px);
+            background:var(--b-badge-warning-bg, var(--b-color-warning-light)); color:var(--b-badge-warning-text, var(--b-color-warning-text, var(--b-color-warning))); font-weight:var(--b-font-weight-medium, 500); overflow-wrap:anywhere;">${escapeHtml(blocked)}</span>` : ''}
         </div>
         ${error ? `<p class="error" style="${errorStyle}">${escapeHtml(error)}</p>` : ''}
         ${retryError ? `<p class="error retry-error" style="${errorStyle}">${escapeHtml(retryError)}</p>` : ''}
-        ${failed && !this._readOnly ? `<div class="actions" style="margin-top:var(--b-space-xs, 0.25rem);"><b-button class="retry" size="sm" variant="secondary"
-          data-retry="${escapeHtml(t.id)}" ${this._retrying.has(t.id) ? 'loading' : ''}>Retry</b-button></div>` : ''}
+        ${cancelError ? `<p class="error cancel-error" style="${errorStyle}">${escapeHtml(cancelError)}</p>` : ''}
+        ${this._readOnly ? '' : this.actions(t, failed)}
       </div>`;
+  }
+
+  /** A card's controls: Retry on a failed task; Cancel, asked once more, on one that can still be cancelled. */
+  private actions(t: TaskView, failed: boolean): string {
+    const id = escapeHtml(t.id);
+    const button = (action: string, label: string, variant: string, extra = '') =>
+      `<b-button class="${action}" size="sm" variant="${variant}" data-action="${action}" data-task="${id}" ${extra}>${label}</b-button>`;
+    const buttons: string[] = [];
+    if (failed) buttons.push(button('retry', 'Retry', 'secondary', this._retrying.has(t.id) ? 'loading' : ''));
+    if (cancellable(t)) {
+      if (this._confirmingCancel.has(t.id) || this._cancelling.has(t.id)) {
+        buttons.push(button('confirm-cancel', 'Cancel it', 'danger', this._cancelling.has(t.id) ? 'loading' : ''));
+        buttons.push(button('keep', 'Keep', 'ghost'));
+      } else {
+        buttons.push(button('cancel', 'Cancel', 'ghost'));
+      }
+    }
+    return buttons.length
+      ? `<div class="actions" style="display:flex; flex-wrap:wrap; gap:var(--b-space-xs, 0.25rem); margin-top:var(--b-space-xs, 0.25rem);">${buttons.join('')}</div>`
+      : '';
   }
 
   /** A card moved to another lane of To do: save its new priority, or put it back and say why. */
@@ -294,6 +355,40 @@ export class BoardTab extends KoboldComponent {
     this.update();
   }
 
+  /** Show or withdraw the "cancel it?" step on a card. */
+  private askCancel(taskId: string, asking: boolean): void {
+    if (asking) this._confirmingCancel.add(taskId);
+    else this._confirmingCancel.delete(taskId);
+    this._cancelErrors.delete(taskId);
+    this.show();
+  }
+
+  /** Cancel a task (TASK-210): the server cancels it where Drake works from; the card moves to Failed · Cancelled. */
+  private async cancel(taskId: string): Promise<void> {
+    if (this._cancelling.has(taskId) || this._state.kind !== 'loaded') return;
+    this._cancelling.add(taskId);
+    this.show();
+    try {
+      const response = await createRestClient().post<{ error?: string }>(`/tasks/${encodeURIComponent(taskId)}/cancel`,
+        { reason: 'from the board' });
+      if (response.ok && this._state.kind === 'loaded') {
+        this._state = {
+          kind: 'loaded',
+          tasks: this._state.tasks.map((t) => (t.id === taskId
+            ? { ...t, status: 'Cancelled', state: 'cancelled', blocked: null, errorMessage: 'Cancelled: from the board' } : t)),
+        };
+        void needsYouStore.refresh();
+      } else if (!response.ok) {
+        this._cancelErrors.set(taskId, `Could not cancel it: ${response.data?.error ?? `the server answered ${response.status}`}.`);
+      }
+    } catch (error) {
+      this._cancelErrors.set(taskId, `Could not cancel it: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this._cancelling.delete(taskId);
+    this._confirmingCancel.delete(taskId);
+    if (this.isConnected) this.show();
+  }
+
   /** Put a failed task back to To do; the server resets it where Drake works from (TASK-153). */
   private async retry(taskId: string): Promise<void> {
     if (this._retrying.has(taskId) || this._state.kind !== 'loaded') return;
@@ -305,7 +400,7 @@ export class BoardTab extends KoboldComponent {
       if (response.ok && this._state.kind === 'loaded') {
         this._state = {
           kind: 'loaded',
-          tasks: this._state.tasks.map((t) => (t.id === taskId ? { ...t, status: 'Unassigned', errorMessage: null } : t)),
+          tasks: this._state.tasks.map((t) => (t.id === taskId ? { ...t, status: 'Unassigned', state: 'to do', errorMessage: null } : t)),
         };
         void needsYouStore.refresh(); // a retried task no longer needs the person (TASK-147)
       } else if (!response.ok) {
