@@ -1,7 +1,7 @@
 ---
 id: STORY-052
 parent: EPIC-020
-status: planned
+status: done
 created: 2026-11-25
 theme: lifecycle-layer-and-records
 ---

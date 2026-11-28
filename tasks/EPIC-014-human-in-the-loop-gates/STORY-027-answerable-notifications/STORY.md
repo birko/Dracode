@@ -1,7 +1,7 @@
 ---
 id: STORY-027
 parent: EPIC-014
-status: in-progress
+status: done
 created: 2026-05-29
 ---
 

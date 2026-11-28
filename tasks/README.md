@@ -1,17 +1,17 @@
 # Tasks — DraCode
 
-_Generated 2026-11-28 20:34. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-11-28 22:19. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 10                 | 32                 | —                   |
+| planned      | 10                 | 27                 | —                   |
 | todo         | —                  | —                  | 62                  |
-| in-progress  | 7                  | 12                 | 0                   |
+| in-progress  | 7                  | 9                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 9                  | 160                 |
+| done         | 1                  | 17                 | 160                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
 `todo` by priority: 9× P1 · 39× P2 · 14× P3.
@@ -22,7 +22,7 @@ _None_
 
 ## Tree
 
-> Parents out of step (9): EPIC-020 planned, 2 of 4 children started → `/tasks pick` of one of its open tasks; STORY-025 in-progress, every child closed → `/tasks close STORY-025`, or keep it open; STORY-027 in-progress, every child closed → `/tasks close STORY-027`, or keep it open; STORY-032 in-progress, every child closed → `/tasks close STORY-032`, or keep it open; STORY-043 planned, every child closed → `/tasks close STORY-043`, or keep it open; STORY-046 planned, every child closed → `/tasks close STORY-046`, or keep it open; STORY-047 planned, every child closed → `/tasks close STORY-047`, or keep it open; STORY-048 planned, every child closed → `/tasks close STORY-048`, or keep it open; STORY-052 planned, every child closed → `/tasks close STORY-052`, or keep it open.
+> Parents out of step (1): EPIC-020 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -131,11 +131,11 @@ _None_
     - [x] [TASK-147](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-147-needs-you.md) What needs you: homepage list and header pill · FEATURE-026
     - [x] [TASK-148](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-148-cross-project-charts.md) Cross-project charts and numbers on the homepage · FEATURE-026
     - [x] [TASK-149](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-149-home-dragon.md) Home Dragon on the projects homepage · FEATURE-026
-  - STORY-046 Web UI: project workspace with Dragon docked — planned (3/3 done)
+  - STORY-046 Web UI: project workspace with Dragon docked — done (3/3 done)
     - [x] [TASK-150](EPIC-013-multi-platform-clients/STORY-046-project-workspace-dragon/TASK-150-workspace-frame-spec.md) Project workspace frame with the read-only spec tab · FEATURE-026
     - [x] [TASK-151](EPIC-013-multi-platform-clients/STORY-046-project-workspace-dragon/TASK-151-dragon-dock.md) Dragon docked in the workspace, following the project · FEATURE-026
     - [x] [TASK-152](EPIC-013-multi-platform-clients/STORY-046-project-workspace-dragon/TASK-152-dragon-focus-resize.md) Dragon widens with focus · FEATURE-026
-  - STORY-047 Web UI: workspace tabs — board, runs, git, stats — planned (9/9 done)
+  - STORY-047 Web UI: workspace tabs — board, runs, git, stats — done (9/9 done)
     - [x] [TASK-153](EPIC-013-multi-platform-clients/STORY-047-workspace-tabs/TASK-153-board-kanban.md) Board tab: status kanban with Retry · FEATURE-026
     - [x] [TASK-057](EPIC-013-multi-platform-clients/STORY-047-workspace-tabs/TASK-057-live-run-view.md) Runs tab: live run view · FEATURE-026
     - [x] [TASK-154](EPIC-013-multi-platform-clients/STORY-047-workspace-tabs/TASK-154-board-priority-lanes.md) Board: priority lanes in To do, drag to reprioritise · FEATURE-026
@@ -145,7 +145,7 @@ _None_
     - [x] [TASK-158](EPIC-013-multi-platform-clients/STORY-047-workspace-tabs/TASK-158-stats-tab.md) Stats tab: per-project numbers · FEATURE-026
     - [x] [TASK-183](EPIC-013-multi-platform-clients/STORY-047-workspace-tabs/TASK-183-board-on-b-kanban.md) Board on Birko's b-kanban · FEATURE-026
     - [x] [TASK-184](EPIC-013-multi-platform-clients/STORY-047-workspace-tabs/TASK-184-runs-tab-pipeline-kobolds.md) Runs tab: list the pipeline's own Kobold runs · FEATURE-026
-  - STORY-048 Web UI: notifications and decision cards — planned (2/2 done)
+  - STORY-048 Web UI: notifications and decision cards — done (2/2 done)
     - [x] [TASK-159](EPIC-013-multi-platform-clients/STORY-048-notifications-decisions/TASK-159-notifications.md) Notifications: header bell and project badges · FEATURE-026
     - [x] [TASK-160](EPIC-013-multi-platform-clients/STORY-048-notifications-decisions/TASK-160-decision-cards.md) Decision cards in Dragon · FEATURE-026
   - STORY-049 Web UI: settings — done (5/5 done)
@@ -161,7 +161,7 @@ _None_
     - [x] [TASK-019](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-019-awaiting-human-decision-state.md) AwaitingHumanDecision state + HumanDecisionRequired disposition · FEATURE-027
     - [x] [TASK-020](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-020-drake-parks-routes-to-human.md) Drake parks task & routes decision to human instead of auto-resolving · FEATURE-027
     - [ ] [TASK-167](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-167-pending-decisions-index-and-retention.md) Index the pending_decisions table and stop it growing without bound
-  - STORY-025 Async `ask_human` tool for automatic agents — in-progress (6/6 done)
+  - STORY-025 Async `ask_human` tool for automatic agents — done (6/6 done)
     - [x] [TASK-021](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-021-async-ask-human-tool.md) Implement async `ask_human` tool ⚠ blocked: merge deferred: stacked on task/TASK-020, which waits on its end-to-end check at TASK-024; code complete on task/TASK-021 · FEATURE-028
     - [x] [TASK-022](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-022-deliver-answer-into-context.md) Deliver human answer back into agent context on resume ⚠ blocked: merge deferred: stacked on task/TASK-021 (PR #3), itself stacked on task/TASK-020, which waits on its end-to-end check at TASK-024; code complete on task/TASK-022 · FEATURE-028
     - [x] [TASK-172](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-172-flaky-answers-on-summon-test.md) Find why a summoned Kobold sometimes hears no answers in the full test suite ⚠ blocked: merge deferred: stacked on task/TASK-025 (PR #6), unmerged; code complete on task/TASK-172 · FEATURE-028
@@ -170,7 +170,7 @@ _None_
     - [x] [TASK-176](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-176-forgiving-choice-answer-match.md) A typed answer that names an option is refused unless it repeats the option's whole text · FEATURE-028
   - STORY-026 Policy-driven decision gates (per-project) — planned (0/1 done)
     - [ ] [TASK-023](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-023-decision-gate-policy-config.md) DecisionGatePolicy config + enforcement in escalation routing · FEATURE-029
-  - STORY-027 Answerable decisions surfaced in Dragon — in-progress (1/1 done)
+  - STORY-027 Answerable decisions surfaced in Dragon — done (1/1 done)
     - [x] [TASK-024](EPIC-014-human-in-the-loop-gates/STORY-027-answerable-notifications/TASK-024-answerable-notifications-dragon.md) Answerable notifications + Dragon actionable prompt round-trip · FEATURE-030
 - **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (2/6 tasks done)
   - STORY-028 End-to-end task acceptance verification — in-progress (2/3 done)
@@ -184,7 +184,7 @@ _None_
   - STORY-031 Cross-step coherence re-plan check — planned (0/1 done)
     - [ ] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed · FEATURE-034
 - **EPIC-016 Database-backed agent working state** — in-progress (7/7 tasks done)
-  - STORY-032 Migrate remaining file-based working artifacts to the database — in-progress (2/2 done)
+  - STORY-032 Migrate remaining file-based working artifacts to the database — done (2/2 done)
     - [x] [TASK-094](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-094-remove-project-configs-json.md) Remove project-configs.json — the database is the only store for per-project agent settings
     - [x] [TASK-096](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-096-remove-dead-project-config-client.md) Remove the dead project-config-client.js (calls /api/project-configs routes nothing serves)
   - STORY-033 Persist structured decision & reasoning records — planned (0/0 done)
@@ -265,7 +265,7 @@ _None_
     - [x] [TASK-193](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-193-usage-records-name-provider-class.md) Usage records and rate limits name the provider class, not the configured provider
     - [x] [TASK-196](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-196-retry-in-completed-project-never-runs.md) A retried task of a Completed project is never run
     - [ ] [TASK-226](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-226-specification-history-lost-on-reload.md) A specification's history is lost on every reload: its id is never saved
-  - STORY-043 Reuse & dead code — planned (1/1 done)
+  - STORY-043 Reuse & dead code — done (1/1 done)
     - [x] [TASK-123](EPIC-019-koboldlair-review-2026-10/STORY-043-reuse-dead-code/TASK-123-dead-code-and-null-singletons.md) Clean-up from the KoboldLair review: dead code, `null!` singletons, in-memory aggregation
 - **EPIC-020 Project lifecycle in KoboldLair** — planned (24/25 tasks done)
   - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
@@ -279,7 +279,7 @@ _None_
     - [x] [TASK-208](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-208-an-answer-an-agent-gives-is-recorded-as-a-decision.md) An answer an agent gives is recorded as a decision the person can see and overturn · FEATURE-078
     - [x] [TASK-209](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-209-questions-reach-the-person-in-rounds-of-at-most-fi.md) Questions reach the person in rounds of at most five, each with a recommended answer · FEATURE-078
     - [x] [TASK-170](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-170-ask-human-for-wyvern.md) ask_human for the analyzer agent (Wyvern) — needs a project-level wait · FEATURE-078
-  - STORY-052 Lifecycle layer and records — planned (7/7 done)
+  - STORY-052 Lifecycle layer and records — done (7/7 done)
     - [x] [TASK-210](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-210-task-states-use-the-lifecycle-vocabulary.md) Task states use the lifecycle vocabulary · FEATURE-078
     - [x] [TASK-211](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-211-the-lifecycle-layer-is-switched-on-per-project.md) The lifecycle layer is switched on per project · FEATURE-078
     - [x] [TASK-212](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-212-the-plan-is-rendered-in-the-standard-lifecycle-lay.md) The plan is rendered in the standard lifecycle layout, read-only · FEATURE-078
