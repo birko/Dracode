@@ -1,6 +1,6 @@
 ---
 id: FEATURE-078
-generated: 2026-11-28 14:29
+generated: 2026-11-28 15:06
 ---
 
 # Project lifecycle discipline inside the KoboldLair pipeline — Status
@@ -21,7 +21,7 @@ generated: 2026-11-28 14:29
 
 ## Build progress
 
-18 / 25 tasks done.
+19 / 25 tasks done.
 
 - TASK-170 ask_human for the analyzer agent (Wyvern) — needs a project-level wait — done
 - TASK-201 A question climbs the agent hierarchy one way, and its answer returns down the same path — done
@@ -42,7 +42,7 @@ generated: 2026-11-28 14:29
 - TASK-216 Merging a feature updates the project changelog — todo
 - TASK-217 The acceptance check runs checker agents on every task, cheapest first — done
 - TASK-218 A checker confirms a task built what was asked — done
-- TASK-219 A checker confirms a task follows the project's conventions — todo
+- TASK-219 A checker confirms a task follows the project's conventions — done
 - TASK-220 A checker finds stale or redundant comments — done
 - TASK-221 A checker looks for correctness problems — done
 - TASK-222 Checker findings go back to the worker, twice at most, then escalate — done

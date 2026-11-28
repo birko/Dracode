@@ -543,7 +543,8 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
         }));
     // The checkers a finished task passes before Done, cheapest first (TASK-217); they run inside the acceptance check
     // (KoboldLair:Verification:TaskAcceptanceEnabled). Each checker agent runs with the Kobold model, tracked under its
-    // own name: intent (TASK-218), correctness (TASK-221), then comments (TASK-220)
+    // own name: intent (TASK-218), correctness (TASK-221), conventions (TASK-219, against Wyrm's records in the project
+    // folder, TASK-215), then comments (TASK-220)
     Func<string, Birko.AI.Providers.ILlmProvider?> checkModel(string trackedAs) => projectId =>
     {
         var (type, config, _) = supervisorProviders.GetProviderSettingsForAgent("kobold");
@@ -556,6 +557,9 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Services.Checks.IntentChecker>()),
         new DraCode.KoboldLair.Services.Checks.CorrectnessChecker(checkModel("correctness-check"),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Services.Checks.CorrectnessChecker>()),
+        new DraCode.KoboldLair.Services.Checks.ConventionsChecker(checkModel("conventions-check"),
+            projectId => dragonProjects.GetById(projectId)?.Paths.Output,
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Services.Checks.ConventionsChecker>()),
         new DraCode.KoboldLair.Services.Checks.CommentChecker(checkModel("comment-check"),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Services.Checks.CommentChecker>())
     ]);
