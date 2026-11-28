@@ -263,11 +263,13 @@ export class GitTab extends KoboldComponent {
     this._merge = { kind: 'merging' };
     this.update();
     try {
-      const response = await createRestClient().post<{ mergeCommit?: string; deleted?: boolean; message?: string; conflicts?: string[] }>(
+      const response = await createRestClient().post<{ mergeCommit?: string; deleted?: boolean; changelog?: boolean; message?: string; conflicts?: string[] }>(
         `/projects/${encodeURIComponent(this.projectId)}/git/branches/${encodeURIComponent(branch)}/merge`);
       if (response.ok) {
         const commit = response.data?.mergeCommit ? ` (${response.data.mergeCommit.slice(0, 8)})` : '';
-        this._merged = `Merged ${branch} into main${commit}; ${response.data?.deleted === false ? 'the branch could not be deleted.' : 'the branch was deleted.'}`;
+        this._merged = `Merged ${branch} into main${commit}; ${response.data?.deleted === false ? 'the branch could not be deleted.' : 'the branch was deleted.'}`
+          // The feature went into the project's changelog (TASK-216)
+          + (response.data?.changelog ? ' Its feature is recorded in CHANGELOG.md.' : '');
         this._merge = { kind: 'idle' };
         this._diff = { kind: 'none' };
         void needsYouStore.refresh();

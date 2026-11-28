@@ -11,11 +11,16 @@ namespace DraCode.KoboldLair.Agents.Tools
     {
         private readonly GitService? _gitService;
         private readonly Func<string, string?>? _getProjectFolder;
+        private readonly Func<string, string, Task<bool>>? _onMerged;
 
-        public GitMergeTool(GitService? gitService, Func<string, string?>? getProjectFolder = null)
+        /// <param name="onMerged">Called with the project's name and the branch after a merge; true when the project's
+        /// changelog recorded it (TASK-216).</param>
+        public GitMergeTool(GitService? gitService, Func<string, string?>? getProjectFolder = null,
+            Func<string, string, Task<bool>>? onMerged = null)
         {
             _gitService = gitService;
             _getProjectFolder = getProjectFolder;
+            _onMerged = onMerged;
         }
 
         public override string Name => "git_merge";
@@ -131,6 +136,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                 sb.AppendLine($"- Commits merged: {canMerge.CommitsToMerge}");
                 sb.AppendLine();
                 sb.AppendLine($"Branch '{branchName}' has been merged into main.");
+                if (_onMerged != null && await _onMerged(projectName, branchName))
+                    sb.AppendLine("The feature is recorded in the project's CHANGELOG.md.");
                 sb.AppendLine();
                 sb.AppendLine("You can now delete the feature branch using the 'delete' action if it's no longer needed.");
 

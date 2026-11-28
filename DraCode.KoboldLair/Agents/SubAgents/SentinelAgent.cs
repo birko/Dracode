@@ -18,6 +18,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         private readonly GitService _gitService;
         private readonly Func<string, string?>? _getProjectFolder;
         private readonly string _projectsPath;
+        private readonly Func<string, string, Task<bool>>? _onMerged;
 
         protected override string SystemPrompt => GetSentinelSystemPrompt();
 
@@ -26,12 +27,14 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             GitService gitService,
             AgentOptions? options = null,
             Func<string, string?>? getProjectFolder = null,
-            string projectsPath = "./projects")
+            string projectsPath = "./projects",
+            Func<string, string, Task<bool>>? onMerged = null)
             : base(provider, options)
         {
             _gitService = gitService;
             _getProjectFolder = getProjectFolder;
             _projectsPath = projectsPath ?? "./projects";
+            _onMerged = onMerged;
             RebuildTools();
         }
 
@@ -58,7 +61,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
                 new GitStatusTool(_gitService, getFolder),
                 new GitDiffTool(_gitService, getFolder),
                 new GitCommitTool(_gitService, getFolder),
-                new GitMergeTool(_gitService, getFolder)
+                new GitMergeTool(_gitService, getFolder, _onMerged)
             };
             return tools;
         }

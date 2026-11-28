@@ -241,7 +241,7 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>A task's title: its first line, without its tag and dependency clause.</summary>
-        private static string Title(string text)
+        internal static string Title(string text)
         {
             var line = text.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
             line = DependsOn().Replace(LeadingTag().Replace(line, ""), "");

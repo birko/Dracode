@@ -311,6 +311,56 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
+        /// Records a merged feature branch in the CHANGELOG.md at the project's repository root (TASK-216, FEATURE-078 D12;
+        /// <see cref="ProjectChangelog"/>), and commits it when <see cref="Project.LifecycleCommits"/> says so. Only with the
+        /// lifecycle layer on, for a branch a feature owns, and while the repository is on <paramref name="baseBranch"/> (the
+        /// entry belongs there). Returns whether an entry was written; a failure is logged and the merge stands.
+        /// </summary>
+        public async Task<bool> RecordMergeInChangelogAsync(Project project, string branch, string baseBranch = "main")
+        {
+            if (!project.LifecycleEnabled)
+                return false;
+            try
+            {
+                var root = ResolveProjectFolder(project);
+                var specPath = project.Paths.Specification;
+                // KoboldLair's own folder for the project, where the features are kept (as the layer's refresh finds it)
+                var specFolder = !string.IsNullOrEmpty(specPath) ? Path.GetDirectoryName(Path.GetFullPath(specPath)) :
+                    !string.IsNullOrEmpty(project.Paths.Output) ? Path.GetFullPath(project.Paths.Output) : null;
+                if (string.IsNullOrEmpty(root) || specFolder == null)
+                    return false;
+                var spec = new Specification();
+                await SpecificationService.LoadFeaturesAsync(spec, specFolder);
+                var feature = spec.Features.FirstOrDefault(f => string.Equals(f.GitBranch, branch, StringComparison.OrdinalIgnoreCase));
+                if (feature == null)
+                    return false; // not a feature's branch
+                if (await _gitService.GetCurrentBranchAsync(root) is { } current && current != baseBranch)
+                {
+                    _logger.LogWarning("Changelog of {Name} not updated for {Branch}: the repository is on {Current}, not {Base}",
+                        project.Name, branch, current, baseBranch);
+                    return false;
+                }
+
+                var path = Path.Combine(root, "CHANGELOG.md");
+                var before = File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
+                var tasks = _taskRepository != null ? await _taskRepository.GetByProjectAsync(project.Id) : new List<TaskRecord>();
+                var after = ProjectChangelog.Add(before, feature, tasks);
+                if (after == before?.Replace("\r\n", "\n"))
+                    return false; // already recorded
+                await File.WriteAllTextAsync(path, after);
+                _logger.LogInformation("Changelog of {Name}: recorded feature {Feature}", project.Name, feature.Name);
+                if (project.LifecycleCommits && await _gitService.IsRepositoryAsync(root))
+                    await _gitService.CommitFilesAsync(root, $"docs: changelog for {feature.Name}", ["CHANGELOG.md"]);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not record branch {Branch} in the changelog of project {Name}", branch, project.Name);
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Assigns a Wyvern to a project for specification analysis.
         /// Uses project-specific provider/model settings for both Wyvern and Wyrm if configured.
         /// </summary>

@@ -1,6 +1,6 @@
 ---
 id: FEATURE-078
-generated: 2026-11-28 19:54
+generated: 2026-11-28 20:34
 ---
 
 # Project lifecycle discipline inside the KoboldLair pipeline — Status
@@ -21,7 +21,7 @@ generated: 2026-11-28 19:54
 
 ## Build progress
 
-23 / 25 tasks done.
+24 / 25 tasks done.
 
 - TASK-170 ask_human for the analyzer agent (Wyvern) — needs a project-level wait — done
 - TASK-201 A question climbs the agent hierarchy one way, and its answer returns down the same path — done
@@ -39,7 +39,7 @@ generated: 2026-11-28 19:54
 - TASK-213 A new project gets the full lifecycle layer; an imported one gets what it is missing — done
 - TASK-214 Dragon's interview records a decision ledger per feature — done
 - TASK-215 Wyrm records the project's conventions, vocabulary and hard-to-reverse choices — done
-- TASK-216 Merging a feature updates the project changelog — todo
+- TASK-216 Merging a feature updates the project changelog — done
 - TASK-217 The acceptance check runs checker agents on every task, cheapest first — done
 - TASK-218 A checker confirms a task built what was asked — done
 - TASK-219 A checker confirms a task follows the project's conventions — done
