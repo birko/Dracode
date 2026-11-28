@@ -163,6 +163,22 @@ test('Merge asks in the page, merges, and the branch leaves the list', async ({ 
   expect(needsYouCalls).toBeGreaterThan(before); // its ready-to-merge item leaves Needs you
 });
 
+// TASK-216: a merge that recorded its feature in the changelog says so
+test('a merge that recorded its feature in the changelog says so', async ({ page }) => {
+  const server: Server = {
+    branches: BRANCHES, repository: true, diffs: { 'feature/f1-login': LOGIN_DIFF }, diffRequests: [],
+    mergeAnswer: () => ({ status: 200, json: { merged: true, branch: 'feature/f1-login', mergeCommit: 'a1b2c3d4e5f6', deleted: true, changelog: true } }),
+  };
+  await serve(page, server);
+  await page.goto('/#/projects/p-1/git');
+  await branch(page, 'feature/f1-login').click();
+  await tab(page).locator('b-button.merge').click();
+  await tab(page).locator('b-button.merge-confirm').click();
+
+  await expect(tab(page).locator('.merged')).toHaveText(
+    'Merged feature/f1-login into main (a1b2c3d4); the branch was deleted. Its feature is recorded in CHANGELOG.md.');
+});
+
 test('Cancel leaves the branch unmerged', async ({ page }) => {
   const server: Server = { branches: BRANCHES, repository: true, diffs: { 'feature/f1-login': LOGIN_DIFF }, diffRequests: [],
     mergeAnswer: () => ({ status: 200, json: { merged: true } }) };

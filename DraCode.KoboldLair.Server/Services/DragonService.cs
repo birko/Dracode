@@ -638,7 +638,10 @@ namespace DraCode.KoboldLair.Server.Services
                     var folder = _projectService.CreateProjectFolder(name);
                     return Directory.Exists(folder) ? folder : null;
                 },
-                projectsPath: _projectsPath);
+                projectsPath: _projectsPath,
+                // A merged feature goes into the project's changelog (TASK-216)
+                onMerged: async (name, branch) => _projectService.FindProjectByName(name) is { } project
+                    && await _projectService.RecordMergeInChangelogAsync(project, branch));
 
             session.Warden = new WardenAgent(
                 ProviderFor("warden"),

@@ -702,8 +702,11 @@ KoboldLair manages git automatically throughout the project lifecycle:
    └→ Feature complete → notification persisted to notifications.json
    └→ Pushed to Dragon client (or on reconnect if offline)
 
-7. MERGE (user-initiated)     Dragon → Sentinel → git_merge tool
+7. MERGE (user-initiated)     Dragon → Sentinel → git_merge tool (or the Git tab, POST .../git/branches/{name}/merge)
    └→ User reviews via git_diff → merges via git_merge → deletes branch
+   └→ CHANGELOG (TASK-216, lifecycle layer on): ProjectService.RecordMergeInChangelogAsync records the feature owning
+      the branch under "## [Unreleased]" (ProjectChangelog: its built decisions or done tasks, "(in part)" while
+      work is open, fixes under "### Fixed"; a later merge rewrites the entry), committed when LifecycleCommits is on
 ```
 
 **External Projects**: For imported codebases (`IsExistingProject=true`), git operations target the external `SourcePath` (e.g., `C:\Source\MyApp\`) instead of the KoboldLair metadata folder. Worktrees are created under the external repo's `.worktrees/` directory.

@@ -69,6 +69,8 @@ public static class GitEndpoints
                         : Results.Conflict(new { error = "merge_failed", message = merge.ErrorMessage ?? "The merge did not go through.", conflicts = new List<string>() });
                 }
 
+                // The feature goes into the project's changelog (TASK-216)
+                var changelog = await projects.RecordMergeInChangelogAsync(project, branch, BaseBranch);
                 var deleted = await git.DeleteBranchAsync(folder, branch);
                 // Its "ready to merge" notification is done with: it leaves the bell and Needs you (TASK-147)
                 var ready = notifications.GetPendingNotifications(project.Name)
@@ -77,7 +79,7 @@ public static class GitEndpoints
                     .ToList();
                 if (ready.Count > 0)
                     notifications.MarkAsRead(project.Name, ready);
-                return Results.Ok(new { merged = true, branch, mergeCommit = merge.MergeCommitHash, deleted });
+                return Results.Ok(new { merged = true, branch, mergeCommit = merge.MergeCommitHash, deleted, changelog });
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 

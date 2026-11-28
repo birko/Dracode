@@ -233,6 +233,69 @@ public class GitEndpointsTests : IDisposable
             "the merged branch's ready-to-merge notification is read; the other stays");
     }
 
+    /// <summary>Gives the project a feature that owns <paramref name="branch"/>, with one done task (TASK-216).</summary>
+    private static async Task FeatureOwning(WebApplicationFactory<Program> factory, string projectId, string name, string branch)
+    {
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        var project = projects.GetProject(projectId)!;
+        var spec = new DraCode.KoboldLair.Models.Projects.Specification
+        {
+            Name = project.Name, FilePath = project.Paths.Specification, ProjectFolder = Path.GetDirectoryName(project.Paths.Specification)!
+        };
+        await SpecificationService.LoadFeaturesAsync(spec, spec.ProjectFolder);
+        var feature = new DraCode.KoboldLair.Models.Tasks.Feature { Name = name, Description = "People sign in", GitBranch = branch };
+        spec.WithFeatures(f => f.Add(feature));
+        await SpecificationService.PersistFeaturesAsync(spec);
+        await factory.Services.GetRequiredService<DraCode.KoboldLair.Data.Repositories.ITaskRepository>().AddTaskAsync(projectId, "web",
+            new DraCode.KoboldLair.Models.Tasks.TaskRecord
+            {
+                Id = Guid.NewGuid().ToString(), Task = "[web-1] Add the login form", FeatureId = feature.Id,
+                Status = DraCode.KoboldLair.Models.Tasks.TaskStatus.Done
+            });
+    }
+
+    [Fact]
+    public async Task Merging_a_features_branch_records_the_feature_in_the_changelog_on_main_and_commits_it()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = Token(factory, GitHubOwner);
+        var id = await CreateProject(client, token, "Shop");
+        var folder = SeedRepository(factory, id);
+        await FeatureOwning(factory, id, "Login", "feature/f1-login");
+
+        var response = await Merge(client, token, id, "feature/f1-login");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+            doc.RootElement.GetProperty("changelog").GetBoolean().Should().BeTrue();
+        Git(folder, "show", "main:CHANGELOG.md").Should().Contain("## [Unreleased]\n\n### Added\n\n- **Login**: People sign in\n  - Add the login form\n");
+        Git(folder, "log", "-1", "--format=%s", "main").Trim().Should().Be("docs: changelog for Login");
+        Git(folder, "status", "--porcelain", "CHANGELOG.md").Trim().Should().BeEmpty("the entry is committed on a project KoboldLair commits for");
+    }
+
+    [Fact]
+    public async Task A_branch_no_feature_owns_or_a_project_without_the_lifecycle_layer_gets_no_changelog_entry()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = Token(factory, GitHubOwner);
+        var id = await CreateProject(client, token, "Shop");
+        var folder = SeedRepository(factory, id);
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        await FeatureOwning(factory, id, "Greeting", "feature/f2-greeting");
+
+        (await Merge(client, token, id, "feature/f1-login")).StatusCode.Should().Be(HttpStatusCode.OK);
+        Git(folder, "log", "-1", "--format=%s", "main").Should().StartWith("Merge branch", "no feature owns this branch");
+        var changelog = Path.Combine(folder, "CHANGELOG.md");
+        var before = File.Exists(changelog) ? File.ReadAllText(changelog) : null;
+
+        await projects.SetLifecycleEnabledAsync(id, false);
+        (await projects.RecordMergeInChangelogAsync(projects.GetProject(id)!, "feature/f2-greeting")).Should().BeFalse("the layer is off");
+        (File.Exists(changelog) ? File.ReadAllText(changelog) : null).Should().Be(before);
+        before?.Should().NotContain("**Greeting**").And.NotContain("**Login**");
+    }
+
     [Fact]
     public async Task A_conflicting_branch_answers_409_with_the_files_and_leaves_the_repository_untouched()
     {
