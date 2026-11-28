@@ -35,6 +35,7 @@ namespace DraCode.KoboldLair.Data
                 ExecutionState = (int)project.ExecutionState,
                 VerificationStatus = (int)project.VerificationStatus,
                 LifecycleEnabled = project.LifecycleEnabled,
+                LifecycleCommits = project.LifecycleCommits,
                 ProjectCreatedAt = project.Timestamps.CreatedAt,
                 ProjectUpdatedAt = project.Timestamps.UpdatedAt,
                 AnalyzedAt = project.Timestamps.AnalyzedAt,
@@ -69,6 +70,7 @@ namespace DraCode.KoboldLair.Data
                 ExecutionState = (ProjectExecutionState)entity.ExecutionState,
                 VerificationStatus = (VerificationStatus)entity.VerificationStatus,
                 LifecycleEnabled = entity.LifecycleEnabled,
+                LifecycleCommits = entity.LifecycleCommits,
                 Timestamps = new ProjectTimestamps
                 {
                     CreatedAt = entity.ProjectCreatedAt,
@@ -108,6 +110,7 @@ namespace DraCode.KoboldLair.Data
             entity.ExecutionState = (int)project.ExecutionState;
             entity.VerificationStatus = (int)project.VerificationStatus;
             entity.LifecycleEnabled = project.LifecycleEnabled;
+            entity.LifecycleCommits = project.LifecycleCommits;
             entity.ProjectCreatedAt = project.Timestamps.CreatedAt;
             entity.ProjectUpdatedAt = project.Timestamps.UpdatedAt;
             entity.AnalyzedAt = project.Timestamps.AnalyzedAt;

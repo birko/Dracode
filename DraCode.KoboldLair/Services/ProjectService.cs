@@ -74,6 +74,9 @@ namespace DraCode.KoboldLair.Services
             _wyvernFactory = wyvernFactory;
             _logger = logger;
             _gitService = gitService;
+            // The layer follows the plan's rendering (TASK-213)
+            if (drakeFactory != null)
+                drakeFactory.AfterPlanRendered = RefreshLifecycleLayerAsync;
             _drakeFactory = drakeFactory;
             // Each Drake gets its project's Wyvern (TASK-225)
             if (drakeFactory != null && drakeFactory.WyvernForProject == null)
@@ -211,7 +214,8 @@ namespace DraCode.KoboldLair.Services
                     Output = projectFolder
                 },
                 Status = ProjectStatus.Prototype,
-                LifecycleEnabled = lifecycleEnabled
+                LifecycleEnabled = lifecycleEnabled,
+                LifecycleCommits = true // a project KoboldLair creates commits its lifecycle files (TASK-213)
             };
 
             // Enable the pipeline agents now, not only at the next startup (InitializeProjectConfigurationsAsync)
@@ -240,14 +244,68 @@ namespace DraCode.KoboldLair.Services
                 return false;
             project.LifecycleEnabled = enabled;
             await _repository.UpdateAsync(project);
-            // Switched on: its plan is rendered now, not only at the next save (TASK-212)
-            if (enabled && _drakeFactory != null)
+            // Switched on: its plan is rendered now, not only at the next save (TASK-212), and its layer added (TASK-213)
+            if (enabled)
             {
-                try { await _drakeFactory.RenderPlanAsync(project.Id); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Could not render the plan of project {Name}", project.Name); }
+                if (_drakeFactory != null)
+                {
+                    try { await _drakeFactory.RenderPlanAsync(project.Id); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Could not render the plan of project {Name}", project.Name); }
+                }
+                await RefreshLifecycleLayerAsync(project);
             }
             _logger.LogInformation("Lifecycle layer {State} for project {Name} ({Id})", enabled ? "on" : "off", project.Name, project.Id);
             return true;
+        }
+
+        /// <summary>Whether KoboldLair commits the project's lifecycle files (TASK-213). False when no project has that id.</summary>
+        public async Task<bool> SetLifecycleCommitsAsync(string projectId, bool commits)
+        {
+            var project = _repository.GetById(projectId);
+            if (project == null)
+                return false;
+            project.LifecycleCommits = commits;
+            await _repository.UpdateAsync(project);
+            return true;
+        }
+
+        /// <summary>
+        /// Brings the project's lifecycle layer up to date at its repository root (TASK-213, <see cref="ProjectLayer"/>):
+        /// seeds what is missing, re-renders the features and the guide's conventions block, and commits exactly the files
+        /// it wrote when the project's <see cref="Project.LifecycleCommits"/> says so. Nothing when the layer is off. A
+        /// failure is logged; the change that triggered it goes on.
+        /// </summary>
+        public async Task RefreshLifecycleLayerAsync(Project project)
+        {
+            if (!project.LifecycleEnabled)
+                return;
+            try
+            {
+                var root = ResolveProjectFolder(project);
+                var specPath = project.Paths.Specification;
+                // KoboldLair's own folder for the project: the specification's, or (an import before Dragon writes one) its output
+                var specFolder = !string.IsNullOrEmpty(specPath) ? Path.GetDirectoryName(Path.GetFullPath(specPath)) :
+                    !string.IsNullOrEmpty(project.Paths.Output) ? Path.GetFullPath(project.Paths.Output) : null;
+                if (string.IsNullOrEmpty(root) || specFolder == null)
+                    return;
+                var specification = !string.IsNullOrEmpty(specPath) && File.Exists(specPath) ? await File.ReadAllTextAsync(specPath) : null;
+                var spec = new Specification();
+                await SpecificationService.LoadFeaturesAsync(spec, specFolder);
+                var conventions = await ProjectConventions.LoadAsync(specFolder);
+                var sameFolder = string.Equals(Path.GetFullPath(root).TrimEnd('\\', '/'), specFolder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+                var plan = sameFolder ? "tasks/" : null; // an imported repository is not given a local path
+
+                var written = await ProjectLayer.ApplyAsync(root, project.Name, specification, spec.Features, conventions, plan);
+                if (written.Count == 0)
+                    return;
+                _logger.LogInformation("Lifecycle layer of {Name}: {Count} file(s) written in {Root}", project.Name, written.Count, root);
+                if (project.LifecycleCommits && await _gitService.IsRepositoryAsync(root))
+                    await _gitService.CommitFilesAsync(root, "docs: the lifecycle layer, by KoboldLair", written);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not refresh the lifecycle layer of project {Name}", project.Name);
+            }
         }
 
         /// <summary>

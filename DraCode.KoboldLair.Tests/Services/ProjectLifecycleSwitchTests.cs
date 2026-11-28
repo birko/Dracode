@@ -199,6 +199,8 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
 
         Directory.GetDirectories(Path.Combine(_dir, "shop", "tasks"), "EPIC-001-*").Should().ContainSingle("the layer is on (TASK-212)");
         File.ReadAllText(Path.Combine(_dir, "shop", "tasks", "README.md")).Should().Contain("Build the store");
+        File.Exists(Path.Combine(_dir, "shop", "AGENTS.md")).Should().BeTrue("the layer follows the plan's rendering (TASK-213)");
+        File.Exists(Path.Combine(_dir, "notes", "AGENTS.md")).Should().BeFalse();
         Directory.GetDirectories(Path.Combine(_dir, "notes", "tasks"), "EPIC-*").Should().BeEmpty("the layer is off");
 
         await _service.SetLifecycleEnabledAsync(off.Id, true);
@@ -212,6 +214,65 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
         File.ReadAllText(Path.Combine(_dir, "notes", "tasks", "README.md")).Should().Contain("| cancelled |");
     }
 
+    private static string Git(string folder, string args)
+    {
+        using var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", args)
+        { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
+        var output = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        return output;
+    }
+
+    private static void Repo(string folder)
+    {
+        Git(folder, "init -q -b main");
+        Git(folder, "config user.email t@example.com");
+        Git(folder, "config user.name t");
+        Git(folder, "add .");
+        Git(folder, "commit -qm base");
+    }
+
+    [Fact]
+    public async Task A_new_switched_on_project_gets_the_whole_layer_at_its_repository_root_committed()
+    {
+        var project = Register("cafe");
+        var folder = Path.Combine(_dir, "cafe");
+        File.WriteAllText(Path.Combine(folder, "specification.md"), "# Café\n\nPrints the menu.\n");
+        Repo(folder);
+
+        project.LifecycleCommits.Should().BeTrue("a new project commits its lifecycle files by default (TASK-213)");
+        await _service.RefreshLifecycleLayerAsync(project);
+
+        foreach (var file in new[] { "README.md", "AGENTS.md", "CHANGELOG.md", "docs/features/README.md" })
+            File.Exists(Path.Combine(folder, file)).Should().BeTrue(file);
+        Git(folder, "log --format=%s -1").Trim().Should().Be("docs: the lifecycle layer, by KoboldLair");
+        Git(folder, "status --porcelain").Should().BeEmpty("everything it wrote is committed");
+    }
+
+    [Fact]
+    public async Task An_imported_project_switched_on_gets_only_what_it_lacks_and_leaves_it_for_its_owner_to_commit()
+    {
+        var source = Path.Combine(_dir, "their-app");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "README.md"), "# Their app\n");
+        File.WriteAllText(Path.Combine(source, "app.py"), "print('hi')\n");
+        Repo(source);
+        var id = _service.RegisterExistingProject("their-app", source, "owner")!;
+        _projects.GetById(id)!.LifecycleCommits.Should().BeFalse("an imported repository is its owner's to commit");
+
+        (await _service.SetLifecycleEnabledAsync(id, true)).Should().BeTrue();
+
+        File.ReadAllText(Path.Combine(source, "README.md")).Should().Be("# Their app\n");
+        File.Exists(Path.Combine(source, "AGENTS.md")).Should().BeTrue();
+        File.Exists(Path.Combine(source, "CHANGELOG.md")).Should().BeTrue();
+        Git(source, "log --format=%s -1").Trim().Should().Be("base", "nothing is committed in an imported repository");
+        Git(source, "status --porcelain").Should().Contain("AGENTS.md").And.Contain("CHANGELOG.md");
+
+        (await _service.SetLifecycleCommitsAsync(id, true)).Should().BeTrue();
+        _projects.GetById(id)!.LifecycleCommits.Should().BeTrue();
+        (await _service.SetLifecycleCommitsAsync("no-such-project", true)).Should().BeFalse();
+    }
+
     [Fact]
     public async Task Wardens_tool_shows_and_switches_the_layer_for_the_persons_own_projects()
     {
@@ -220,12 +281,18 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
         var tool = new LifecycleLayerTool(
             nameOrId => _service.FindProjectByName(nameOrId) ?? _service.GetProject(nameOrId),
             (id, on) => _service.SetLifecycleEnabledAsync(id, on),
-            () => [(mine.Id, mine.Name)]);
+            () => [(mine.Id, mine.Name)],
+            (id, commits) => _service.SetLifecycleCommitsAsync(id, commits));
 
         (await tool.ExecuteAsync(_dir, new() { ["action"] = "status", ["project"] = "mine" })).Should().Contain("off");
         (await tool.ExecuteAsync(_dir, new() { ["action"] = "on", ["project"] = "mine" })).Should().Contain("on");
         _projects.GetById(mine.Id)!.LifecycleEnabled.Should().BeTrue();
         (await tool.ExecuteAsync(_dir, new() { ["action"] = "off", ["project"] = "theirs" })).Should().Contain("not found");
+        (await tool.ExecuteAsync(_dir, new() { ["action"] = "commits_off", ["project"] = "mine" })).Should().Contain("not commit");
+        _projects.GetById(mine.Id)!.LifecycleCommits.Should().BeFalse();
+        (await tool.ExecuteAsync(_dir, new() { ["action"] = "status", ["project"] = "mine" })).Should().Contain("does not commit");
+        (await tool.ExecuteAsync(_dir, new() { ["action"] = "commits_on", ["project"] = "mine" })).Should().Contain("commits");
+        _projects.GetById(mine.Id)!.LifecycleCommits.Should().BeTrue();
         _projects.GetById(theirs.Id)!.LifecycleEnabled.Should().BeTrue("another person's project is out of reach");
     }
 }

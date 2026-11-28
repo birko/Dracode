@@ -137,6 +137,17 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       Kobold's plan, else the task's saved plan (a parked task, orphan recovery, a run already ended; TASK-173)
     - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern.RefineTaskAsync (LLM-driven task refinement)
     - `WrongAgentType` → task reset for reassignment with different agent
+  - **The lifecycle layer at the repository root** (TASK-213, FEATURE-078 D4; layer on): `ProjectLayer` keeps it as the
+    lifecycle skills do, at `ProjectService.ResolveProjectFolder` (the project folder for a new project, `SourcePath` for
+    an imported one). `README.md`, `AGENTS.md` and `CHANGELOG.md` are seeded once when missing and then belong to the
+    project; only `AGENTS.md`'s `<!-- koboldlair:conventions -->` block is re-rendered from Wyrm's records (a guide
+    without the markers is left alone). `docs/features/` is rendered from the specification's features (one
+    `FEATURE-NNN-<name>/idea.md` each and an index; numbers in the `.koboldlair` marker), unless the repository has a
+    features folder of its own. An imported repository is never given a local path. `ProjectService.RefreshLifecycleLayerAsync`
+    runs on creation (Dragon, REST), when the layer is switched on, after each plan rendering (`DrakeFactory.AfterPlanRendered`)
+    and after Wyrm's records; it commits exactly the files it wrote (`GitService.CommitFilesAsync`, "docs: the lifecycle
+    layer, by KoboldLair") when `Project.LifecycleCommits` is on: on for a project KoboldLair creates, off for an imported
+    one, switched with `PATCH /lifecycle { commit }`, Warden's `lifecycle_layer commits_on|commits_off` and the Settings tab
   - **Rendered plan** (TASK-212, FEATURE-078 D2, D3, D31; lifecycle layer on): `ProjectPlanRenderer` writes the project's
     plan in the standard layout in its `tasks/` folder, beside the per-area lists Drake works from: `EPIC-001-<name>/`,
     one `STORY-NNN-<name>/` per specification feature ("Other work" for tasks with none), a `TASK-NNN-<title>.md` per task

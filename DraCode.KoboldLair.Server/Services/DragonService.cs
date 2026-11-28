@@ -750,7 +750,8 @@ namespace DraCode.KoboldLair.Server.Services
                 lifecycleLayerTool: new LifecycleLayerTool(
                     nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
                     (id, on) => _projectService.SetLifecycleEnabledAsync(id, on),
-                    () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()),
+                    () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
+                    (id, commits) => _projectService.SetLifecycleCommitsAsync(id, commits)),
                 cancelTaskTool: _drakeFactory != null
                     ? new CancelTaskTool(_drakeFactory, _projectService, () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList())
                     : null);
@@ -1597,6 +1598,7 @@ namespace DraCode.KoboldLair.Server.Services
                             // The person's answer to Sage's lifecycle question, if asked; else on (TASK-211, D5)
                             var lifecycle = await SpecificationService.ReadLifecycleChoiceAsync(projectFolder) ?? true;
                             var project = _projectService.RegisterProject(projectName, latestSpec, session.OwnerSub, lifecycle);
+                            await _projectService.RefreshLifecycleLayerAsync(project); // the layer, when on (TASK-213)
                             projectId = project.Id;
                             _logger.LogInformation("Auto-registered project: {Name} ({Id}, Owner: {Owner})", projectName, project.Id, session.OwnerSub);
                         }

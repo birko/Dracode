@@ -39,6 +39,9 @@ namespace DraCode.KoboldLair.Data.Entities
         /// <summary>The lifecycle layer switch (TASK-211); an older table gains the column, off for every row.</summary>
         public bool LifecycleEnabled { get; set; }
 
+        /// <summary>Whether KoboldLair commits its lifecycle files (TASK-213).</summary>
+        public bool LifecycleCommits { get; set; }
+
         // Timestamps - stored as columns for query efficiency
         public DateTime? ProjectCreatedAt { get; set; }
         public DateTime? ProjectUpdatedAt { get; set; }
@@ -77,6 +80,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.ExecutionState = ExecutionState;
             target.VerificationStatus = VerificationStatus;
             target.LifecycleEnabled = LifecycleEnabled;
+            target.LifecycleCommits = LifecycleCommits;
             target.ProjectCreatedAt = ProjectCreatedAt;
             target.ProjectUpdatedAt = ProjectUpdatedAt;
             target.AnalyzedAt = AnalyzedAt;

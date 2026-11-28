@@ -150,6 +150,10 @@ namespace DraCode.KoboldLair.Server.Services
                     Complexity = "Medium" 
                 };
 
+                // The guide's conventions block follows Wyrm's records (TASK-213)
+                if (project.LifecycleEnabled)
+                    await _projectService.RefreshLifecycleLayerAsync(project);
+
                 var path = Path.Combine(project.Paths.Output, "wyrm-recommendation.json");
                 await File.WriteAllTextAsync(path, JsonSerializer.Serialize(rec, new JsonSerializerOptions {
                     WriteIndented = true,

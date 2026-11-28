@@ -121,6 +121,10 @@ public class ResourceEndpointsTests : IDisposable
         var off = createdDoc.RootElement.GetProperty("id").GetString()!;
 
         (await Lifecycle(client, tokenA, on)).Should().BeTrue("a new project starts with the layer on (TASK-211)");
+        var onFolder = Path.GetDirectoryName(factory.Services.GetRequiredService<IProjectRepository>().GetById(on)!.Paths.Specification)!;
+        File.Exists(Path.Combine(onFolder, "AGENTS.md")).Should().BeTrue("a new switched-on project starts with the full layer (TASK-213)");
+        var offFolder = Path.GetDirectoryName(factory.Services.GetRequiredService<IProjectRepository>().GetById(off)!.Paths.Specification)!;
+        File.Exists(Path.Combine(offFolder, "AGENTS.md")).Should().BeFalse();
         (await Lifecycle(client, tokenA, off)).Should().BeFalse();
 
         var switched = await client.SendAsync(Authed(HttpMethod.Patch, $"/api/v1/projects/{off}/lifecycle", tokenA, new { enabled = true }));
@@ -130,8 +134,20 @@ public class ResourceEndpointsTests : IDisposable
         (await client.SendAsync(Authed(HttpMethod.Patch, $"/api/v1/projects/{off}/lifecycle", tokenB, new { enabled = false })))
             .StatusCode.Should().Be(HttpStatusCode.NotFound, "another owner's project");
         (await client.SendAsync(Authed(HttpMethod.Patch, $"/api/v1/projects/{off}/lifecycle", tokenA, new { })))
-            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "enabled is required");
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "enabled or commit is required");
         (await Lifecycle(client, tokenA, off)).Should().BeTrue();
+
+        // Whether KoboldLair commits its lifecycle files (TASK-213): on for a new project, switched apart from the layer
+        async Task<bool> Commits(string id)
+        {
+            using var doc = JsonDocument.Parse(await (await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}", tokenA))).Content.ReadAsStringAsync());
+            return doc.RootElement.GetProperty("lifecycleCommits").GetBoolean();
+        }
+        (await Commits(on)).Should().BeTrue();
+        (await client.SendAsync(Authed(HttpMethod.Patch, $"/api/v1/projects/{on}/lifecycle", tokenA, new { commit = false })))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Commits(on)).Should().BeFalse();
+        (await Lifecycle(client, tokenA, on)).Should().BeTrue("the layer itself stays on");
     }
 
     [Fact]

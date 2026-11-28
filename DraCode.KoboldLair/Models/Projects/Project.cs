@@ -74,6 +74,12 @@ namespace DraCode.KoboldLair.Models.Projects
         public bool LifecycleEnabled { get; set; }
 
         /// <summary>
+        /// Whether KoboldLair commits the lifecycle files it adds to the project's repository (TASK-213): on for a project it
+        /// creates, off for an imported one, whose owner reviews and commits them.
+        /// </summary>
+        public bool LifecycleCommits { get; set; }
+
+        /// <summary>
         /// When verification was started
         /// </summary>
         public DateTime? VerificationStartedAt { get; set; }
