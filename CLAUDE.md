@@ -229,7 +229,12 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `CommentChecker`, cost 30, `comment-check`): comments the change wrote that contradict the code (`stale`) or carry
     what already lives elsewhere — the code beside them, the task or specification, git history (`redundant`, naming
     where) — never for length, and not a "why" comment, API documentation or a licence header; read from the same change
-    material (`TaskMaterial.ChangeAsync`). The intent checker leaves comments to it
+    material (`TaskMaterial.ChangeAsync`). The intent checker leaves comments to it. Between correctness and comments, the
+    **conventions checker** (TASK-219, `ConventionsChecker`, cost 25, `conventions-check`): code the change wrote that
+    breaks one of the project's recorded conventions (`convention`) or goes against a recorded hard-to-reverse choice
+    (`decision`), each finding starting with the record's id; read from the active `CONV-n` / `DEC-n` records in the
+    project folder's `project-conventions.json` (TASK-215; vocabulary and retired records are not rules) and the change
+    material. A project with nothing recorded passes without a model call
   - **Lifecycle layer switch** (TASK-211, FEATURE-078 D5): `Project.LifecycleEnabled` (a `projects` column, added off to an
     older table). Off, a project behaves as before FEATURE-078: no checker agents (`TaskChecks` skipped), the last
     acceptance failure fails with a fix task instead of a person's card, and failures and monitor alerts file no fix task

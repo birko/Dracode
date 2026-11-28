@@ -3,7 +3,7 @@ id: TASK-219
 parent: STORY-053
 feature: FEATURE-078
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -29,7 +29,7 @@ Decisions: FEATURE-078 D8.
 
 ## Acceptance criteria
 
-- [ ] The checker reports each convention a change breaks, naming the convention
+- [x] The checker reports each convention a change breaks, naming the convention
 
 ## Out of scope
 
@@ -37,8 +37,33 @@ Decisions: FEATURE-078 D8.
 
 ## Human test plan
 
-- [ ] A change against a recorded convention is held with a finding naming it
+- [x] A change against a recorded convention is held with a finding naming it
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-219` — leave empty until then._
+Decided with the owner 2026-11-28 (recommended answers):
+- **Order:** cost 25, after correctness (20) and before comments (30): a bug outranks a rule.
+- **Records:** conventions (`CONV-n`) and hard-to-reverse choices (`DEC-n`); vocabulary is not a rule on code.
+
+Steps:
+1. Red: `ConventionsCheckerTests` — findings name their record; the material holds the active conventions and
+   choices, not terms or retired records; nothing recorded passes without a model call; order; no model cannot run.
+2. `Services/Checks/ConventionsChecker.cs`: `ConventionsChecker(providerFor, projectFolderFor)` reading
+   `ProjectConventions`, and `ConventionsCheckerAgent` (findings `convention` / `decision`, the record's id first).
+3. Program.cs registers it between correctness and comments, the project folder from the project repository.
+4. CLAUDE.md.
+
+## Notes
+
+- 2026-11-28: done. Full suite: 793 of 794 passed. The one failure, `SqliteJournalModeTests.On_the_rollback_journal_a_stale_pooled_handle_reads_an_existing_table_as_empty`
+  ("database is locked" after 30 s, alone too), comes from `birko-framework-44`'s uncommitted Birko SQLite connector
+  changes, which DraCode compiles against (Birko.Data.SQL.SqLite/Database/Connectors/SqLiteConnector.cs and the abstract
+  connectors); it passed on every run before them, and this change touches no SQLite code. Reported to them: intended,
+  Birko TASK-942 (not yet committed) fixes the very bug the test documents. On the rollback journal a read outside a
+  transaction that hits "no such table" retries on an unpooled connection, which waits out the busy timeout while the test
+  holds its lock. The test is to be updated once Birko commits: assert the read no longer answers empty (release the
+  lock and expect the rows, or keep it with a short busy timeout and expect SqliteException 5).
+- Human test, a scratch harness: a real Drake with the intent, correctness, conventions and comment checkers on the live
+  model, the project's records saying Python names are snake_case. A correct `formatPrice(cents)` passed intent and
+  correctness and was held by the conventions check: "CONV-1: Python function and variable names use snake_case … rename
+  it to format_price", citing prices.py line 4. The same code as `format_price` got 0 findings.
