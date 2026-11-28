@@ -87,15 +87,25 @@ Examples:
         /// </summary>
         /// <param name="specificationContent">Content of the specification file</param>
         /// <param name="crossProjectContext">Optional cross-project learning context</param>
+        /// <param name="recordsSection">
+        /// The project's lasting records and how to update them (TASK-215, <c>ProjectConventions.PromptSection</c>), for a
+        /// project with the lifecycle layer; null asks for none.
+        /// </param>
         /// <returns>JSON string with Wyrm recommendations</returns>
-        public async Task<string> AnalyzeSpecificationAsync(string specificationContent, string? crossProjectContext = null)
+        public async Task<string> AnalyzeSpecificationAsync(string specificationContent, string? crossProjectContext = null,
+            string? recordsSection = null)
         {
+            var records = recordsSection == null ? "" : "\n" + recordsSection;
+            var recordsFormat = recordsSection == null ? "" :
+                ",\n  \"Records\": [{\"id\": \"CONV-1 for an existing record, null for a new one\", \"kind\": \"convention | term | decision\", " +
+                "\"text\": \"the rule, the term and its meaning, or the choice and what it constrains\", \"source\": \"the specification line, word for word\"}],\n" +
+                "  \"RetiredRecords\": [{\"id\": \"an existing record's id\", \"reason\": \"why the specification no longer supports it\"}]";
             var prompt = $@"Analyze this project specification and return your recommendations as JSON.
 
 ## SPECIFICATION:
 
 {specificationContent}
-{crossProjectContext ?? ""}
+{crossProjectContext ?? ""}{records}
 
 ## OUTPUT FORMAT (JSON only):
 
@@ -111,7 +121,7 @@ Examples:
   ""Constraints"": [""every explicit constraint or restriction from the spec - e.g. No external runtime dependencies, No CSS frameworks""],
   ""OutOfScope"": [""features explicitly marked as out of scope or future work""],
   ""VerificationSteps"": [],
-  ""Notes"": ""any additional observations""
+  ""Notes"": ""any additional observations""{recordsFormat}
 }}
 
 ## CRITICAL RULES:
