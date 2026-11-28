@@ -103,11 +103,16 @@ namespace DraCode.KoboldLair.Server.Services
                 // GAP 2 FIX: Build cross-project insights context
                 var crossProjectContext = await BuildCrossProjectContextAsync(project.Id);
 
+                // The project's lasting records, for Wyrm to update, when the project uses the lifecycle layer (TASK-215, TASK-211)
+                var recordsSection = project.LifecycleEnabled
+                    ? ProjectConventions.PromptSection(await ProjectConventions.LoadAsync(project.Paths.Output))
+                    : null;
+
                 // Try to parse Wyrm's response
                 WyrmRecommendation? rec = null;
                 try
                 {
-                    var jsonText = await wyrmAgent.AnalyzeSpecificationAsync(spec, crossProjectContext);
+                    var jsonText = await wyrmAgent.AnalyzeSpecificationAsync(spec, crossProjectContext, recordsSection);
                     rec = JsonSerializer.Deserialize<WyrmRecommendation>(jsonText, new JsonSerializerOptions
                     {
                         PropertyNameCaseInsensitive = true
@@ -117,6 +122,16 @@ namespace DraCode.KoboldLair.Server.Services
                     {
                         rec.ProjectId = project.Id;
                         rec.ProjectName = project.Name;
+                        if (project.LifecycleEnabled &&
+                            await ProjectConventions.ApplyAsync(project.Paths.Output, spec, rec, DateTime.UtcNow) is { } records)
+                            _logger.LogInformation("[Wyrm] {ProjectName}: {Active} active project record(s), {Retired} retired",
+                                project.Name, records.Entries.Count(e => e.Status == ProjectConventions.Active),
+                                records.Entries.Count(e => e.Status == ProjectConventions.Retired));
+                        else
+                        {
+                            rec.Records = null; // a project without the layer keeps no records (TASK-211)
+                            rec.RetiredRecords = null;
+                        }
                     }
                 }
                 catch (Exception ex)

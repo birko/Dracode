@@ -74,5 +74,36 @@ namespace DraCode.KoboldLair.Models.Agents
         /// Additional notes from Wyrm's analysis
         /// </summary>
         public string Notes { get; set; } = "";
+
+        /// <summary>
+        /// The project's lasting records as this analysis sees them (TASK-215, FEATURE-078 D7): conventions, vocabulary and
+        /// hard-to-reverse choices, each quoting its specification line. Asked for only on a project with the lifecycle
+        /// layer; merged into <c>project-conventions.json</c> (<see cref="Services.ProjectConventions"/>), not kept here.
+        /// </summary>
+        public List<ProjectRecordDraft>? Records { get; set; }
+
+        /// <summary>Earlier records the specification no longer supports, each with the reason (TASK-215).</summary>
+        public List<RetiredRecord>? RetiredRecords { get; set; }
+    }
+
+    /// <summary>One record as Wyrm returns it: an earlier record's id, or none for a new one.</summary>
+    public class ProjectRecordDraft
+    {
+        public string? Id { get; set; }
+
+        /// <summary><c>convention</c>, <c>term</c> or <c>decision</c>.</summary>
+        public string Kind { get; set; } = "";
+
+        public string Text { get; set; } = "";
+
+        /// <summary>The specification line it came from, quoted.</summary>
+        public string Source { get; set; } = "";
+    }
+
+    /// <summary>An earlier record Wyrm retires, and why.</summary>
+    public class RetiredRecord
+    {
+        public string Id { get; set; } = "";
+        public string Reason { get; set; } = "";
     }
 }

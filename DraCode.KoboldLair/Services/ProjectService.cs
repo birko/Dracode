@@ -937,6 +937,7 @@ namespace DraCode.KoboldLair.Services
             TryDelete(Path.Combine(projectFolder, "notifications.json"), "notifications");
             TryDelete(Path.Combine(projectFolder, "specification.features.json"), "features");
             // Keep specification.md — user wants to preserve the spec and restart processing
+            // Keep project-conventions.json and conventions.md: Wyrm's lasting records, updated by the next analysis (TASK-215)
 
             // Optionally clear workspace
             var workspacePath = Path.Combine(projectFolder, "workspace");

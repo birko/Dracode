@@ -59,6 +59,13 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - Dragon Council: SageAgent (specs/features/delete), SeekerAgent (import), SentinelAgent (git status/diff/commit/merge), WardenAgent (config/task details/progress/workspace/retry/delete)
 - **Wyrm (Pre-Analysis)**: Reads specs, provides recommendations → creates `wyrm-recommendation.json` with languages, agent types, tech stack, complexity
   - WyrmRecommendation also includes `Constraints` (explicit spec restrictions) and `OutOfScope` (features explicitly excluded from scope)
+  - **Lasting project records** (TASK-215, FEATURE-078 D7; only with the lifecycle layer, TASK-211): Wyrm is given the
+    project's records (`ProjectConventions.PromptSection`) and returns `Records` (conventions, vocabulary terms,
+    hard-to-reverse choices, each quoting its specification line) and `RetiredRecords` (id + reason).
+    `ProjectConventions.Merge` keeps a record by id or by kind and text, adds new ones (`CONV-n`, `TERM-n`, `DEC-n`), retires
+    one only with a reason and never deletes; a record left out stays, and one whose quote is not in the specification is
+    dropped. Saved as `project-conventions.json` (what the conventions checker, TASK-219, reads) with `conventions.md`
+    rendered from it; kept out of `wyrm-recommendation.json`, and kept by a project reset
   - **WyrmProcessingService** (60s): Monitors New projects, runs Wyrm pre-analysis, transitions to WyrmAssigned
 - **Wyvern**: Reads specs + Wyrm recommendations, breaks into tasks → creates `{area}-tasks.md` files, persists `analysis.json`
   - WyvernAnalysis includes `Constraints`, `OutOfScope`, and `RequirementsCoverage` (maps spec requirements to task IDs)
@@ -534,6 +541,8 @@ The projects path is configurable via `appsettings.json` under `KoboldLair`:
         specification.md              # Project specification
         specification.features.json   # Features + version metadata (wrapped format)
         wyrm-recommendation.json      # Wyrm pre-analysis recommendations
+        project-conventions.json      # Wyrm's lasting records: conventions, vocabulary, hard choices (TASK-215)
+        conventions.md                # The same, rendered for people
         analysis.md                   # Wyvern analysis report (human-readable)
         analysis.json                 # Wyvern analysis (machine-readable, persisted)
         tasks/                        # Task files subdirectory
