@@ -308,7 +308,10 @@ namespace DraCode.KoboldLair.Factories
 
             // The project's lifecycle layer switch, read live so turning it on or off reaches a running Drake (TASK-211)
             if (!string.IsNullOrEmpty(projectId) && _projectRepository is { } projects)
+            {
                 drake.LifecycleEnabled = () => projects.GetById(projectId)?.LifecycleEnabled ?? false;
+                drake.OnTasksSaved = () => RenderPlanAsync(projectId);
+            }
 
             // The project's Wyvern, with its saved analysis and Wyrm's recommendation (TASK-225): Kobolds' constraints and
             // structure, escalation refinement and feature status all read it through the Drake
@@ -568,6 +571,7 @@ namespace DraCode.KoboldLair.Factories
                 tracker.UpdateTask(task, TaskStatus.Unassigned);
                 tracker.ClearError(task);
                 await tracker.SaveToFileAsync(filePath);
+                await RenderPlanQuietlyAsync(projectId); // the plan follows a change made outside a Drake (TASK-212)
                 break;
             }
             if (_taskRepository != null && await _taskRepository.GetByIdAsync(taskId) is { } row
@@ -784,6 +788,45 @@ namespace DraCode.KoboldLair.Factories
             return was;
         }
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> PlanLocks = new();
+
+        /// <summary>
+        /// Renders a project's plan in the lifecycle layout (TASK-212, <see cref="ProjectPlanRenderer"/>) from its area task
+        /// files and its specification's features, when its lifecycle layer is on. One rendering of a project at a time.
+        /// </summary>
+        /// <summary><see cref="RenderPlanAsync"/>, its failure logged rather than failing the change that triggered it.</summary>
+        private async Task RenderPlanQuietlyAsync(string projectId)
+        {
+            try { await RenderPlanAsync(projectId); }
+            catch (Exception ex) { _loggerFactory?.CreateLogger<DrakeFactory>().LogWarning(ex, "Could not render the plan of project {ProjectId}", projectId); }
+        }
+
+        public async Task RenderPlanAsync(string projectId)
+        {
+            var project = _projectRepository?.GetById(projectId);
+            if (project is not { LifecycleEnabled: true } || project.Paths.TaskFiles.Count == 0)
+                return;
+            var gate = PlanLocks.GetOrAdd(projectId, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
+            try
+            {
+                var tasks = new List<(string Area, TaskRecord Task)>();
+                foreach (var (area, file) in project.Paths.TaskFiles)
+                {
+                    var tracker = new TaskTracker();
+                    tracker.LoadFromFile(file);
+                    tasks.AddRange(tracker.GetAllTasks().Select(t => (area, t)));
+                }
+                var spec = new Models.Projects.Specification();
+                var specFolder = Path.GetDirectoryName(project.Paths.Specification ?? "") ?? "";
+                await SpecificationService.LoadFeaturesAsync(spec, specFolder);
+                // The project folder holds tasks/ (the area files' folder)
+                var projectFolder = Path.GetDirectoryName(Path.GetDirectoryName(project.Paths.TaskFiles.Values.First())!)!;
+                await ProjectPlanRenderer.RenderAsync(projectFolder, project.Name, spec.Features, tasks);
+            }
+            finally { gate.Release(); }
+        }
+
         /// <summary>
         /// Cancels a task wherever it lives (TASK-210), like <see cref="RetryFailedTaskAsync"/>: through the project's Drake
         /// that holds it, else in its task file, else only in the task store.
@@ -813,6 +856,7 @@ namespace DraCode.KoboldLair.Factories
                 tracker.UpdateTask(task, TaskStatus.Cancelled);
                 tracker.SetError(task, message);
                 await tracker.SaveToFileAsync(filePath);
+                await RenderPlanQuietlyAsync(project.Id); // the plan follows a change made outside a Drake (TASK-212)
                 if (_taskRepository != null)
                 {
                     // The message first: SetErrorAsync also marks a row Failed
@@ -865,6 +909,7 @@ namespace DraCode.KoboldLair.Factories
                 tracker.UpdateTask(task, TaskStatus.Unassigned);
                 tracker.ClearError(task);
                 await tracker.SaveToFileAsync(filePath);
+                await RenderPlanQuietlyAsync(project.Id); // the plan follows a change made outside a Drake (TASK-212)
                 if (_taskRepository != null)
                 {
                     await _taskRepository.ClearErrorAsync(taskId);
@@ -916,6 +961,7 @@ namespace DraCode.KoboldLair.Factories
                 var previous = task.Priority;
                 tracker.SetPriority(task, priority);
                 await tracker.SaveToFileAsync(filePath);
+                await RenderPlanQuietlyAsync(project.Id); // the plan follows a change made outside a Drake (TASK-212)
                 await SetStoredPriorityAsync(taskId, priority);
                 return new(TaskPriorityOutcome.Set, task, previous);
             }

@@ -240,6 +240,12 @@ namespace DraCode.KoboldLair.Services
                 return false;
             project.LifecycleEnabled = enabled;
             await _repository.UpdateAsync(project);
+            // Switched on: its plan is rendered now, not only at the next save (TASK-212)
+            if (enabled && _drakeFactory != null)
+            {
+                try { await _drakeFactory.RenderPlanAsync(project.Id); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Could not render the plan of project {Name}", project.Name); }
+            }
             _logger.LogInformation("Lifecycle layer {State} for project {Name} ({Id})", enabled ? "on" : "off", project.Name, project.Id);
             return true;
         }
