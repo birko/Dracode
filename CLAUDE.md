@@ -69,6 +69,15 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **WyrmProcessingService** (60s): Monitors New projects, runs Wyrm pre-analysis, transitions to WyrmAssigned
 - **Wyvern**: Reads specs + Wyrm recommendations, breaks into tasks → creates `{area}-tasks.md` files, persists `analysis.json`
   - WyvernAnalysis includes `Constraints`, `OutOfScope`, and `RequirementsCoverage` (maps spec requirements to task IDs)
+  - **Decision ledger** (TASK-214, FEATURE-078 D6; lifecycle layer on): each feature keeps `Feature.Decisions`
+    (`FeatureLedger`: D1…, proposed / approved / deferred / changed / removed, the person's reason, Dragon's
+    recommendation, an append-only history), saved in the features sidecar. Dragon has Sage record each choice of the
+    interview with `manage_feature add_decision` (recommendation required) and only the person's verdict with `decide`
+    (reason required). Wyvern's prompt (`Wyvern.FeaturesSection`) builds only approved and changed decisions and names the
+    rest as not to build; a feature with nothing decided to build stays Ready. A Draft/Ready feature with a proposed
+    decision holds the analysis and re-analysis (`ProjectService.FeaturesAwaitDecisionsAsync`). Rendered as
+    `docs/features/FEATURE-NNN-*/decisions.md` by the lifecycle layer, carried by `GET /projects/{id}/features`
+    (`decisions`) and shown in the Spec tab
   - **Requirements traceability**: Every spec requirement must map to at least one task
   - **Rich task descriptions**: Task descriptions must include acceptance criteria, target files, and public API signatures
   - **Task granularity guidelines**: Avoids shared dump files, splits large integration tasks

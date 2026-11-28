@@ -115,6 +115,16 @@ namespace DraCode.KoboldLair.Server.Services
                 _logger.LogInformation("⏭️ Skipping reanalysis for project {ProjectName} - Wyvern disabled", project.Name);
             }
 
+            // A feature whose decisions the person has not made yet holds the re-analysis too (TASK-214)
+            var awaitingDecisions = new List<Project>();
+            foreach (var project in projectsWithModifiedSpecs)
+                if (await _projectService.FeaturesAwaitDecisionsAsync(project.Id))
+                {
+                    _logger.LogDebug("Skipping reanalysis for {ProjectName} - a feature waits on the person's decisions", project.Name);
+                    awaitingDecisions.Add(project);
+                }
+            projectsWithModifiedSpecs = projectsWithModifiedSpecs.Except(awaitingDecisions).ToList();
+
             if (projectsWithModifiedSpecs.Count > 0)
             {
                 _logger.LogInformation("🔄 Reanalyzing {Count} modified project(s) (max {Max} concurrent)", projectsWithModifiedSpecs.Count, MaxConcurrentProjects);

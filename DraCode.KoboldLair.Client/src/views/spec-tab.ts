@@ -21,7 +21,21 @@ export interface FeatureView {
   description: string;
   priority: string;
   status: string;
+  /** The feature's decision ledger (TASK-214); empty when the feature is built whole. */
+  decisions?: FeatureDecisionView[];
 }
+
+export interface FeatureDecisionView {
+  id: string;
+  text: string;
+  state: 'proposed' | 'approved' | 'deferred' | 'changed' | 'removed';
+  reason?: string | null;
+  recommendation?: string | null;
+}
+
+const DECISION_VARIANT: Record<string, string> = {
+  proposed: 'warning', approved: 'success', changed: 'info', deferred: 'neutral', removed: 'neutral',
+};
 
 type SpecState =
   | { kind: 'loading' }
@@ -78,6 +92,13 @@ export class SpecTab extends KoboldComponent {
       .feature-name { font-weight: var(--b-font-weight-bold, 700); overflow-wrap: anywhere; }
       .feature-desc { margin: var(--b-space-xs, 0.25rem) 0 0; font-size: var(--b-text-sm, 0.8125rem); color: var(--b-text-secondary); overflow-wrap: anywhere; }
       .empty { color: var(--b-text-secondary); }
+      .decisions { list-style: none; margin: var(--b-space-sm, 0.5rem) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-space-xs, 0.25rem); }
+      .decision { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-space-xs, 0.25rem) var(--b-space-sm, 0.5rem); font-size: var(--b-text-sm, 0.8125rem); min-width: 0; }
+      .decision-id { font-family: var(--b-font-mono, ui-monospace, monospace); color: var(--b-text-secondary); }
+      .decision-text { overflow-wrap: anywhere; }
+      .decision[data-state="removed"] .decision-text, .decision[data-state="deferred"] .decision-text { color: var(--b-text-secondary); }
+      .decision[data-state="removed"] .decision-text { text-decoration: line-through; }
+      .decision-why { flex-basis: 100%; color: var(--b-text-secondary); overflow-wrap: anywhere; }
     `;
   }
 
@@ -127,6 +148,24 @@ export class SpecTab extends KoboldComponent {
     `;
   }
 
+  /** The ledger (TASK-214): each decision with its state, and the person's reason or, while proposed, Dragon's recommendation. */
+  private renderDecisions(decisions: FeatureDecisionView[]): string {
+    if (decisions.length === 0) return '';
+    const items = decisions.map((d) => {
+      const why = d.state === 'proposed'
+        ? (d.recommendation ? `Recommended: ${d.recommendation}` : 'Waiting on your decision')
+        : (d.reason ?? '');
+      return `
+        <li class="decision" data-decision-id="${escapeHtml(d.id)}" data-state="${escapeHtml(d.state)}">
+          <span class="decision-id">${escapeHtml(d.id)}</span>
+          <span class="decision-text">${escapeHtml(d.text)}</span>
+          <b-badge variant="${DECISION_VARIANT[d.state] ?? 'neutral'}">${escapeHtml(d.state)}</b-badge>
+          ${why ? `<span class="decision-why">${escapeHtml(why)}</span>` : ''}
+        </li>`;
+    }).join('');
+    return `<ul class="decisions" aria-label="Decisions">${items}</ul>`;
+  }
+
   private renderFeature(f: FeatureView): string {
     return `
       <li class="feature" data-feature-id="${escapeHtml(f.id)}">
@@ -136,6 +175,7 @@ export class SpecTab extends KoboldComponent {
           <b-badge variant="neutral">${escapeHtml(f.priority)}</b-badge>
         </div>
         ${f.description ? `<p class="feature-desc">${escapeHtml(f.description)}</p>` : ''}
+        ${this.renderDecisions(f.decisions ?? [])}
       </li>
     `;
   }

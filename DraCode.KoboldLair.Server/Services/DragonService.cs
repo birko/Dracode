@@ -606,7 +606,13 @@ namespace DraCode.KoboldLair.Server.Services
                 projectsPath: _projectsPath,
                 onProjectLoaded: projectFolder => OnProjectLoadedAsync(session, projectFolder),
                 getActiveProjectName: () => GetActiveProjectName(session),
-                eventService: _specEventService);
+                eventService: _specEventService,
+                lifecycleFor: spec => ProjectOf(spec)?.LifecycleEnabled ?? false,
+                onLedgerChanged: async spec =>
+                {
+                    if (ProjectOf(spec) is { } project)
+                        await _projectService.RefreshLifecycleLayerAsync(project);
+                });
 
             session.Seeker = new SeekerAgent(
                 ProviderFor("seeker"),
@@ -807,6 +813,10 @@ namespace DraCode.KoboldLair.Server.Services
         private static string Sanitized(string name) =>
             string.Join("_", name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries))
                 .Trim().Replace(" ", "-").ToLowerInvariant();
+
+        /// <summary>The project a specification Sage holds belongs to (TASK-214).</summary>
+        private Project? ProjectOf(Specification spec) =>
+            _projectService.GetProjectBySpecificationPath(spec.FilePath) ?? _projectService.FindProjectByName(spec.Name);
 
         /// <summary>
         /// Gets the active project name from the session's current project folder.

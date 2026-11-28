@@ -104,6 +104,8 @@ namespace DraCode.KoboldLair.Services
                 kept.Add(dir);
                 index.AppendLine($"| [{id}]({dir}/idea.md) | {feature.Name.Replace("|", "\\|")} | {feature.Status} |");
                 await write($"docs/features/{dir}/idea.md", Idea(id, feature));
+                if (feature.Decisions.Count > 0)
+                    await write($"docs/features/{dir}/decisions.md", Decisions(id, feature));
             }
             if (features.Count == 0) index.AppendLine("| — | No features yet | |");
             await write("docs/features/README.md", index.ToString());
@@ -145,6 +147,41 @@ namespace DraCode.KoboldLair.Services
                 text.AppendLine("## User stories");
                 text.AppendLine();
                 foreach (var s in feature.UserStories) text.AppendLine($"- {s}");
+            }
+            return text.ToString();
+        }
+
+        /// <summary>The feature's decision ledger as the lifecycle skills keep it (TASK-214): a table of current forms, then the history.</summary>
+        private static string Decisions(string id, Feature feature)
+        {
+            static string Cell(string? text) => (text ?? "").Replace("|", "\\|").Replace("\n", " ");
+            static string State(FeatureDecisionState state) => state.ToString().ToLowerInvariant();
+            var text = new StringBuilder();
+            text.AppendLine("---");
+            text.AppendLine($"id: {id}");
+            text.AppendLine("---");
+            text.AppendLine(Notice);
+            text.AppendLine();
+            text.AppendLine($"# {feature.Name}: decisions");
+            text.AppendLine();
+            text.AppendLine("Only approved and changed decisions are built.");
+            text.AppendLine();
+            text.AppendLine("| # | Decision | State | Why |");
+            text.AppendLine("|---|----------|-------|-----|");
+            foreach (var d in feature.Decisions)
+            {
+                var why = d.State == FeatureDecisionState.Proposed ? (d.Recommendation is { } r ? $"recommended: {r}" : "") : d.Reason;
+                text.AppendLine($"| {d.Id} | {Cell(d.Text)} | {State(d.State)} | {Cell(why)} |");
+            }
+            var history = feature.Decisions.SelectMany(d => d.History.Select(h => (d.Id, h))).OrderBy(x => x.h.At).ToList();
+            if (history.Count > 0)
+            {
+                text.AppendLine();
+                text.AppendLine("## History");
+                text.AppendLine();
+                foreach (var (decisionId, h) in history)
+                    text.AppendLine($"- {h.At:yyyy-MM-dd} {decisionId}: {State(h.From)} → {State(h.To)} — {h.Reason}" +
+                                    (h.FormerText != null ? $" (was: {h.FormerText})" : ""));
             }
             return text.ToString();
         }

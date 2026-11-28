@@ -93,4 +93,27 @@ public class ProjectLayerTests : IDisposable
         Read("AGENTS.md").Should().Contain("KoboldLair keeps the plan").And.NotContain(":/").And.NotContain(":\\");
         Read("README.md").Should().Contain("KoboldLair keeps its plan");
     }
+
+    [Fact]
+    public async Task A_feature_with_a_decision_ledger_gets_its_decisions_md_with_the_history()
+    {
+        var at = new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
+        var ordering = new Feature { Id = "f-1", Name = "Ordering", Description = "Customers order dishes" };
+        FeatureLedger.Add(ordering, "Pay by card", "approve: customers expect it", at);
+        FeatureLedger.Add(ordering, "Loyalty points", "defer: not for the launch", at);
+        FeatureLedger.Add(ordering, "Gift cards", "remove", at);
+        FeatureLedger.Decide(ordering, "D1", "changed", "card and phone", at, newText: "Pay by card or phone");
+        FeatureLedger.Decide(ordering, "D2", "deferred", "after the launch", at);
+
+        var written = await ProjectLayer.ApplyAsync(_root, "Café menu", Spec, [ordering, Menu], Records(), "tasks/");
+
+        written.Should().Contain("docs/features/FEATURE-001-ordering/decisions.md")
+            .And.NotContain("docs/features/FEATURE-002-menu-display/decisions.md", "a feature with no ledger has no decisions file");
+        Read("docs/features/FEATURE-001-ordering/decisions.md").Should()
+            .Contain("| D1 | Pay by card or phone | changed | card and phone |")
+            .And.Contain("| D2 | Loyalty points | deferred | after the launch |")
+            .And.Contain("| D3 | Gift cards | proposed | recommended: remove |")
+            .And.Contain("D1: proposed → changed — card and phone (was: Pay by card)")
+            .And.Contain("Do not edit");
+    }
 }

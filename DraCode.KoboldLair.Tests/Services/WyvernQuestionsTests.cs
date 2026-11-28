@@ -327,4 +327,48 @@ public class WyvernQuestionsTests : IAsyncLifetime
         _model.Requests.Last().Should().Contain("A: sqlite");
         Project(id).Status.Should().Be(ProjectStatus.Analyzed);
     }
+
+    [Fact]
+    public async Task A_feature_with_undecided_decisions_holds_the_analysis_and_once_decided_only_the_approved_is_planned()
+    {
+        var (projects, _, _) = await ServerAsync();
+        var id = NewProject(projects);
+        var specPath = Project(id).Paths.Specification;
+        var spec = new Specification { Name = "p", FilePath = specPath, ProjectFolder = Path.GetDirectoryName(specPath)! };
+        var greeting = new Feature { Name = "Greeting", Description = "Greets the user", Status = FeatureStatus.Ready, SpecificationId = spec.Id };
+        FeatureLedger.Add(greeting, "Greet by name", "approve: it is the point", DateTime.UtcNow);
+        FeatureLedger.Add(greeting, "Greet in Klingon", "remove: nobody asked", DateTime.UtcNow);
+        spec.WithFeatures(f => f.Add(greeting));
+        await SpecificationService.PersistFeaturesAsync(spec);
+
+        (await projects.AnalysisWaitsOnPersonAsync(id)).Should().BeTrue("the person has not decided the feature yet");
+
+        FeatureLedger.Decide(greeting, "D1", "approved", "yes", DateTime.UtcNow);
+        FeatureLedger.Decide(greeting, "D2", "removed", "out of scope", DateTime.UtcNow);
+        await SpecificationService.PersistFeaturesAsync(spec);
+        (await projects.AnalysisWaitsOnPersonAsync(id)).Should().BeFalse();
+
+        _model.Replies.Enqueue(Tasks.Replace("\"questions\":[{\"question\":\"Asked again?\",\"options\":[\"yes\",\"no\"],\"recommended\":\"no\",\"recommendedBecause\":\"already answered\"}],", ""));
+        await projects.AnalyzeProjectAsync(id);
+
+        _model.Requests[0].Should().Contain("Build only these decisions").And.Contain("- D1: Greet by name")
+            .And.Contain("- D2: Greet in Klingon (removed: out of scope)");
+    }
+
+    [Fact]
+    public async Task Without_the_lifecycle_layer_a_features_ledger_holds_nothing()
+    {
+        var (projects, _, _) = await ServerAsync();
+        var id = NewProject(projects);
+        var project = Project(id);
+        project.LifecycleEnabled = false;
+        _repo.Update(project);
+        var spec = new Specification { Name = "p", FilePath = project.Paths.Specification, ProjectFolder = Path.GetDirectoryName(project.Paths.Specification)! };
+        var greeting = new Feature { Name = "Greeting", Status = FeatureStatus.Ready };
+        FeatureLedger.Add(greeting, "Greet by name", null, DateTime.UtcNow);
+        spec.WithFeatures(f => f.Add(greeting));
+        await SpecificationService.PersistFeaturesAsync(spec);
+
+        (await projects.AnalysisWaitsOnPersonAsync(id)).Should().BeFalse();
+    }
 }

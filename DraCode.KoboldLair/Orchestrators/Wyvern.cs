@@ -27,6 +27,57 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>Database the created tasks are written to (TASK-091); set by WyvernFactory. Null = files only.</summary>
         public ITaskRepository? TaskRepository { get; set; }
 
+        /// <summary>
+        /// Whether the project uses the lifecycle layer (TASK-214): then a feature with a decision ledger is built only as far
+        /// as its approved and changed decisions. Asked live, so a switch applies to the next analysis; set by
+        /// <see cref="Factories.WyvernFactory"/>. Unset means off.
+        /// </summary>
+        public Func<bool>? LifecycleEnabled { get; set; }
+
+        /// <summary>
+        /// The analysis prompt's "New Features to Implement" section (TASK-214, FEATURE-078 D6). With the layer on, a feature
+        /// with a decision ledger lists the decisions to build (approved, changed) and those not to (proposed, deferred,
+        /// removed), and one with none to build is named only as not to be built yet; a feature with no ledger, or the layer
+        /// off, is built whole.
+        /// </summary>
+        public static string FeaturesSection(IReadOnlyList<Feature> features, bool lifecycleOn)
+        {
+            var text = new System.Text.StringBuilder();
+            text.Append("\n\n## New Features to Implement:\n\n");
+            var undecided = new List<Feature>();
+            foreach (var feature in features)
+            {
+                var build = lifecycleOn ? FeatureLedger.Buildable(feature) : null;
+                if (build is { Count: 0 })
+                {
+                    undecided.Add(feature);
+                    continue;
+                }
+                text.Append($"### {feature.Name} (id: {feature.Id}, Priority: {feature.Priority})\n");
+                text.Append($"{feature.Description}\n\n");
+                if (build == null)
+                    continue;
+                text.Append("Build only these decisions of this feature:\n");
+                foreach (var d in build)
+                    text.Append($"- {d.Id}: {d.Text}\n");
+                var skip = feature.Decisions.Except(build).ToList();
+                if (skip.Count > 0)
+                {
+                    text.Append("Do NOT build these (not decided, deferred or removed):\n");
+                    foreach (var d in skip)
+                        text.Append($"- {d.Id}: {d.Text} ({d.State.ToString().ToLowerInvariant()}{(d.Reason is { } r ? $": {r}" : "")})\n");
+                }
+                text.Append('\n');
+            }
+            if (undecided.Count > 0)
+            {
+                text.Append("## Features not decided yet (do NOT build any part of them now, even where the specification describes them):\n");
+                foreach (var feature in undecided)
+                    text.Append($"- {feature.Name}\n");
+            }
+            return text.ToString();
+        }
+
         /// <summary>Project id the task rows carry; set by WyvernFactory together with <see cref="TaskRepository"/>.</summary>
         public string? ProjectId { get; set; }
 
@@ -595,15 +646,12 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             // Build enhanced prompt with features and Wyrm recommendations
             var prompt = specContent;
             
+            var lifecycleOn = LifecycleEnabled?.Invoke() ?? false;
             if (newFeatures.Any())
-            {
-                prompt += "\n\n## New Features to Implement:\n\n";
-                foreach (var feature in newFeatures)
-                {
-                    prompt += $"### {feature.Name} (id: {feature.Id}, Priority: {feature.Priority})\n";
-                    prompt += $"{feature.Description}\n\n";
-                }
-            }
+                prompt += FeaturesSection(newFeatures, lifecycleOn);
+            // A feature with a ledger and nothing decided to build waits, Ready, for its decisions (TASK-214)
+            if (lifecycleOn)
+                newFeatures = newFeatures.Where(f => FeatureLedger.Buildable(f) is not { Count: 0 }).ToList();
 
             // On re-analysis, show the work already planned so the model adds only what the new features need
             var existingTasks = LoadExistingTaskSummaries(_outputPath);

@@ -425,7 +425,16 @@ public static class ResourceEndpoints
         f.Name,
         f.Description,
         f.Priority,
-        status = f.Status.ToString()
+        status = f.Status.ToString(),
+        // The feature's decision ledger (TASK-214): current form, state, the person's reason or Dragon's recommendation
+        decisions = f.Decisions.Select(d => new
+        {
+            d.Id,
+            d.Text,
+            state = d.State.ToString().ToLowerInvariant(),
+            d.Reason,
+            d.Recommendation
+        })
     };
 
     /// <param name="siblings">The project's tasks, to see a cancelled dependency (TASK-210); null skips that.</param>

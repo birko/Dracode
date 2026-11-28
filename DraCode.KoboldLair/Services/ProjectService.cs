@@ -72,6 +72,8 @@ namespace DraCode.KoboldLair.Services
             _planRepository = planRepository;
             _repository = repository;
             _wyvernFactory = wyvernFactory;
+            // Wyvern builds a feature only as far as its decided ledger on a switched-on project (TASK-214)
+            _wyvernFactory.ProjectLifecycle ??= id => _repository.GetById(id)?.LifecycleEnabled ?? false;
             _logger = logger;
             _gitService = gitService;
             // The layer follows the plan's rendering (TASK-213)
@@ -485,10 +487,30 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         /// <summary>
         /// Whether the project's analysis waits on a person: one of the analyzer's questions is still open (TASK-170). The
-        /// analysis service leaves such a project until it is answered.
+        /// analysis service leaves such a project until it is answered. On a project with the lifecycle layer, a feature not yet
+        /// analysed whose ledger still holds a proposed decision holds it too (TASK-214): the person decides before it is planned.
         /// </summary>
-        public Task<bool> AnalysisWaitsOnPersonAsync(string projectId) =>
-            _drakeFactory?.ProjectWaitsOnPersonAsync(projectId) ?? Task.FromResult(false);
+        public async Task<bool> AnalysisWaitsOnPersonAsync(string projectId)
+        {
+            if (_drakeFactory != null && await _drakeFactory.ProjectWaitsOnPersonAsync(projectId))
+                return true;
+            return await FeaturesAwaitDecisionsAsync(projectId);
+        }
+
+        /// <summary>Whether a switched-on project has a Draft or Ready feature with an undecided decision (TASK-214).</summary>
+        public async Task<bool> FeaturesAwaitDecisionsAsync(string projectId)
+        {
+            var project = _repository.GetById(projectId);
+            if (project is not { LifecycleEnabled: true } || string.IsNullOrEmpty(project.Paths.Specification))
+                return false;
+            var folder = Path.GetDirectoryName(Path.GetFullPath(project.Paths.Specification));
+            if (folder == null || !Directory.Exists(folder))
+                return false;
+            var spec = new Specification { Name = project.Name, FilePath = project.Paths.Specification };
+            await SpecificationService.LoadFeaturesAsync(spec, folder);
+            return spec.Features.Any(f => f.Status is FeatureStatus.Draft or FeatureStatus.Ready
+                                          && f.Decisions.Any(d => d.State == FeatureDecisionState.Proposed));
+        }
 
         public async Task<WyvernAnalysis> AnalyzeProjectAsync(string projectId)
         {
