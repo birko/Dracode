@@ -137,6 +137,15 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       Kobold's plan, else the task's saved plan (a parked task, orphan recovery, a run already ended; TASK-173)
     - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern.RefineTaskAsync (LLM-driven task refinement)
     - `WrongAgentType` → task reset for reassignment with different agent
+  - **Rendered plan** (TASK-212, FEATURE-078 D2, D3, D31; lifecycle layer on): `ProjectPlanRenderer` writes the project's
+    plan in the standard layout in its `tasks/` folder, beside the per-area lists Drake works from: `EPIC-001-<name>/`,
+    one `STORY-NNN-<name>/` per specification feature ("Other work" for tasks with none), a `TASK-NNN-<title>.md` per task
+    (lifecycle state, blocked flag, priority, dependencies as TASK numbers, tag, area, acceptance criteria from the
+    task's "Acceptance criteria:" clause, a human test plan "Not written yet"), and a `README.md` dashboard. Numbers and
+    file names are fixed the first time and kept in `.plan-ids.json`. One-way: every file says not to edit it, a file
+    left in the rendered folders is removed, and every task scan reads only top-level `*-tasks.md`. Rendered by
+    `DrakeFactory.RenderPlanAsync` after each Drake save (`Drake.OnTasksSaved`), after a change made without a Drake
+    (retry, cancel, priority, an overturn), and when the layer is switched on
   - **Task states** (TASK-210, FEATURE-078 D1): every view names a task in the lifecycle vocabulary
     (`TaskLifecycle.State`): to do (Unassigned, BlockedByFailure), in progress (NotInitialized, Working,
     AwaitingHumanDecision), verify (`Verify`, 7), done, failed (kept beside them), cancelled (`Cancelled`, 8). Blocked is
@@ -250,7 +259,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Lifecycle layer switch** (TASK-211, FEATURE-078 D5): `Project.LifecycleEnabled` (a `projects` column, added off to an
     older table). Off, a project behaves as before FEATURE-078: no checker agents (`TaskChecks` skipped), the last
     acceptance failure fails with a fix task instead of a person's card, and failures and monitor alerts file no fix task
-    (`Drake.FileFixTaskAsync` returns null except for kind `acceptance`). The acceptance check's own promise checks keep
+    (`Drake.FileFixTaskAsync` returns null except for kind `acceptance`), and no plan is rendered. The acceptance check's own promise checks keep
     their global setting; the question chain (D27) and bug fixes apply everywhere. Each Drake asks the project live
     (`Drake.LifecycleEnabled`, set by `DrakeFactory`; unset means on). A project Dragon creates is on or off by the
     person's answer: Dragon asks before Sage creates the specification, `manage_specification` create refuses without
@@ -564,6 +573,8 @@ The projects path is configurable via `appsettings.json` under `KoboldLair`:
         analysis.json                 # Wyvern analysis (machine-readable, persisted)
         tasks/                        # Task files subdirectory
             {area}-tasks.md           # Task files (e.g., backend-tasks.md)
+            EPIC-001-{name}/          # The plan rendered in the lifecycle layout, read-only (TASK-212, lifecycle layer on)
+            README.md, .plan-ids.json # Its dashboard and its fixed numbers
         workspace/                    # Generated code output
         kobold-plans/                 # Implementation plans
             {plan-filename}-plan.json # Machine-readable plan

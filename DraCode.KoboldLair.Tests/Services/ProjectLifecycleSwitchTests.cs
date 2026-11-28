@@ -176,6 +176,43 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_switched_on_projects_plan_is_rendered_when_its_tasks_are_saved_and_when_it_is_switched_on()
+    {
+        var on = Register("shop");
+        var off = Register("notes", lifecycle: false);
+        foreach (var project in new[] { on, off })
+        {
+            var file = Path.Combine(_dir, project.Name, "tasks", "api-tasks.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            var seed = new TaskTracker();
+            seed.AddTask("[api-1] Build the store");
+            seed.SaveToFile(file);
+            project.Paths.TaskFiles["api"] = file;
+            await _projects.UpdateAsync(project);
+        }
+        var shop = _drakes.CreateDrake(Path.Combine(_dir, "shop", "tasks", "api-tasks.md"), "shop-api", projectId: on.Id);
+        var notes = _drakes.CreateDrake(Path.Combine(_dir, "notes", "tasks", "api-tasks.md"), "notes-api", projectId: off.Id);
+
+        shop.GetAllTasks()[0].Status.Should().Be(TaskStatus.Unassigned);
+        await shop.SaveTasksToFileAsync();
+        await notes.SaveTasksToFileAsync();
+
+        Directory.GetDirectories(Path.Combine(_dir, "shop", "tasks"), "EPIC-001-*").Should().ContainSingle("the layer is on (TASK-212)");
+        File.ReadAllText(Path.Combine(_dir, "shop", "tasks", "README.md")).Should().Contain("Build the store");
+        Directory.GetDirectories(Path.Combine(_dir, "notes", "tasks"), "EPIC-*").Should().BeEmpty("the layer is off");
+
+        await _service.SetLifecycleEnabledAsync(off.Id, true);
+        Directory.GetDirectories(Path.Combine(_dir, "notes", "tasks"), "EPIC-001-*").Should().ContainSingle("switched on, rendered at once");
+
+        // A change made with no Drake holding the task (here a cancel through its task file) renders the plan too
+        _drakes.RemoveAllDrakesForProject(off.Id);
+        var task = new TaskTracker();
+        task.LoadFromFile(off.Paths.TaskFiles["api"]);
+        (await _drakes.CancelTaskAsync(_projects.GetById(off.Id)!, task.GetAllTasks()[0].Id, "not needed")).Outcome.Should().Be(TaskCancelOutcome.Cancelled);
+        File.ReadAllText(Path.Combine(_dir, "notes", "tasks", "README.md")).Should().Contain("| cancelled |");
+    }
+
+    [Fact]
     public async Task Wardens_tool_shows_and_switches_the_layer_for_the_persons_own_projects()
     {
         var mine = Register("mine", lifecycle: false);

@@ -2930,6 +2930,12 @@ namespace DraCode.KoboldLair.Orchestrators
 
         private bool LifecycleOn => LifecycleEnabled?.Invoke() ?? true;
 
+        /// <summary>
+        /// Called after each save of the task file (TASK-212): the factory re-renders the project's plan in the lifecycle
+        /// layout. Its failure is logged and never stops the Drake.
+        /// </summary>
+        public Func<Task>? OnTasksSaved { get; set; }
+
         public async Task<AskHumanOutcome> AskHumanAsync(TaskRecord task, AskHumanQuestion question)
         {
             if (_pendingDecisions == null)
@@ -3907,6 +3913,12 @@ namespace DraCode.KoboldLair.Orchestrators
 
             await _taskTracker.SaveToFileAsync(_outputMarkdownPath, "Drake Task Report");
             await _wal.CheckpointAsync();
+
+            if (OnTasksSaved != null)
+            {
+                try { await OnTasksSaved(); }
+                catch (Exception ex) { _logger?.LogWarning(ex, "Could not render the project's plan after saving {Path}", _outputMarkdownPath); }
+            }
         }
 
         /// <summary>
