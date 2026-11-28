@@ -72,5 +72,11 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// Provides concrete usage examples for implementation
         /// </summary>
         public List<string> UserStories { get; set; } = new();
+
+        /// <summary>
+        /// The feature's decision ledger (TASK-214, FEATURE-078 D6; <see cref="FeatureLedger"/>): on a project with the
+        /// lifecycle layer, only its approved and changed decisions are built. Empty: the whole feature is built.
+        /// </summary>
+        public List<FeatureDecision> Decisions { get; set; } = new();
     }
 }

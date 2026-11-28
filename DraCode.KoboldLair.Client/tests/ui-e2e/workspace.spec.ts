@@ -166,6 +166,32 @@ test('a list right after a paragraph line stays one tight list, and a code block
   expect(await specBody(page).locator('pre code').evaluate((el) => el.textContent)).toBe('first line\nsecond line\n');
 });
 
+// TASK-214: a feature's decision ledger, each decision with its state and why
+test('the Spec tab shows a feature\'s decisions with their state and the reason or recommendation', async ({ page }) => {
+  const errors = collectErrors(page);
+  await serveProject(page, {
+    features: [{
+      id: 'f-1', name: 'Ordering', description: 'Customers order', priority: 'high', status: 'Ready',
+      decisions: [
+        { id: 'D1', text: 'Pay by card', state: 'approved', reason: 'the owner wants it', recommendation: 'approve' },
+        { id: 'D2', text: 'Gift cards', state: 'removed', reason: 'out of budget' },
+        { id: 'D3', text: 'Loyalty points', state: 'proposed', recommendation: 'defer: not for the launch' },
+      ],
+    }, { id: 'f-2', name: 'Menu', description: 'Shows the menu', priority: 'medium', status: 'Draft', decisions: [] }],
+  });
+  await page.goto('/#/projects/p-1/spec');
+
+  const decisions = specTab(page).locator('.feature', { hasText: 'Ordering' }).locator('.decision');
+  await expect(decisions).toHaveCount(3);
+  await expect(decisions.nth(0)).toContainText('Pay by card');
+  await expect(decisions.nth(0)).toContainText('approved');
+  await expect(decisions.nth(0)).toContainText('the owner wants it');
+  await expect(decisions.nth(1).locator('.decision-text')).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(decisions.nth(2)).toContainText('Recommended: defer: not for the launch');
+  await expect(specTab(page).locator('.feature', { hasText: 'Menu' }).locator('.decisions')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('a spec with no content and no features says so', async ({ page }) => {
   await serveProject(page, { spec: '', features: [] });
   await page.goto('/#/projects/p-1/spec');

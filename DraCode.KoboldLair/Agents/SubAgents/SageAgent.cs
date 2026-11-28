@@ -24,6 +24,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         private readonly Func<string, Task<string?>>? _onProjectLoaded;
         private readonly Func<string?>? _getActiveProjectName;
         private readonly SpecificationEventService? _eventService;
+        private readonly Func<Specification, bool>? _lifecycleFor;
+        private readonly Func<Specification, Task>? _onLedgerChanged;
 
         protected override string SystemPrompt => GetSageSystemPrompt();
 
@@ -37,7 +39,9 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             string projectsPath = "./projects",
             Func<string, Task<string?>>? onProjectLoaded = null,
             Func<string?>? getActiveProjectName = null,
-            SpecificationEventService? eventService = null)
+            SpecificationEventService? eventService = null,
+            Func<Specification, bool>? lifecycleFor = null,
+            Func<Specification, Task>? onLedgerChanged = null)
             : base(provider, options)
         {
             _projectsPath = projectsPath ?? "./projects";
@@ -48,6 +52,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             _onProjectLoaded = onProjectLoaded;
             _getActiveProjectName = getActiveProjectName;
             _eventService = eventService;
+            _lifecycleFor = lifecycleFor;
+            _onLedgerChanged = onLedgerChanged;
             RebuildTools();
         }
 
@@ -56,7 +62,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             var tools = new List<Tool>
             {
                 new SpecificationManagementTool(_specifications, _onSpecificationUpdated, _getProjectFolder, _projectsPath, _onProjectLoaded, eventService: _eventService),
-                new FeatureManagementTool(_specifications, _eventService),
+                new FeatureManagementTool(_specifications, _eventService, _lifecycleFor, _onLedgerChanged),
                 new DeleteFeatureTool(_specifications, _eventService),
                 new ProcessFeaturesTool(_specifications, _onSpecificationUpdated),
                 new SpecificationHistoryTool(_specifications),
@@ -82,7 +88,7 @@ Your role is to manage project specifications and features. You are a specialist
 
 ## Tools Available:
 - **manage_specification**: Create/update/load specifications (actions: list, load, create, update)
-- **manage_feature**: Manage features (actions: list, create, update)
+- **manage_feature**: Manage features (actions: list, create, update, add_decision, decide)
 - **delete_feature**: Delete a Draft feature from a specification (requires confirmation)
 - **process_features**: Manage feature processing workflow (actions: list, promote, update_spec)
 - **view_specification_history**: View specification version history
@@ -121,6 +127,12 @@ Before approving any specification, ensure it covers ALL of the following. If an
 3. **Promote** to Ready with `process_features` action:'promote' + feature_names → Mark as **Ready** ✅
 4. **Trigger** analysis with `process_features` action:'update_spec' → Wyvern processes Ready features
 5. Features can only be updated while in **Draft** status
+
+### Decision Ledger (only on a project with the lifecycle layer):
+1. Each choice the interview raises about a feature (what it does, what it leaves out, which option) is recorded with `manage_feature` action:'add_decision', one plain sentence, with your recommended verdict and why
+2. Put each proposed decision to the user with your recommendation; record only the user's verdict with action:'decide' (approved, deferred, changed with its new form, or removed) and the user's reason. Never decide for the user, and never record a verdict the user did not give
+3. Only approved and changed decisions are built; a feature whose decisions are all undecided, deferred or removed waits. A decision is never deleted: a rejected one is removed
+4. On a project without the layer, a feature is built whole and has no ledger
 
 ### Feature Status Lifecycle:
 - **Draft** 📝: Newly created, can be modified, NOT processed by Wyvern

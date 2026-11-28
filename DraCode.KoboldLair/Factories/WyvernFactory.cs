@@ -70,6 +70,9 @@ namespace DraCode.KoboldLair.Factories
         /// <summary>A project's decisions, for its overseer's <c>project_decisions</c> tool (TASK-204); null leaves the tool out.</summary>
         public Func<string, Task<IReadOnlyList<Models.Tasks.PendingDecision>>>? ProjectDecisions { get; set; }
 
+        /// <summary>Whether a project uses the lifecycle layer, by id (TASK-214); set by the project service.</summary>
+        public Func<string, bool>? ProjectLifecycle { get; set; }
+
         public Wyvern CreateWyvern(
             string projectName,
             string specificationPath,
@@ -154,7 +157,8 @@ namespace DraCode.KoboldLair.Factories
                 )
                 {
                     TaskRepository = _taskRepository,
-                    ProjectId = projectId
+                    ProjectId = projectId,
+                    LifecycleEnabled = projectId != null && ProjectLifecycle is { } lifecycle ? () => lifecycle(projectId) : null
                 };
 
                 _Wyverns[projectName] = wyvern;
