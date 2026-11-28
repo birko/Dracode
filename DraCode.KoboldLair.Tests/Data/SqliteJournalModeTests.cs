@@ -118,30 +118,34 @@ public class SqliteJournalModeTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task On_the_rollback_journal_a_stale_pooled_handle_reads_an_existing_table_as_empty()
+    public async Task On_the_rollback_journal_a_stale_pooled_handle_waits_for_the_table_instead_of_reading_it_as_empty()
     {
-        // Asked for explicitly: since Birko TASK-941 plain PasswordSettings get WAL too. Off WAL (an explicit DELETE, or a
-        // file where WAL cannot take) the read still answers empty; Birko TASK-942 tracks that.
+        // Asked for explicitly: since Birko TASK-941 plain PasswordSettings get WAL too. Off WAL the stale handle answered
+        // "no such table", read as empty; since Birko TASK-942 the read runs again on a fresh connection, which waits for
+        // the write lock and then sees the table (TASK-232)
         var dbPath = NewDbPath("rollback");
         var settings = new SqLiteSettings(_dir, Path.GetFileName(dbPath)) { JournalMode = "DELETE" };
         var repository = new AsyncSqLiteModelRepository<PendingDecisionEntity>();
         repository.SetSettings(settings);
         var connector = (SqLiteConnector)DataBase.GetConnector<SqLiteConnector>(settings);
 
-        List<PendingDecisionEntity> rows;
-        using (await ArrangeStaleReadAsync(connector, settings, dbPath, async () =>
-               {
-                   await repository.CreateSchemaAsync();
-                   await repository.ReadAsync(filter: e => e.ProjectId == "none", orderBy: null, limit: null, offset: null);
-               }))
+        var stale = await ArrangeStaleReadAsync(connector, settings, dbPath, async () =>
         {
-            rows = (await repository.ReadAsync(filter: e => e.ProjectId == "proj-1", orderBy: null, limit: null, offset: null)).ToList();
-        }
+            await repository.CreateSchemaAsync();
+            await repository.ReadAsync(filter: e => e.ProjectId == "none", orderBy: null, limit: null, offset: null);
+        });
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var read = Task.Run(async () =>
+            (await repository.ReadAsync(filter: e => e.ProjectId == "proj-1", orderBy: null, limit: null, offset: null)).ToList());
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        read.IsCompleted.Should().BeFalse("while the write lock is held the read waits rather than answer empty");
+        stale.Dispose();
+
+        var rows = await read;
 
         JournalMode(dbPath).Should().Be("delete");
-        rows.Should().BeEmpty("the stale handle cannot see the table while the write lock is held, and a missing table reads as empty");
-        (await repository.ReadAsync(filter: e => e.ProjectId == "proj-1", orderBy: null, limit: null, offset: null))
-            .Should().ContainSingle("once the lock is released the same read finds the row");
+        rows.Should().ContainSingle("released, the lock lets the read see the table and its row").Which.TaskId.Should().Be("task-1");
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), "it waited for the lock, not the whole busy timeout");
     }
 
     [Fact]

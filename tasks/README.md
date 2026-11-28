@@ -1,6 +1,6 @@
 # Tasks — DraCode
 
-_Generated 2026-11-28 15:06. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-11-28 16:16. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
@@ -11,7 +11,7 @@ _Generated 2026-11-28 15:06. Run `/tasks triage` to refresh. **Do not hand-edit*
 | in-progress  | 7                  | 12                 | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 8                  | 154                 |
+| done         | 1                  | 8                  | 155                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
 `todo` by priority: 9× P1 · 39× P2 · 19× P3.
@@ -199,7 +199,7 @@ _None_
   - STORY-035 Reusable ConsensusService abstraction — planned (0/0 done)
   - STORY-036 Diverse-panel consensus (heterogeneous agents) — planned (0/0 done)
   - STORY-037 Retrofit EPIC-010 voting integrations onto the shared mechanism — planned (0/0 done)
-- **EPIC-018 Adopt Birko framework upstreams** — in-progress (12/29 tasks done)
+- **EPIC-018 Adopt Birko framework upstreams** — in-progress (13/30 tasks done)
   - STORY-038 Adopt the Birko security / OAuth upstreams — in-progress (2/4 done)
     - [x] [TASK-108](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-108-move-github-refresh-onto-birko-oauth-server.md) GitHub sign-in sessions are lost on every server restart — move refresh onto the Birko OAuth server · FEATURE-019
     - [x] [TASK-109](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-109-use-birko-oauth-server-stores.md) Use the framework OAuth server stores; delete SqliteOAuthStores and InMemoryOAuthStores · FEATURE-019
@@ -212,7 +212,7 @@ _None_
     - ~~[TASK-115](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-115-replace-hand-rolled-widgets-with-birko-web.md) Replace hand-rolled widgets and helpers with Birko.Web ones~~ · FEATURE-026
     - ~~[TASK-116](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-116-adopt-birko-web-core-upstreams.md) Adopt WsClient.request and the runtime-config loader from Birko.Web.Core; delete the local copies~~ · FEATURE-026
     - [ ] [TASK-117](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-117-archive-stale-birko-web-docs.md) Archive the two stale Birko.Web docs (investigation report, shell fixes)
-  - STORY-040 Adopt the Birko KoboldLair upstreams (agent runtime, data, server plumbing) — in-progress (7/20 done)
+  - STORY-040 Adopt the Birko KoboldLair upstreams (agent runtime, data, server plumbing) — in-progress (8/21 done)
     - [x] [TASK-125](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-125-rebuild-kobold-loop-on-birko-agent-hooks.md) Rebuild Kobold step detection on Birko Agent hooks; delete the loop fork and the tool-wrapping
     - [x] [TASK-126](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-126-use-birko-orchestration-plan-model.md) Use Birko.AI.Orchestration's plan model, analyzer and dispatcher; migrate stored plan statuses
     - [x] [TASK-127](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-127-use-birko-sql-event-store.md) Use the framework SQL event store; delete SqlEventStoreRepository and DomainEventEntity
@@ -229,6 +229,7 @@ _None_
     - [ ] [TASK-133](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-133-use-birko-conversation-checkpoints.md) Use Birko conversation checkpoints; fix restored turns reading back empty
     - [ ] [TASK-136](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-136-use-birko-background-jobs-hosting.md) Use Birko.BackgroundJobs hosting and registration; delete the two hosted-service bridges
     - [ ] [TASK-137](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-137-use-birko-websocket-command-router.md) Use the Birko command router for Dragon commands; keep the handlers
+    - [x] [TASK-232](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-232-stale-handle-test-follows-birko-task-942.md) The stale-handle test follows Birko TASK-942: a read waits for the table instead of answering empty
     - [ ] [TASK-124](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-124-export-birko-telemetry.md) ServiceDefaults does not export Birko's traces and metrics
     - [ ] [TASK-138](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-138-use-birko-sse-result.md) Stream run events with the Birko SSE result
     - [ ] [TASK-139](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-139-use-birko-ownership-check.md) Use the Birko owner-or-admin check; delete ApiOwnership
