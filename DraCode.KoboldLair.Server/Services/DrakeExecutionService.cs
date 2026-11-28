@@ -494,7 +494,8 @@ namespace DraCode.KoboldLair.Server.Services
                 }
 
                 var tasks = tracker.GetAllTasks();
-                return tasks.Count > 0 && tasks.All(t => t.Status == TaskStatus.Done);
+                // A cancelled task won't be done (TASK-210), so it finishes its area like a done one
+                return tasks.Count > 0 && tasks.All(t => t.Status is TaskStatus.Done or TaskStatus.Cancelled);
             }
             catch (Exception ex)
             {
@@ -510,7 +511,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// </summary>
         public static bool HasTasksNeedingADrake(IEnumerable<TaskRecord> tasks) =>
             tasks.Any(t => t.Status is TaskStatus.NotInitialized or TaskStatus.Working or TaskStatus.Failed
-                or TaskStatus.AwaitingHumanDecision);
+                || TaskLifecycle.IsParked(t.Status));
 
         /// <summary>
         /// Checks if all unassigned tasks in an area are blocked by unfulfilled dependencies.
@@ -686,7 +687,7 @@ namespace DraCode.KoboldLair.Server.Services
                     {
                         var tasks = tracker.GetAllTasks();
                         totalTasks += tasks.Count;
-                        doneTasks += tasks.Count(t => t.Status == TaskStatus.Done);
+                        doneTasks += tasks.Count(t => t.Status is TaskStatus.Done or TaskStatus.Cancelled); // TASK-210
                     }
                 }
                 catch (Exception ex)

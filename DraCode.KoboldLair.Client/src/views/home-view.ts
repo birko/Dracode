@@ -62,9 +62,11 @@ const STATUS_GROUPS: Array<{ id: string; label: string; statuses: string[]; colo
   { id: 'done', label: 'Done', statuses: ['Done'], color: 'var(--b-color-success)' },
   { id: 'working', label: 'Working', statuses: ['Working', 'NotInitialized'], color: 'var(--b-color-primary)' },
   { id: 'waiting', label: 'Waiting on you', statuses: ['AwaitingHumanDecision'], color: 'var(--b-color-warning)' },
+  { id: 'verify', label: 'Verify', statuses: ['Verify'], color: 'var(--b-color-info, var(--b-color-primary))' }, // TASK-210
   { id: 'todo', label: 'To do', statuses: ['Unassigned'], color: 'var(--b-text-muted)' },
   { id: 'blocked', label: 'Blocked', statuses: ['BlockedByFailure'], color: 'var(--b-text-secondary)' },
   { id: 'failed', label: 'Failed', statuses: ['Failed'], color: 'var(--b-color-danger)' },
+  { id: 'cancelled', label: 'Cancelled', statuses: ['Cancelled'], color: 'var(--b-border)' }, // TASK-210
 ];
 
 type HomeState =

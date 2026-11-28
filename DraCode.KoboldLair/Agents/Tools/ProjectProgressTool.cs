@@ -97,12 +97,10 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 // Overall stats
                 var total = tasks.Count;
-                var done = tasks.Count(t => t.Status == TaskStatus.Done);
-                var failed = tasks.Count(t => t.Status == TaskStatus.Failed);
-                var working = tasks.Count(t => t.Status == TaskStatus.Working || t.Status == TaskStatus.NotInitialized);
-                var blocked = tasks.Count(t => t.Status == TaskStatus.BlockedByFailure);
-                var unassigned = tasks.Count(t => t.Status == TaskStatus.Unassigned);
-                var awaiting = tasks.Count(t => t.Status == TaskStatus.AwaitingHumanDecision);
+                // The lifecycle vocabulary (TASK-210, FEATURE-078 D1), blocked as a flag
+                int Count(string state) => tasks.Count(t => TaskLifecycle.State(t.Status) == state);
+                var done = Count(TaskLifecycle.DoneState);
+                var blocked = tasks.Count(t => TaskLifecycle.BlockedReason(t, tasks) != null);
                 var percent = total > 0 ? (done * 100.0 / total) : 0;
 
                 sb.AppendLine($"**Status:** {project.Status} | **Execution:** {project.ExecutionState}");
@@ -129,12 +127,13 @@ namespace DraCode.KoboldLair.Agents.Tools
                 sb.AppendLine();
 
                 sb.AppendLine("## Task Breakdown");
+                sb.AppendLine($"- ⏳ To do: {Count(TaskLifecycle.ToDo)}");
+                sb.AppendLine($"- 🔨 In progress: {Count(TaskLifecycle.InProgress)}");
+                sb.AppendLine($"- 🔍 Verify: {Count(TaskLifecycle.VerifyState)}");
                 sb.AppendLine($"- ✅ Done: {done}");
-                sb.AppendLine($"- 🔨 Working: {working}");
-                sb.AppendLine($"- ⏳ Unassigned: {unassigned}");
-                sb.AppendLine($"- ❌ Failed: {failed}");
-                sb.AppendLine($"- 🚫 Blocked: {blocked}");
-                sb.AppendLine($"- ⏸️ Awaiting decision: {awaiting}");
+                sb.AppendLine($"- ❌ Failed: {Count(TaskLifecycle.FailedState)}");
+                sb.AppendLine($"- ⚫ Cancelled: {Count(TaskLifecycle.CancelledState)}");
+                sb.AppendLine($"- 🚫 Blocked (flag): {blocked}");
 
                 // Warn about uncommitted tasks
                 var uncommitted = tasks.Where(t => t.CommitFailed).ToList();
@@ -151,7 +150,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 }
 
                 // Success rate
-                var attempted = done + failed;
+                var attempted = done + Count(TaskLifecycle.FailedState);
                 if (attempted > 0)
                 {
                     var successRate = done * 100.0 / attempted;

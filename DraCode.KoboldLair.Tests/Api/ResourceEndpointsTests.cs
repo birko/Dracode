@@ -453,6 +453,54 @@ public class ResourceEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancel_moves_a_task_to_cancelled_in_its_task_file_and_the_views_speak_the_lifecycle_vocabulary()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var other = MintToken(factory, UserB, OwnerScopes);
+        var projectId = await CreateProject(client, token, "Cancelling");
+
+        var projectRepo = factory.Services.GetRequiredService<IProjectRepository>();
+        var project = projectRepo.GetById(projectId)!;
+        var file = Path.Combine(project.Paths.Output, "tasks", "backend-tasks.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var tracker = new TaskTracker();
+        var open = tracker.AddTask("[api-1] Build the API");
+        var waiting = tracker.AddTask("[api-2] Use the API (depends on: api-1)");
+        var done = tracker.AddTask("[api-3] Docs");
+        tracker.UpdateTask(done, TaskStatus.Done, "documentation");
+        tracker.SaveToFile(file);
+        project.Paths.TaskFiles["backend"] = file;
+        await projectRepo.UpdateAsync(project);
+        var taskRepo = factory.Services.GetRequiredService<ITaskRepository>();
+        foreach (var t in new[] { open, waiting, done })
+            await taskRepo.AddTaskAsync(projectId, "backend", new TaskRecord { Id = t.Id, Task = t.Task, ProjectId = projectId,
+                Status = t.Status, Dependencies = t.Dependencies });
+
+        (await client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/tasks/{open.Id}/cancel", other, new { reason = "x" })))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound, "another owner's task");
+        var cancel = await client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/tasks/{open.Id}/cancel", token, new { reason = "out of scope now" }));
+        cancel.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/tasks/{done.Id}/cancel", token, new { })))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "a done task stays done");
+
+        var reloaded = new TaskTracker();
+        reloaded.LoadFromFile(file);
+        reloaded.GetTaskById(open.Id)!.Status.Should().Be(TaskStatus.Cancelled, "Drake works from the task file");
+        (await taskRepo.GetByIdAsync(open.Id))!.Status.Should().Be(TaskStatus.Cancelled);
+
+        var list = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{projectId}/tasks", token));
+        using var doc = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+        var byId = doc.RootElement.EnumerateArray().ToDictionary(e => e.GetProperty("id").GetString()!);
+        byId[open.Id].GetProperty("state").GetString().Should().Be("cancelled");
+        byId[done.Id].GetProperty("state").GetString().Should().Be("done");
+        byId[waiting.Id].GetProperty("state").GetString().Should().Be("to do");
+        byId[waiting.Id].GetProperty("blocked").GetString().Should().Be("waits on cancelled task api-1");
+        byId[done.Id].GetProperty("blocked").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task Retry_resets_the_task_in_the_task_file_Drake_works_from()
     {
         using var factory = CreateFactory();

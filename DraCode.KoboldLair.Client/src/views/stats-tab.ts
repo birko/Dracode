@@ -35,7 +35,7 @@ type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 
 /** Task statuses in the order a person reads them, with their labels. */
 const STATUSES: Array<[string, string]> = [
   ['Unassigned', 'To do'], ['NotInitialized', 'Starting'], ['Working', 'Working'], ['AwaitingHumanDecision', 'Waiting on you'],
-  ['BlockedByFailure', 'Blocked'], ['Failed', 'Failed'], ['Done', 'Done'],
+  ['BlockedByFailure', 'Blocked'], ['Verify', 'Verify'], ['Failed', 'Failed'], ['Done', 'Done'], ['Cancelled', 'Cancelled'],
 ];
 
 export const money = (usd: number) => (usd >= 100 ? `$${usd.toFixed(0)}` : usd >= 1 ? `$${usd.toFixed(2)}` : usd > 0 ? `$${usd.toFixed(4)}` : '$0');

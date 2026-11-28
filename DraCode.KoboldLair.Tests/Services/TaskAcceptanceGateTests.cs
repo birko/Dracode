@@ -154,7 +154,7 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
     {
         var (_, tracker, task, card) = await Escalated();
 
-        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        task.Status.Should().Be(TaskStatus.Verify);
         task.AcceptanceAttempts.Should().Be(2, "it is not reopened again on its own");
         tracker.GetAllTasks().Should().ContainSingle("no fix task until the person says so");
         card.Should().NotBeNull();
@@ -218,7 +218,7 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
         MissingRefresh();
         await drake.SyncTaskFromKoboldAsync(Finished(task));
 
-        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision, "past the cap every failure goes to the person");
+        task.Status.Should().Be(TaskStatus.Verify, "past the cap every failure goes to the person");
         PendingDecisionNotification.QuestionText((await _decisions.GetUnresolvedForTaskAsync(task.Id))!)
             .Should().Contain("failed its checks 4 times");
     }
@@ -351,7 +351,7 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
     {
         var (_, _, task, card) = await ParkedForReview();
 
-        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        task.Status.Should().Be(TaskStatus.Verify);
         card.Source.Should().Be(PendingDecisionSource.Approval);
         card.Timeout.Should().BeNull("a review card never times out");
         PendingDecisionNotification.QuestionText(card).Should().Contain("shows an error under a wrong password");

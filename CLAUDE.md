@@ -137,7 +137,19 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       Kobold's plan, else the task's saved plan (a parked task, orphan recovery, a run already ended; TASK-173)
     - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern.RefineTaskAsync (LLM-driven task refinement)
     - `WrongAgentType` → task reset for reassignment with different agent
-  - **Parked tasks** (TASK-019, FEATURE-027): `Drake.ParkTaskAsync` moves a task to `AwaitingHumanDecision` on a
+  - **Task states** (TASK-210, FEATURE-078 D1): every view names a task in the lifecycle vocabulary
+    (`TaskLifecycle.State`): to do (Unassigned, BlockedByFailure), in progress (NotInitialized, Working,
+    AwaitingHumanDecision), verify (`Verify`, 7), done, failed (kept beside them), cancelled (`Cancelled`, 8). Blocked is
+    a flag with its reason (`TaskLifecycle.BlockedReason`): a failed dependency, a question waiting on the person, or a
+    cancelled dependency. A task parked on a review or approval card is in `Verify` (`TaskLifecycle.ParkedStatus`); both
+    parked states count as parked (`TaskLifecycle.IsParked`), and reconciling with the stored decisions moves a review
+    parked before this to `Verify`. A cancelled task is never picked up, counts as finished for its area and project, and
+    the tasks waiting on it wait, flagged; cancel through `Drake.CancelTaskAsync` / `DrakeFactory.CancelTaskAsync` (Warden's
+    `cancel_task`, `POST /api/v1/tasks/{id}/cancel { reason }`, the Board's Cancel), refused for a done, cancelled or
+    parked task. The task views carry `state` and `blocked`; the task file's status cell reads "🟡 in progress · working"
+    (the stored word last, which the reader takes); the Board's columns are To do, In progress, Verify, Done and
+    Failed · Cancelled
+  - **Parked tasks** (TASK-019, FEATURE-027): `Drake.ParkTaskAsync` moves a task to `AwaitingHumanDecision` (`Verify` for an `Approval`) on a
     `PendingDecision` stored in the `pending_decisions` table (a host built without the store refuses parking and the
     caller keeps the automatic path). The stored decision is the source of truth: Drake reconciles its tasks to it on
     every reload. A parked task is skipped by the work picker, its Kobold cannot overwrite it, and the monitors leave it
