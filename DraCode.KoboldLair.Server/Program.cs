@@ -271,7 +271,8 @@ builder.Services.AddSingleton<ProviderConfigurationService>(sp =>
 builder.Services.AddSingleton<SpecificationService>(sp =>
 {
     var config = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value;
-    return new SpecificationService(config.ProjectsPath ?? "./projects");
+    // Its saves (REST, definitions) are recorded as history, and the ids it loads are settled against it (TASK-226)
+    return new SpecificationService(config.ProjectsPath ?? "./projects") { EventService = sp.GetService<SpecificationEventService>() };
 });
 
 // Register provider circuit breaker for failure tracking
@@ -420,7 +421,9 @@ builder.Services.AddSingleton<SpecificationEventService>(sp =>
     var eventStore = sp.GetService<IAsyncEventStore>();
     if (eventStore == null) return null!;
     var logger = sp.GetRequiredService<ILogger<SpecificationEventService>>();
-    return new SpecificationEventService(eventStore, logger);
+    // The scan reads the same rows the event store does, to gather a specification's older history once (TASK-226)
+    var dataConfig = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<DataStorageConfig>>().Value;
+    return new SpecificationEventService(eventStore, logger, RepositoryFactory.StoreFactoryFor(dataConfig).SpecificationEventScan());
 });
 
 // Register plan service for implementation plan persistence
@@ -908,6 +911,10 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 
 var app = builder.Build();
+
+// A specification's stable id is mirrored to its project's row (TASK-226)
+if (app.Services.GetService<SpecificationEventService>() is { } specificationEvents)
+    specificationEvents.IdAssigned = spec => app.Services.GetRequiredService<ProjectService>().MirrorSpecificationIdAsync(spec);
 
 // Stored budgets in force from the start, for the stats and get_metrics too, not only from the first LLM call (TASK-163)
 app.Services.GetRequiredService<BudgetSettingsService>();

@@ -192,8 +192,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                     _specifications[name] = spec;
                 }
 
-                // Load features from project folder
+                // Load features from project folder, and settle the id its history is kept under (TASK-226)
                 await SpecificationService.LoadFeaturesAsync(spec, projectFolder2);
+                await SpecificationService.EnsureIdAsync(spec, _eventService);
 
                 var result = $"✅ Loaded specification '{name}':\n\n{content}\n\nFeatures: {spec.Features.Count}";
                 if (_onProjectLoaded != null)
@@ -293,6 +294,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                     spec.LifecycleLayer = lifecycle;
                     await SpecificationService.PersistFeaturesAsync(spec);
                 }
+                // Its stable id, saved with the sidecar before the project is registered (TASK-226)
+                await SpecificationService.EnsureIdAsync(spec, _eventService);
 
                 // Update dictionary under lock
                 lock (_specificationsLock)
@@ -389,15 +392,24 @@ namespace DraCode.KoboldLair.Agents.Tools
                 // Write file (outside lock)
                 await File.WriteAllTextAsync(fullPath, content);
 
+                // A specification this session has not loaded is read first, so its version and id carry on (TASK-226)
+                Specification? loaded = null;
+                lock (_specificationsLock)
+                {
+                    _specifications.TryGetValue(name, out loaded);
+                }
+                if (loaded == null)
+                {
+                    loaded = new Specification { Name = name, FilePath = fullPath, ProjectFolder = folder ?? Path.GetDirectoryName(fullPath) ?? "" };
+                    await SpecificationService.LoadFeaturesAsync(loaded, loaded.ProjectFolder);
+                }
+                var previousHash = loaded.ContentHash;
+                var historyId = await SpecificationService.EnsureIdAsync(loaded, _eventService);
+
                 // Update spec under lock
                 lock (_specificationsLock)
                 {
-                    var spec = _specifications.GetValueOrDefault(name) ?? new Specification
-                    {
-                        Name = name,
-                        FilePath = fullPath,
-                        ProjectFolder = folder ?? ""
-                    };
+                    var spec = _specifications.GetValueOrDefault(name) ?? loaded;
 
                     spec.Content = content;
                     spec.UpdatedAt = DateTime.UtcNow;
@@ -406,20 +418,24 @@ namespace DraCode.KoboldLair.Agents.Tools
                     _specifications[name] = spec;
                 }
 
+                // The sidecar keeps the new version and hash, so the next change, by any route, records this as its
+                // previous one (TASK-226: it kept the old ones, and the history's chain broke)
+                Specification saved;
+                lock (_specificationsLock)
+                {
+                    saved = _specifications[name];
+                }
+                await SpecificationService.PersistFeaturesAsync(saved);
+
                 // Record event sourcing audit trail
                 if (_eventService != null)
                 {
-                    string specId;
                     int specVersion;
-                    string prevHash;
                     lock (_specificationsLock)
                     {
-                        var s = _specifications[name];
-                        specId = s.Id;
-                        specVersion = s.Version;
-                        prevHash = s.ContentHash;
+                        specVersion = _specifications[name].Version;
                     }
-                    try { await _eventService.RecordSpecificationUpdatedAsync(specId, content, prevHash, specVersion); }
+                    try { await _eventService.RecordSpecificationUpdatedAsync(historyId, content, previousHash, specVersion); }
                     catch { /* Event recording is non-critical */ }
                 }
 

@@ -38,6 +38,63 @@ namespace DraCode.KoboldLair.Services
             _projectsPath = projectsPath ?? "./projects";
         }
 
+        /// <summary>
+        /// Where changes are recorded as history (TASK-226): a save through this service (REST, a definition) records
+        /// one, and a loaded specification's id is settled against it. Null: no history.
+        /// </summary>
+        public EventSourcing.SpecificationEventService? EventService { get; set; }
+
+        /// <summary>
+        /// Settles <paramref name="spec"/>'s id (TASK-226): the saved one when it has one; else, on its first load, the
+        /// history recorded under the old per-load ids is gathered under a new id (<see
+        /// cref="EventSourcing.SpecificationEventService.GatherHistoryAsync"/>), which is saved in the sidecar and mirrored
+        /// to the project (<see cref="EventSourcing.SpecificationEventService.IdAssigned"/>). Returns the id.
+        /// </summary>
+        public static async Task<string> EnsureIdAsync(Specification spec, EventSourcing.SpecificationEventService? events)
+        {
+            if (spec.IdStored)
+                return spec.Id;
+            var folder = ResolveFolder(spec);
+            if (!string.IsNullOrEmpty(folder) && ReadStoredId(folder) is { } saved)
+            {
+                spec.Id = saved; // another reader settled it meanwhile
+                spec.IdStored = true;
+                return spec.Id;
+            }
+
+            var id = events != null ? await events.GatherHistoryAsync(spec) : Guid.NewGuid();
+            spec.Id = id.ToString();
+            spec.IdStored = true;
+            if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                await PersistFeaturesAsync(spec);
+            if (events?.IdAssigned is { } assigned)
+            {
+                try { await assigned(spec); } catch { /* the mirror is a copy; the sidecar holds the id */ }
+            }
+            return spec.Id;
+        }
+
+        /// <summary>The specification id saved in the sidecar in <paramref name="folderPath"/>, or null (TASK-226).</summary>
+        public static string? ReadStoredId(string? folderPath)
+        {
+            try
+            {
+                var path = string.IsNullOrEmpty(folderPath) ? null : Path.Combine(folderPath, FeaturesFileName);
+                if (path == null || !File.Exists(path))
+                    return null;
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                       doc.RootElement.TryGetProperty("specificationId", out var id) && id.ValueKind == JsonValueKind.String &&
+                       !string.IsNullOrWhiteSpace(id.GetString())
+                    ? id.GetString()
+                    : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         // ---- Path helpers ---------------------------------------------------
 
         /// <summary>
@@ -78,6 +135,9 @@ namespace DraCode.KoboldLair.Services
             };
             if (spec.LifecycleLayer is { } lifecycle)
                 featuresData["lifecycleLayer"] = lifecycle; // TASK-211
+            // The specification's stable id (TASK-226): its own once settled, else the one already saved is kept
+            if ((spec.IdStored ? spec.Id : ReadStoredId(folder)) is { } id)
+                featuresData["specificationId"] = id;
             var json = JsonSerializer.Serialize(featuresData, new JsonSerializerOptions { WriteIndented = true });
             await File.WriteAllTextAsync(featuresPath, json);
         }
@@ -112,6 +172,12 @@ namespace DraCode.KoboldLair.Services
                         spec.Version = versionProp.GetInt32();
                     if (doc.RootElement.TryGetProperty("specificationContentHash", out var hashProp))
                         spec.ContentHash = hashProp.GetString() ?? string.Empty;
+                    if (doc.RootElement.TryGetProperty("specificationId", out var idProp) &&
+                        idProp.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(idProp.GetString()))
+                    {
+                        spec.Id = idProp.GetString()!; // TASK-226
+                        spec.IdStored = true;
+                    }
                     if (doc.RootElement.TryGetProperty("lifecycleLayer", out var lifecycleProp) &&
                         lifecycleProp.ValueKind is JsonValueKind.True or JsonValueKind.False)
                         spec.LifecycleLayer = lifecycleProp.GetBoolean();
@@ -171,6 +237,7 @@ namespace DraCode.KoboldLair.Services
                 Content = content
             };
             await LoadFeaturesAsync(spec, folder);
+            await EnsureIdAsync(spec, EventService);
             return spec;
         }
 
@@ -194,6 +261,7 @@ namespace DraCode.KoboldLair.Services
                 FilePath = specPath,
                 ProjectFolder = folder
             };
+            var previousHash = existing?.ContentHash ?? "";
             spec.Content = content;
             if (existing != null)
             {
@@ -204,6 +272,20 @@ namespace DraCode.KoboldLair.Services
             else
             {
                 spec.ContentHash = Specification.ComputeHash(content);
+                await EnsureIdAsync(spec, EventService);
+            }
+
+            // Recorded like a change Dragon makes (TASK-226); the history is not worth failing the save for
+            if (EventService != null)
+            {
+                try
+                {
+                    if (existing != null)
+                        await EventService.RecordSpecificationUpdatedAsync(spec.Id, content, previousHash, spec.Version);
+                    else
+                        await EventService.RecordSpecificationCreatedAsync(spec.Id, name, content, spec.ProjectId);
+                }
+                catch { /* non-critical, as for Dragon's tools */ }
             }
             return spec;
         }

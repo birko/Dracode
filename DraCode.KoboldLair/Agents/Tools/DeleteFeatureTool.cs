@@ -101,7 +101,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             // Record event sourcing audit trail
             if (_eventService != null)
             {
-                try { await _eventService.RecordFeatureRemovedAsync(spec.Id, featureName, featureName, "User requested deletion"); }
+                try { await _eventService.RecordFeatureRemovedAsync(await SpecificationService.EnsureIdAsync(spec, _eventService), featureName, featureName, "User requested deletion"); }
                 catch { /* Event recording is non-critical */ }
             }
 

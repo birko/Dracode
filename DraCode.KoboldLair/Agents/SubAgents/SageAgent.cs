@@ -25,6 +25,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         private readonly Func<string?>? _getActiveProjectName;
         private readonly SpecificationEventService? _eventService;
         private readonly Func<Specification, bool>? _lifecycleFor;
+        private readonly Func<string, Task<Specification?>>? _loadSpecification;
         private readonly Func<Specification, Task>? _onLedgerChanged;
 
         protected override string SystemPrompt => GetSageSystemPrompt();
@@ -41,7 +42,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             Func<string?>? getActiveProjectName = null,
             SpecificationEventService? eventService = null,
             Func<Specification, bool>? lifecycleFor = null,
-            Func<Specification, Task>? onLedgerChanged = null)
+            Func<Specification, Task>? onLedgerChanged = null,
+            Func<string, Task<Specification?>>? loadSpecification = null)
             : base(provider, options)
         {
             _projectsPath = projectsPath ?? "./projects";
@@ -54,6 +56,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             _eventService = eventService;
             _lifecycleFor = lifecycleFor;
             _onLedgerChanged = onLedgerChanged;
+            _loadSpecification = loadSpecification;
             RebuildTools();
         }
 
@@ -65,7 +68,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
                 new FeatureManagementTool(_specifications, _eventService, _lifecycleFor, _onLedgerChanged),
                 new DeleteFeatureTool(_specifications, _eventService),
                 new ProcessFeaturesTool(_specifications, _onSpecificationUpdated),
-                new SpecificationHistoryTool(_specifications),
+                new SpecificationHistoryTool(_specifications, _eventService, _loadSpecification),
                 new ProjectApprovalTool(_approveProject)
             };
             return tools;

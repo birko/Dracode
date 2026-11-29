@@ -14,12 +14,16 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly Dictionary<string, Specification> _specifications;
         private readonly object _specificationsLock;
         private readonly SpecificationEventService? _eventService;
+        private readonly Func<string, Task<Specification?>>? _load;
 
-        public SpecificationHistoryTool(Dictionary<string, Specification> specifications, SpecificationEventService? eventService = null)
+        /// <param name="load">Loads a specification by name when this session has not (TASK-226).</param>
+        public SpecificationHistoryTool(Dictionary<string, Specification> specifications, SpecificationEventService? eventService = null,
+            Func<string, Task<Specification?>>? load = null)
         {
             _specifications = specifications;
             _specificationsLock = new object();
             _eventService = eventService;
+            _load = load;
         }
 
         public override string Name => "view_specification_history";
@@ -53,11 +57,13 @@ namespace DraCode.KoboldLair.Agents.Tools
             Specification? spec;
             lock (_specificationsLock)
             {
-                if (!_specifications.TryGetValue(name, out spec))
-                {
-                    return $"Error: Specification '{name}' not found";
-                }
+                _specifications.TryGetValue(name, out spec);
             }
+            // One this session did not load is read from its project (TASK-226)
+            if (spec == null && _load != null)
+                spec = await _load(name);
+            if (spec == null)
+                return $"Error: Specification '{name}' not found";
 
             var result = new System.Text.StringBuilder();
             result.AppendLine($"# Specification History: {name}");
@@ -72,7 +78,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             {
                 try
                 {
-                    var events = await _eventService.GetSpecificationHistoryAsync(spec.Id);
+                    var events = await _eventService.GetSpecificationHistoryAsync(await Services.SpecificationService.EnsureIdAsync(spec, _eventService));
                     var eventList = events.ToList();
 
                     if (eventList.Count > 0)
@@ -153,7 +159,11 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         private static string? GetProp(System.Text.Json.JsonElement root, string name)
         {
-            return root.TryGetProperty(name, out var prop) ? prop.GetString() : null;
+            // A number (an update's version) is read as its text; GetString would throw and lose the row's details
+            return !root.TryGetProperty(name, out var prop) ? null
+                : prop.ValueKind == System.Text.Json.JsonValueKind.String ? prop.GetString()
+                : prop.ValueKind is System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined ? null
+                : prop.ToString();
         }
     }
 }

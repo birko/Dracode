@@ -51,6 +51,20 @@ namespace DraCode.KoboldLair.Data
         /// </summary>
         public static IAsyncEventStore EventStore(this IStoreFactory factory) =>
             factory.GetEventStore(o => o.AddSql().AddMongoDB());
+
+        /// <summary>
+        /// Every event of a type in <see cref="EventStore"/>'s rows, across aggregates (TASK-226: gathering a specification's
+        /// older history), read through the same store the event store is built on: SQL's <c>__Events</c>
+        /// (<c>DomainEventModel</c>), else the factory's store of <c>EventRecord</c> (MongoDB, InMemory).
+        /// </summary>
+        public static Func<string, Task<IReadOnlyList<IEvent>>> SpecificationEventScan(this IStoreFactory factory) =>
+            factory is ISqlStoreFactory
+                ? async type => (await factory.GetAsyncStore<Birko.Data.EventSourcing.SQL.Models.DomainEventModel>().ReadAsync(m => m.EventType == type, null))
+                    .Select(m => (IEvent)new DomainEvent(m.AggregateGuid, m.Version, m.EventType, m.EventData) { OccurredAt = m.OccurredAt, EventGuid = m.EventGuid })
+                    .ToList()
+                : async type => (await factory.GetAsyncStore<Birko.Data.EventSourcing.Models.EventRecord>().ReadAsync(m => m.EventType == type, null))
+                    .Select(m => (IEvent)new DomainEvent(m.AggregateGuid, m.Version, m.EventType, m.EventData) { OccurredAt = m.OccurredAt, EventGuid = m.EventGuid })
+                    .ToList();
     }
 
     /// <summary>
