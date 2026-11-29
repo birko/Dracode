@@ -479,7 +479,7 @@ Located in `DraCode.KoboldLair/Services/`:
 - **Specification history** (TASK-226): a specification's id (the key of its event history) is saved in the features
   sidecar (`specificationId`, `Specification.IdStored`) and settled by `SpecificationService.EnsureIdAsync`: on a first
   load without one, `SpecificationEventService.GatherHistoryAsync` copies the history recorded under older per-load ids
-  (found by name, content-hash chain and feature id, through `DataStores.SpecificationEventScan`) under a new id. Saves
+  (found by name, content-hash chain and feature id, through `DataStores.SpecificationEventScan`) under a new id. An approval is recorded too (TASK-233, `ProjectService.SpecificationEvents`, naming the session's person). Saves
   through `SpecificationService` (REST, definitions) are recorded like Dragon's; `view_specification_history` reads a
   specification the session did not load; `Project.Tracking.SpecificationId` mirrors the id
 - **Specification Version Tracking** (added 2026-02-26)
