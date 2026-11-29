@@ -35,6 +35,7 @@ import type { ChatMessage } from 'birko-web-components/layout';
 import { WsClient, type WsClientOptions } from 'birko-web-core/http';
 import { authStore, getToken } from '../auth-store.js';
 import { renderMarkdown } from './markdown.js';
+import { escapeHtml } from 'birko-web-core';
 import { notificationStore } from '../stores/notification-store.js';
 import { needsYouStore } from '../stores/needs-you-store.js';
 
@@ -353,7 +354,7 @@ export class DragonConnection {
         this.appendStream(str(msg.chunk));
         break;
       case 'dragon_message':
-        this.finishReply(str(msg.message));
+        this.finishReply(str(msg.message), msg);
         break;
       default: {
         const shown = this.toMessage(msg);
@@ -434,7 +435,7 @@ export class DragonConnection {
       case 'user_message':
         return { id, role: 'user', content: str(msg.content) || str(msg.message), timestamp };
       case 'dragon_message':
-        return { id, role: 'assistant', content: renderMarkdown(str(msg.message)), timestamp };
+        return { id, role: 'assistant', content: renderMarkdown(str(msg.message)) + receiptHtml(msg), timestamp };
       case 'specification_created':
         return { id, role: 'system', content: 'Specification saved.', timestamp };
       case 'error':
@@ -461,8 +462,8 @@ export class DragonConnection {
   }
 
   /** The final reply: it replaces the streamed text (it is the whole answer), or arrives alone when nothing streamed. */
-  private finishReply(text: string): void {
-    const content = renderMarkdown(text);
+  private finishReply(text: string, msg: Msg): void {
+    const content = renderMarkdown(text) + receiptHtml(msg);
     const id = this._streamId;
     this.endStream();
     const messages = id
@@ -510,3 +511,24 @@ export class DragonConnection {
 
 /** The page's Dragon connection. */
 export const dragonConnection = new DragonConnection();
+
+/**
+ * Under a reply of Dragon's, what it did, written by the server from the tools that ran (TASK-234): the receipt line
+ * ("Nothing was changed." or what was changed and what failed) and each read tool's output, folded, so the person can
+ * check what the reply rests on. Empty for a message without them (one saved before this).
+ */
+export function receiptHtml(msg: Record<string, unknown>): string {
+  const receipt = msg.receipt && typeof msg.receipt === 'object' ? (msg.receipt as Record<string, unknown>) : null;
+  const sources = Array.isArray(msg.sources) ? (msg.sources as Record<string, unknown>[]) : [];
+  const summary = receipt && typeof receipt.summary === 'string' ? receipt.summary : '';
+  let html = summary ? `<p class="receipt"><small>${escapeHtml(summary)}</small></p>` : '';
+  for (const s of sources) {
+    const agent = typeof s.agent === 'string' ? s.agent : '';
+    const tool = typeof s.tool === 'string' ? s.tool : '';
+    const output = typeof s.output === 'string' ? s.output : '';
+    const cut = s.truncated === true ? '\n… (cut here)' : '';
+    html += `<details class="source"><summary><small>From ${escapeHtml(agent)}: ${escapeHtml(tool)}</small></summary>`
+      + `<pre style="white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto">${escapeHtml(output + cut)}</pre></details>`;
+  }
+  return html;
+}

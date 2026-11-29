@@ -337,6 +337,7 @@ namespace DraCode.KoboldLair.Server.Services
 
             try
             {
+                request.OnStarted?.Invoke();
                 _logger.LogInformation("[DragonRequest] START {RequestId} | Session: {SessionId} | Message: {MessagePreview}",
                     request.RequestId, request.SessionId,
                     request.Message.Length > 50 ? request.Message.Substring(0, 50) + "..." : request.Message);
@@ -515,6 +516,8 @@ namespace DraCode.KoboldLair.Server.Services
                     sessionId = request.SessionId,
                     message = response,
                     isStreamed,
+                    receipt = DragonReceiptPayload.Receipt(request.Receipt),
+                    sources = DragonReceiptPayload.Sources(request.Receipt),
                     timestamp = DateTime.UtcNow
                 }, s_writeOptions);
                 if (!await request.WebSocket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger))
