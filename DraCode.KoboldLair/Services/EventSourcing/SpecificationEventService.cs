@@ -3,6 +3,7 @@ using Birko.Data.EventSourcing.Events;
 using DraCode.KoboldLair.Events.Specification;
 using DraCode.KoboldLair.Models.Tasks;
 using Microsoft.Extensions.Logging;
+using SpecModel = DraCode.KoboldLair.Models.Projects.Specification;
 
 namespace DraCode.KoboldLair.Services.EventSourcing
 {
@@ -21,10 +22,123 @@ namespace DraCode.KoboldLair.Services.EventSourcing
             PropertyNameCaseInsensitive = true
         };
 
-        public SpecificationEventService(IAsyncEventStore eventStore, ILogger<SpecificationEventService>? logger = null)
+        private readonly Func<string, Task<IReadOnlyList<IEvent>>>? _scan;
+
+        /// <param name="scan">Every event of a type, across all specifications (TASK-226,
+        /// <c>DataStores.SpecificationEventScan</c>); used once per specification to gather its older history. Null: none
+        /// is gathered.</param>
+        public SpecificationEventService(IAsyncEventStore eventStore, ILogger<SpecificationEventService>? logger = null,
+            Func<string, Task<IReadOnlyList<IEvent>>>? scan = null)
         {
             _eventStore = eventStore ?? throw new ArgumentNullException(nameof(eventStore));
             _logger = logger;
+            _scan = scan;
+        }
+
+        /// <summary>
+        /// Called with a specification once its stable id is assigned (TASK-226), to mirror it to its project
+        /// (<c>Project.Tracking.SpecificationId</c>). The sidecar holds the id; this is a copy.
+        /// </summary>
+        public Func<SpecModel, Task>? IdAssigned { get; set; }
+
+        /// <summary>Every event of <paramref name="eventType"/> in the store (TASK-226); empty without a scan.</summary>
+        public async Task<IReadOnlyList<IEvent>> FindEventsAsync(string eventType) =>
+            _scan != null ? await _scan(eventType) : Array.Empty<IEvent>();
+
+        /// <summary>
+        /// Gathers a specification's history recorded before its id was saved (TASK-226): before then every load had an id
+        /// of its own, so its events lie in many streams. Found: each stream that created a specification of this name
+        /// (and project, when both say), and each stream chained to those, or to the current content and features, by an
+        /// update's content hashes or a feature event's feature id (an empty specification's hash links nothing). Their
+        /// events are copied, oldest first, under a new id,
+        /// which is returned; the old streams are left as they are.
+        /// </summary>
+        public async Task<Guid> GatherHistoryAsync(SpecModel spec)
+        {
+            var id = Guid.NewGuid();
+            if (_scan == null)
+                return id;
+            try
+            {
+                var empty = SpecModel.ComputeHash("");
+                var known = new HashSet<string>();
+                void Know(string? hash) { if (!string.IsNullOrEmpty(hash) && hash != empty) known.Add(hash); }
+                Know(spec.ContentHash);
+                if (!string.IsNullOrEmpty(spec.Content)) Know(SpecModel.ComputeHash(spec.Content));
+
+                var streams = new HashSet<Guid>();
+                foreach (var e in await _scan(SpecificationEventTypes.Created))
+                {
+                    var data = Parse<SpecificationCreatedData>(e.EventData);
+                    if (data == null || !string.Equals(data.Name, spec.Name, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!string.IsNullOrEmpty(data.ProjectId) && !string.IsNullOrEmpty(spec.ProjectId) && data.ProjectId != spec.ProjectId)
+                        continue;
+                    streams.Add(e.AggregateGuid);
+                    Know(data.ContentHash);
+                }
+
+                // What links a stream to the specification: an update's content hashes, a feature event's feature id (features
+                // keep their ids in the sidecar, so a stream that touched one of this specification's features is its own)
+                foreach (var feature in spec.Features)
+                    if (!string.IsNullOrEmpty(feature.Id)) known.Add("feature:" + feature.Id);
+                var links = new List<(Guid Stream, string[] Keys)>();
+                foreach (var e in await _scan(SpecificationEventTypes.Updated))
+                    if (Parse<SpecificationUpdatedData>(e.EventData) is { } u)
+                        links.Add((e.AggregateGuid, new[] { u.PreviousContentHash, u.NewContentHash }
+                            .Where(h => !string.IsNullOrEmpty(h) && h != empty).ToArray()));
+                foreach (var type in new[] { SpecificationEventTypes.FeatureAdded, SpecificationEventTypes.FeatureModified, SpecificationEventTypes.FeatureRemoved })
+                    foreach (var e in await _scan(type))
+                        if (Parse<FeatureReference>(e.EventData) is { FeatureId.Length: > 0 } f)
+                            links.Add((e.AggregateGuid, new[] { "feature:" + f.FeatureId }));
+
+                for (var grew = true; grew;)
+                {
+                    grew = false;
+                    foreach (var (stream, keys) in links)
+                        if (streams.Contains(stream))
+                        {
+                            foreach (var key in keys)
+                                grew |= known.Add(key);
+                        }
+                        else if (keys.Any(known.Contains))
+                        {
+                            streams.Add(stream);
+                            grew = true;
+                        }
+                }
+                if (streams.Count == 0)
+                    return id;
+
+                var events = new List<IEvent>();
+                foreach (var stream in streams)
+                    events.AddRange(await _eventStore.ReadAsync(stream));
+                var version = 0L;
+                var copies = events.OrderBy(e => e.OccurredAt).ThenBy(e => e.Version)
+                    .Select(e => new DomainEvent(id, ++version, e.EventType, e.EventData) { OccurredAt = e.OccurredAt, Metadata = e.Metadata })
+                    .ToList();
+                await _eventStore.AppendRangeAsync(copies);
+                _logger?.LogInformation("Gathered {Count} earlier event(s) of specification {Name} from {Streams} stream(s) under {Id}",
+                    copies.Count, spec.Name, streams.Count, id);
+            }
+            catch (Exception ex)
+            {
+                // Its earlier history is not found; the specification keeps a history from now on
+                _logger?.LogWarning(ex, "Could not gather the earlier history of specification {Name}", spec.Name);
+            }
+            return id;
+        }
+
+        /// <summary>The feature a feature event is about.</summary>
+        private sealed class FeatureReference
+        {
+            public string FeatureId { get; set; } = "";
+        }
+
+        private static T? Parse<T>(string json) where T : class
+        {
+            try { return JsonSerializer.Deserialize<T>(json, JsonOptions); }
+            catch { return null; }
         }
 
         /// <summary>

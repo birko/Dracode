@@ -216,6 +216,8 @@ namespace DraCode.KoboldLair.Services
                     Output = projectFolder
                 },
                 Status = ProjectStatus.Prototype,
+                // A copy of the specification's stable id, kept in its sidecar (TASK-226)
+                Tracking = new ProjectTracking { SpecificationId = SpecificationService.ReadStoredId(projectFolder) },
                 LifecycleEnabled = lifecycleEnabled,
                 LifecycleCommits = true // a project KoboldLair creates commits its lifecycle files (TASK-213)
             };
@@ -308,6 +310,21 @@ namespace DraCode.KoboldLair.Services
             {
                 _logger.LogWarning(ex, "Could not refresh the lifecycle layer of project {Name}", project.Name);
             }
+        }
+
+        /// <summary>
+        /// Mirrors a specification's stable id to its project's row (TASK-226, <c>Project.Tracking.SpecificationId</c>):
+        /// the project whose specification it is, by path, else by name. Nothing for a specification no project has yet;
+        /// its registration reads the id from the sidecar.
+        /// </summary>
+        public async Task MirrorSpecificationIdAsync(Specification spec)
+        {
+            var project = (!string.IsNullOrEmpty(spec.FilePath) ? _repository.GetBySpecificationPath(spec.FilePath) : null)
+                          ?? (!string.IsNullOrEmpty(spec.Name) ? _repository.GetByName(spec.Name) : null);
+            if (project == null || project.Tracking.SpecificationId == spec.Id)
+                return;
+            project.Tracking.SpecificationId = spec.Id;
+            await _repository.UpdateAsync(project);
         }
 
         /// <summary>
@@ -1105,7 +1122,6 @@ namespace DraCode.KoboldLair.Services
             project.Tracking.ErrorMessage = null;
             project.Tracking.PendingAreas.Clear();
             project.Tracking.LastProcessedContentHash = null;
-            project.Tracking.SpecificationId = null;
             project.Tracking.WyvernId = null;
             project.Timestamps.AnalyzedAt = null;
             project.Timestamps.LastProcessedAt = null;

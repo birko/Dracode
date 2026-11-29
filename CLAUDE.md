@@ -476,6 +476,12 @@ Located in `DraCode.KoboldLair/Services/`:
     - **Normal**: Standard features and functionality (default)
     - **Low**: Nice-to-have features, polish, documentation (README, etc.)
   - Dependencies always take precedence over priority
+- **Specification history** (TASK-226): a specification's id (the key of its event history) is saved in the features
+  sidecar (`specificationId`, `Specification.IdStored`) and settled by `SpecificationService.EnsureIdAsync`: on a first
+  load without one, `SpecificationEventService.GatherHistoryAsync` copies the history recorded under older per-load ids
+  (found by name, content-hash chain and feature id, through `DataStores.SpecificationEventScan`) under a new id. Saves
+  through `SpecificationService` (REST, definitions) are recorded like Dragon's; `view_specification_history` reads a
+  specification the session did not load; `Project.Tracking.SpecificationId` mirrors the id
 - **Specification Version Tracking** (added 2026-02-26)
   - Specifications track version number and SHA-256 content hash
   - Kobolds capture spec version when assigned, detect changes before execution

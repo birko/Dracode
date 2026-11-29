@@ -11,9 +11,14 @@ namespace DraCode.KoboldLair.Models.Projects
         private readonly object _lock = new object();
         
         /// <summary>
-        /// Unique identifier for the specification
+        /// Unique identifier for the specification, the key of its history (TASK-226). Saved in the features sidecar
+        /// (<c>specificationId</c>) and the same on every load once <see cref="IdStored"/>; until then a new one each time
+        /// (<see cref="Services.SpecificationService.EnsureIdAsync"/> settles it).
         /// </summary>
         public string Id { get; set; } = Guid.NewGuid().ToString();
+
+        /// <summary>Whether <see cref="Id"/> is the one saved in the features sidecar (TASK-226).</summary>
+        public bool IdStored { get; set; }
 
         /// <summary>
         /// Name of the specification

@@ -209,6 +209,8 @@ public class EveryStoreOnEveryDatabaseTests(ITestOutputHelper output) : IDisposa
         (await new OAuthClientNames(read).ExistsAsync("deploy-bot")).Should().BeTrue("a key name is checked in any case");
         (await new SpecificationEventService(read.EventStore()).GetSpecificationHistoryAsync("spec-1"))
             .Should().ContainSingle("specification history");
+        (await read.SpecificationEventScan()("SpecificationCreated")).Should().ContainSingle(e => e.EventData.Contains("everydb"),
+            "the scan that gathers a specification's older history reads the event store's own rows (TASK-226)");
         output.WriteLine($"{backend}: every store wrote and read back");
     }
 }

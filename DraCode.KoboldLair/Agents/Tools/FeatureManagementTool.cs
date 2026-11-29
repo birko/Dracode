@@ -168,7 +168,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             // Record event sourcing audit trail
             if (_eventService != null)
             {
-                try { await _eventService.RecordFeatureAddedAsync(spec.Id, feature); }
+                try { await _eventService.RecordFeatureAddedAsync(await SpecificationService.EnsureIdAsync(spec, _eventService), feature); }
                 catch { /* Event recording is non-critical */ }
             }
 
@@ -240,7 +240,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             // Record event sourcing audit trail
             if (_eventService != null && featureId != null)
             {
-                try { await _eventService.RecordFeatureModifiedAsync(spec.Id, featureId, name, newDesc, newPriority, prevDesc, prevPriority); }
+                try { await _eventService.RecordFeatureModifiedAsync(await SpecificationService.EnsureIdAsync(spec, _eventService), featureId, name, newDesc, newPriority, prevDesc, prevPriority); }
                 catch { /* Event recording is non-critical */ }
             }
 

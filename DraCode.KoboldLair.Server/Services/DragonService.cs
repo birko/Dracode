@@ -612,7 +612,9 @@ namespace DraCode.KoboldLair.Server.Services
                 {
                     if (ProjectOf(spec) is { } project)
                         await _projectService.RefreshLifecycleLayerAsync(project);
-                });
+                },
+                // The history tool reads a specification this session has not loaded, among the caller's projects (TASK-226)
+                loadSpecification: name => LoadVisibleSpecificationAsync(session, name));
 
             session.Seeker = new SeekerAgent(
                 ProviderFor("seeker"),
@@ -816,6 +818,27 @@ namespace DraCode.KoboldLair.Server.Services
         private static string Sanitized(string name) =>
             string.Join("_", name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries))
                 .Trim().Replace(" ", "-").ToLowerInvariant();
+
+        /// <summary>
+        /// The specification of one of the session's visible projects, by name, with its features (TASK-226); null when
+        /// none is visible or it has no specification file.
+        /// </summary>
+        private async Task<Specification?> LoadVisibleSpecificationAsync(DragonSession session, string name)
+        {
+            var project = GetVisibleProjects(session).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+                          ?? (_projectService.FindProjectByName(name) is { } found && GetVisibleProjects(session).Any(p => p.Id == found.Id) ? found : null);
+            var path = project?.Paths.Specification;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return null;
+            var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+            var spec = new Specification
+            {
+                Name = project!.Name, FilePath = path, ProjectFolder = folder, ProjectId = project.Id,
+                Content = await File.ReadAllTextAsync(path)
+            };
+            await SpecificationService.LoadFeaturesAsync(spec, folder);
+            return spec;
+        }
 
         /// <summary>The project a specification Sage holds belongs to (TASK-214).</summary>
         private Project? ProjectOf(Specification spec) =>
