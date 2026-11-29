@@ -4,7 +4,7 @@ parent: STORY-042
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
 status: in-progress
-blocked: 'waiting on Birko: its SQL stores read a stored DateTime back as Unspecified'
+blocked: 'waiting on Birko TASK-1027: the log model''s CreatedAt and UpdatedAt as [UtcField]'
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -57,15 +57,24 @@ stored times.
 
 ## Implementation plan
 
-Decided by the person (2026-11-29): fixed in Birko only, no DraCode workaround. Birko's SQL stores are to return
-`DateTimeKind.Utc` for DateTime columns; requested from the Birko session (birko-framework-44) with the reproduction.
+Decided by the person (2026-11-29), after Birko's answer: by Birko's rule a plain `DateTime` column is a wall clock,
+stored as given and read back `Unspecified`; a moment is declared with `[UtcField]` (Birko.Data.SQL.Attributes), which
+is normalised to UTC on write and reads back `DateTimeKind.Utc` on every SQL provider (`timestamptz` on PostgreSQL).
+The log model's `CreatedAt` / `UpdatedAt` (`TaskRecord.UpdatedAt` among them) are Birko's to mark: Birko TASK-1027,
+started, with an ALTER script for DraCode's 13 tables. DraCode waits for it, with no workaround meanwhile.
 
-1. Wait for the Birko fix; rebuild DraCode against it.
-2. `StoredTimesStayUtcTests` (on `task/TASK-235`) goes green; the stats suite passes on the 29th.
-3. Run the human test plan.
+1. When TASK-1027 is in: rebuild against it and run its ALTER script where PostgreSQL holds DraCode's tables.
+2. Mark `UsageRecordEntity.RecordedAt` `[UtcField]`.
+3. Audit every DraCode entity `DateTime` that holds a moment (written from `UtcNow`: notifications, decisions, plans,
+   history, layouts, service keys, budgets…) and mark it `[UtcField]`, with a round-trip test per entity, and the
+   PostgreSQL ALTERs for those columns.
+4. `StoredTimesStayUtcTests` and the stats test pass on any day; run the human test plan.
 
 ## Notes
 
+- Rows written before `[UtcField]` use another text format on SQLite, so a filter bound equal to one, to the tick,
+  misses it; Birko chose not to handle this. A fresh database has none; an existing one (the real `koboldlair.db`) is
+  the person's call.
 - `StoredTimesStayUtcTests` stays on the task branch until Birko lands, so `main` does not carry a test that cannot
   pass yet.
 - Other DraCode readers of stored times are affected the same way: `ProjectStatsService` (usage by day, this month,
