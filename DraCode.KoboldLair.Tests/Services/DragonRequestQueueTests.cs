@@ -208,4 +208,65 @@ public class DragonRequestQueueTests
         socket.Replies().Should().BeEmpty("nothing is sent on a socket after its queue was disposed");
         lock (socket.Sent) socket.Sent.Count.Should().Be(sentBefore);
     }
+
+    /// <summary>Answers from a script: a reply is either text or, starting with "tool:", one call of that tool.</summary>
+    private sealed class ScriptProvider(params string[] replies) : ILlmProvider
+    {
+        private readonly Queue<string> _replies = new(replies);
+        public string Name => "script";
+        public Action<string, string>? MessageCallback { get; set; }
+
+        public Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
+            CancellationToken cancellationToken = default)
+        {
+            var next = _replies.Dequeue();
+            return Task.FromResult(next.StartsWith("tool:")
+                ? new LlmResponse
+                {
+                    StopReason = "tool_use",
+                    Content = [new ContentBlock { Type = "tool_use", Id = Guid.NewGuid().ToString("N"), Name = next[5..], Input = new() }]
+                }
+                : new LlmResponse { StopReason = "end_turn", Content = [new ContentBlock { Type = "text", Text = next }] });
+        }
+
+        public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
+            string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task A_reply_carries_a_receipt_of_what_the_tools_did_in_its_turn_not_what_the_reply_says()
+    {
+        // TASK-234: Dragon said "Done, edited" in a turn with no tool call; the receipt is written from the tools that ran
+        var dragon = new DragonAgent(new ScriptProvider("Done - I updated the specification.", "tool:list_projects", "Here are your projects."),
+            new AgentOptions { Verbose = false });
+        var ledger = new DraCode.KoboldLair.Services.TurnLedger();
+        dragon.Hooks = ledger.Hooks("Dragon");
+        var socket = new RecordingSocket();
+        var queue = NewQueue();
+        DragonRequest Wired(string message)
+        {
+            var request = Request("s-r", message, dragon, socket);
+            request.OnStarted = ledger.Start;
+            request.OnResponse = (_, _) =>
+            {
+                request.Receipt = DraCode.KoboldLair.Services.TurnReceipt.Build(ledger.Entries);
+                return Task.CompletedTask;
+            };
+            return request;
+        }
+
+        await queue.EnqueueAsync(Wired("update the spec"));
+        await queue.EnqueueAsync(Wired("list my projects"));
+        await WaitUntil(() => socket.Replies().Count == 2);
+
+        List<JsonElement> sent;
+        lock (socket.Sent)
+            sent = socket.Sent.Where(m => m.GetProperty("type").GetString() == "dragon_message").ToList();
+        sent[0].GetProperty("receipt").GetProperty("summary").GetString().Should().Be("Nothing was changed.");
+        sent[0].TryGetProperty("sources", out var none).Should().BeTrue();
+        none.ValueKind.Should().Be(JsonValueKind.Null, "no tool read anything in that turn");
+        sent[1].GetProperty("receipt").GetProperty("summary").GetString().Should().Be("Nothing was changed.");
+        sent[1].GetProperty("sources").EnumerateArray().Select(s => s.GetProperty("tool").GetString())
+            .Should().Equal(["list_projects"], "only this turn's tools, the ledger starts afresh");
+    }
 }

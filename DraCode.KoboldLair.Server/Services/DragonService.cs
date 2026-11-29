@@ -31,6 +31,9 @@ namespace DraCode.KoboldLair.Server.Services
     {
         internal readonly object _historyLock = new object();
 
+        /// <summary>The tools Dragon and its council ran in the reply being written (TASK-234).</summary>
+        public DraCode.KoboldLair.Services.TurnLedger Ledger { get; } = new();
+
         public string SessionId { get; init; } = "";
 
         /// <summary>
@@ -773,6 +776,13 @@ namespace DraCode.KoboldLair.Server.Services
                 options,
                 getProjects: () => GetProjectInfoListAsync(session),
                 delegateToCouncil: (member, task) => DelegateToCouncilAsync(session, member, task));
+
+            // Every tool they run is recorded, so each reply says what it changed (TASK-234)
+            session.Dragon.Hooks = session.Ledger.Hooks("Dragon");
+            session.Sage.Hooks = session.Ledger.Hooks("Sage");
+            session.Seeker.Hooks = session.Ledger.Hooks("Seeker");
+            session.Sentinel.Hooks = session.Ledger.Hooks("Sentinel");
+            session.Warden.Hooks = session.Ledger.Hooks("Warden");
         }
 
         /// <summary>
@@ -1513,16 +1523,24 @@ namespace DraCode.KoboldLair.Server.Services
                 // Dragon's reply joins the session history (and so the project's saved conversation) like the user's
                 // message did. A project switch waits for this request (SelectProjectAsync), so the reply stays with
                 // the project it answers.
+                dragonRequest.OnStarted = session.Ledger.Start;
                 dragonRequest.OnResponse = (reply, isStreamed) =>
                 {
-                    TrackMessage(session, "dragon_message", new Dictionary<string, object>
+                    // What the reply did, from the tools that ran, not from its text (TASK-234)
+                    dragonRequest.Receipt = DraCode.KoboldLair.Services.TurnReceipt.Build(session.Ledger.Entries);
+                    var tracked = new Dictionary<string, object>
                     {
                         ["type"] = "dragon_message",
                         ["sessionId"] = sessionId,
                         ["message"] = reply,
                         ["isStreamed"] = isStreamed,
                         ["timestamp"] = DateTime.UtcNow
-                    });
+                    };
+                    if (DragonReceiptPayload.Receipt(dragonRequest.Receipt) is { } receipt)
+                        tracked["receipt"] = receipt;
+                    if (DragonReceiptPayload.Sources(dragonRequest.Receipt) is { } sources)
+                        tracked["sources"] = sources;
+                    TrackMessage(session, "dragon_message", tracked);
                     ApplyPendingContextReset(session);
                     return Task.CompletedTask;
                 };

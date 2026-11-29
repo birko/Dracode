@@ -210,6 +210,36 @@ test('a project Dragon cannot open says so, and the chat stays closed', async ({
   await expect(bubbles(page, 'user')).toHaveCount(0);
 });
 
+// TASK-234: under a reply, what the tools changed (written by the server, not the model) and the read tools' output
+test('a reply shows its receipt and the outputs it rests on, folded and as plain text', async ({ page }) => {
+  const dragon = await open(page);
+  await expect(bubbles(page, 'assistant')).toHaveCount(1);
+  dragon.send(dragon.last, { type: 'dragon_stream', chunk: 'Here is the history.' });
+  dragon.send(dragon.last, {
+    type: 'dragon_message', message: 'Here is the history.', isStreamed: true,
+    receipt: { summary: 'Nothing was changed.', changes: [], failed: [] },
+    sources: [{ agent: 'Sage', tool: 'view_specification_history', output: '| 1 | SpecificationCreated |\n<img src=x onerror="window.__pwned=3">', truncated: true }],
+  });
+  dragon.send(dragon.last, { type: 'dragon_status', statusType: 'complete', message: 'Response complete' });
+
+  const reply = bubbles(page, 'assistant').nth(1);
+  await expect(reply.locator('.receipt')).toHaveText('Nothing was changed.');
+  const source = reply.locator('details.source');
+  await expect(source.locator('summary')).toHaveText('From Sage: view_specification_history');
+  await expect(source.locator('pre')).toBeHidden();
+  await source.locator('summary').click();
+  await expect(source.locator('pre')).toContainText('| 1 | SpecificationCreated |');
+  await expect(source.locator('pre')).toContainText('<img src=x');
+  await expect(source.locator('pre')).toContainText('(cut here)');
+  await expect(source.locator('img')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__pwned)).toBeUndefined();
+
+  dragon.send(dragon.last, { type: 'dragon_message', message: 'Saved.', receipt: { summary: 'Changed: Sage: manage_specification update (shop).', changes: ['x'], failed: [] } });
+  await expect(bubbles(page, 'assistant').nth(2).locator('.receipt')).toHaveText('Changed: Sage: manage_specification update (shop).');
+  await expect(bubbles(page, 'assistant').nth(2).locator('details')).toHaveCount(0);
+  await expect(bubbles(page, 'assistant').first().locator('.receipt')).toHaveCount(0); // a reply without one shows none
+});
+
 test('markup in a Dragon reply cannot run script or carry handlers', async ({ page }) => {
   const dragon = await open(page);
   await expect(bubbles(page, 'assistant')).toHaveCount(1);

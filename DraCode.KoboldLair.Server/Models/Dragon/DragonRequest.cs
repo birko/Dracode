@@ -34,6 +34,15 @@ namespace DraCode.KoboldLair.Server.Models.Dragon
         /// </summary>
         public Func<string, bool, Task>? OnResponse { get; set; }
 
+        /// <summary>Called when the request starts to run, before Dragon is asked (TASK-234: a new turn's ledger).</summary>
+        public Action? OnStarted { get; set; }
+
+        /// <summary>
+        /// What the reply did and the read outputs behind it (TASK-234), set by <see cref="OnResponse"/> and sent with the
+        /// reply as <c>receipt</c> and <c>sources</c>.
+        /// </summary>
+        public DraCode.KoboldLair.Services.TurnReceipt? Receipt { get; set; }
+
         /// <summary>
         /// Whether this request has been processed
         /// </summary>
