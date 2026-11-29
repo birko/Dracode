@@ -3,7 +3,8 @@ id: TASK-235
 parent: STORY-042
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: in-progress
+blocked: 'waiting on Birko: its SQL stores read a stored DateTime back as Unspecified'
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -32,7 +33,9 @@ The test records usage at `monthStart.AddDays(-1)`, 00:00 UTC on the last day of
 (31 Oct) is the first of the overview's 30 days (`ProjectStatsService.OverviewDays`), so the test expects it counted,
 and the service leaves it out.
 
-Likely cause, not yet proven: the service groups by `r.RecordedAt.ToUniversalTime().Date`. If `RecordedAt` comes back
+Cause, proven 2026-11-29 (`StoredTimesStayUtcTests`, red): a `DateTime` written as UTC to a SQLite store reads back
+with `DateTimeKind.Unspecified`; 2026-10-31 00:30 UTC reads back and converts to 2026-10-30 23:30 on this machine. The
+service groups by `r.RecordedAt.ToUniversalTime().Date`. If `RecordedAt` comes back
 from the store without `DateTimeKind.Utc`, `ToUniversalTime` reads it as local time (UTC+1 on this machine) and moves
 00:00 on 31 Oct to 23:00 on 30 Oct, outside the window. Any usage recorded in the first hour of a UTC day would then be
 charged to the day before, and so would `thisMonthUsd` at a month's start. The same may hold for other readers of
@@ -54,4 +57,16 @@ stored times.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-235` — leave empty until then._
+Decided by the person (2026-11-29): fixed in Birko only, no DraCode workaround. Birko's SQL stores are to return
+`DateTimeKind.Utc` for DateTime columns; requested from the Birko session (birko-framework-44) with the reproduction.
+
+1. Wait for the Birko fix; rebuild DraCode against it.
+2. `StoredTimesStayUtcTests` (on `task/TASK-235`) goes green; the stats suite passes on the 29th.
+3. Run the human test plan.
+
+## Notes
+
+- `StoredTimesStayUtcTests` stays on the task branch until Birko lands, so `main` does not carry a test that cannot
+  pass yet.
+- Other DraCode readers of stored times are affected the same way: `ProjectStatsService` (usage by day, this month,
+  tasks this week). `SqlPendingDecisionRepository` normalises only what it writes.

@@ -1,24 +1,24 @@
 # Tasks — DraCode
 
-_Generated 2026-11-29 12:55. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-11-29 13:26. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 10                 | 27                 | —                   |
-| todo         | —                  | —                  | 63                  |
-| in-progress  | 7                  | 9                  | 0                   |
+| todo         | —                  | —                  | 62                  |
+| in-progress  | 7                  | 9                  | 1                   |
 | verify       | —                  | —                  | 0                   |
-| blocked      | —                  | —                  | 20 (20 also counted in their own state) |
+| blocked      | —                  | —                  | 21 (21 also counted in their own state) |
 | done         | 1                  | 17                 | 162                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 40× P2 · 14× P3.
+`todo` by priority: 9× P1 · 39× P2 · 14× P3.
 
 ## In progress now
 
-_None_
+- [TASK-235](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-235-cost-by-day-drops-a-record-at-midnight-utc.md) — The stats overview's cost by day drops usage recorded at midnight UTC, and the suite is red on the 29th (P2, agent)
 
 ## Tree
 
@@ -259,7 +259,7 @@ _None_
     - [x] [TASK-225](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-225-drake-never-loads-the-analysis-kobolds-get-no-constraints.md) Drake never loads the project's analysis, so Kobolds get no project constraints
     - [x] [TASK-231](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-231-acceptance-fix-task-satisfies-the-failed-tasks-dependents.md) A finished acceptance fix task counts as the failed task, so its dependents run on a failed dependency
     - [x] [TASK-234](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-234-dragon-reports-work-that-did-not-happen.md) Dragon reports work that did not happen, and misquotes what its council returned
-    - [ ] [TASK-235](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-235-cost-by-day-drops-a-record-at-midnight-utc.md) The stats overview's cost by day drops usage recorded at midnight UTC, and the suite is red on the 29th
+    - [ ] [TASK-235](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-235-cost-by-day-drops-a-record-at-midnight-utc.md) The stats overview's cost by day drops usage recorded at midnight UTC, and the suite is red on the 29th ← in-progress ⚠ blocked: waiting on Birko: its SQL stores read a stored DateTime back as Unspecified
     - [x] [TASK-181](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-181-dragon-request-queue-dispose-throws.md) DragonRequestQueue.Dispose throws when it stops its workers
     - [x] [TASK-182](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-182-finished-task-escalated-as-stalled.md) A finished task is escalated as "progress stalled" and its plan revised after it is Done
     - [x] [TASK-189](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-189-flaky-auth-spec-config-route.md) An e2e auth test fails about one run in six: its config route is still fetching when the page closes
