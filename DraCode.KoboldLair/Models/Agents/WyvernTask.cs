@@ -11,5 +11,11 @@ namespace DraCode.KoboldLair.Models.Agents
         public int DependencyLevel { get; set; }
         public string Priority { get; set; } = "medium";
         public string? FeatureId { get; set; }
+
+        /// <summary>
+        /// Steps a person follows to check the task by hand (TASK-238, FEATURE-078 D2): what to do and what to see, each one
+        /// line. Rendered in the plan's task file; empty for an analysis made before this.
+        /// </summary>
+        public List<string> HumanTestPlan { get; set; } = new();
     }
 }

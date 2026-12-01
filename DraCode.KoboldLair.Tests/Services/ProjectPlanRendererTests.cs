@@ -103,4 +103,28 @@ public class ProjectPlanRendererTests : IDisposable
         File.Exists(stray).Should().BeFalse("the plan is a rendering: hand edits are not kept (D3)");
         File.ReadAllText(mine).Should().Be("a person's own notes");
     }
+
+    [Fact]
+    public async Task A_task_carries_the_human_test_plan_and_the_description_Wyvern_wrote_for_it()
+    {
+        // TASK-238 (FEATURE-078 D2, found at its review): every rendered task read "Not written yet." under its human test
+        // plan, and its context was only its name, as the tracked text holds no more
+        File.WriteAllText(Path.Combine(_project, "analysis.json"), """
+            { "areas": [ { "name": "backend", "tasks": [
+              { "id": "api-2", "name": "Take orders",
+                "description": "Accept an order of dishes over the CLI. Acceptance: an order lists its dishes; an empty order is refused",
+                "humanTestPlan": ["Run the CLI and order two dishes: the receipt lists both", "Order nothing: the CLI refuses with a message"] } ] } ] }
+            """);
+
+        await ProjectPlanRenderer.RenderAsync(_project, "Menu", [Ordering, Menu], Plan());
+
+        var takeOrders = Read("EPIC-001-menu/STORY-001-ordering/TASK-002-take-orders.md");
+        var plan = takeOrders[takeOrders.IndexOf("## Human test plan", StringComparison.Ordinal)..];
+        plan.Should().Contain("- [ ] Run the CLI and order two dishes: the receipt lists both")
+            .And.Contain("- [ ] Order nothing: the CLI refuses with a message").And.NotContain("Not written yet");
+        takeOrders.Should().Contain("Accept an order of dishes over the CLI").And.Contain("- an empty order is refused");
+        var readme = Read("EPIC-001-menu/STORY-003-other-work/TASK-004-write-the-readme.md");
+        readme[readme.IndexOf("## Human test plan", StringComparison.Ordinal)..].Should()
+            .Contain("Not written yet.", "a task the analysis gave none says so");
+    }
 }

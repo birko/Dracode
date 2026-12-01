@@ -113,6 +113,10 @@ GOOD: ""Create authentication service (src/services/AuthService.ts). Must implem
 
 Vague descriptions cause wrong implementations.
 
+Each task also gets a `humanTestPlan`: 2-4 steps a person can follow by hand once it is done, each naming what to run or
+open and what they should see (e.g. ""Run `python main.py` and order two dishes: the receipt lists both""). No step asks
+them to read code; a task with nothing a person can see says so in one step.
+
 ## Task Granularity Rules:
 - Shared type/interface files MINIMAL at creation — define only what the first consumer needs; each module owns its own types or extends shared types via its own task
 - Integration tasks (5+ deps) should be split into init / event handling / state management subtasks
@@ -220,7 +224,8 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
           ""dependencies"": [],
           ""dependencyLevel"": 0,
           ""priority"": ""critical|high|normal|low"",
-          ""featureId"": ""id of the New Feature this task implements, or null""
+          ""featureId"": ""id of the New Feature this task implements, or null"",
+          ""humanTestPlan"": [""2-4 steps a person follows by hand once the task is done: what to run or open, and what they should see""]
         }}
       ]
     }}

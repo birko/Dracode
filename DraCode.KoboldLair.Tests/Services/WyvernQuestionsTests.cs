@@ -129,7 +129,8 @@ public class WyvernQuestionsTests : IAsyncLifetime
 
         await projects.AnalyzeProjectAsync(id);
 
-        _model.Requests.Should().ContainSingle().Which.Should().Contain("\"questions\"", "an analysis that may ask is told how");
+        _model.Requests.Should().ContainSingle().Which.Should().Contain("\"questions\"", "an analysis that may ask is told how")
+            .And.Contain("\"humanTestPlan\"", "each task is given a human test plan (TASK-238)");
         var open = await decisions.GetUnresolvedForProjectAsync(id);
         open.Should().ContainSingle();
         open[0].TaskId.Should().BeEmpty("the question is the project's, not a task's");
