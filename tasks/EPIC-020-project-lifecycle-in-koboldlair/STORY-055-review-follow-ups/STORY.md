@@ -1,7 +1,7 @@
 ---
 id: STORY-055
 parent: EPIC-020
-status: planned
+status: done
 created: 2026-12-01
 theme: review-follow-ups
 ---

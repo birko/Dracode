@@ -1,6 +1,6 @@
 ---
 id: EPIC-020
-status: planned
+status: done
 created: 2026-11-25
 owner: human
 affects: [DraCode.KoboldLair, DraCode.KoboldLair.Server, DraCode.KoboldLair.Client]

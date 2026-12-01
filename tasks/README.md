@@ -1,17 +1,17 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 15:21. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 15:26. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 10                 | 27                 | —                   |
+| planned      | 9                  | 26                 | —                   |
 | todo         | —                  | —                  | 61                  |
 | in-progress  | 7                  | 9                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 18                 | 169                 |
+| done         | 2                  | 19                 | 169                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
 `todo` by priority: 9× P1 · 39× P2 · 13× P3.
@@ -22,7 +22,7 @@ _None_
 
 ## Tree
 
-> Parents out of step (3): EPIC-020 planned, 4 of 5 children started → `/tasks pick` of one of its open tasks; STORY-042 in-progress, every child closed → `/tasks close STORY-042`, or keep it open; STORY-055 planned, every child closed → `/tasks close STORY-055`, or keep it open.
+> Parents out of step (1): STORY-042 in-progress, every child closed → `/tasks close STORY-042`, or keep it open.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -270,41 +270,6 @@ _None_
     - [x] [TASK-233](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-233-specification-approval-not-in-history.md) A specification's approval is never recorded in its history
   - STORY-043 Reuse & dead code — done (1/1 done)
     - [x] [TASK-123](EPIC-019-koboldlair-review-2026-10/STORY-043-reuse-dead-code/TASK-123-dead-code-and-null-singletons.md) Clean-up from the KoboldLair review: dead code, `null!` singletons, in-memory aggregation
-- **EPIC-020 Project lifecycle in KoboldLair** — planned (29/29 tasks done)
-  - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
-    - [x] [TASK-201](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-201-a-question-climbs-the-agent-hierarchy-one-way-and.md) A question climbs the agent hierarchy one way, and its answer returns down the same path · FEATURE-078
-    - [x] [TASK-202](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-202-a-kobold-s-ask-human-goes-through-the-chain.md) A Kobold's ask_human goes through the chain · FEATURE-078
-    - [x] [TASK-203](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-203-drake-answers-a-kobold-s-question-from-what-its-le.md) Drake answers a Kobold's question from what its level owns, or passes it up · FEATURE-078
-    - [x] [TASK-204](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-204-wyvern-becomes-the-project-s-overseer-several-turn.md) Wyvern becomes the project's overseer: several turns, read-only tools · FEATURE-078
-    - [x] [TASK-205](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-205-wyvern-answers-a-question-from-the-specification-i.md) Wyvern answers a question from the specification, its analysis and the decisions, or passes it up · FEATURE-078
-    - [x] [TASK-206](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-206-dragon-answers-only-from-recorded-decisions-and-th.md) Dragon answers only from recorded decisions and the specification, otherwise asks the person to define it · FEATURE-078
-    - [x] [TASK-207](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-207-what-the-person-defines-is-written-into-the-specif.md) What the person defines is written into the specification as a new version · FEATURE-078
-    - [x] [TASK-208](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-208-an-answer-an-agent-gives-is-recorded-as-a-decision.md) An answer an agent gives is recorded as a decision the person can see and overturn · FEATURE-078
-    - [x] [TASK-209](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-209-questions-reach-the-person-in-rounds-of-at-most-fi.md) Questions reach the person in rounds of at most five, each with a recommended answer · FEATURE-078
-    - [x] [TASK-170](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-170-ask-human-for-wyvern.md) ask_human for the analyzer agent (Wyvern) — needs a project-level wait · FEATURE-078
-  - STORY-052 Lifecycle layer and records — done (7/7 done)
-    - [x] [TASK-210](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-210-task-states-use-the-lifecycle-vocabulary.md) Task states use the lifecycle vocabulary · FEATURE-078
-    - [x] [TASK-211](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-211-the-lifecycle-layer-is-switched-on-per-project.md) The lifecycle layer is switched on per project · FEATURE-078
-    - [x] [TASK-212](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-212-the-plan-is-rendered-in-the-standard-lifecycle-lay.md) The plan is rendered in the standard lifecycle layout, read-only · FEATURE-078
-    - [x] [TASK-213](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-213-a-new-project-gets-the-full-lifecycle-layer-an-imp.md) A new project gets the full lifecycle layer; an imported one gets what it is missing · FEATURE-078
-    - [x] [TASK-214](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-214-dragon-s-interview-records-a-decision-ledger-per-f.md) Dragon's interview records a decision ledger per feature · FEATURE-078
-    - [x] [TASK-215](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-215-wyrm-records-the-project-s-conventions-vocabulary.md) Wyrm records the project's conventions, vocabulary and hard-to-reverse choices · FEATURE-078
-    - [x] [TASK-216](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-216-merging-a-feature-updates-the-project-changelog.md) Merging a feature updates the project changelog · FEATURE-078
-  - STORY-053 Verify gate and self-healing — done (7/7 done)
-    - [x] [TASK-217](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-217-the-acceptance-check-runs-checker-agents-on-every.md) The acceptance check runs checker agents on every task, cheapest first · FEATURE-078
-    - [x] [TASK-218](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-218-a-checker-confirms-a-task-built-what-was-asked.md) A checker confirms a task built what was asked · FEATURE-078
-    - [x] [TASK-222](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-222-checker-findings-go-back-to-the-worker-twice-at-mo.md) Checker findings go back to the worker, twice at most, then escalate · FEATURE-078
-    - [x] [TASK-219](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-219-a-checker-confirms-a-task-follows-the-project-s-co.md) A checker confirms a task follows the project's conventions · FEATURE-078
-    - [x] [TASK-220](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-220-a-checker-finds-stale-or-redundant-comments.md) A checker finds stale or redundant comments · FEATURE-078
-    - [x] [TASK-221](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-221-a-checker-looks-for-correctness-problems.md) A checker looks for correctness problems · FEATURE-078
-    - [x] [TASK-223](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-223-repeated-failures-and-monitor-alerts-become-tracke.md) Repeated failures and monitor alerts become tracked fix tasks, worked by impact · FEATURE-078
-  - STORY-054 Following the lifecycle skills — done (1/1 done)
-    - [x] [TASK-224](EPIC-020-project-lifecycle-in-koboldlair/STORY-054-following-the-skills/TASK-224-a-scheduled-ci-check-opens-an-issue-when-a-mirrore.md) A scheduled CI check opens an issue when a mirrored lifecycle skill changes · FEATURE-078
-  - STORY-055 FEATURE-078 review follow-ups — planned (4/4 done)
-    - [x] [TASK-237](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-237-the-lifecycle-layer-turns-the-verify-gate-on.md) The lifecycle layer turns the verify gate on for its project · FEATURE-078
-    - [x] [TASK-240](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-240-stale-records-are-not-enforced-and-refreshed.md) A lasting record whose source left the specification is not enforced, and a changed specification refreshes the records · FEATURE-078
-    - [x] [TASK-238](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-238-wyvern-writes-a-human-test-plan-for-each-task.md) Wyvern writes a human test plan for each task, and the rendered plan carries it · FEATURE-078
-    - [x] [TASK-239](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-239-the-overseer-and-dragon-answer-from-the-decision-ledger.md) The overseer and Dragon levels answer from the features' decision ledgers too · FEATURE-078
 
 ## Loose tasks
 
@@ -336,11 +301,46 @@ _None_
 - [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
 - [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
 
-<details><summary>Completed (1 epic)</summary>
+<details><summary>Completed (2 epics)</summary>
 
 - **EPIC-006 Self-reasoning — Option 2 (structured tools)** — done (2/2 tasks done)
   - STORY-003 Structured reasoning tools — done (2/2 done)
     - [x] [TASK-011](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-011-reflection-tool.md) ReflectionTool — structured reasoning capture · FEATURE-005
     - [x] [TASK-012](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-012-reasoning-monitor-service.md) ReasoningMonitorService · FEATURE-005
+- **EPIC-020 Project lifecycle in KoboldLair** — done (29/29 tasks done)
+  - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
+    - [x] [TASK-201](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-201-a-question-climbs-the-agent-hierarchy-one-way-and.md) A question climbs the agent hierarchy one way, and its answer returns down the same path · FEATURE-078
+    - [x] [TASK-202](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-202-a-kobold-s-ask-human-goes-through-the-chain.md) A Kobold's ask_human goes through the chain · FEATURE-078
+    - [x] [TASK-203](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-203-drake-answers-a-kobold-s-question-from-what-its-le.md) Drake answers a Kobold's question from what its level owns, or passes it up · FEATURE-078
+    - [x] [TASK-204](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-204-wyvern-becomes-the-project-s-overseer-several-turn.md) Wyvern becomes the project's overseer: several turns, read-only tools · FEATURE-078
+    - [x] [TASK-205](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-205-wyvern-answers-a-question-from-the-specification-i.md) Wyvern answers a question from the specification, its analysis and the decisions, or passes it up · FEATURE-078
+    - [x] [TASK-206](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-206-dragon-answers-only-from-recorded-decisions-and-th.md) Dragon answers only from recorded decisions and the specification, otherwise asks the person to define it · FEATURE-078
+    - [x] [TASK-207](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-207-what-the-person-defines-is-written-into-the-specif.md) What the person defines is written into the specification as a new version · FEATURE-078
+    - [x] [TASK-208](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-208-an-answer-an-agent-gives-is-recorded-as-a-decision.md) An answer an agent gives is recorded as a decision the person can see and overturn · FEATURE-078
+    - [x] [TASK-209](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-209-questions-reach-the-person-in-rounds-of-at-most-fi.md) Questions reach the person in rounds of at most five, each with a recommended answer · FEATURE-078
+    - [x] [TASK-170](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-170-ask-human-for-wyvern.md) ask_human for the analyzer agent (Wyvern) — needs a project-level wait · FEATURE-078
+  - STORY-052 Lifecycle layer and records — done (7/7 done)
+    - [x] [TASK-210](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-210-task-states-use-the-lifecycle-vocabulary.md) Task states use the lifecycle vocabulary · FEATURE-078
+    - [x] [TASK-211](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-211-the-lifecycle-layer-is-switched-on-per-project.md) The lifecycle layer is switched on per project · FEATURE-078
+    - [x] [TASK-212](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-212-the-plan-is-rendered-in-the-standard-lifecycle-lay.md) The plan is rendered in the standard lifecycle layout, read-only · FEATURE-078
+    - [x] [TASK-213](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-213-a-new-project-gets-the-full-lifecycle-layer-an-imp.md) A new project gets the full lifecycle layer; an imported one gets what it is missing · FEATURE-078
+    - [x] [TASK-214](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-214-dragon-s-interview-records-a-decision-ledger-per-f.md) Dragon's interview records a decision ledger per feature · FEATURE-078
+    - [x] [TASK-215](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-215-wyrm-records-the-project-s-conventions-vocabulary.md) Wyrm records the project's conventions, vocabulary and hard-to-reverse choices · FEATURE-078
+    - [x] [TASK-216](EPIC-020-project-lifecycle-in-koboldlair/STORY-052-lifecycle-layer-and-records/TASK-216-merging-a-feature-updates-the-project-changelog.md) Merging a feature updates the project changelog · FEATURE-078
+  - STORY-053 Verify gate and self-healing — done (7/7 done)
+    - [x] [TASK-217](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-217-the-acceptance-check-runs-checker-agents-on-every.md) The acceptance check runs checker agents on every task, cheapest first · FEATURE-078
+    - [x] [TASK-218](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-218-a-checker-confirms-a-task-built-what-was-asked.md) A checker confirms a task built what was asked · FEATURE-078
+    - [x] [TASK-222](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-222-checker-findings-go-back-to-the-worker-twice-at-mo.md) Checker findings go back to the worker, twice at most, then escalate · FEATURE-078
+    - [x] [TASK-219](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-219-a-checker-confirms-a-task-follows-the-project-s-co.md) A checker confirms a task follows the project's conventions · FEATURE-078
+    - [x] [TASK-220](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-220-a-checker-finds-stale-or-redundant-comments.md) A checker finds stale or redundant comments · FEATURE-078
+    - [x] [TASK-221](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-221-a-checker-looks-for-correctness-problems.md) A checker looks for correctness problems · FEATURE-078
+    - [x] [TASK-223](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-223-repeated-failures-and-monitor-alerts-become-tracke.md) Repeated failures and monitor alerts become tracked fix tasks, worked by impact · FEATURE-078
+  - STORY-054 Following the lifecycle skills — done (1/1 done)
+    - [x] [TASK-224](EPIC-020-project-lifecycle-in-koboldlair/STORY-054-following-the-skills/TASK-224-a-scheduled-ci-check-opens-an-issue-when-a-mirrore.md) A scheduled CI check opens an issue when a mirrored lifecycle skill changes · FEATURE-078
+  - STORY-055 FEATURE-078 review follow-ups — done (4/4 done)
+    - [x] [TASK-237](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-237-the-lifecycle-layer-turns-the-verify-gate-on.md) The lifecycle layer turns the verify gate on for its project · FEATURE-078
+    - [x] [TASK-240](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-240-stale-records-are-not-enforced-and-refreshed.md) A lasting record whose source left the specification is not enforced, and a changed specification refreshes the records · FEATURE-078
+    - [x] [TASK-238](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-238-wyvern-writes-a-human-test-plan-for-each-task.md) Wyvern writes a human test plan for each task, and the rendered plan carries it · FEATURE-078
+    - [x] [TASK-239](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-239-the-overseer-and-dragon-answer-from-the-decision-ledger.md) The overseer and Dragon levels answer from the features' decision ledgers too · FEATURE-078
 
 </details>

@@ -103,3 +103,6 @@ Only `approved` and `changed` rows generate tasks at `/feature decompose`. No ro
 - 2026-12-01 — D18, D19 decomposed → TASK-239 (the Overseer and Dragon levels read the features' decision ledgers)
 - 2026-12-01 — review Gate B: 23 human test plans passed, 2 N/A with their coverage found (TASK-201 `QuestionChainTests`, TASK-217 `TaskCheckerTests`). Not signed off: Gate A open until TASK-237, TASK-238 and TASK-239 land
 - 2026-12-01 — D7 decomposed → TASK-240 (found in TASK-237's live test: a record whose source left the specification still blocked work; it is not enforced, and a changed specification refreshes the records)
+- 2026-12-01 — review again, Gate A: the four gaps built and tried live (D8 TASK-237, D2 TASK-238, D18/D19 TASK-239), plus TASK-240 from TASK-237's live test; all 29 tasks done and merged. Spec landing carved out (TASK-236)
+- 2026-12-01 — review Gate B: every human test plan passed (2 N/A with their coverage found)
+- 2026-12-01 — FEATURE-078 signed off by the owner after review
