@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 15:26. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 15:38. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 9                  | 26                 | —                   |
-| todo         | —                  | —                  | 61                  |
-| in-progress  | 7                  | 9                  | 0                   |
+| planned      | 9                  | 27                 | —                   |
+| todo         | —                  | —                  | 63                  |
+| in-progress  | 8                  | 9                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 2                  | 19                 | 169                 |
+| done         | 1                  | 19                 | 169                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 39× P2 · 13× P3.
+`todo` by priority: 9× P1 · 39× P2 · 15× P3.
 
 ## In progress now
 
@@ -270,44 +270,7 @@ _None_
     - [x] [TASK-233](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-233-specification-approval-not-in-history.md) A specification's approval is never recorded in its history
   - STORY-043 Reuse & dead code — done (1/1 done)
     - [x] [TASK-123](EPIC-019-koboldlair-review-2026-10/STORY-043-reuse-dead-code/TASK-123-dead-code-and-null-singletons.md) Clean-up from the KoboldLair review: dead code, `null!` singletons, in-memory aggregation
-
-## Loose tasks
-
-- [x] [TASK-073](_loose/TASK-073-db-backed-provider-config.md) Store LLM provider configuration in the database (editable, not files/env) (P1, ai)
-- [x] [TASK-078](_loose/TASK-078-migrate-the-41-tool-overrides-to-the-token-signature.md) Migrate the 41 tool overrides — this repo has not compiled since 2026-07-09 (P1, ai)
-- [x] [TASK-082](_loose/TASK-082-usage-records-missing-estimated-cost-column.md) Usage records are never saved: the usage_records table has no EstimatedCostUsd column (P1, ai)
-- [x] [TASK-088](_loose/TASK-088-provider-registry-empty-for-dragon-on-fresh-server.md) Dragon fails on a fresh server: "Provider 'zai' is not registered" (empty provider registry) (P1, ai)
-- [x] [TASK-089](_loose/TASK-089-project-provider-override-name-vs-type.md) Wyvern/Wyrm project provider overrides pass a provider name where a type is needed (P1, ai)
-- [x] [TASK-090](_loose/TASK-090-new-projects-start-with-agents-disabled.md) A project created while the server runs is never analyzed: its agents start disabled (P1, ai)
-- [x] [TASK-097](_loose/TASK-097-spec-path-lookup-fails-on-mixed-separators.md) Approved features never reach Wyvern when ProjectsPath uses forward slashes (spec-path lookup compares mixed separators) (P1, ai)
-- [x] [TASK-098](_loose/TASK-098-empty-wyvern-reply-becomes-zero-task-analysis.md) An empty or unparseable Wyvern reply silently becomes a 0-task analysis and the project is marked Analyzed (P1, ai)
-- [x] [TASK-076](_loose/TASK-076-birko-owned-package-versions-below-the-framework.md) Birko-owned package versions were below the framework, and one pin was holding a High advisory open (P2, ai)
-- [x] [TASK-077](_loose/TASK-077-clear-the-two-high-advisories-deferred-by-task-076.md) Clear the two High advisories TASK-076 deferred (P2, ai)
-- [x] [TASK-084](_loose/TASK-084-agent-provider-setting-names-missing-provider.md) A stored agent provider setting that names a missing provider breaks Dragon completely (P2, ai)
-- [x] [TASK-086](_loose/TASK-086-zai-coding-plan-for-non-coding-agents.md) Z.AI: Dragon, Wyrm and Wyvern fail with "insufficient balance" and the model list is out of date (P2, ai)
-- [x] [TASK-091](_loose/TASK-091-new-project-tasks-not-in-database.md) Tasks of a new project never reach the database, so the REST task endpoints can't see them (P2, ai)
-- [x] [TASK-092](_loose/TASK-092-view-cost-report-tool-not-wired.md) The view_cost_report tool exists but no agent has it (P2, ai)
-- [x] [TASK-093](_loose/TASK-093-deleted-project-wyvern-reused-by-name.md) A deleted project's Wyvern stays registered by name and is reused by a new project with that name (P2, ai)
-- [x] [TASK-099](_loose/TASK-099-features-never-passed-to-wyvern.md) Approved features are never given to Wyvern — analysis sees only specification.md and features stay Ready (P2, ai)
-- [x] [TASK-102](_loose/TASK-102-tasks-never-linked-to-features.md) Wyvern tasks are never linked to their features, so no work lands on feature branches; re-analysis of a new feature yields no task for it (P2, ai)
-- [x] [TASK-103](_loose/TASK-103-delete-project-leaves-git-repo-and-task-rows.md) delete_project reports success but leaves a git project's folder and the project's task rows behind (P2, ai)
-- [x] [TASK-104](_loose/TASK-104-test-host-loads-developer-appsettings-local.md) The API test host loads the developer's appsettings.local.json, so tests depend on the machine they run on (P2, ai)
-- [x] [TASK-105](_loose/TASK-105-only-kobold-llm-calls-are-cost-tracked.md) Only Kobold LLM calls are cost-tracked — Dragon, the council, Wyrm, Wyvern and the planner are never recorded (P2, ai)
-- [x] [TASK-106](_loose/TASK-106-planless-runs-emit-no-tool-call-events.md) A run without the enhanced plan path publishes no tool-call events — `/kobold` ad-hoc clients see no progress (P2, ai)
-- [x] [TASK-081](_loose/TASK-081-decide-koboldlair-sqlite-reference.md) Decide whether DraCode.KoboldLair needs its own Microsoft.Data.Sqlite reference (P3, ai)
-- [x] [TASK-083](_loose/TASK-083-run-status-stays-pending-without-plan.md) A run without a plan reports "pending" until it finishes — it never shows "running" (P3, ai)
-- [x] [TASK-085](_loose/TASK-085-dragon-sends-specification-created-after-failed-request.md) Dragon sends specification_created after a request that failed (P3, ai)
-- [x] [TASK-087](_loose/TASK-087-use-birko-ensurecolumns-in-usage-repository.md) Replace SqlUsageRepository's local add-missing-columns helper with Birko's EnsureColumns (P3, ai)
-- [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
-- [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
-
-<details><summary>Completed (2 epics)</summary>
-
-- **EPIC-006 Self-reasoning — Option 2 (structured tools)** — done (2/2 tasks done)
-  - STORY-003 Structured reasoning tools — done (2/2 done)
-    - [x] [TASK-011](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-011-reflection-tool.md) ReflectionTool — structured reasoning capture · FEATURE-005
-    - [x] [TASK-012](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-012-reasoning-monitor-service.md) ReasoningMonitorService · FEATURE-005
-- **EPIC-020 Project lifecycle in KoboldLair** — done (29/29 tasks done)
+- **EPIC-020 Project lifecycle in KoboldLair** — in-progress (29/31 tasks done)
   - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
     - [x] [TASK-201](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-201-a-question-climbs-the-agent-hierarchy-one-way-and.md) A question climbs the agent hierarchy one way, and its answer returns down the same path · FEATURE-078
     - [x] [TASK-202](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-202-a-kobold-s-ask-human-goes-through-the-chain.md) A Kobold's ask_human goes through the chain · FEATURE-078
@@ -342,5 +305,45 @@ _None_
     - [x] [TASK-240](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-240-stale-records-are-not-enforced-and-refreshed.md) A lasting record whose source left the specification is not enforced, and a changed specification refreshes the records · FEATURE-078
     - [x] [TASK-238](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-238-wyvern-writes-a-human-test-plan-for-each-task.md) Wyvern writes a human test plan for each task, and the rendered plan carries it · FEATURE-078
     - [x] [TASK-239](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-239-the-overseer-and-dragon-answer-from-the-decision-ledger.md) The overseer and Dragon levels answer from the features' decision ledgers too · FEATURE-078
+  - STORY-056 FEATURE-078's deferred decisions taken up — planned (0/2 done)
+    - [ ] [TASK-241](EPIC-020-project-lifecycle-in-koboldlair/STORY-056-deferred-decisions-taken-up/TASK-241-dragon-shows-the-roadmap-and-flags-drift.md) Dragon's progress view shows the roadmap across features and tasks, and flags drift · FEATURE-078
+    - [ ] [TASK-242](EPIC-020-project-lifecycle-in-koboldlair/STORY-056-deferred-decisions-taken-up/TASK-242-acceptance-criteria-become-test-work.md) Each acceptance criterion becomes test work, cheapest layer first, and the verify gate checks it · FEATURE-078
+
+## Loose tasks
+
+- [x] [TASK-073](_loose/TASK-073-db-backed-provider-config.md) Store LLM provider configuration in the database (editable, not files/env) (P1, ai)
+- [x] [TASK-078](_loose/TASK-078-migrate-the-41-tool-overrides-to-the-token-signature.md) Migrate the 41 tool overrides — this repo has not compiled since 2026-07-09 (P1, ai)
+- [x] [TASK-082](_loose/TASK-082-usage-records-missing-estimated-cost-column.md) Usage records are never saved: the usage_records table has no EstimatedCostUsd column (P1, ai)
+- [x] [TASK-088](_loose/TASK-088-provider-registry-empty-for-dragon-on-fresh-server.md) Dragon fails on a fresh server: "Provider 'zai' is not registered" (empty provider registry) (P1, ai)
+- [x] [TASK-089](_loose/TASK-089-project-provider-override-name-vs-type.md) Wyvern/Wyrm project provider overrides pass a provider name where a type is needed (P1, ai)
+- [x] [TASK-090](_loose/TASK-090-new-projects-start-with-agents-disabled.md) A project created while the server runs is never analyzed: its agents start disabled (P1, ai)
+- [x] [TASK-097](_loose/TASK-097-spec-path-lookup-fails-on-mixed-separators.md) Approved features never reach Wyvern when ProjectsPath uses forward slashes (spec-path lookup compares mixed separators) (P1, ai)
+- [x] [TASK-098](_loose/TASK-098-empty-wyvern-reply-becomes-zero-task-analysis.md) An empty or unparseable Wyvern reply silently becomes a 0-task analysis and the project is marked Analyzed (P1, ai)
+- [x] [TASK-076](_loose/TASK-076-birko-owned-package-versions-below-the-framework.md) Birko-owned package versions were below the framework, and one pin was holding a High advisory open (P2, ai)
+- [x] [TASK-077](_loose/TASK-077-clear-the-two-high-advisories-deferred-by-task-076.md) Clear the two High advisories TASK-076 deferred (P2, ai)
+- [x] [TASK-084](_loose/TASK-084-agent-provider-setting-names-missing-provider.md) A stored agent provider setting that names a missing provider breaks Dragon completely (P2, ai)
+- [x] [TASK-086](_loose/TASK-086-zai-coding-plan-for-non-coding-agents.md) Z.AI: Dragon, Wyrm and Wyvern fail with "insufficient balance" and the model list is out of date (P2, ai)
+- [x] [TASK-091](_loose/TASK-091-new-project-tasks-not-in-database.md) Tasks of a new project never reach the database, so the REST task endpoints can't see them (P2, ai)
+- [x] [TASK-092](_loose/TASK-092-view-cost-report-tool-not-wired.md) The view_cost_report tool exists but no agent has it (P2, ai)
+- [x] [TASK-093](_loose/TASK-093-deleted-project-wyvern-reused-by-name.md) A deleted project's Wyvern stays registered by name and is reused by a new project with that name (P2, ai)
+- [x] [TASK-099](_loose/TASK-099-features-never-passed-to-wyvern.md) Approved features are never given to Wyvern — analysis sees only specification.md and features stay Ready (P2, ai)
+- [x] [TASK-102](_loose/TASK-102-tasks-never-linked-to-features.md) Wyvern tasks are never linked to their features, so no work lands on feature branches; re-analysis of a new feature yields no task for it (P2, ai)
+- [x] [TASK-103](_loose/TASK-103-delete-project-leaves-git-repo-and-task-rows.md) delete_project reports success but leaves a git project's folder and the project's task rows behind (P2, ai)
+- [x] [TASK-104](_loose/TASK-104-test-host-loads-developer-appsettings-local.md) The API test host loads the developer's appsettings.local.json, so tests depend on the machine they run on (P2, ai)
+- [x] [TASK-105](_loose/TASK-105-only-kobold-llm-calls-are-cost-tracked.md) Only Kobold LLM calls are cost-tracked — Dragon, the council, Wyrm, Wyvern and the planner are never recorded (P2, ai)
+- [x] [TASK-106](_loose/TASK-106-planless-runs-emit-no-tool-call-events.md) A run without the enhanced plan path publishes no tool-call events — `/kobold` ad-hoc clients see no progress (P2, ai)
+- [x] [TASK-081](_loose/TASK-081-decide-koboldlair-sqlite-reference.md) Decide whether DraCode.KoboldLair needs its own Microsoft.Data.Sqlite reference (P3, ai)
+- [x] [TASK-083](_loose/TASK-083-run-status-stays-pending-without-plan.md) A run without a plan reports "pending" until it finishes — it never shows "running" (P3, ai)
+- [x] [TASK-085](_loose/TASK-085-dragon-sends-specification-created-after-failed-request.md) Dragon sends specification_created after a request that failed (P3, ai)
+- [x] [TASK-087](_loose/TASK-087-use-birko-ensurecolumns-in-usage-repository.md) Replace SqlUsageRepository's local add-missing-columns helper with Birko's EnsureColumns (P3, ai)
+- [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
+- [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
+
+<details><summary>Completed (1 epic)</summary>
+
+- **EPIC-006 Self-reasoning — Option 2 (structured tools)** — done (2/2 tasks done)
+  - STORY-003 Structured reasoning tools — done (2/2 done)
+    - [x] [TASK-011](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-011-reflection-tool.md) ReflectionTool — structured reasoning capture · FEATURE-005
+    - [x] [TASK-012](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-012-reasoning-monitor-service.md) ReasoningMonitorService · FEATURE-005
 
 </details>

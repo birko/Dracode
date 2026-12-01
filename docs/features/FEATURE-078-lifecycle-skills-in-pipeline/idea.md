@@ -3,7 +3,7 @@ id: FEATURE-078
 created: 2026-10-03
 owner: human
 # status — one of: idea, review (built, sign-off pending), done, dropped, superseded
-status: done
+status: idea
 ---
 
 # Project lifecycle discipline inside the KoboldLair pipeline
