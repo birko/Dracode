@@ -48,7 +48,7 @@ A run can go quiet for longer than a proxy's default read timeout, and a bufferi
 sends `X-Accel-Buffering: no` and a heartbeat every 15 seconds; set the proxy to match. For nginx:
 
 ```nginx
-location /api/v1/runs/ {
+location /api/v1/runs {     # no trailing slash: with one, nginx answers /api/v1/runs itself with a 301
     proxy_pass http://koboldlair;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
@@ -56,3 +56,8 @@ location /api/v1/runs/ {
     proxy_read_timeout 1h;   # longer than the longest run; the heartbeat keeps shorter timeouts alive too
 }
 ```
+
+The location has no trailing slash on purpose. With `location /api/v1/runs/`, nginx redirects a request for
+`/api/v1/runs` (listing runs, `POST` to start one) with a `301` instead of passing it on. Verified with nginx 1.27
+(TASK-107): frames arrive as they happen, and a run quiet for 75 seconds keeps its stream open, with or without
+`proxy_read_timeout`, since the 15-second heartbeat resets nginx's default 60-second read timeout.

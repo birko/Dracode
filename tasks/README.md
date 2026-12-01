@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 18:35. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 18:48. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 27                 | —                   |
-| todo         | —                  | —                  | 62                  |
+| todo         | —                  | —                  | 61                  |
 | in-progress  | 8                  | 9                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 19                 | 171                 |
+| done         | 1                  | 19                 | 172                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 39× P2 · 14× P3.
+`todo` by priority: 9× P1 · 39× P2 · 13× P3.
 
 ## In progress now
 
@@ -56,7 +56,7 @@ _None_
   - STORY-011 Design EvaluatorAgent — planned (0/0 done)
   - STORY-012 Integrate EvaluatorAgent into the Kobold tool loop — planned (0/0 done)
   - STORY-013 Measure: does external evaluator catch failures the reflect tool misses? — planned (0/0 done)
-- **EPIC-012 Backend consolidation — unify on KoboldLair.Server** — in-progress (21/30 tasks done)
+- **EPIC-012 Backend consolidation — unify on KoboldLair.Server** — in-progress (22/30 tasks done)
   - STORY-014 Retire DraCode.WebSocket and DraCode.Web — done (2/2 done)
     - [x] [TASK-029](EPIC-012-backend-consolidation/STORY-014-retire-old-stack/TASK-029-delete-old-stack.md) Retire DraCode.WebSocket and DraCode.Web · FEATURE-016
     - [x] [TASK-070](EPIC-012-backend-consolidation/STORY-014-retire-old-stack/TASK-070-scrub-full-project-spec.md) Retire FULL_PROJECT_SPECIFICATION.md (stale regeneration spec) · FEATURE-016
@@ -68,7 +68,7 @@ _None_
     - [x] [TASK-095](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-095-per-project-drake-switch.md) Per-project Drake switch: Drake skips a project whose Drake is off, /kobold project mode still runs it · FEATURE-017
     - [x] [TASK-100](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-100-project-mode-drake-never-released.md) /kobold project mode never releases its Drake, so the project's background Drake is locked out afterwards · FEATURE-017
     - [ ] [TASK-041](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-041-pathhelper-widening.md) Widen PathHelper for ad-hoc cwds ⏳ waits on TASK-122 · FEATURE-017
-  - STORY-016 REST + SSE facade for non-streaming clients — in-progress (4/9 done)
+  - STORY-016 REST + SSE facade for non-streaming clients — in-progress (5/9 done)
     - [x] [TASK-042](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-042-api-skeleton-openapi.md) /api/v1 minimal-API skeleton + OpenAPI · FEATURE-018
     - [x] [TASK-043](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-043-resource-endpoints.md) Project / spec / feature / task / plan REST endpoints · FEATURE-018
     - [x] [TASK-044](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-044-runs-endpoints.md) Runs endpoints (start + status) · FEATURE-018
@@ -76,7 +76,7 @@ _None_
     - [ ] [TASK-046](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-046-agents-cost-endpoints.md) agents/active + cost-report endpoints ⏳ waits on TASK-139 · FEATURE-018
     - [ ] [TASK-074](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-074-rest-delete-project-policy.md) REST DELETE /projects — match the Dragon delete policy + clean up files ⏳ waits on TASK-139 · FEATURE-018
     - [ ] [TASK-075](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-075-serialize-rest-spec-feature-edits.md) Serialize concurrent REST spec/feature edits (lost-update guard) ⏳ waits on TASK-139 · FEATURE-018
-    - [ ] [TASK-107](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-107-verify-sse-behind-nginx.md) Verify the run events stream survives behind nginx · FEATURE-018
+    - [x] [TASK-107](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-107-verify-sse-behind-nginx.md) Verify the run events stream survives behind nginx · FEATURE-018
     - [ ] [TASK-185](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-185-persist-runs.md) Runs survive a server restart · FEATURE-026
   - STORY-017 OAuth/OIDC authentication and per-caller identity — done (7/7 done)
     - [x] [TASK-030](EPIC-012-backend-consolidation/STORY-017-oauth-identity/TASK-030-host-oauth-server.md) Host Birko OAuth server endpoints in KoboldLair.Server · FEATURE-019
