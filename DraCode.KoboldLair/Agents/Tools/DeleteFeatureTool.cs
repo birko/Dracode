@@ -68,6 +68,12 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (!_specifications.TryGetValue(specName, out var spec))
                 return $"Error: Specification '{specName}' not found.";
 
+            // On what is on disk now, alone on the project (TASK-244)
+            return await SpecificationService.EditAsync(spec, () => DeleteAsync(spec, specName, featureName));
+        }
+
+        private async Task<string> DeleteAsync(Specification spec, string specName, string featureName)
+        {
             string? result = null;
             spec.WithFeatures(features =>
             {

@@ -69,13 +69,14 @@ namespace DraCode.KoboldLair.Agents.Tools
                 return $"Error: Specification '{specName}' not found. Load it first.";
             }
 
-            return action switch
+            // On what is on disk now, alone on the project (TASK-244)
+            return await SpecificationService.EditAsync(spec, async () => action switch
             {
                 "list" => ListDraftFeatures(spec),
                 "promote" => await PromoteFeaturesAsync(spec, input),
                 "update_spec" => TriggerSpecificationUpdate(spec),
                 _ => $"Error: Unknown action '{action}'"
-            };
+            });
         }
 
         private string ListDraftFeatures(Specification spec)

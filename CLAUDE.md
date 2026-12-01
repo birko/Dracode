@@ -499,7 +499,13 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
 - **One edit at a time per project** (TASK-075): `SpecificationService` gates each project's load-modify-save (one
   `SemaphoreSlim` per project folder, shared by every instance). The REST feature endpoints edit inside
   `WithSpecificationAsync`, and `SaveContentAsync` / `AppendDefinitionAsync` take the same gate, so concurrent REST
-  edits never save over each other. Single server; Dragon's session keeps its own cached specification
+  edits never save over each other. Single server
+- **A held copy never saves over newer changes** (TASK-244): Dragon's feature tools (`manage_feature`, `delete_feature`,
+  `process_features`) run inside `SpecificationService.EditAsync`, which takes the same gate and reads the text and
+  features again first. Dragon's `manage_specification update` is refused when the file's text is not the one the session
+  holds (a definition written from an answer, a REST edit, another session), its copy is read again and the reply
+  carries the current text to redo the change on; otherwise it keeps the features and version on disk. Wyvern
+  re-applies only what its analysis changed (task ids, assignment, branch) to the features on disk
 - **Specification Version Tracking** (added 2026-02-26)
   - Specifications track version number and SHA-256 content hash
   - Kobolds capture spec version when assigned, detect changes before execution
