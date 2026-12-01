@@ -433,6 +433,14 @@ Located in `DraCode.KoboldLair/Services/`:
     - `GetBestPracticesAsync` - Extract patterns by agent type
   - **Documentation**: `docs/SharedPlanningContextService.md`
 
+## Following the lifecycle skills (TASK-224, FEATURE-078 D28)
+
+`.github/lifecycle-skills.json` lists each skill folder of birko/project-lifecycle-skills that KoboldLair mirrors, its
+counterpart(s) here and the skills commit it was last reviewed at. `.github/workflows/lifecycle-skills.yml` runs weekly
+(and by hand) and keeps one issue, labelled `lifecycle-skills`, listing the commits since each review; it closes the issue
+when nothing is unreviewed. After reviewing a change: `python .github/scripts/lifecycle_skills.py reviewed <skill|all>`,
+and commit the mapping. A new mirrored skill or counterpart is added to the mapping.
+
 ## Key Technical Details
 
 - **.NET 10.0**, C# 14.0, nullable reference types enabled

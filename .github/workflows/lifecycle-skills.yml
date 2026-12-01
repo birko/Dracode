@@ -1,0 +1,56 @@
+# Follows the lifecycle skills KoboldLair mirrors (TASK-224, FEATURE-078 D28): weekly, and by hand, it compares each
+# mirrored skill folder in birko/project-lifecycle-skills with the commit it was last reviewed at
+# (.github/lifecycle-skills.json) and keeps one open issue, labelled lifecycle-skills, listing what changed since.
+# Nothing unreviewed: no issue, and an open one is closed.
+name: Lifecycle skills
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays, 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      pretend_reviewed:
+        description: "Treat every item as reviewed at this skills commit (to try the issue without editing the mapping)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the check
+        run: python3 -m unittest discover -s .github/scripts -p "test_*.py"
+
+      - name: Compare the mirrored skills with their reviewed commits
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LIFECYCLE_REVIEWED_OVERRIDE: ${{ inputs.pretend_reviewed }}
+        run: python3 .github/scripts/lifecycle_skills.py check body.md >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGED: ${{ steps.check.outputs.changed }}
+        run: |
+          gh label create lifecycle-skills --color 5319e7 --description "A mirrored lifecycle skill changed (FEATURE-078 D28)" --force
+          open=$(gh issue list --label lifecycle-skills --state open --json number --jq '.[0].number // empty')
+          if [ "$CHANGED" = "true" ]; then
+            if [ -n "$open" ]; then
+              gh issue edit "$open" --body-file body.md
+              echo "Updated issue #$open"
+            else
+              gh issue create --title "Lifecycle skills changed since KoboldLair last reviewed them" --label lifecycle-skills --body-file body.md
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Every mirrored skill is reviewed up to the skills' latest commit."
+            echo "Closed issue #$open"
+          else
+            echo "Nothing unreviewed; no issue."
+          fi
