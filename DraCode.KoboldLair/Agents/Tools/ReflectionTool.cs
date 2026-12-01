@@ -26,7 +26,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly string? _agentType;
         private readonly Action<EscalationAlert>? _onEscalation;
         private readonly ReflectionConfiguration? _config;
-        private readonly KoboldRunEventSource? _runEventSource;
+        private readonly RunEvents? _runEventSource;
         private readonly Guid _runId;
 
         public ReflectionTool(
@@ -39,7 +39,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             string? agentType,
             Action<EscalationAlert>? onEscalation,
             ReflectionConfiguration? config,
-            KoboldRunEventSource? runEventSource = null,
+            RunEvents? runEventSource = null,
             Guid runId = default)
         {
             _currentPlan = plan;

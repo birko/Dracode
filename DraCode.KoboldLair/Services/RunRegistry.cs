@@ -6,7 +6,7 @@ namespace DraCode.KoboldLair.Services
 {
     /// <summary>
     /// In-memory directory of Kobold runs, keyed by <c>runId</c>, that survives run completion so a
-    /// poll-based client can ask "is it done?" after the fact (TASK-044). The <see cref="KoboldRunEventSource"/>
+    /// poll-based client can ask "is it done?" after the fact (TASK-044). The <see cref="RunEvents"/>
     /// is live-only — it drops events with no subscriber and forgets a run on <c>CompleteRun</c> — so this
     /// registry attaches a persistent per-run subscriber at <see cref="Register"/> time (before the run starts)
     /// and folds the event stream down to a single queryable <see cref="RunRecord"/>. Both transports register
@@ -55,13 +55,15 @@ namespace DraCode.KoboldLair.Services
         /// <summary>How much of an ad-hoc run's request a record keeps for listing.</summary>
         public const int PromptLength = 200;
 
-        private readonly KoboldRunEventSource _events;
+        private readonly RunEvents _events;
         private readonly int _maxRuns;
         private readonly ConcurrentDictionary<Guid, RunRecord> _runs = new();
         /// <summary>Guards multi-field reads/writes of a <see cref="RunRecord"/> so callers never see a torn set.</summary>
         private readonly object _gate = new();
+        /// <summary>Serializes adopting a run nobody registered, so a run offered twice is registered once.</summary>
+        private readonly object _adoptGate = new();
 
-        public RunRegistry(KoboldRunEventSource events, int maxRuns = 1000)
+        public RunRegistry(RunEvents events, int maxRuns = 1000)
         {
             _events = events;
             _maxRuns = maxRuns;
@@ -119,8 +121,12 @@ namespace DraCode.KoboldLair.Services
         {
             _events.RunStartedUnwatched = started =>
             {
-                if (_runs.ContainsKey(started.RunId)) return;
-                Register(started.RunId, ownerOfProject(started.ProjectId), PipelineMode, started.ProjectId, started.TaskId);
+                // Two first publishes of one run may both offer it (TASK-131): adopt it once
+                lock (_adoptGate)
+                {
+                    if (_runs.ContainsKey(started.RunId)) return;
+                    Register(started.RunId, ownerOfProject(started.ProjectId), PipelineMode, started.ProjectId, started.TaskId);
+                }
             };
         }
 

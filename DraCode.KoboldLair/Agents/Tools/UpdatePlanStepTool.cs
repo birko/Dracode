@@ -30,7 +30,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly string? _currentTaskId;
         private readonly string? _currentProjectId;
         private readonly ILogger? _logger;
-        private readonly KoboldRunEventSource? _runEventSource;
+        private readonly RunEvents? _runEventSource;
         private readonly Guid _runId;
         private readonly Guid _koboldId;
         private readonly string? _agentType;
@@ -42,7 +42,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             SharedPlanningContextService? sharedPlanningContext = null,
             string? projectId = null,
             string? taskId = null,
-            KoboldRunEventSource? runEventSource = null,
+            RunEvents? runEventSource = null,
             Guid runId = default,
             Guid koboldId = default,
             string? agentType = null)

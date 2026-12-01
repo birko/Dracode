@@ -6,7 +6,7 @@ namespace DraCode.KoboldLair.Events.Run
     /// <summary>
     /// Base of the per-run telemetry stream a Kobold publishes during execution (TASK-037).
     /// Deliberately a plain record — NOT a <c>Birko.EventBus</c> event — so it rides the dedicated,
-    /// non-blocking <see cref="Services.KoboldRunEventSource"/> rather than the awaited domain bus.
+    /// non-blocking <see cref="Services.RunEvents"/> rather than the awaited domain bus.
     /// The WS (TASK-038) and SSE (TASK-045) transports subscribe to this.
     /// </summary>
     public abstract record KoboldRunEvent

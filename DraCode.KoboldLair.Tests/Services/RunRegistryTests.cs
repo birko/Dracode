@@ -8,7 +8,7 @@ namespace DraCode.KoboldLair.Tests.Services;
 
 /// <summary>
 /// Unit coverage for <see cref="RunRegistry"/> (TASK-044) — the run-status fold that backs
-/// <c>GET /api/v1/runs/{id}</c>. Drives the real <see cref="KoboldRunEventSource"/> and asserts the
+/// <c>GET /api/v1/runs/{id}</c>. Drives the real <see cref="RunEvents"/> and asserts the
 /// Pending → Running → terminal transitions survive run completion, plus the start-failure path.
 /// </summary>
 public class RunRegistryTests
@@ -26,7 +26,7 @@ public class RunRegistryTests
     [Fact]
     public void Register_starts_a_run_in_pending_state()
     {
-        var registry = new RunRegistry(new KoboldRunEventSource());
+        var registry = new RunRegistry(new RunEvents());
         var rec = registry.Register(Run, owner: "user-a", mode: "adhoc");
 
         rec.State.Should().Be(RunRegistry.RunState.Pending);
@@ -42,7 +42,7 @@ public class RunRegistryTests
     [Fact]
     public async Task Run_transitions_to_running_then_completed_and_survives_completerun()
     {
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         var registry = new RunRegistry(events);
         registry.Register(Run, "user-a", "adhoc");
 
@@ -88,7 +88,7 @@ public class RunRegistryTests
     public async Task A_run_without_a_plan_goes_pending_running_completed()
     {
         // An ad-hoc run has no plan, so no plan-step events: it read "pending" until it finished (TASK-083)
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         var registry = new RunRegistry(events);
         registry.Register(Run, "user-a", "adhoc");
         var gate = new TaskCompletionSource();
@@ -116,7 +116,7 @@ public class RunRegistryTests
     [Fact]
     public async Task Run_error_event_marks_failed()
     {
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         var registry = new RunRegistry(events);
         registry.Register(Run, "user-a", "project");
 
@@ -131,7 +131,7 @@ public class RunRegistryTests
     [Fact]
     public void Fail_marks_a_run_failed_when_start_never_emitted()
     {
-        var registry = new RunRegistry(new KoboldRunEventSource());
+        var registry = new RunRegistry(new RunEvents());
         registry.Register(Run, "user-a", "project");
 
         registry.Fail(Run, "project not found");
@@ -145,7 +145,7 @@ public class RunRegistryTests
     [Fact]
     public async Task Terminal_state_is_monotonic_late_events_do_not_resurrect_it()
     {
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         var registry = new RunRegistry(events);
         registry.Register(Run, "user-a", "adhoc");
 
@@ -165,14 +165,14 @@ public class RunRegistryTests
     [Fact]
     public void Get_returns_null_for_an_unknown_run()
     {
-        var registry = new RunRegistry(new KoboldRunEventSource());
+        var registry = new RunRegistry(new RunEvents());
         registry.Get(Guid.NewGuid()).Should().BeNull();
     }
 
     [Fact]
     public void ListByOwner_scopes_to_the_owner()
     {
-        var registry = new RunRegistry(new KoboldRunEventSource());
+        var registry = new RunRegistry(new RunEvents());
         var a1 = Guid.NewGuid(); var a2 = Guid.NewGuid(); var b1 = Guid.NewGuid();
         registry.Register(a1, "user-a", "adhoc");
         registry.Register(a2, "user-a", "project");
@@ -180,5 +180,30 @@ public class RunRegistryTests
 
         registry.ListByOwner("user-a").Select(r => r.RunId).Should().BeEquivalentTo(new[] { a1, a2 });
         registry.ListByOwner("user-b").Select(r => r.RunId).Should().BeEquivalentTo(new[] { b1 });
+    }
+
+    [Fact]
+    public async Task A_run_start_offered_from_several_threads_at_once_is_adopted_once()
+    {
+        // Birko's hook may be called by each of two first publishes racing on one run (TASK-131), so adoption must
+        // be idempotent: one record, one subscription.
+        var events = new RunEvents();
+        var registry = new RunRegistry(events);
+        registry.TrackUnregisteredRuns(_ => "owner");
+        var runs = Enumerable.Range(0, 200).Select(_ => Guid.NewGuid()).ToList();
+
+        foreach (var run in runs)
+        {
+            using var go = new Barrier(8);
+            var offers = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+            {
+                go.SignalAndWait();
+                events.RunStartedUnwatched!(new RunStartedEvent { RunId = run, ProjectId = "p-1" });
+            }));
+            await Task.WhenAll(offers);
+        }
+
+        runs.Select(events.SubscriberCount).Should().OnlyContain(n => n == 1);
+        registry.List().Should().HaveCount(runs.Count);
     }
 }

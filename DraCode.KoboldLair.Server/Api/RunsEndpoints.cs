@@ -110,7 +110,7 @@ public static class RunsEndpoints
         // (TASK-045). Same frames as the /kobold WebSocket: `event:` is the frame type, `data:` its JSON. Browsers
         // authenticate with ?token= (EventSource cannot set headers). Same ownership rule as GET /runs/{id}.
         api.MapGet("/runs/{id:guid}/events", (Guid id, ICurrentUser user, RunRegistry registry,
-                KoboldRunEventSource events, HttpContext ctx) =>
+                RunEvents events, HttpContext ctx) =>
             {
                 var run = registry.Get(id);
                 var owner = ApiOwnership.CallerId(user);
@@ -148,7 +148,7 @@ public static class RunsEndpoints
     /// letting the stream notice a run that ended without delivering its terminal event.</summary>
     public static TimeSpan SseHeartbeat { get; set; } = TimeSpan.FromSeconds(15);
 
-    private static async Task<IResult> StreamRunEventsAsync(Guid id, RunRegistry registry, KoboldRunEventSource events,
+    private static async Task<IResult> StreamRunEventsAsync(Guid id, RunRegistry registry, RunEvents events,
         HttpContext ctx)
     {
         // Subscribe before the headers go out, so a client that has the headers is already receiving events

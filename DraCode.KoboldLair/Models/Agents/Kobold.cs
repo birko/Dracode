@@ -23,7 +23,7 @@ namespace DraCode.KoboldLair.Models.Agents
         private readonly ILogger<Kobold>? _logger;
         private readonly StepValidationService _validationService;
         private SharedPlanningContextService? _sharedPlanningContext;
-        private KoboldRunEventSource? _runEventSource;
+        private RunEvents? _runEventSource;
         private Specification? _specification;
 
         /// <summary>
@@ -282,7 +282,7 @@ namespace DraCode.KoboldLair.Models.Agents
         /// Optional — when null (default, e.g. headless Drake runs with no transport attached) all
         /// publishing short-circuits and execution is unaffected.
         /// </summary>
-        public void SetRunEventSource(KoboldRunEventSource? runEventSource)
+        public void SetRunEventSource(RunEvents? runEventSource)
         {
             _runEventSource = runEventSource;
         }

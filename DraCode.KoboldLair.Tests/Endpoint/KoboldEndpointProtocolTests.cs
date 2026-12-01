@@ -11,7 +11,7 @@ namespace DraCode.KoboldLair.Tests.Endpoint;
 
 /// <summary>
 /// Protocol round-trip coverage for the /kobold endpoint (TASK-038), driving the transport-agnostic
-/// <see cref="KoboldEndpointService.PumpAsync"/> against a real <see cref="KoboldRunEventSource"/> and a
+/// <see cref="KoboldEndpointService.PumpAsync"/> against a real <see cref="RunEvents"/> and a
 /// list-collecting sink. The WS glue (accept/auth/receive) is exercised by the live websocat step in the
 /// task's human test plan; the ordered <c>kobold_*</c> projection + terminal/cancel behaviour are unit-tested here.
 /// </summary>
@@ -29,7 +29,7 @@ public class KoboldEndpointProtocolTests
     [Fact]
     public async Task Pump_emits_run_started_then_ordered_kobold_frames_through_to_complete()
     {
-        var src = new KoboldRunEventSource();
+        var src = new RunEvents();
         using var subscription = src.Subscribe(Run, out var reader);
         var (sink, send) = Sink();
 
@@ -70,7 +70,7 @@ public class KoboldEndpointProtocolTests
     [Fact]
     public async Task Pump_maps_run_error_to_error_frame_and_stops()
     {
-        var src = new KoboldRunEventSource();
+        var src = new RunEvents();
         using var subscription = src.Subscribe(Run, out var reader);
         var (sink, send) = Sink();
 
@@ -87,7 +87,7 @@ public class KoboldEndpointProtocolTests
     [Fact]
     public async Task Cancelling_the_pump_stops_relay_without_completing_the_run()
     {
-        var src = new KoboldRunEventSource();
+        var src = new RunEvents();
         using var subscription = src.Subscribe(Run, out var reader);
         var (sink, send) = Sink();
         using var cts = new CancellationTokenSource();
