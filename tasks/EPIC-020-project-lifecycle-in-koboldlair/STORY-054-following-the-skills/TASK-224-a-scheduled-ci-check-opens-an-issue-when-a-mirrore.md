@@ -3,7 +3,7 @@ id: TASK-224
 parent: STORY-054
 feature: FEATURE-078
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -42,7 +42,7 @@ Decisions: FEATURE-078 D28.
 
 ## Human test plan
 
-- [ ] Run the workflow by hand after a change to a mapped skill file: one issue lists it
+- [x] Run the workflow by hand after a change to a mapped skill file: one issue lists it
 
 ## Implementation plan
 
@@ -68,5 +68,7 @@ does not tag releases); an item is a whole skill folder; weekly on Mondays and b
   roll-changelog (2), fix-next (8)… each with its counterpart and a compare link.
 - The check sees only the skills' pushed `main`; the local skills checkout holds many unpushed commits, which it
   will report once they are pushed.
-- Status `verify`: the human test plan (run the workflow by hand on GitHub) needs the workflow on DraCode's default
-  branch, so it runs after the merge.
+- Human test, on GitHub after the merge: a run by hand with `pretend_reviewed` = the skills' last commit before 1 Nov
+  (25282f61) passed its 4 tests and opened issue #111, listing the changed folders with their counterparts, commits
+  and compare links. A normal run then found nothing unreviewed and closed #111 with its comment. The runner warns that
+  `actions/checkout@v4` targets Node.js 20, which is deprecated; it still runs.
