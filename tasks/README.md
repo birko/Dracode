@@ -1,6 +1,6 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 11:31. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 11:41. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
@@ -9,9 +9,9 @@ _Generated 2026-12-01 11:31. Run `/tasks triage` to refresh. **Do not hand-edit*
 | planned      | 10                 | 27                 | —                   |
 | todo         | —                  | —                  | 61                  |
 | in-progress  | 7                  | 9                  | 0                   |
-| verify       | —                  | —                  | 1                   |
+| verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 17                 | 163                 |
+| done         | 1                  | 17                 | 164                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
 `todo` by priority: 9× P1 · 40× P2 · 12× P3.
@@ -20,13 +20,9 @@ _Generated 2026-12-01 11:31. Run `/tasks triage` to refresh. **Do not hand-edit*
 
 _None_
 
-## Awaiting verification
-
-- [TASK-224](EPIC-020-project-lifecycle-in-koboldlair/STORY-054-following-the-skills/TASK-224-a-scheduled-ci-check-opens-an-issue-when-a-mirrore.md) — A scheduled CI check opens an issue when a mirrored lifecycle skill changes (P3, agent)
-
 ## Tree
 
-> Parents out of step (2): EPIC-020 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks; STORY-054 planned, 1 of 1 children started → `/tasks pick` of one of its open tasks.
+> Parents out of step (2): EPIC-020 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks; STORY-054 planned, every child closed → `/tasks close STORY-054`, or keep it open.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -274,7 +270,7 @@ _None_
     - [x] [TASK-233](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-233-specification-approval-not-in-history.md) A specification's approval is never recorded in its history
   - STORY-043 Reuse & dead code — done (1/1 done)
     - [x] [TASK-123](EPIC-019-koboldlair-review-2026-10/STORY-043-reuse-dead-code/TASK-123-dead-code-and-null-singletons.md) Clean-up from the KoboldLair review: dead code, `null!` singletons, in-memory aggregation
-- **EPIC-020 Project lifecycle in KoboldLair** — planned (24/25 tasks done)
+- **EPIC-020 Project lifecycle in KoboldLair** — planned (25/25 tasks done)
   - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
     - [x] [TASK-201](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-201-a-question-climbs-the-agent-hierarchy-one-way-and.md) A question climbs the agent hierarchy one way, and its answer returns down the same path · FEATURE-078
     - [x] [TASK-202](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-202-a-kobold-s-ask-human-goes-through-the-chain.md) A Kobold's ask_human goes through the chain · FEATURE-078
@@ -302,8 +298,8 @@ _None_
     - [x] [TASK-220](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-220-a-checker-finds-stale-or-redundant-comments.md) A checker finds stale or redundant comments · FEATURE-078
     - [x] [TASK-221](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-221-a-checker-looks-for-correctness-problems.md) A checker looks for correctness problems · FEATURE-078
     - [x] [TASK-223](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-223-repeated-failures-and-monitor-alerts-become-tracke.md) Repeated failures and monitor alerts become tracked fix tasks, worked by impact · FEATURE-078
-  - STORY-054 Following the lifecycle skills — planned (0/1 done)
-    - [ ] [TASK-224](EPIC-020-project-lifecycle-in-koboldlair/STORY-054-following-the-skills/TASK-224-a-scheduled-ci-check-opens-an-issue-when-a-mirrore.md) A scheduled CI check opens an issue when a mirrored lifecycle skill changes 🔍 verify · FEATURE-078
+  - STORY-054 Following the lifecycle skills — planned (1/1 done)
+    - [x] [TASK-224](EPIC-020-project-lifecycle-in-koboldlair/STORY-054-following-the-skills/TASK-224-a-scheduled-ci-check-opens-an-issue-when-a-mirrore.md) A scheduled CI check opens an issue when a mirrored lifecycle skill changes · FEATURE-078
 
 ## Loose tasks
 
