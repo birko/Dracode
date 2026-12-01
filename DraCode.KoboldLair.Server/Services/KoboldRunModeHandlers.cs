@@ -29,7 +29,7 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly KoboldFactory _koboldFactory;
         private readonly GitService _git;
         private readonly ProviderConfigurationService _providers;
-        private readonly KoboldRunEventSource _eventSource;
+        private readonly RunEvents _eventSource;
         private readonly ILogger<AdHocRunModeHandler> _logger;
 
         /// <summary>Off-registry run tracking (criterion: "tracked off-registry by runId").</summary>
@@ -39,7 +39,7 @@ namespace DraCode.KoboldLair.Server.Services
             KoboldFactory koboldFactory,
             GitService git,
             ProviderConfigurationService providers,
-            KoboldRunEventSource eventSource,
+            RunEvents eventSource,
             ILogger<AdHocRunModeHandler> logger)
         {
             _koboldFactory = koboldFactory;
@@ -346,13 +346,13 @@ namespace DraCode.KoboldLair.Server.Services
     {
         private readonly IProjectRepository _projects;
         private readonly DrakeFactory _drakeFactory;
-        private readonly KoboldRunEventSource _eventSource;
+        private readonly RunEvents _eventSource;
         private readonly ILogger<ProjectRunModeHandler> _logger;
 
         public ProjectRunModeHandler(
             IProjectRepository projects,
             DrakeFactory drakeFactory,
-            KoboldRunEventSource eventSource,
+            RunEvents eventSource,
             ILogger<ProjectRunModeHandler> logger)
         {
             _projects = projects;

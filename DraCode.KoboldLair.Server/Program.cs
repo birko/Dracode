@@ -603,7 +603,7 @@ builder.Services.AddSingleton<ProjectService>(sp =>
 // Register remaining factories
 // Per-run telemetry stream (TASK-037) — shared foundation for the /kobold WS (TASK-038) and SSE
 // (TASK-045) transports. Singleton; Kobolds publish to it, transports subscribe by runId.
-builder.Services.AddSingleton<KoboldRunEventSource>();
+builder.Services.AddSingleton<RunEvents>();
 
 // Queryable run directory (TASK-044) — folds the live event stream into per-run status that outlives the
 // run, so REST/SSE callers can poll a runId after completion. Shared by the /kobold WS + /api/v1/runs.
@@ -611,14 +611,14 @@ builder.Services.AddSingleton<KoboldRunEventSource>();
 // project's owner.
 builder.Services.AddSingleton<RunRegistry>(sp =>
 {
-    var registry = new RunRegistry(sp.GetRequiredService<KoboldRunEventSource>());
+    var registry = new RunRegistry(sp.GetRequiredService<RunEvents>());
     var projects = sp.GetRequiredService<IProjectRepository>();
     registry.TrackUnregisteredRuns(projectId => string.IsNullOrEmpty(projectId) ? null : projects.GetById(projectId)?.OwnerId);
     return registry;
 });
 
 // /kobold WebSocket endpoint (TASK-038): mode-handler strategies + the protocol service that
-// subscribes to KoboldRunEventSource and relays kobold_* frames. Ad-hoc/project mechanics are TASK-039/040.
+// subscribes to RunEvents and relays kobold_* frames. Ad-hoc/project mechanics are TASK-039/040.
 builder.Services.AddSingleton<IKoboldRunModeHandler, AdHocRunModeHandler>();
 builder.Services.AddSingleton<IKoboldRunModeHandler, ProjectRunModeHandler>();
 builder.Services.AddSingleton<KoboldEndpointService>();
@@ -636,7 +636,7 @@ builder.Services.AddSingleton<KoboldFactory>(sp =>
 
     var rateLimiter = sp.GetRequiredService<ProviderRateLimiter>();
     var costTracker = sp.GetRequiredService<CostTrackingService>();
-    var runEventSource = sp.GetRequiredService<KoboldRunEventSource>();
+    var runEventSource = sp.GetRequiredService<RunEvents>();
     _ = sp.GetRequiredService<RunRegistry>(); // exists before any Kobold runs, so the pipeline's runs are registered
     return new KoboldFactory(projectRepository, loggerFactory, config,
         rateLimiter: rateLimiter, costTracker: costTracker, runEventSource: runEventSource);

@@ -50,15 +50,15 @@ public class PipelineRunsTests : IDisposable
             await Task.Delay(10);
     }
 
-    private (KoboldRunEventSource Events, RunRegistry Registry) Tracked()
+    private (RunEvents Events, RunRegistry Registry) Tracked()
     {
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         var registry = new RunRegistry(events);
         registry.TrackUnregisteredRuns(projectId => projectId == Project ? Owner : null);
         return (events, registry);
     }
 
-    private Kobold PipelineKobold(KoboldRunEventSource events, Guid taskId)
+    private Kobold PipelineKobold(RunEvents events, Guid taskId)
     {
         var agent = new CodingAgent(new DoneProvider(), new AgentOptions { WorkingDirectory = _dir, Verbose = false });
         var kobold = new Kobold(agent, "coding");
@@ -123,7 +123,7 @@ public class PipelineRunsTests : IDisposable
     [Fact]
     public async Task Without_tracking_an_unregistered_run_is_not_listed()
     {
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         var registry = new RunRegistry(events);
         var kobold = PipelineKobold(events, Guid.NewGuid());
 

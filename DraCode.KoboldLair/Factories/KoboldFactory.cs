@@ -25,7 +25,7 @@ namespace DraCode.KoboldLair.Factories
         private readonly KoboldLairConfiguration _koboldLairConfig;
         private readonly ProviderRateLimiter? _rateLimiter;
         private readonly CostTrackingService? _costTracker;
-        private readonly KoboldRunEventSource? _runEventSource;
+        private readonly RunEvents? _runEventSource;
 
         /// <summary>
         /// Gets the total number of Kobolds managed by this factory
@@ -43,7 +43,7 @@ namespace DraCode.KoboldLair.Factories
             Dictionary<string, string>? defaultConfig = null,
             ProviderRateLimiter? rateLimiter = null,
             CostTrackingService? costTracker = null,
-            KoboldRunEventSource? runEventSource = null)
+            RunEvents? runEventSource = null)
         {
             _kobolds = new ConcurrentDictionary<Guid, KoboldModel>();
             _projectRepository = projectRepository;

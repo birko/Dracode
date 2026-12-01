@@ -113,7 +113,7 @@ public class KoboldRunHooksTests : IDisposable
         }));
         var (kobold, agent, _) = CreateKobold(provider, Step(1, "never-1.txt"), Step(2, "never-2.txt"));
         var runId = Guid.NewGuid();
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         using var subscription = events.Subscribe(runId, out var reader);
         kobold.SetRunEventSource(events);
         kobold.AssignRunId(runId);

@@ -119,7 +119,7 @@ public class RunEventsSseTests
         using var factory = CreateFactory();
         var client = factory.CreateClient();
         var token = MintToken(factory, UserA);
-        var events = factory.Services.GetRequiredService<KoboldRunEventSource>();
+        var events = factory.Services.GetRequiredService<RunEvents>();
         var runId = await StartRunAsync(client, token);
 
         using var response = await OpenStreamAsync(client, runId, token);
@@ -148,7 +148,7 @@ public class RunEventsSseTests
         using var factory = CreateFactory();
         var client = factory.CreateClient();
         var token = MintToken(factory, UserA);
-        var events = factory.Services.GetRequiredService<KoboldRunEventSource>();
+        var events = factory.Services.GetRequiredService<RunEvents>();
         var registry = factory.Services.GetRequiredService<RunRegistry>();
         var runId = await StartRunAsync(client, token);
         events.Publish(new RunErrorEvent { RunId = runId, Message = "boom" });
@@ -196,7 +196,7 @@ public class RunEventsSseTests
             using var factory = CreateFactory();
             var client = factory.CreateClient();
             var token = MintToken(factory, UserA);
-            var events = factory.Services.GetRequiredService<KoboldRunEventSource>();
+            var events = factory.Services.GetRequiredService<RunEvents>();
             var runId = await StartRunAsync(client, token);
             var before = events.SubscriberCount(runId); // the run registry's own subscription
 

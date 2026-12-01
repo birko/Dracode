@@ -14,14 +14,14 @@ namespace DraCode.KoboldLair.Server.Services
 {
     /// <summary>
     /// Hosts the <c>/kobold</c> WebSocket protocol (TASK-038): parse the initial mode payload, dispatch
-    /// to the matching <see cref="IKoboldRunModeHandler"/>, subscribe to <see cref="KoboldRunEventSource"/>,
+    /// to the matching <see cref="IKoboldRunModeHandler"/>, subscribe to <see cref="RunEvents"/>,
     /// and stream the run telemetry to the client as <c>kobold_*</c> wire frames. The mode handlers (ad-hoc /
     /// project) own how a Kobold is actually summoned (TASK-039 / TASK-040); this service only owns the
     /// transport + protocol.
     /// </summary>
     public sealed class KoboldEndpointService
     {
-        private readonly KoboldRunEventSource _eventSource;
+        private readonly RunEvents _eventSource;
         private readonly RunRegistry _runRegistry;
         private readonly IReadOnlyList<IKoboldRunModeHandler> _handlers;
         private readonly ILogger<KoboldEndpointService> _logger;
@@ -30,7 +30,7 @@ namespace DraCode.KoboldLair.Server.Services
         private static readonly JsonSerializerOptions s_wire = KoboldWireMessage.JsonOptions;
 
         public KoboldEndpointService(
-            KoboldRunEventSource eventSource,
+            RunEvents eventSource,
             RunRegistry runRegistry,
             IEnumerable<IKoboldRunModeHandler> handlers,
             ILogger<KoboldEndpointService> logger)

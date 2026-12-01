@@ -57,7 +57,7 @@ public class PlanlessRunEventsTests : IDisposable
     public async Task A_planless_run_publishes_its_tool_calls_in_order()
     {
         var runId = Guid.NewGuid();
-        var events = new KoboldRunEventSource();
+        var events = new RunEvents();
         using var subscription = events.Subscribe(runId, out var reader);
         var agent = new CodingAgent(new OneToolCallProvider(), new AgentOptions { WorkingDirectory = _dir, Verbose = false });
         var kobold = new Kobold(agent, "coding");

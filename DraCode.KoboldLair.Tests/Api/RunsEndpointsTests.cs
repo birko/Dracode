@@ -35,8 +35,8 @@ public class RunsEndpointsTests
     /// <summary>A run-mode handler that completes instantly via the event source — no git, no Kobold, no LLM.</summary>
     private sealed class StubRunModeHandler : IKoboldRunModeHandler
     {
-        private readonly KoboldRunEventSource _events;
-        public StubRunModeHandler(KoboldRunEventSource events) => _events = events;
+        private readonly RunEvents _events;
+        public StubRunModeHandler(RunEvents events) => _events = events;
         public string Mode => "test";
         public Task<KoboldRunStartInfo> StartAsync(KoboldRunRequest request, Guid runId, KoboldCaller caller, CancellationToken ct)
         {

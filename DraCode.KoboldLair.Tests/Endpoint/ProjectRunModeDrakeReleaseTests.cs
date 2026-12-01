@@ -51,7 +51,7 @@ public class ProjectRunModeDrakeReleaseTests : IAsyncLifetime
             NullLogger<ProviderConfigurationService>.Instance, Options.Create(config), Path.Combine(_dir, "user-settings.json"));
         var kobolds = new KoboldFactory(_repo, NullLoggerFactory.Instance, config);
         _drakes = new DrakeFactory(kobolds, providerConfig, config, NullLoggerFactory.Instance, projectRepository: _repo);
-        _handler = new ProjectRunModeHandler(_repo, _drakes, new KoboldRunEventSource(), NullLogger<ProjectRunModeHandler>.Instance);
+        _handler = new ProjectRunModeHandler(_repo, _drakes, new RunEvents(), NullLogger<ProjectRunModeHandler>.Instance);
     }
 
     public Task DisposeAsync()
