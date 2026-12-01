@@ -52,7 +52,17 @@ namespace DraCode.KoboldLair.Orchestrators
         private readonly Action<string, string, string>? _onFeatureBranchReady;
 
         /// <summary>The acceptance check's settings; null when it is switched off (TASK-025, FEATURE-031 D5).</summary>
-        private readonly Models.Configuration.VerificationConfiguration? _acceptance;
+        private readonly Models.Configuration.VerificationConfiguration? _verification;
+
+        /// <summary>
+        /// The acceptance check's settings when it runs for this project, else null: when the global
+        /// <c>TaskAcceptanceEnabled</c> is on, or when the project's lifecycle layer is switched on (TASK-237, FEATURE-078
+        /// D8: the layer turns its verify gate on). Only a project's switch turns it on, never an unset one. Asked live.
+        /// </summary>
+        private Models.Configuration.VerificationConfiguration? Acceptance =>
+            _verification is { TaskAcceptanceEnabled: true } ? _verification
+            : LifecycleEnabled?.Invoke() == true ? _verification ?? new Models.Configuration.VerificationConfiguration()
+            : null;
         private readonly TaskAcceptanceService _acceptanceService = new();
         private readonly Action<string, EscalationAlert, string>? _onEscalationNotify;
         private readonly IEventBus? _eventBus;
@@ -140,7 +150,7 @@ namespace DraCode.KoboldLair.Orchestrators
             Action<string, PendingDecision>? onDecisionResolved = null,
             Models.Configuration.VerificationConfiguration? acceptance = null)
         {
-            _acceptance = acceptance is { TaskAcceptanceEnabled: true } ? acceptance : null;
+            _verification = acceptance;
             _koboldFactory = koboldFactory;
             _taskTracker = taskTracker;
             _outputMarkdownPath = outputMarkdownPath;
@@ -1267,7 +1277,7 @@ namespace DraCode.KoboldLair.Orchestrators
             };
 
             // The acceptance check decides before Done reaches the WAL, the event bus or the circuit breaker (TASK-025)
-            if (_acceptance != null && previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
+            if (Acceptance != null && previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
                 && !await PassesAcceptanceAsync(task, kobold, worktreePath))
                 return;
 
@@ -3525,7 +3535,7 @@ namespace DraCode.KoboldLair.Orchestrators
             string? worktreePath = null, bool byPerson = false)
         {
             var summary = string.Join(" ", unmet);
-            var max = _acceptance?.MaxAcceptanceReopens ?? new Models.Configuration.VerificationConfiguration().MaxAcceptanceReopens;
+            var max = Acceptance?.MaxAcceptanceReopens ?? new Models.Configuration.VerificationConfiguration().MaxAcceptanceReopens;
             if (task.AcceptanceAttempts >= max && !byPerson)
             {
                 await EscalateAcceptanceAsync(task, unmet, kobold, worktreePath, max);
@@ -3737,7 +3747,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var answer = decision.Resolution ?? "";
             if (AcceptanceReview.IsEscalation(decision) && answer == PendingDecisionNotification.HandleAutomatically)
             {
-                var max = _acceptance?.MaxAcceptanceReopens ?? new Models.Configuration.VerificationConfiguration().MaxAcceptanceReopens;
+                var max = Acceptance?.MaxAcceptanceReopens ?? new Models.Configuration.VerificationConfiguration().MaxAcceptanceReopens;
                 var summary = decision.Escalation!.Summary;
                 await FailAcceptanceAsync(task, $"{ErrorClassifier.AcceptanceFailurePrefix} after {max} reopen(s): {summary}", [summary]);
                 return;
@@ -4137,7 +4147,7 @@ namespace DraCode.KoboldLair.Orchestrators
                             _logger?.LogDebug("🔍 Plan lookup result for task {TaskId}: found={Found}, status={Status}",
                                 task.Id[..Math.Min(8, task.Id.Length)], plan != null, plan?.Status.ToString() ?? "(null)");
 
-                            if (plan != null && plan.Status == PlanStatus.Completed && _acceptance != null
+                            if (plan != null && plan.Status == PlanStatus.Completed && Acceptance != null
                                 && !await PassesAcceptanceAsync(task, null, null))
                             {
                                 // Reopened, failed or parked for review by the acceptance check (TASK-025)

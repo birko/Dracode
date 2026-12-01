@@ -3,7 +3,7 @@ id: TASK-237
 parent: STORY-055
 feature: FEATURE-078
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -34,10 +34,10 @@ the global setting; the global setting keeps governing projects with the layer o
 
 ## Acceptance criteria
 
-- [ ] A project with the lifecycle layer on runs the acceptance check and the checkers with
+- [x] A project with the lifecycle layer on runs the acceptance check and the checkers with
       `TaskAcceptanceEnabled` off (a test pins it, red today)
-- [ ] A project with the layer off behaves as before: the global setting decides
-- [ ] Switching the layer applies to the next finished task, without a restart
+- [x] A project with the layer off behaves as before: the global setting decides
+- [x] Switching the layer applies to the next finished task, without a restart
 
 ## Out of scope
 
@@ -45,9 +45,26 @@ the global setting; the global setting keeps governing projects with the layer o
 
 ## Human test plan
 
-- [ ] On a throwaway server with the default configuration, a task finished on a layer-on project is checked (a
+- [x] On a throwaway server with the default configuration, a task finished on a layer-on project is checked (a
       finding reopens it); on a layer-off project it is not
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-237` — leave empty until then._
+1. Drake keeps the verification settings it is given (`_verification`) and asks `Acceptance` live: the settings when
+   the global `TaskAcceptanceEnabled` is on, or when the project's switch says the layer is on (defaults when no
+   settings were given), else null. Only a project's switch turns it on: an unset `LifecycleEnabled` (which reads as on
+   for the layer's other parts) does not, so a Drake built without a project keeps the global behaviour.
+2. The three places that asked the old field (the Done gate, orphan recovery, the reopen limit) ask `Acceptance`.
+3. Program.cs's comment and CLAUDE.md (the acceptance check, the lifecycle layer switch) say so.
+
+## Notes
+
+- Tests (`TaskAcceptanceGateTests`): a layer-on project is checked with the global setting off (red before); layer off
+  or unset follows the global setting; switching the layer on applies to the next finished task. Full suite 867 passed.
+- Human test (2026-12-01, throwaway server, default configuration with `TaskAcceptanceEnabled` false, live model):
+  `diner-orders` (layer on) resumed through Dragon. Its next finished task went through the checkers ("ran intent,
+  correctness, conventions; 1 finding(s)"), and the finding sent it back through the WrongApproach route instead of to
+  Done. The off case is pinned by tests.
+- The finding showed a defect elsewhere: `CONV-7` quotes a specification line ("cash or card — only these two") that
+  the person's later decision removed. Wyrm's lasting records (TASK-215) are never refreshed after a specification
+  changes, because Wyrm runs only for a new project.
