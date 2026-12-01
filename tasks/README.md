@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 15:38. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 16:48. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 27                 | —                   |
-| todo         | —                  | —                  | 63                  |
+| todo         | —                  | —                  | 64                  |
 | in-progress  | 8                  | 9                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
 | done         | 1                  | 19                 | 169                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 39× P2 · 15× P3.
+`todo` by priority: 9× P1 · 40× P2 · 15× P3.
 
 ## In progress now
 
@@ -93,13 +93,14 @@ _None_
   - (epic level) — 2/2 done
     - [x] [TASK-071](EPIC-012-backend-consolidation/TASK-071-unify-framework-source-compilation.md) Unify Birko framework source compilation into DraCode.Birko · FEATURE-077
     - [x] [TASK-018](EPIC-012-backend-consolidation/TASK-018-remove-sync-tool-execute.md) Remove sync `Tool.Execute()` overloads — keep only `ExecuteAsync` · FEATURE-021
-- **EPIC-013 Multi-platform clients on the unified backend** — in-progress (31/49 tasks done)
-  - STORY-019 DraCode.KoboldLair.Cli — single-file binary CLI client — planned (0/5 done)
+- **EPIC-013 Multi-platform clients on the unified backend** — in-progress (31/50 tasks done)
+  - STORY-019 DraCode.KoboldLair.Cli — single-file binary CLI client — planned (0/6 done)
     - [ ] [TASK-050](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-050-rename-scaffold-publish.md) Rename DraCode → DraCode.KoboldLair.Cli + single-file publish · FEATURE-022
     - [ ] [TASK-051](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-051-daemon-interaction.md) CLI daemon interaction + discovery ⏳ waits on TASK-050, TASK-049 ⚠ blocked: waiting on TASK-050, TASK-049 · FEATURE-022
     - [ ] [TASK-052](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-052-run-verbs.md) CLI run verbs: do / run / merge ⏳ waits on TASK-051 ⚠ blocked: waiting on TASK-051 · FEATURE-022
     - [ ] [TASK-053](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-053-interactive-verbs.md) CLI interactive verbs: chat / analyze + streaming UX ⏳ waits on TASK-051 ⚠ blocked: waiting on TASK-051 · FEATURE-022
     - [ ] [TASK-054](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-054-auth-project-verbs.md) CLI auth + management verbs: login / keys / projects / status / stop ⏳ waits on TASK-051 ⚠ blocked: waiting on TASK-051 · FEATURE-022
+    - [ ] [TASK-243](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-243-a-github-release-publishes-the-cli-binaries.md) A GitHub release publishes the CLI binaries ⏳ waits on TASK-050 · FEATURE-022
   - STORY-020 Discord bot client — planned (0/3 done)
     - [ ] [TASK-067](EPIC-013-multi-platform-clients/STORY-020-discord-bot/TASK-067-bot-scaffold-commands.md) Discord bot scaffold + config + slash-command registration · FEATURE-023
     - [ ] [TASK-068](EPIC-013-multi-platform-clients/STORY-020-discord-bot/TASK-068-commands-streaming.md) Discord commands + thread streaming ⏳ waits on TASK-067 ⚠ blocked: waiting on TASK-067 · FEATURE-023
