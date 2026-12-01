@@ -1,3 +1,9 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Channels;
+using Birko.Communication.SSE;
+using Birko.Communication.SSE.AspNetCore;
 using Birko.Security.AspNetCore;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Events.Run;
@@ -109,15 +115,14 @@ public static class RunsEndpoints
         // GET /api/v1/runs/{id}/events — the run's events as a text/event-stream, from now until the run ends
         // (TASK-045). Same frames as the /kobold WebSocket: `event:` is the frame type, `data:` its JSON. Browsers
         // authenticate with ?token= (EventSource cannot set headers). Same ownership rule as GET /runs/{id}.
-        api.MapGet("/runs/{id:guid}/events", (Guid id, ICurrentUser user, RunRegistry registry,
-                RunEvents events, HttpContext ctx) =>
+        api.MapGet("/runs/{id:guid}/events", (Guid id, ICurrentUser user, RunRegistry registry, RunEvents events) =>
             {
                 var run = registry.Get(id);
                 var owner = ApiOwnership.CallerId(user);
                 if (run is null || (!IsAdmin(user) && (owner is null || run.Owner is null || run.Owner != owner)))
-                    return Task.FromResult<IResult>(Results.NotFound());
+                    return Results.NotFound();
 
-                return StreamRunEventsAsync(id, registry, events, ctx);
+                return StreamRunEvents(id, registry, events);
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
 
@@ -144,73 +149,68 @@ public static class RunsEndpoints
     public static string? ProjectOf(KoboldRunRequest request, string mode) =>
         string.Equals(mode, "project", StringComparison.OrdinalIgnoreCase) ? request.ProjectId : null;
 
-    /// <summary>How often the stream sends a comment line, keeping proxies from closing an idle connection and
-    /// letting the stream notice a run that ended without delivering its terminal event.</summary>
+    /// <summary>How often an idle stream sends a comment line, keeping proxies from closing it, and how often it asks
+    /// the registry whether a run ended without delivering its terminal event.</summary>
     public static TimeSpan SseHeartbeat { get; set; } = TimeSpan.FromSeconds(15);
 
-    private static async Task<IResult> StreamRunEventsAsync(Guid id, RunRegistry registry, RunEvents events,
-        HttpContext ctx)
+    /// <summary>
+    /// The run's stream on Birko's SSE result (TASK-138), which sends the headers, the heartbeat and the frames, stops
+    /// after the terminal frame and detaches the subscription however the stream ends. Subscribed before returning,
+    /// so a client that has the headers is already receiving events.
+    /// </summary>
+    private static IResult StreamRunEvents(Guid id, RunRegistry registry, RunEvents events)
     {
-        // Subscribe before the headers go out, so a client that has the headers is already receiving events
-        using var subscription = events.Subscribe(id, out var reader);
-
-        var response = ctx.Response;
-        response.ContentType = "text/event-stream";
-        response.Headers.CacheControl = "no-cache";
-        response.Headers["X-Accel-Buffering"] = "no"; // nginx: do not buffer the stream
-        await response.Body.FlushAsync(ctx.RequestAborted);
-
-        var ct = ctx.RequestAborted;
-        try
-        {
-            while (!ct.IsCancellationRequested)
+        var subscription = events.Subscribe(id, out var reader);
+        return SseResults.Stream(
+            RunFramesAsync(id, registry, reader),
+            frame => new SseEvent
             {
-                // The run may have ended before the subscription existed (no replay) — then report how it ended
-                if (registry.Get(id) is { IsTerminal: true } ended && !reader.TryPeek(out _))
-                {
-                    await WriteFrameAsync(response, TerminalFrame(ended), ct);
-                    break;
-                }
-
-                using var beat = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                beat.CancelAfter(SseHeartbeat);
-                KoboldRunEvent evt;
-                try
-                {
-                    if (!await reader.WaitToReadAsync(beat.Token))
-                    {
-                        // Reader completed (run dropped); the registry check above ends the stream once it has folded the end
-                        await Task.Delay(50, ct);
-                        continue;
-                    }
-                    if (!reader.TryRead(out evt!))
-                        continue;
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                {
-                    await response.WriteAsync(": heartbeat\n\n", ct);
-                    await response.Body.FlushAsync(ct);
-                    continue;
-                }
-
-                await WriteFrameAsync(response, KoboldWireMessage.From(evt), ct);
-                if (evt is RunCompletedEvent or RunErrorEvent)
-                    break;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Client disconnected — disposing the subscription detaches it
-        }
-
-        return Results.Empty;
+                Id = frame.Seq.ToString(CultureInfo.InvariantCulture),
+                Event = frame.Type,
+                Data = JsonSerializer.Serialize(frame, KoboldWireMessage.JsonOptions)
+            },
+            isTerminal: frame => frame.Type is "kobold_complete" or "error",
+            options: new SseStreamOptions { HeartbeatInterval = SseHeartbeat },
+            owns: subscription);
     }
 
-    private static async Task WriteFrameAsync(HttpResponse response, KoboldWireMessage frame, CancellationToken ct)
+    /// <summary>
+    /// The run's frames, the same as the <c>/kobold</c> WebSocket's. A run that ended before the subscription existed
+    /// (there is no replay), or ended without a terminal event (a start that failed), gets its ending from the registry.
+    /// </summary>
+    private static async IAsyncEnumerable<KoboldWireMessage> RunFramesAsync(Guid id, RunRegistry registry,
+        ChannelReader<KoboldRunEvent> reader, [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(frame, KoboldWireMessage.JsonOptions);
-        await response.WriteAsync($"id: {frame.Seq}\nevent: {frame.Type}\ndata: {json}\n\n", ct);
-        await response.Body.FlushAsync(ct);
+        while (true)
+        {
+            if (registry.Get(id) is { IsTerminal: true } ended && !reader.TryPeek(out _))
+            {
+                yield return TerminalFrame(ended);
+                yield break;
+            }
+
+            bool readable;
+            using (var recheck = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                recheck.CancelAfter(SseHeartbeat);
+                try { readable = await reader.WaitToReadAsync(recheck.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { continue; }
+            }
+
+            if (!readable)
+            {
+                // The stream completed; the check above ends it once the registry has folded the run's end
+                await Task.Delay(50, ct);
+                continue;
+            }
+
+            while (reader.TryRead(out var evt))
+            {
+                yield return KoboldWireMessage.From(evt);
+                if (evt is RunCompletedEvent or RunErrorEvent)
+                    yield break;
+            }
+        }
     }
 
     /// <summary>The closing frame for a run that had already ended, rebuilt from its registry record.</summary>
