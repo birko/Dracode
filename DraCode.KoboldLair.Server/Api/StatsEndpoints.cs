@@ -22,7 +22,7 @@ public static class StatsEndpoints
                 CancellationToken ct) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 return Results.Ok(await stats.ForAsync([project], ct));
             })
@@ -30,7 +30,7 @@ public static class StatsEndpoints
 
         // The homepage's numbers (TASK-148): the caller's projects, or every project for an admin asking with scope=all
         api.MapGet("/stats", async (string? scope, ICurrentUser user, IProjectRepository repo, ProjectStatsService stats, CancellationToken ct) =>
-                Results.Ok(await stats.OverviewAsync(ApiOwnership.VisibleProjects(user, repo, scope).ToList(), DateTime.UtcNow, ct)))
+                Results.Ok(await stats.OverviewAsync(ProjectVisibility.VisibleProjects(user, repo, scope).ToList(), DateTime.UtcNow, ct)))
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
         return api;
     }

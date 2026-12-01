@@ -9,7 +9,7 @@ namespace DraCode.KoboldLair.Server.Api;
 /// <summary>
 /// The caller's project notifications over REST (TASK-159, FEATURE-026 D17): the same records Dragon receives over
 /// <c>/dragon</c>, from <see cref="ProjectNotificationService"/>, for the web bell and the project badges. Owner-scoped
-/// through <see cref="ApiOwnership"/> like <c>/projects</c>: an admin passes <c>?scope=all</c> to see every project's,
+/// through the owner-or-admin rule (<c>user.CanAccess</c>) like <c>/projects</c>: an admin passes <c>?scope=all</c> to see every project's,
 /// and a notification of another owner's project reads as 404.
 /// </summary>
 public static class NotificationEndpoints
@@ -20,7 +20,7 @@ public static class NotificationEndpoints
         api.MapGet("/notifications", (ICurrentUser user, IProjectRepository repo, ProjectNotificationService notifications,
                 string? scope) =>
             {
-                var views = ApiOwnership.VisibleProjects(user, repo, scope)
+                var views = ProjectVisibility.VisibleProjects(user, repo, scope)
                     .SelectMany(p => notifications.GetNotifications(p.Name).Select(n => (Project: p, Notification: n)))
                     .OrderBy(x => x.Notification.ReadAt == null ? 0 : 1)
                     .ThenByDescending(x => x.Notification.CreatedAt)
@@ -33,7 +33,7 @@ public static class NotificationEndpoints
         api.MapPost("/notifications/{id}/read", (string id, ICurrentUser user, IProjectRepository repo,
                 ProjectNotificationService notifications) =>
             {
-                foreach (var project in ApiOwnership.VisibleProjects(user, repo, "all"))
+                foreach (var project in ProjectVisibility.VisibleProjects(user, repo, "all"))
                 {
                     var notification = notifications.GetNotifications(project.Name).FirstOrDefault(n => n.Id == id);
                     if (notification == null)

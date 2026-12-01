@@ -12,7 +12,7 @@ namespace DraCode.KoboldLair.Server.Api;
 /// on the client-credentials grant; it acts as <c>service:&lt;name&gt;</c> (FEATURE-019 D14). Decided by the owner
 /// (2026-11-22): any signed-in user may create keys, and a key gets a fixed set of permissions
 /// (<see cref="KeyPermissions"/>) narrowed to its creator's, so it never holds more than they do. Owner-scoped through
-/// <see cref="ApiOwnership"/>: a caller sees and revokes their own keys (another owner's reads as 404); an admin sees all
+/// the owner-or-admin rule (<c>user.CanAccess</c>): a caller sees and revokes their own keys (another owner's reads as 404); an admin sees all
 /// with <c>scope=all</c> and may revoke any. The secret is returned once, by the create call.
 /// </summary>
 public static class KeysEndpoints
@@ -27,8 +27,8 @@ public static class KeysEndpoints
     {
         api.MapGet("/keys", async (string? scope, ICurrentUser user, ServiceKeyRegistry registry, IOAuthClientStore clients) =>
         {
-            var all = ApiOwnership.IsAdmin(user) && scope == "all";
-            var caller = ApiOwnership.CallerId(user);
+            var all = user.SeesEverything(KoboldLairPermissionChecker.ViewAll) && scope == "all";
+            var caller = user.Subject;
             if (!all && caller is null) return Results.Ok(Array.Empty<object>());
             var keys = await registry.ListAsync(all ? null : caller);
             var views = new List<object>();
@@ -43,7 +43,7 @@ public static class KeysEndpoints
         api.MapPost("/keys", async (CreateKeyDto dto, ICurrentUser user, ServiceKeyRegistry registry, OAuthClientNames clientNames,
             OAuthServer server, ILoggerFactory loggers) =>
         {
-            var caller = ApiOwnership.CallerId(user);
+            var caller = user.Subject;
             if (caller is null) return Results.Forbid();
             var name = (dto.Name ?? "").Trim();
             if (name.Length is 0 or > 100 || name.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
@@ -97,7 +97,7 @@ public static class KeysEndpoints
         api.MapPost("/keys/{clientId}/revoke", async (string clientId, ICurrentUser user, ServiceKeyRegistry registry, IOAuthClientStore clients) =>
         {
             var key = await registry.GetAsync(clientId);
-            if (key is null || !ApiOwnership.CanAccess(user, key.OwnerId)) return Results.NotFound();
+            if (key is null || !user.CanAccess(key.OwnerId, KoboldLairPermissionChecker.ViewAll)) return Results.NotFound();
             var client = await clients.GetByClientIdAsync(clientId);
             if (client is null) return Results.NotFound();
             if (client.IsEnabled)

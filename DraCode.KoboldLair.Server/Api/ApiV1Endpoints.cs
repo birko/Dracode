@@ -25,7 +25,7 @@ public static class ApiV1Endpoints
         api.MapGet("/whoami", (Birko.Security.AspNetCore.ICurrentUser currentUser) =>
                 Results.Ok(new
                 {
-                    userId = ApiOwnership.CallerId(currentUser),
+                    userId = currentUser.Subject,
                     permissions = currentUser.Permissions.ToArray()
                 }))
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);

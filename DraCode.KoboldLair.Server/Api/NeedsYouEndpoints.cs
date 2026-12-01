@@ -12,7 +12,7 @@ namespace DraCode.KoboldLair.Server.Api;
 /// What waits on the caller (TASK-147, FEATURE-026 D10), for the homepage's "Needs you" list and the header's pill:
 /// for each of the caller's projects, its open decisions (the decision store, the source of truth TASK-160's cards read,
 /// so an answered one is gone), failed and blocked tasks, and feature branches ready to merge (their unread
-/// notifications). Owner-scoped through <see cref="ApiOwnership"/> like <c>/projects</c>: an admin passes
+/// notifications). Owner-scoped through the owner-or-admin rule (<c>user.CanAccess</c>) like <c>/projects</c>: an admin passes
 /// <c>?scope=all</c> to see every project's; <c>?projectId=</c> narrows to one project, and another owner's reads as 404.
 /// </summary>
 public static class NeedsYouEndpoints
@@ -32,7 +32,7 @@ public static class NeedsYouEndpoints
         api.MapGet("/needs-you", async (ICurrentUser user, IProjectRepository repo, ProjectNotificationService notifications,
                 IServiceProvider services, string? scope, string? projectId) =>
             {
-                var projects = ApiOwnership.VisibleProjects(user, repo, projectId == null ? scope : "all").ToList();
+                var projects = ProjectVisibility.VisibleProjects(user, repo, projectId == null ? scope : "all").ToList();
                 if (projectId != null)
                 {
                     projects = projects.Where(p => p.Id == projectId).ToList();

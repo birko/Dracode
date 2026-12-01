@@ -17,7 +17,7 @@ namespace DraCode.KoboldLair.Server.Api;
 /// plans — thin minimal-API handlers over the <b>same services the Dragon council tools call</b>
 /// (<see cref="ProjectService"/>, <see cref="IProjectRepository"/>, <see cref="ITaskRepository"/>,
 /// <see cref="KoboldPlanService"/>, <see cref="SpecificationService"/>), so there is no duplicated logic.
-/// Per-caller scoping goes through <see cref="ApiOwnership"/> (404-not-403). Hung off the authed
+/// Per-caller scoping goes through the owner-or-admin rule (<c>user.CanAccess</c>) (404-not-403). Hung off the authed
 /// <c>/api/v1</c> group from <see cref="ApiV1Endpoints.MapApiV1"/>.
 /// </summary>
 public static class ResourceEndpoints
@@ -38,8 +38,8 @@ public static class ResourceEndpoints
         // task counts for the homepage's progress (TASK-145); `tasks` is null when there is no task store.
         api.MapGet("/projects", async (ICurrentUser user, IProjectRepository repo, ITaskRepository? tasks, string? scope) =>
             {
-                var admin = ApiOwnership.IsAdmin(user);
-                var caller = ApiOwnership.CallerId(user);
+                var admin = user.SeesEverything(KoboldLairPermissionChecker.ViewAll);
+                var caller = user.Subject;
                 var list = (admin && scope == "all")
                     ? repo.GetAll()
                     : admin && caller is null
@@ -61,7 +61,7 @@ public static class ResourceEndpoints
 
                 // Validate everything BEFORE any file write, so a rejected request never orphans a
                 // project folder / specification.md on disk.
-                var owner = ApiOwnership.CallerId(user);
+                var owner = user.Subject;
                 if (string.IsNullOrWhiteSpace(owner))
                     // RegisterProject requires a real owner sub (FEATURE-019 D8); a subject-less caller gets a clean 400, not a 500 + orphaned files.
                     return Results.BadRequest(new { error = "an authenticated caller identity (sub) is required to create a project" });
@@ -83,7 +83,7 @@ public static class ResourceEndpoints
         api.MapGet("/projects/{id}", (string id, ICurrentUser user, ProjectService projects) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 return Results.Ok(ProjectView(project));
             })
@@ -94,7 +94,7 @@ public static class ResourceEndpoints
                 ProjectService projects, IProjectRepository repo) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 projects.ReleaseAgents(project);
                 await repo.DeleteAsync(id);
@@ -107,7 +107,7 @@ public static class ResourceEndpoints
                 ProjectService projects, SpecificationService specs) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var spec = await specs.LoadByNameAsync(project.Name);
                 return spec is null
@@ -120,7 +120,7 @@ public static class ResourceEndpoints
                 ProjectService projects, SpecificationService specs) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 if (dto.Content is null)
                     return Results.BadRequest(new { error = "content is required" });
@@ -137,7 +137,7 @@ public static class ResourceEndpoints
                 ICurrentUser user, ProjectService projects) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var agentType = type.ToLowerInvariant();
                 if (!AgentConfigurationTool.IsValidAgentType(agentType))
@@ -154,7 +154,7 @@ public static class ResourceEndpoints
         api.MapPatch("/projects/{id}/lifecycle", async (string id, SetLifecycleDto dto, ICurrentUser user, ProjectService projects) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 if (dto.Enabled is null && dto.Commit is null)
                     return Results.BadRequest(new { error = "enabled or commit is required" });
@@ -172,7 +172,7 @@ public static class ResourceEndpoints
                 ProjectService projects, SpecificationService specs) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var spec = await specs.LoadByNameAsync(project.Name);
                 return Results.Ok((spec?.Features ?? new List<Feature>()).Select(FeatureView));
@@ -183,7 +183,7 @@ public static class ResourceEndpoints
                 ProjectService projects, SpecificationService specs) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Description))
                     return Results.BadRequest(new { error = "name and description are required" });
@@ -210,7 +210,7 @@ public static class ResourceEndpoints
                 ICurrentUser user, ProjectService projects, SpecificationService specs) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var spec = await specs.LoadByNameAsync(project.Name);
                 if (spec is null)
@@ -242,7 +242,7 @@ public static class ResourceEndpoints
             {
                 if (tasks is null) return TaskStoreUnavailable();
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var list = await tasks.GetByProjectAsync(id);
                 return Results.Ok(list.Select(t => TaskView(t, list)));
@@ -350,7 +350,7 @@ public static class ResourceEndpoints
                 ProjectService projects, KoboldPlanService plans) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var list = await plans.GetPlansForProjectAsync(id);
                 return Results.Ok(list.Select(PlanSummary));
@@ -379,12 +379,12 @@ public static class ResourceEndpoints
 
     private static bool CanAccessTask(ICurrentUser user, ProjectService projects, TaskRecord task)
     {
-        if (ApiOwnership.IsAdmin(user))
+        if (user.SeesEverything(KoboldLairPermissionChecker.ViewAll))
             return true;
         if (task.ProjectId is null)
             return false;
         var project = projects.GetProject(task.ProjectId);
-        return project is not null && ApiOwnership.CanAccess(user, project.OwnerId);
+        return project is not null && user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll);
     }
 
     private static object ProjectView(Project p) => new
