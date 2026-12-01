@@ -44,7 +44,9 @@ namespace DraCode.KoboldLair.Data.Entities
         [MaxLengthField(200)]
         public string? FeatureName { get; set; }
 
+        [UtcField]
         public DateTime PlanCreatedAt { get; set; } = DateTime.UtcNow;
+        [UtcField]
         public DateTime PlanUpdatedAt { get; set; } = DateTime.UtcNow;
 
         /// <summary>

@@ -34,7 +34,9 @@ namespace DraCode.KoboldLair.Data.Entities
         [RequiredField]
         public int Priority { get; set; } = 1;
 
+        [UtcField]
         public DateTime TaskCreatedAt { get; set; } = DateTime.UtcNow;
+        [UtcField]
         public DateTime? TaskUpdatedAt { get; set; }
 
         public string? ErrorMessage { get; set; }
@@ -52,12 +54,14 @@ namespace DraCode.KoboldLair.Data.Entities
 
         // Retry tracking
         public int RetryCount { get; set; } = 0;
+        [UtcField]
         public DateTime? LastRetryAttempt { get; set; }
         public int AcceptanceAttempts { get; set; } = 0;
         [MaxLengthField(36)]
         public string? FixesTaskId { get; set; }
         [MaxLengthField(40)]
         public string? FixKind { get; set; }
+        [UtcField]
         public DateTime? NextRetryAt { get; set; }
 
         [MaxLengthField(50)]

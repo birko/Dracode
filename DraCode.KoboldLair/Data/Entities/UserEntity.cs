@@ -21,6 +21,7 @@ namespace DraCode.KoboldLair.Data.Entities
         [MaxLengthField(256)]
         public string? Email { get; set; }
 
+        [UtcField]
         public DateTime? UserCreatedAt { get; set; }
 
         public override AbstractModel CopyTo(AbstractModel? clone = null)
