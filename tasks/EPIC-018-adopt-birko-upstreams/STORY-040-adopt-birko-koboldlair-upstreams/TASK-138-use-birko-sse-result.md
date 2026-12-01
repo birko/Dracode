@@ -8,7 +8,7 @@ assignee: ai
 created: 2026-10-08
 depends-on: [TASK-131]
 blocks: []
-pr: null
+pr: 124
 github-issue: null
 jira-key: null
 ---
