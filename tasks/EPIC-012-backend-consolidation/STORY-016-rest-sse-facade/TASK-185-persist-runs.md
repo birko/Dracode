@@ -6,7 +6,7 @@ status: todo
 priority: P3
 assignee: agent
 created: 2026-11-22
-depends-on: [TASK-155]
+depends-on: [TASK-155, TASK-138]
 blocks: []
 findings: []
 pr: null

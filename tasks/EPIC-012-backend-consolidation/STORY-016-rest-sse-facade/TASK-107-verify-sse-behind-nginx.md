@@ -6,7 +6,7 @@ status: todo
 priority: P3
 assignee: human
 created: 2026-10-07
-depends-on: [TASK-045]
+depends-on: [TASK-045, TASK-138]
 blocks: []
 pr: null
 github-issue: null

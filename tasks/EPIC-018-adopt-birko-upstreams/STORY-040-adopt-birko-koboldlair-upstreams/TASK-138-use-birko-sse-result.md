@@ -6,7 +6,7 @@ status: todo
 priority: P3
 assignee: ai
 created: 2026-10-08
-depends-on: []
+depends-on: [TASK-131]
 blocks: []
 pr: null
 github-issue: null
