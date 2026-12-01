@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Services;
 using Birko.Data.Stores;
 using DraCode.KoboldLair.Data;
 using DraCode.KoboldLair.Data.Entities;
@@ -143,6 +144,15 @@ public class EveryStoreOnEveryDatabaseTests(ITestOutputHelper output) : IDisposa
         await budgets.InitializeAsync();
         await budgets.SaveAsync(50, 500, 100, 80, "owner-1");
 
+        var runId = Guid.NewGuid();
+        var runs = new SqlRunRepository(write);
+        await runs.InitializeAsync();
+        await runs.UpsertAsync(new RunRegistry.RunRecord
+        {
+            RunId = runId, Owner = "owner-1", Mode = "project", ProjectId = project.Id, TaskId = task.Id, StartedAt = now,
+            State = RunRegistry.RunState.Completed, CompletedAt = now.AddMinutes(2), CompletedSteps = 2, TotalSteps = 2
+        });
+
         var usage = new SqlUsageRepository(write, NullLogger.Instance);
         await usage.InitializeAsync();
         await usage.RecordUsageAsync(new UsageRecordEntity { Provider = "lan2", Model = "m", TotalTokens = 10, EstimatedCostUsd = 0.5, ProjectId = project.Id, RecordedAt = now });
@@ -184,6 +194,12 @@ public class EveryStoreOnEveryDatabaseTests(ITestOutputHelper output) : IDisposa
         var layouts2 = new SqlLayoutRepository(read);
         await layouts2.InitializeAsync();
         (await layouts2.GetCurrentAsync("owner-1")).Should().Contain("board", "layouts");
+
+        var runs2 = new SqlRunRepository(read);
+        await runs2.InitializeAsync();
+        var run = (await runs2.LoadAllAsync()).Single();
+        (run.RunId, run.State, run.CompletedSteps, run.StartedAt.Kind, run.CompletedAt!.Value.ToUniversalTime())
+            .Should().Be((runId, RunRegistry.RunState.Completed, 2, DateTimeKind.Utc, now.AddMinutes(2)), "runs (TASK-185)");
 
         var budgets2 = new SqlBudgetRepository(read);
         await budgets2.InitializeAsync();

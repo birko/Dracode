@@ -190,7 +190,7 @@ public class SqliteJournalModeTests : IAsyncLifetime
         Repositories().Select(r => (string)r[0]).Should().Contain(new[]
         {
             nameof(SqlBudgetRepository), nameof(SqlHistoryRepository), nameof(SqlLayoutRepository), nameof(SqlPendingDecisionRepository), nameof(SqlPlanRepository),
-            nameof(SqlProjectRepository), nameof(SqlProviderConfigRepository), nameof(SqlTaskRepository),
+            nameof(SqlProjectRepository), nameof(SqlProviderConfigRepository), nameof(SqlRunRepository), nameof(SqlTaskRepository),
             nameof(SqlUsageRepository), nameof(SqlUserRepository)
         });
     }

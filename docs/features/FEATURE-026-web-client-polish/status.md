@@ -1,6 +1,6 @@
 ---
 id: FEATURE-026
-generated: 2026-11-24 22:32
+generated: 2026-12-01 19:10
 ---
 
 # DraCode.KoboldLair.Client — UI polish reclaimed from EPIC-003 — Status
@@ -21,7 +21,7 @@ generated: 2026-11-24 22:32
 
 ## Build progress
 
-33 / 37 tasks done.
+34 / 37 tasks done.
 
 - TASK-055 Web header: daemon status indicator + project switcher — cancelled
 - TASK-056 Sign in with GitHub in the web UI — done
@@ -58,7 +58,7 @@ generated: 2026-11-24 22:32
 - TASK-164 Phone check-and-respond layout — done
 - TASK-183 Board on Birko's b-kanban — done
 - TASK-184 Runs tab: list the pipeline's own Kobold runs — done
-- TASK-185 Runs survive a server restart — todo
+- TASK-185 Runs survive a server restart — done (checked live 2026-12-01: a run in flight at the restart reads failed, a finished one keeps its status)
 - TASK-188 status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled — done
 - TASK-190 status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled — done
 - TASK-192 status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled — done
@@ -75,4 +75,4 @@ Nothing waits for a test: each done task's human test is recorded in its notes.
 
 ## Next step
 
-4 tasks to do: TASK-143, TASK-144, TASK-185, TASK-198. TASK-143 needs a grill first; TASK-144 is deferred; TASK-198 waits on Birko TASK-981.
+3 tasks to do: TASK-143, TASK-144, TASK-198. TASK-143 needs a grill first; TASK-144 is deferred; TASK-198 waits on Birko TASK-981.
