@@ -28,9 +28,11 @@ namespace DraCode.KoboldLair.Services
         /// records nothing.
         /// </param>
         public DragonLevel(Func<string, string?> specificationFor, SqlPendingDecisionRepository? decisions,
-            Func<string, ILlmProvider?> providerFor, ILogger? logger = null, Func<string, string, string, Task>? recordDefinition = null)
+            Func<string, ILlmProvider?> providerFor, ILogger? logger = null, Func<string, string, string, Task>? recordDefinition = null,
+            Func<string, string?>? projectFolderFor = null)
             : base(providerFor, logger)
         {
+            _projectFolderFor = projectFolderFor;
             _specificationFor = specificationFor;
             _decisions = decisions;
             _recordDefinition = recordDefinition;
@@ -40,25 +42,31 @@ namespace DraCode.KoboldLair.Services
 
         protected override (string Role, string Sources, string Otherwise) Prompt => (
             "Dragon 🐉, who speaks for the person who owns the project",
-            "the project's specification and the decisions already recorded in it",
+            "the project's specification, the decisions already recorded in it, and its features' decisions",
             "the person, who will define it");
 
         protected override string SourceLabel => "the specification or a recorded decision";
 
+        /// <summary>The project's folder, where its features' decision ledgers are kept (TASK-239); null leaves them out.</summary>
+        private readonly Func<string, string?>? _projectFolderFor;
+
         protected override async Task<LevelSources?> SourcesAsync(ChainQuestion question)
         {
             var specification = _specificationFor(question.ProjectId);
+            var ledger = _projectFolderFor == null ? null : await OverseerLevel.LedgerAsync(_projectFolderFor(question.ProjectId));
             var answered = _decisions == null
                 ? new List<(string Question, string Answer)>()
                 : (await _decisions.GetAnsweredForProjectAsync(question.ProjectId))
                     .Select(d => (PendingDecisionNotification.QuestionText(d), d.Resolution!))
                     .ToList();
-            if (string.IsNullOrWhiteSpace(specification) && answered.Count == 0)
+            if (string.IsNullOrWhiteSpace(specification) && answered.Count == 0 && ledger == null)
                 return null;
 
             var text = $"### Specification\n{specification}\n";
             if (answered.Count > 0)
                 text += "\n### Recorded decisions\n" + string.Join("\n", answered.Select(a => $"- Q: {a.Item1}\n  A: {a.Item2}")) + "\n";
+            if (ledger != null)
+                text += "\n" + ledger;
             return new LevelSources(text, answered);
         }
 

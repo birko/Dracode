@@ -24,6 +24,7 @@ public class OverseerLevelTests : IAsyncLifetime
     {
         public readonly Queue<string> Replies = new();
         public int Calls;
+        public string LastMessage = "";
         public string Name => "scripted";
         public Action<string, string>? MessageCallback { get; set; }
 
@@ -31,6 +32,7 @@ public class OverseerLevelTests : IAsyncLifetime
             CancellationToken cancellationToken = default)
         {
             Calls++;
+            LastMessage = messages.Last().Content?.ToString() ?? "";
             return Task.FromResult(new LlmResponse
             {
                 StopReason = "end_turn",
@@ -110,5 +112,37 @@ public class OverseerLevelTests : IAsyncLifetime
         outcome.AnsweredBy.Should().Be(QuestionLevel.Overseer);
         outcome.Answer!.Answer.Should().Be("8080");
         _model.Calls.Should().Be(0);
+    }
+
+    /// <summary>Gives the project a feature whose ledger holds one decision of each kind that matters (TASK-239).</summary>
+    private async Task Ledger()
+    {
+        var feature = new Feature { Name = "Sharing", Description = "Notes can be shared" };
+        FeatureLedger.Add(feature, "Notes are shared by a read-only link", null, DateTime.UtcNow);
+        FeatureLedger.Add(feature, "Notes can be edited by others", null, DateTime.UtcNow);
+        FeatureLedger.Add(feature, "Links expire after a week", null, DateTime.UtcNow);
+        FeatureLedger.Decide(feature, "D1", "approved", "read-only is enough", DateTime.UtcNow);
+        FeatureLedger.Decide(feature, "D2", "deferred", "after the launch", DateTime.UtcNow);
+        var spec = new DraCode.KoboldLair.Models.Projects.Specification { Name = "notes", ProjectFolder = _dir, FilePath = Path.Combine(_dir, "specification.md") };
+        spec.WithFeatures(f => f.Add(feature));
+        await SpecificationService.PersistFeaturesAsync(spec);
+    }
+
+    [Fact]
+    public async Task A_question_a_features_decision_settles_is_answered_quoting_the_decision()
+    {
+        // TASK-239 (FEATURE-078 D18): the overseer read the specification, its analysis and the answered decisions, never
+        // the features' ledgers, so a choice the person made there still climbed to them
+        await Ledger();
+        _model.Replies.Enqueue(Reply("By a read-only link", "Notes are shared by a read-only link"));
+
+        var outcome = await Chain().AskAsync(FromWorker("How are notes shared, editable or read-only?"));
+
+        outcome.AnsweredBy.Should().Be(QuestionLevel.Overseer);
+        outcome.Answer!.Answer.Should().Be("By a read-only link");
+        _model.LastMessage.Should().Contain("Feature decisions").And.Contain("Sharing")
+            .And.Contain("D1 approved: Notes are shared by a read-only link")
+            .And.Contain("D2 deferred: Notes can be edited by others").And.Contain("not to be built now")
+            .And.Contain("D3 proposed: Links expire after a week").And.Contain("not decided");
     }
 }
