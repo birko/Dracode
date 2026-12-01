@@ -21,7 +21,7 @@ generated: 2026-12-01
 
 ## Build progress
 
-5 / 8 tasks done.
+6 / 8 tasks done.
 
 | Task | Status |
 |------|--------|
@@ -30,7 +30,7 @@ generated: 2026-12-01
 | Start a run and check on it (TASK-044) | ✅ done — live check passed 2026-10-03 |
 | Live stream of a run's progress (TASK-045) | ✅ done — live check passed 2026-10-07 |
 | The live stream works behind nginx (TASK-107) | ✅ done — checked behind nginx 2026-12-01; the guide's nginx block corrected |
-| Active agents and cost report (TASK-046) | ⬜ todo |
+| Active agents and cost report (TASK-046) | ✅ done — each person sees their own projects; an admin sees all |
 | Deleting a project removes its files too, like in chat (TASK-074) | ⬜ todo |
 | Two people editing a specification at once don't overwrite each other (TASK-075) | ⬜ todo |
 

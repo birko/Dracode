@@ -123,6 +123,23 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
                 .ToList();
         }
 
+        /// <summary>One provider's usage for one project (<see cref="ProjectId"/> null for usage with no project).</summary>
+        public sealed record ProviderProjectUsage(string Provider, string? ProjectId, int Requests, int Tokens, double CostUsd);
+
+        /// <summary>The usage recorded from <paramref name="from"/> up to (not including) <paramref name="to"/>, totalled per
+        /// provider and project, for the cost report (TASK-046).</summary>
+        public async Task<List<ProviderProjectUsage>> GetUsageByProviderAndProjectAsync(DateTime from, DateTime to, CancellationToken ct = default)
+        {
+            var rows = await AggregateAsync(e => e.RecordedAt >= from && e.RecordedAt < to,
+                [nameof(KoboldLairUsageRecord.Provider), nameof(KoboldLairUsageRecord.ProjectId)], ct);
+            return rows
+                .Select(r => new ProviderProjectUsage(
+                    r.GetValue<string>(nameof(KoboldLairUsageRecord.Provider)) ?? "",
+                    r.GetValue<string>(nameof(KoboldLairUsageRecord.ProjectId)) is { Length: > 0 } project ? project : null,
+                    RequestsOf(r), TokensOf(r), CostOf(r)))
+                .ToList();
+        }
+
         /// <summary>
         /// Gets usage for a specific project within a time range.
         /// </summary>

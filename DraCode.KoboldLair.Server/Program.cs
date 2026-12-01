@@ -633,6 +633,8 @@ builder.Services.AddSingleton<RunRegistry>(sp =>
 builder.Services.AddSingleton<IKoboldRunModeHandler, AdHocRunModeHandler>();
 builder.Services.AddSingleton<IKoboldRunModeHandler, ProjectRunModeHandler>();
 builder.Services.AddSingleton<KoboldEndpointService>();
+// What runs in each project (TASK-046): Warden's agent_status and GET /api/v1/agents/active
+builder.Services.AddSingleton(sp => new AgentStatusService(sp.GetService<KoboldFactory>(), sp.GetService<DrakeFactory>()));
 // The cap on a WebSocket message (TASK-135); a value out of range stops the server at startup.
 builder.Services.AddOptions<WebSocketLimits>()
     .BindConfiguration(WebSocketLimits.SectionName)

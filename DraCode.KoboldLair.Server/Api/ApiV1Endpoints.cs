@@ -30,10 +30,8 @@ public static class ApiV1Endpoints
                 }))
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
 
-        // Trivial stub proving a resource route returns through the pipeline with auth enforced
-        // (TASK-042 AC#4). Real implementation: TASK-046.
-        api.MapGet("/agents/active", () => Results.Ok(Array.Empty<object>()))
-            .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
+        // What is running and what it costs (TASK-046; replaces TASK-042's stub of agents/active)
+        api.MapAgentsAndCostEndpoints();
 
         return api;
     }
