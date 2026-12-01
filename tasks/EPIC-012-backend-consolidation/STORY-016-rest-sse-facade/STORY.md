@@ -1,7 +1,7 @@
 ---
 id: STORY-016
 parent: EPIC-012
-status: in-progress
+status: done
 created: 2026-05-28
 depends-on: [STORY-017]
 ---
@@ -82,3 +82,8 @@ The server is an **ASP.NET Core `WebApplication`** (it already uses `app.MapWebS
 
 - API shape churn: once a Python SDK + Discord bot depend on `/api/v1/...`, breaking changes hurt. Pin the v1 contract carefully; expose unstable bits behind `/api/v1/experimental/...` if needed.
 - SSE timeouts behind reverse proxies (nginx, cloud LBs) — document `proxy_read_timeout` requirements.
+
+## Closed
+
+2026-12-01: every task is done (TASK-042 to TASK-046, TASK-074, TASK-075, TASK-107, TASK-185). FEATURE-018 waits for
+its review gate. A lost update between Dragon's chat tools and other writers, found at TASK-075's close, is TASK-244.
