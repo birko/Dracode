@@ -814,8 +814,12 @@ Unified format combining project metadata and agent configuration:
 - Projects can be paused during high system load or debugging
 - DrakeExecutionService only processes projects in `Running` state
 - Execution state is independent of project status (e.g., InProgress but Paused)
-- Use Warden's execution control tools: `pause_project`, `resume_project`, `suspend_project`, `cancel_project`
-- Cancellation requires user confirmation and is permanent
+- Use Warden's execution control tools: `pause_project`, `resume_project`, `suspend_project`, `cancel_project`, or
+  `PATCH /api/v1/projects/{id}/execution { state }` (TASK-074; owner-scoped, 409 for a change refused)
+- Cancellation requires user confirmation and is permanent: `ProjectService.SetExecutionState` refuses any change out of
+  Cancelled
+- Only a cancelled project can be deleted (`ProjectService.DeleteProjectAsync`, shared by Warden's `delete_project` and
+  `DELETE /api/v1/projects/{id}`, which is 409 otherwise and always removes the project's folder under the projects path)
 
 ### User Settings (user-settings.json)
 

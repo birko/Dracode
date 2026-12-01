@@ -330,11 +330,88 @@ public class ResourceEndpointsTests : IDisposable
         var token = MintToken(factory, UserA, OwnerScopes);
 
         var id = await CreateProject(client, token, "ToDelete");
+        await SetExecution(client, token, id, "Cancelled");
         var del = await client.SendAsync(Authed(HttpMethod.Delete, $"/api/v1/projects/{id}", token));
         del.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         var get = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}", token));
         get.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    private static async Task<HttpResponseMessage> PatchExecution(HttpClient client, string token, string id, string state) =>
+        await client.SendAsync(Authed(HttpMethod.Patch, $"/api/v1/projects/{id}/execution", token, new { state }));
+
+    private static async Task SetExecution(HttpClient client, string token, string id, string state)
+    {
+        var response = await PatchExecution(client, token, id, state);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Deleting_a_project_that_is_not_cancelled_is_refused_and_keeps_it()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "StillRunning");
+
+        var del = await client.SendAsync(Authed(HttpMethod.Delete, $"/api/v1/projects/{id}", token));
+
+        del.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await del.Content.ReadAsStringAsync()).Should().Contain("cancel");
+        (await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}", token))).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_cancelled_project_is_deleted_with_its_folder()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Doomed");
+        var folder = Path.GetDirectoryName(factory.Services.GetRequiredService<IProjectRepository>().GetById(id)!.Paths.Specification)!;
+        Directory.Exists(folder).Should().BeTrue();
+
+        await SetExecution(client, token, id, "Cancelled");
+        var del = await client.SendAsync(Authed(HttpMethod.Delete, $"/api/v1/projects/{id}", token));
+
+        del.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        Directory.Exists(folder).Should().BeFalse("REST removes the project's folder with it");
+    }
+
+    [Fact]
+    public async Task Another_callers_project_can_be_neither_cancelled_nor_deleted()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var owner = MintToken(factory, UserA, OwnerScopes);
+        var other = MintToken(factory, UserB, OwnerScopes);
+        var id = await CreateProject(client, owner, "NotYours");
+
+        (await PatchExecution(client, other, id, "Cancelled")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await SetExecution(client, owner, id, "Cancelled");
+        (await client.SendAsync(Authed(HttpMethod.Delete, $"/api/v1/projects/{id}", other))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task The_execution_state_is_paused_resumed_suspended_and_cancelled_and_cancelled_is_final()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Lifecycle");
+
+        foreach (var state in new[] { "Paused", "Running", "suspended", "Cancelled" })
+        {
+            var response = await PatchExecution(client, token, id, state);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, state);
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            doc.RootElement.GetProperty("executionState").GetString().Should().BeEquivalentTo(state);
+        }
+
+        (await PatchExecution(client, token, id, "Running")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await PatchExecution(client, token, id, "Paused")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await PatchExecution(client, token, id, "Sleeping")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -371,6 +448,7 @@ public class ResourceEndpointsTests : IDisposable
         wyverns.CreateWyvern("WithWyvern", Path.Combine(_projectsPath, "withwyvern", "specification.md"),
             Path.Combine(_projectsPath, "withwyvern"), projectId: id);
 
+        await SetExecution(client, token, id, "Cancelled");
         var del = await client.SendAsync(Authed(HttpMethod.Delete, $"/api/v1/projects/{id}", token));
 
         del.StatusCode.Should().Be(HttpStatusCode.NoContent);

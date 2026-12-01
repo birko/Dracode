@@ -825,10 +825,10 @@ namespace DraCode.KoboldLair.Services
             // Validate state transition
             var currentState = project.ExecutionState;
 
-            // Cannot resume from Cancelled state
-            if (currentState == ProjectExecutionState.Cancelled && state == ProjectExecutionState.Running)
+            // Cancelled is final (TASK-074): it can be neither resumed nor paused or suspended again
+            if (currentState == ProjectExecutionState.Cancelled && state != ProjectExecutionState.Cancelled)
             {
-                _logger.LogWarning("Cannot resume cancelled project {ProjectName}", project.Name);
+                _logger.LogWarning("Cannot move cancelled project {ProjectName} to {State}", project.Name, state);
                 return false;
             }
 
@@ -906,15 +906,20 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Permanently deletes a project: its registry row, its task and plan rows, and — when
+        /// Permanently deletes a cancelled project: its registry row, its task and plan rows, and — when
         /// <paramref name="deleteFiles"/> — its folder under the projects path. A folder outside the projects path (an
         /// imported project's source) is never deleted. The message says what was removed and what could not be.
+        /// A project in any other execution state is refused (TASK-074): Warden's tool and the REST endpoint both
+        /// delete through here.
         /// </summary>
         public async Task<ProjectDeletionResult> DeleteProjectAsync(string projectId, bool deleteFiles)
         {
             var project = _repository.GetById(projectId);
             if (project == null)
-                return new ProjectDeletionResult(false, $"Project '{projectId}' not found.");
+                return new ProjectDeletionResult(ProjectDeletionOutcome.NotFound, $"Project '{projectId}' not found.");
+            if (project.ExecutionState != ProjectExecutionState.Cancelled)
+                return new ProjectDeletionResult(ProjectDeletionOutcome.NotCancelled,
+                    $"its execution state is {project.ExecutionState}; only a cancelled project can be deleted, so cancel it first");
 
             var notes = new List<string>();
             var (drakes, wyvern) = ReleaseAgents(project);
@@ -961,7 +966,7 @@ namespace DraCode.KoboldLair.Services
 
             await _repository.DeleteAsync(projectId);
             _logger.LogInformation("Project {Name} ({Id}) deleted: {Notes}", project.Name, projectId, string.Join("; ", notes));
-            return new ProjectDeletionResult(true, string.Join("; ", notes));
+            return new ProjectDeletionResult(ProjectDeletionOutcome.Deleted, string.Join("; ", notes));
         }
 
         /// <summary>
@@ -1797,8 +1802,15 @@ namespace DraCode.KoboldLair.Services
         }
     }
 
+    /// <summary>How <see cref="ProjectService.DeleteProjectAsync"/> ended.</summary>
+    public enum ProjectDeletionOutcome { Deleted, NotFound, NotCancelled }
+
     /// <summary>
-    /// Outcome of <see cref="ProjectService.DeleteProjectAsync"/>: whether the project was deleted, and what was removed or left
+    /// Outcome of <see cref="ProjectService.DeleteProjectAsync"/>: whether the project was deleted, and what was removed or
+    /// left, or why it was refused
     /// </summary>
-    public sealed record ProjectDeletionResult(bool Deleted, string Message);
+    public sealed record ProjectDeletionResult(ProjectDeletionOutcome Outcome, string Message)
+    {
+        public bool Deleted => Outcome == ProjectDeletionOutcome.Deleted;
+    }
 }

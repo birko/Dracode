@@ -89,16 +89,36 @@ public static class ResourceEndpoints
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
 
-        // DELETE /projects/{id}
-        api.MapDelete("/projects/{id}", async (string id, ICurrentUser user,
-                ProjectService projects, IProjectRepository repo) =>
+        // DELETE /projects/{id} — a cancelled project only, with its folder (TASK-074); the same path as Warden's
+        // delete_project. Any other execution state is 409: cancel it first (PATCH /projects/{id}/execution).
+        api.MapDelete("/projects/{id}", async (string id, ICurrentUser user, ProjectService projects) =>
             {
                 var project = projects.GetProject(id);
                 if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
-                projects.ReleaseAgents(project);
-                await repo.DeleteAsync(id);
-                return Results.NoContent();
+                var result = await projects.DeleteProjectAsync(project.Id, deleteFiles: true);
+                return result.Outcome switch
+                {
+                    ProjectDeletionOutcome.Deleted => Results.NoContent(),
+                    ProjectDeletionOutcome.NotCancelled => Results.Conflict(new { error = $"Cannot delete '{project.Name}': {result.Message}." }),
+                    _ => Results.NotFound()
+                };
+            })
+            .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
+
+        // PATCH /projects/{id}/execution { state } — Running, Paused, Suspended or Cancelled (TASK-074), as Warden's
+        // pause/resume/suspend/cancel tools set it. Cancelled is final: leaving it is 409.
+        api.MapPatch("/projects/{id}/execution", (string id, ExecutionStateDto dto, ICurrentUser user, ProjectService projects) =>
+            {
+                var project = projects.GetProject(id);
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
+                    return Results.NotFound();
+                if (!Enum.TryParse<ProjectExecutionState>(dto.State, ignoreCase: true, out var state)
+                    || !Enum.IsDefined(state) || int.TryParse(dto.State, out _))
+                    return Results.BadRequest(new { error = "state must be Running, Paused, Suspended or Cancelled" });
+                if (!projects.SetExecutionState(project.Id, state))
+                    return Results.Conflict(new { error = $"'{project.Name}' cannot go from {project.ExecutionState} to {state}." });
+                return Results.Ok(ProjectView(projects.GetProject(project.Id)!));
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 
@@ -492,6 +512,7 @@ public static class ResourceEndpoints
     public sealed record SetLifecycleDto(bool? Enabled, bool? Commit = null);
     public sealed record CancelTaskDto(string? Reason);
     public sealed record UpdateSpecDto(string? Content);
+    public sealed record ExecutionStateDto(string? State);
     public sealed record CreateFeatureDto(string Name, string Description, string? Priority);
     public sealed record SetPriorityDto(string Priority);
     public sealed record SetAgentEnabledDto(bool? Enabled);
