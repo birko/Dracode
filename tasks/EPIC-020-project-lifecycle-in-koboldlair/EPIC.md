@@ -1,6 +1,6 @@
 ---
 id: EPIC-020
-status: done
+status: in-progress
 created: 2026-11-25
 owner: human
 affects: [DraCode.KoboldLair, DraCode.KoboldLair.Server, DraCode.KoboldLair.Client]
@@ -25,3 +25,4 @@ check that follows the skills as they change.
 - [[STORY-053]] Verify gate and self-healing — TASK-217, TASK-218, TASK-219, TASK-220, TASK-221, TASK-222, TASK-223
 - [[STORY-054]] Following the lifecycle skills — TASK-224
 - [[STORY-055]] FEATURE-078 review follow-ups — TASK-237, TASK-238, TASK-239, TASK-240
+- [[STORY-056]] FEATURE-078's deferred decisions taken up — TASK-241, TASK-242
