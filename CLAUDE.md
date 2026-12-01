@@ -161,8 +161,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Rendered plan** (TASK-212, FEATURE-078 D2, D3, D31; lifecycle layer on): `ProjectPlanRenderer` writes the project's
     plan in the standard layout in its `tasks/` folder, beside the per-area lists Drake works from: `EPIC-001-<name>/`,
     one `STORY-NNN-<name>/` per specification feature ("Other work" for tasks with none), a `TASK-NNN-<title>.md` per task
-    (lifecycle state, blocked flag, priority, dependencies as TASK numbers, tag, area, acceptance criteria from the
-    task's "Acceptance criteria:" clause, a human test plan "Not written yet"), and a `README.md` dashboard. Numbers and
+    (lifecycle state, blocked flag, priority, dependencies as TASK numbers, tag, area, the context and acceptance criteria
+    of the task's description in `analysis.json`, and the human test plan Wyvern wrote for it, `humanTestPlan`, TASK-238),
+    and a `README.md` dashboard. Numbers and
     file names are fixed the first time and kept in `.plan-ids.json`. One-way: every file says not to edit it, a file
     left in the rendered folders is removed, and every task scan reads only top-level `*-tasks.md`. Rendered by
     `DrakeFactory.RenderPlanAsync` after each Drake save (`Drake.OnTasksSaved`), after a change made without a Drake

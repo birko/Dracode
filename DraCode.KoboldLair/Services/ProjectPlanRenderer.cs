@@ -67,6 +67,7 @@ namespace DraCode.KoboldLair.Services
                 .GroupBy(t => TaskTags.Of(t.Task.Task)!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => Number(ids.Tasks[g.First().Task.Id]), StringComparer.OrdinalIgnoreCase);
             var allTasks = tasks.Select(t => t.Task).ToList();
+            var analysed = await AnalysedTasksAsync(projectFolder);
 
             // Tasks
             foreach (var key in storyKeys)
@@ -77,7 +78,7 @@ namespace DraCode.KoboldLair.Services
                 {
                     var path = Path.Combine(storyDir, ids.Tasks[task.Id] + ".md");
                     await File.WriteAllTextAsync(path, RenderTask(task, area, Number(ids.Tasks[task.Id]), Number(ids.Stories[key]),
-                        numberByTag, allTasks));
+                        numberByTag, allTasks, TaskTags.Of(task.Task) is { } tag ? analysed.GetValueOrDefault(tag) : null));
                     written.Add(path);
                 }
                 var storyPath = Path.Combine(storyDir, "STORY.md");
@@ -98,12 +99,35 @@ namespace DraCode.KoboldLair.Services
             await File.WriteAllTextAsync(Path.Combine(root, IdsFile), JsonSerializer.Serialize(ids, Json));
         }
 
+        /// <summary>
+        /// The tasks of the project's saved analysis (<c>analysis.json</c>) by their tag (TASK-238): the tracked text holds
+        /// only "[tag] name", while the analysis keeps each task's description and human test plan. Empty when there is none.
+        /// </summary>
+        private static async Task<Dictionary<string, Models.Agents.WyvernTask>> AnalysedTasksAsync(string projectFolder)
+        {
+            var path = Path.Combine(projectFolder, "analysis.json");
+            try
+            {
+                if (File.Exists(path) && JsonSerializer.Deserialize<Models.Agents.WyvernAnalysis>(await File.ReadAllTextAsync(path),
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) is { } analysis)
+                    return analysis.Areas.SelectMany(a => a.Tasks).Where(t => !string.IsNullOrEmpty(t.Id))
+                        .GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is IOException or JsonException)
+            {
+                // An unreadable analysis renders tasks from what is tracked, as before
+            }
+            return new Dictionary<string, Models.Agents.WyvernTask>(StringComparer.OrdinalIgnoreCase);
+        }
+
         private static string RenderTask(TaskRecord task, string area, string id, string story,
-            IReadOnlyDictionary<string, string> numberByTag, IReadOnlyList<TaskRecord> all)
+            IReadOnlyDictionary<string, string> numberByTag, IReadOnlyList<TaskRecord> all, Models.Agents.WyvernTask? analysed)
         {
             var deps = task.Dependencies.Select(d => numberByTag.TryGetValue(d, out var n) ? n : d).ToList();
             var blocked = TaskLifecycle.BlockedReason(task, all);
-            var (description, criteria) = SplitCriteria(task.Task);
+            // The analysis's description, when it has one, carries the context and acceptance criteria the tracked text lacks
+            var (description, criteria) = SplitCriteria(string.IsNullOrWhiteSpace(analysed?.Description) ? task.Task : analysed.Description);
             var text = new StringBuilder();
             text.AppendLine("---");
             text.AppendLine($"id: {id}");
@@ -132,7 +156,9 @@ namespace DraCode.KoboldLair.Services
             text.AppendLine();
             text.AppendLine("## Human test plan");
             text.AppendLine();
-            text.AppendLine("Not written yet.");
+            var steps = analysed?.HumanTestPlan.Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? [];
+            if (steps.Count == 0) text.AppendLine("Not written yet.");
+            foreach (var step in steps) text.AppendLine($"- [ ] {step.Trim()}");
             if (!string.IsNullOrEmpty(task.ErrorMessage) && task.Status is TaskStatus.Failed or TaskStatus.Cancelled)
             {
                 text.AppendLine();
@@ -287,7 +313,8 @@ namespace DraCode.KoboldLair.Services
         [GeneratedRegex(@"\(depends on:[^)]*\)", RegexOptions.IgnoreCase)]
         private static partial Regex DependsOn();
 
-        [GeneratedRegex(@"acceptance criteria\s*:\s*(.+)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+        // "Acceptance criteria:" or the shorter "Acceptance:" a model also writes (TASK-238)
+        [GeneratedRegex(@"\bacceptance(?: criteria)?\s*:\s*(.+)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
         private static partial Regex CriteriaClause();
 
         [GeneratedRegex(@"[^a-z0-9]+")]

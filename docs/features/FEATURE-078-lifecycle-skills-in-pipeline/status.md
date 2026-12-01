@@ -1,6 +1,6 @@
 ---
 id: FEATURE-078
-generated: 2026-12-01 15:03
+generated: 2026-12-01 15:21
 ---
 
 # Project lifecycle discipline inside the KoboldLair pipeline — Status
@@ -21,7 +21,7 @@ generated: 2026-12-01 15:03
 
 ## Build progress
 
-28 / 29 tasks done.
+29 / 29 tasks done.
 
 - TASK-170 ask_human for the analyzer agent (Wyvern) — needs a project-level wait — done
 - TASK-201 A question climbs the agent hierarchy one way, and its answer returns down the same path — done
@@ -49,7 +49,7 @@ generated: 2026-12-01 15:03
 - TASK-223 Repeated failures and monitor alerts become tracked fix tasks, worked by impact — done
 - TASK-224 A scheduled CI check opens an issue when a mirrored lifecycle skill changes — done
 - TASK-237 The lifecycle layer turns the verify gate on for its project — done
-- TASK-238 Wyvern writes a human test plan for each task, and the rendered plan carries it — to do
+- TASK-238 Wyvern writes a human test plan for each task, and the rendered plan carries it — done
 - TASK-239 The overseer and Dragon levels answer from the features' decision ledgers too — done
 - TASK-240 A lasting record whose source left the specification is not enforced, and a changed specification refreshes the records — done
 
@@ -63,4 +63,4 @@ none yet
 
 ## Next step
 
-The review (1 Dec) found three decisions not fully built: build TASK-238, then review the feature again for sign-off.
+The review (1 Dec) found three decisions not fully built: every follow-up is built; the feature is ready to be reviewed again for sign-off.
