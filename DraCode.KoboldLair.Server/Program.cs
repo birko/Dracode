@@ -544,8 +544,8 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
             if (dragonProjects.GetById(projectId) is { } project)
                 await sp.GetRequiredService<SpecificationService>().AppendDefinitionAsync(project.Name, question, answer);
         }));
-    // The checkers a finished task passes before Done, cheapest first (TASK-217); they run inside the acceptance check
-    // (KoboldLair:Verification:TaskAcceptanceEnabled). Each checker agent runs with the Kobold model, tracked under its
+    // The checkers a finished task passes before Done, cheapest first (TASK-217); they run inside the acceptance check, which
+    // runs when KoboldLair:Verification:TaskAcceptanceEnabled is on or the project's lifecycle layer is (TASK-237). Each checker agent runs with the Kobold model, tracked under its
     // own name: intent (TASK-218), correctness (TASK-221), conventions (TASK-219, against Wyrm's records in the project
     // folder, TASK-215), then comments (TASK-220)
     Func<string, Birko.AI.Providers.ILlmProvider?> checkModel(string trackedAs) => projectId =>

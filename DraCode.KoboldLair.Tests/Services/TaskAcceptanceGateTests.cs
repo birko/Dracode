@@ -75,14 +75,16 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    private (Drake drake, TaskTracker tracker) NewDrake(bool acceptance = true, int maxReopens = 2)
+    /// <param name="globallyOn">The global <c>TaskAcceptanceEnabled</c> of the configuration handed over (TASK-237);
+    /// <paramref name="acceptance"/> false hands over none.</param>
+    private (Drake drake, TaskTracker tracker) NewDrake(bool acceptance = true, int maxReopens = 2, bool globallyOn = true)
     {
         var tracker = new TaskTracker();
         var drake = new Drake(_kobolds, tracker, Path.Combine(_dir, "backend-tasks.md"), "ollama",
             projectId: ProjectId,
             pendingDecisions: _decisions,
             onDecisionRequired: (_, d) => _raised.Add(d),
-            acceptance: acceptance ? new VerificationConfiguration { TaskAcceptanceEnabled = true, MaxAcceptanceReopens = maxReopens } : null);
+            acceptance: acceptance ? new VerificationConfiguration { TaskAcceptanceEnabled = globallyOn, MaxAcceptanceReopens = maxReopens } : null);
         return (drake, tracker);
     }
 
@@ -291,6 +293,63 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
 
         checker.Runs.Should().Be(1);
         task.Status.Should().Be(TaskStatus.Unassigned, "its finding reopens it");
+    }
+
+    [Fact]
+    public async Task A_project_with_the_lifecycle_layer_on_is_checked_with_the_global_setting_off()
+    {
+        // TASK-237 (FEATURE-078 D8, found at its review): the checkers ran only when TaskAcceptanceEnabled was on, and it
+        // is off by default, so a switched-on project got no check at all
+        var (drake, tracker) = NewDrake(globallyOn: false);
+        var checker = new AlwaysFinds();
+        drake.TaskChecks = new DraCode.KoboldLair.Services.Checks.TaskCheckRunner([checker]);
+        drake.LifecycleEnabled = () => true;
+        var task = Working(tracker, AuthTask);
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        checker.Runs.Should().Be(1, "the layer turns the verify gate on for its project");
+        task.Status.Should().Be(TaskStatus.Unassigned, "its finding reopens it");
+    }
+
+    [Fact]
+    public async Task A_project_with_the_layer_off_follows_the_global_setting_and_an_unset_switch_does_not_turn_it_on()
+    {
+        foreach (var layer in new Func<bool>?[] { () => false, null })
+        {
+            var (drake, tracker) = NewDrake(globallyOn: false);
+            var checker = new AlwaysFinds();
+            drake.TaskChecks = new DraCode.KoboldLair.Services.Checks.TaskCheckRunner([checker]);
+            drake.LifecycleEnabled = layer;
+            var task = Working(tracker, AuthTask);
+            Complete();
+
+            await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+            checker.Runs.Should().Be(0, layer == null ? "only a project's switch, never its absence, turns the gate on" : "the global setting is off");
+            task.Status.Should().Be(TaskStatus.Done);
+        }
+    }
+
+    [Fact]
+    public async Task Switching_the_layer_on_applies_to_the_next_finished_task()
+    {
+        var (drake, tracker) = NewDrake(globallyOn: false);
+        var checker = new AlwaysFinds();
+        drake.TaskChecks = new DraCode.KoboldLair.Services.Checks.TaskCheckRunner([checker]);
+        var on = false;
+        drake.LifecycleEnabled = () => on;
+        var first = Working(tracker, AuthTask);
+        Complete();
+        await drake.SyncTaskFromKoboldAsync(Finished(first));
+
+        on = true;
+        var second = Working(tracker, AuthTask.Replace("[auth-1]", "[auth-2]"));
+        await drake.SyncTaskFromKoboldAsync(Finished(second));
+
+        (first.Status, second.Status).Should().Be((TaskStatus.Done, TaskStatus.Unassigned));
+        checker.Runs.Should().Be(1);
     }
 
     [Fact]

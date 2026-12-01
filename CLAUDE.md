@@ -237,7 +237,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     made only in the store is overwritten by the next save, or lost on a restart.
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations
-  - **Acceptance check** (TASK-025, FEATURE-031; off unless `KoboldLair:Verification:TaskAcceptanceEnabled`): before
+  - **Acceptance check** (TASK-025, FEATURE-031; runs when `KoboldLair:Verification:TaskAcceptanceEnabled` is on, or for
+    a project with the lifecycle layer switched on whatever that setting, TASK-237; `Drake.Acceptance`): before
     a finished task's Done reaches the WAL, `TaskAcceptanceService` holds it to what its own description promises —
     each target file exists and is not empty, each name in its `Exports:` clause is declared in those files. A broken
     promise reopens the task (`AcceptanceAttempts`, plan revised through the WrongApproach route, finished steps kept)
@@ -279,8 +280,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Lifecycle layer switch** (TASK-211, FEATURE-078 D5): `Project.LifecycleEnabled` (a `projects` column, added off to an
     older table). Off, a project behaves as before FEATURE-078: no checker agents (`TaskChecks` skipped), the last
     acceptance failure fails with a fix task instead of a person's card, and failures and monitor alerts file no fix task
-    (`Drake.FileFixTaskAsync` returns null except for kind `acceptance`), and no plan is rendered. The acceptance check's own promise checks keep
-    their global setting; the question chain (D27) and bug fixes apply everywhere. Each Drake asks the project live
+    (`Drake.FileFixTaskAsync` returns null except for kind `acceptance`), and no plan is rendered. With it on, the acceptance check and its checkers run
+    whatever the global setting (TASK-237, FEATURE-078 D8); off, the global setting decides as before; the question chain (D27) and bug fixes apply everywhere. Each Drake asks the project live
     (`Drake.LifecycleEnabled`, set by `DrakeFactory`; unset means on). A project Dragon creates is on or off by the
     person's answer: Dragon asks before Sage creates the specification, `manage_specification` create refuses without
     `lifecycle_layer`, and the answer travels in the features sidecar (`lifecycleLayer`,
