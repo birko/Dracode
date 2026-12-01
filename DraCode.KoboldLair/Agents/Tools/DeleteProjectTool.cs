@@ -90,17 +90,13 @@ namespace DraCode.KoboldLair.Agents.Tools
                 if (project == null)
                     return $"Project '{projectIdOrName}' not found.";
 
-                // Only allow deleting cancelled projects
-                if (project.ExecutionState != ProjectExecutionState.Cancelled)
-                {
-                    return $"Cannot delete project '{project.Name}': Execution state is '{project.ExecutionState}'.\n" +
-                           "Only cancelled projects can be deleted. Use `cancel_project` first to cancel it.";
-                }
-
                 var projectName = project.Name;
                 var projectId = project.Id;
 
                 var result = await _deleteProject(projectId, deleteFiles);
+                // Only a cancelled project is deleted; the service refuses any other (TASK-074, shared with REST)
+                if (result.Outcome == ProjectDeletionOutcome.NotCancelled)
+                    return $"Cannot delete project '{projectName}': {result.Message}. Use `cancel_project` first.";
                 if (!result.Deleted)
                     return $"Failed to delete project '{projectName}': {result.Message}";
 

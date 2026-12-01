@@ -95,12 +95,56 @@ public class ProjectDeletionTests : IAsyncLifetime
         return (project, folder);
     }
 
+    /// <summary>Deletes as a person can (TASK-074): only a cancelled project, so it is cancelled first.</summary>
+    private Task<ProjectDeletionResult> CancelAndDeleteAsync(string projectId, bool deleteFiles)
+    {
+        _service.SetExecutionState(projectId, ProjectExecutionState.Cancelled).Should().BeTrue();
+        return _service.DeleteProjectAsync(projectId, deleteFiles);
+    }
+
+    [Theory]
+    [InlineData(ProjectExecutionState.Running)]
+    [InlineData(ProjectExecutionState.Paused)]
+    [InlineData(ProjectExecutionState.Suspended)]
+    public async Task A_project_not_cancelled_is_refused_and_kept_with_its_files(ProjectExecutionState state)
+    {
+        var (project, folder) = await ProjectWithGitObjectAsync($"keep-{state}".ToLowerInvariant());
+        _service.SetExecutionState(project.Id, state).Should().BeTrue();
+
+        var result = await _service.DeleteProjectAsync(project.Id, deleteFiles: true);
+
+        result.Outcome.Should().Be(ProjectDeletionOutcome.NotCancelled);
+        result.Deleted.Should().BeFalse();
+        result.Message.Should().Contain("cancel");
+        _repo.GetById(project.Id).Should().NotBeNull();
+        Directory.Exists(folder).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task An_unknown_project_reads_not_found()
+    {
+        (await _service.DeleteProjectAsync("no-such-project", deleteFiles: true)).Outcome.Should().Be(ProjectDeletionOutcome.NotFound);
+    }
+
+    [Theory]
+    [InlineData(ProjectExecutionState.Running)]
+    [InlineData(ProjectExecutionState.Paused)]
+    [InlineData(ProjectExecutionState.Suspended)]
+    public async Task Cancelled_is_terminal(ProjectExecutionState state)
+    {
+        var (project, _) = await ProjectWithGitObjectAsync($"cancelled-{state}".ToLowerInvariant());
+        _service.SetExecutionState(project.Id, ProjectExecutionState.Cancelled).Should().BeTrue();
+
+        _service.SetExecutionState(project.Id, state).Should().BeFalse("a cancelled project stays cancelled");
+        _repo.GetById(project.Id)!.ExecutionState.Should().Be(ProjectExecutionState.Cancelled);
+    }
+
     [Fact]
     public async Task Deleting_with_files_removes_a_folder_holding_a_read_only_git_object()
     {
         var (project, folder) = await ProjectWithGitObjectAsync("gitproj");
 
-        var result = await _service.DeleteProjectAsync(project.Id, deleteFiles: true);
+        var result = await CancelAndDeleteAsync(project.Id, deleteFiles: true);
 
         result.Deleted.Should().BeTrue();
         Directory.Exists(folder).Should().BeFalse(result.Message);
@@ -117,7 +161,7 @@ public class ProjectDeletionTests : IAsyncLifetime
         await _tasks.AddTaskAsync(other.Id, "cli", new TaskRecord { Task = "[cli-1] keep" });
         await _plans.SavePlanAsync(new KoboldImplementationPlan { ProjectId = project.Id, TaskId = "t1" });
 
-        await _service.DeleteProjectAsync(project.Id, deleteFiles: false);
+        await CancelAndDeleteAsync(project.Id, deleteFiles: false);
 
         (await _tasks.GetByProjectAsync(project.Id)).Should().BeEmpty();
         (await _plans.GetPlansForProjectAsync(project.Id)).Should().BeEmpty();
@@ -141,7 +185,7 @@ public class ProjectDeletionTests : IAsyncLifetime
             };
             await _repo.AddAsync(project);
 
-            var result = await _service.DeleteProjectAsync(project.Id, deleteFiles: true);
+            var result = await CancelAndDeleteAsync(project.Id, deleteFiles: true);
 
             Directory.Exists(source).Should().BeTrue();
             result.Message.Should().Contain("nothing deleted on disk");
@@ -159,7 +203,7 @@ public class ProjectDeletionTests : IAsyncLifetime
         _wyverns.CreateWyvern(project.Name, project.Paths.Specification, folder, projectId: project.Id);
         _drakes.CreateDrake(Path.Combine(folder, "tasks", "cli-tasks.md"), "agents-cli", projectId: project.Id);
 
-        await _service.DeleteProjectAsync(project.Id, deleteFiles: false);
+        await CancelAndDeleteAsync(project.Id, deleteFiles: false);
 
         _wyverns.GetWyvern(project.Name).Should().BeNull();
         _drakes.GetActiveDrakeCountForProject(project.Id).Should().Be(0);
@@ -172,7 +216,7 @@ public class ProjectDeletionTests : IAsyncLifetime
             projectId: Guid.NewGuid().ToString());
         var (project, _) = await ProjectWithGitObjectAsync("same-name");
 
-        await _service.DeleteProjectAsync(project.Id, deleteFiles: false);
+        await CancelAndDeleteAsync(project.Id, deleteFiles: false);
 
         _wyverns.GetWyvern("Same Name").Should().BeSameAs(other);
     }
@@ -182,7 +226,7 @@ public class ProjectDeletionTests : IAsyncLifetime
     {
         var (old, _) = await ProjectWithGitObjectAsync("reused");
         await _service.AssignWyvernAsync(old.Id);
-        await _service.DeleteProjectAsync(old.Id, deleteFiles: true);
+        await CancelAndDeleteAsync(old.Id, deleteFiles: true);
 
         var (fresh, _) = await ProjectWithGitObjectAsync("reused");
         var wyvern = await _service.AssignWyvernAsync(fresh.Id);
