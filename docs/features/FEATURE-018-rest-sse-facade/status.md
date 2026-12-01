@@ -1,6 +1,6 @@
 ---
 id: FEATURE-018
-generated: 2026-10-03
+generated: 2026-12-01
 ---
 
 # REST + SSE facade for non-streaming clients — Status
@@ -21,7 +21,7 @@ generated: 2026-10-03
 
 ## Build progress
 
-4 / 8 tasks done.
+5 / 8 tasks done.
 
 | Task | Status |
 |------|--------|
@@ -29,7 +29,7 @@ generated: 2026-10-03
 | Projects, specifications, features, tasks and plans over the web API (TASK-043) | ✅ done |
 | Start a run and check on it (TASK-044) | ✅ done — live check passed 2026-10-03 |
 | Live stream of a run's progress (TASK-045) | ✅ done — live check passed 2026-10-07 |
-| The live stream works behind nginx (TASK-107) | ⬜ todo — needs a machine with nginx |
+| The live stream works behind nginx (TASK-107) | ✅ done — checked behind nginx 2026-12-01; the guide's nginx block corrected |
 | Active agents and cost report (TASK-046) | ⬜ todo |
 | Deleting a project removes its files too, like in chat (TASK-074) | ⬜ todo |
 | Two people editing a specification at once don't overwrite each other (TASK-075) | ⬜ todo |

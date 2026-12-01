@@ -48,3 +48,12 @@ with a reason ("server restarted"). Keep the existing cap and pruning of old ter
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-185` — leave empty until then._
+
+## Notes
+
+- **Decided 2026-12-01 (owner):** (1) the store comes from the shared Birko `IStoreFactory` (`StoreRepository<T>`), like
+  every store since TASK-200/229, so it runs on SQLite, PostgreSQL and MongoDB; `EveryStoreOnEveryDatabaseTests` is
+  extended with it (the Context's "SQLite" predates that rule). (2) A record is written when it changes: registered,
+  Pending→Running, step counts, terminal; not on every event. (3) The cap keeps its rule in the database too: when over
+  it, the oldest terminal runs are deleted from memory and the table; at startup only the newest 1000 are loaded and the
+  rest deleted.

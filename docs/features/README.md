@@ -42,7 +42,7 @@ Run `/feature <verb>` to advance a feature; run bare `/feature` for the live com
 | [FEATURE-015](FEATURE-015-measure-evaluator-vs-reflect/idea.md) | Measure: evaluator vs reflect | idea | EPIC-011 |
 | [FEATURE-016](FEATURE-016-retire-old-stack/idea.md) | Retire DraCode.WebSocket & DraCode.Web | done | EPIC-012 |
 | [FEATURE-017](FEATURE-017-kobold-endpoint/idea.md) | /kobold WebSocket endpoint | idea | EPIC-012 |
-| [FEATURE-018](FEATURE-018-rest-sse-facade/idea.md) | REST + SSE facade | idea | EPIC-012 |
+| [FEATURE-018](FEATURE-018-rest-sse-facade/idea.md) | REST + SSE facade | building | EPIC-012 |
 | [FEATURE-019](FEATURE-019-oauth-identity/idea.md) | OAuth/OIDC identity | idea | EPIC-012 |
 | [FEATURE-020](FEATURE-020-daemon-mode/idea.md) | Daemon mode for KoboldLair.Server | idea | EPIC-012 |
 | [FEATURE-021](FEATURE-021-remove-sync-tool-execute/idea.md) | Remove sync Tool.Execute() overloads | done | EPIC-012 |
