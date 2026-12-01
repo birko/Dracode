@@ -1,6 +1,6 @@
 ---
 id: FEATURE-017
-generated: 2026-10-06
+generated: 2026-12-01
 ---
 
 # /kobold WebSocket endpoint — ad-hoc + project-scoped Kobold execution — Status
@@ -21,7 +21,7 @@ generated: 2026-10-06
 
 ## Build progress
 
-6 / 7 tasks done.
+7 / 7 tasks done. Every task is built; next is the feature's review gate (`/feature review`).
 
 | Task | Status |
 |------|--------|
@@ -29,7 +29,7 @@ generated: 2026-10-06
 | The worker endpoint + its opening-message protocol (TASK-038) | ✅ done |
 | Ad-hoc mode — point it at a folder (TASK-039) | ✅ done |
 | Project mode — point it at an existing task (TASK-040) | ✅ done |
-| Allow the worker to work in folders outside a project (TASK-041) | ⬜ todo |
+| Allow the worker to work in folders outside a project (TASK-041) | ✅ done — a run is kept inside its own copy of the folder; checked live 2026-12-01 |
 | Switch a project's background supervisor off, so its tasks run only on demand (TASK-095) | ✅ done |
 | Project mode no longer blocks the background supervisor afterwards (TASK-100) | ✅ done |
 
@@ -48,4 +48,4 @@ Skipped — this is a backend worker endpoint; the test suite and a live run are
 
 ## Next step
 
-TASK-041 (working in folders outside a project). Saving project-mode results on feature branches follows TASK-102.
+The feature's review gate (`/feature review`): all seven tasks are done. Saving project-mode results on feature branches follows TASK-102.
