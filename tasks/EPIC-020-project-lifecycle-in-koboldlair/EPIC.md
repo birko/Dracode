@@ -24,3 +24,4 @@ check that follows the skills as they change.
 - [[STORY-052]] Lifecycle layer and records — TASK-210, TASK-211, TASK-212, TASK-213, TASK-214, TASK-215, TASK-216
 - [[STORY-053]] Verify gate and self-healing — TASK-217, TASK-218, TASK-219, TASK-220, TASK-221, TASK-222, TASK-223
 - [[STORY-054]] Following the lifecycle skills — TASK-224
+- [[STORY-055]] FEATURE-078 review follow-ups — TASK-237, TASK-238, TASK-239

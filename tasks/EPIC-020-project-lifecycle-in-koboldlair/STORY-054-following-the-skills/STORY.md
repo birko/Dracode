@@ -1,7 +1,7 @@
 ---
 id: STORY-054
 parent: EPIC-020
-status: planned
+status: done
 created: 2026-11-25
 theme: following-the-skills
 ---
