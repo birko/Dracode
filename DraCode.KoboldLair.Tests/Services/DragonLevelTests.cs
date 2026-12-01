@@ -151,4 +151,25 @@ public class DragonLevelTests : IAsyncLifetime
         outcome.ReachesPerson.Should().BeTrue();
         _model.Calls.Should().Be(0);
     }
+
+    [Fact]
+    public async Task A_question_a_features_decision_settles_is_answered_by_Dragon_quoting_it()
+    {
+        // TASK-239 (FEATURE-078 D19): Dragon answered from the specification and the answered decisions, not the ledgers
+        var feature = new Feature { Name = "Sharing", Description = "Notes can be shared" };
+        FeatureLedger.Add(feature, "Notes are shared by a read-only link", null, DateTime.UtcNow);
+        FeatureLedger.Decide(feature, "D1", "approved", "read-only is enough", DateTime.UtcNow);
+        var folder = Path.Combine(_dir, "notes");
+        var spec = new DraCode.KoboldLair.Models.Projects.Specification { Name = "notes", ProjectFolder = folder, FilePath = Path.Combine(folder, "specification.md") };
+        Directory.CreateDirectory(folder);
+        spec.WithFeatures(f => f.Add(feature));
+        await SpecificationService.PersistFeaturesAsync(spec);
+        _model.Replies.Enqueue(Reply("By a read-only link", "Notes are shared by a read-only link"));
+        var chain = new QuestionChain().Register(new DragonLevel(_ => _spec, _decisions, _ => _model, projectFolderFor: _ => folder));
+
+        var outcome = await chain.AskAsync(FromOverseer(new AskHumanQuestion("How are notes shared?", [], true, null)));
+
+        outcome.AnsweredBy.Should().Be(QuestionLevel.Dragon);
+        outcome.Answer!.Answer.Should().Be("By a read-only link");
+    }
 }

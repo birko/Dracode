@@ -92,6 +92,36 @@ namespace DraCode.KoboldLair.Models.Tasks
             return null;
         }
 
+        /// <summary>
+        /// The features' ledgers as a source the question chain's levels answer from (TASK-239, FEATURE-078 D18, D19): each
+        /// decision with its state, its current form and the person's reason, and what the state means for building, so a
+        /// proposed, deferred or removed decision is never read as settled. Null when no feature keeps a ledger.
+        /// </summary>
+        public static string? SourceText(IEnumerable<Feature> features)
+        {
+            var kept = features.Where(f => f.Decisions.Count > 0).ToList();
+            if (kept.Count == 0)
+                return null;
+            var text = new System.Text.StringBuilder("### Feature decisions\n");
+            foreach (var feature in kept)
+            {
+                text.Append($"#### {feature.Name}\n");
+                foreach (var d in feature.Decisions)
+                {
+                    var meaning = d.State switch
+                    {
+                        FeatureDecisionState.Approved or FeatureDecisionState.Changed => "decided: build it",
+                        FeatureDecisionState.Deferred => "not to be built now",
+                        FeatureDecisionState.Removed => "not to be built",
+                        _ => "not decided yet, so it settles nothing"
+                    };
+                    var why = d.Reason is { } r ? $" (the person: {r})" : "";
+                    text.Append($"- {d.Id} {d.State.ToString().ToLowerInvariant()}: {d.Text} — {meaning}{why}\n");
+                }
+            }
+            return text.ToString();
+        }
+
         /// <summary>What of the feature is built: its approved and changed decisions, or null when it has no ledger (built whole).</summary>
         public static IReadOnlyList<FeatureDecision>? Buildable(Feature feature) =>
             feature.Decisions.Count == 0

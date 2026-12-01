@@ -30,10 +30,20 @@ namespace DraCode.KoboldLair.Services
 
         protected override (string Role, string Sources, string Otherwise) Prompt => (
             "Wyvern 🐲, the overseer of the whole project",
-            "the project's specification, your analysis of it, and the decisions already made in the project",
+            "the project's specification, your analysis of it, the decisions already made in the project, and its features' decisions",
             "Dragon, and maybe the person");
 
         protected override string SourceLabel => "the specification, the analysis or a decision";
+
+        /// <summary>The features' decision ledgers kept beside the specification in <paramref name="folder"/> (TASK-239).</summary>
+        internal static async Task<string?> LedgerAsync(string? folder)
+        {
+            if (string.IsNullOrEmpty(folder))
+                return null;
+            var spec = new Models.Projects.Specification();
+            await SpecificationService.LoadFeaturesAsync(spec, folder);
+            return Models.Tasks.FeatureLedger.SourceText(spec.Features);
+        }
 
         protected override async Task<LevelSources?> SourcesAsync(ChainQuestion question)
         {
@@ -45,7 +55,8 @@ namespace DraCode.KoboldLair.Services
                 : (await _decisions.GetAnsweredForProjectAsync(question.ProjectId))
                     .Select(d => (PendingDecisionNotification.QuestionText(d), d.Resolution!))
                     .ToList();
-            if (specification == null && analysis == null && answered.Count == 0)
+            var ledger = await LedgerAsync(folder);
+            if (specification == null && analysis == null && answered.Count == 0 && ledger == null)
                 return null;
 
             var text = "";
@@ -55,6 +66,8 @@ namespace DraCode.KoboldLair.Services
                 text += $"\n### Analysis\n{analysis}\n";
             if (answered.Count > 0)
                 text += "\n### Decisions\n" + string.Join("\n", answered.Select(a => $"- Q: {a.Item1}\n  A: {a.Item2}")) + "\n";
+            if (ledger != null)
+                text += "\n" + ledger;
             return new LevelSources(text, answered);
         }
 
