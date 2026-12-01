@@ -63,5 +63,6 @@ Decided with the owner 2026-12-01: a per-project lock on the server (no version 
 - **Human test:** N/A as planned.
 - Dragon's council tools still edit their session's cached specification and save it directly, out of scope here. A
   Dragon save and a REST edit of one project at the same moment can still overwrite each other; that would need the
-  tools to edit through `WithSpecificationAsync` too.
+  tools to edit through `WithSpecificationAsync` too. Filed as TASK-244 (STORY-042), with the other ways it loses
+  changes (a definition written from an answer, another Dragon session).
 - With this, every FEATURE-018 task is done; the feature waits for its review gate.
