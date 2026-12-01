@@ -433,6 +433,14 @@ Located in `DraCode.KoboldLair/Services/`:
     - `GetBestPracticesAsync` - Extract patterns by agent type
   - **Documentation**: `docs/SharedPlanningContextService.md`
 
+## Following the lifecycle skills (TASK-224, FEATURE-078 D28)
+
+`.github/lifecycle-skills.json` lists each skill folder of birko/project-lifecycle-skills that KoboldLair mirrors, its
+counterpart(s) here and the skills commit it was last reviewed at. `.github/workflows/lifecycle-skills.yml` runs weekly
+(and by hand) and keeps one issue, labelled `lifecycle-skills`, listing the commits since each review; it closes the issue
+when nothing is unreviewed. After reviewing a change: `python .github/scripts/lifecycle_skills.py reviewed <skill|all>`,
+and commit the mapping. A new mirrored skill or counterpart is added to the mapping.
+
 ## Key Technical Details
 
 - **.NET 10.0**, C# 14.0, nullable reference types enabled
@@ -479,7 +487,7 @@ Located in `DraCode.KoboldLair/Services/`:
 - **Specification history** (TASK-226): a specification's id (the key of its event history) is saved in the features
   sidecar (`specificationId`, `Specification.IdStored`) and settled by `SpecificationService.EnsureIdAsync`: on a first
   load without one, `SpecificationEventService.GatherHistoryAsync` copies the history recorded under older per-load ids
-  (found by name, content-hash chain and feature id, through `DataStores.SpecificationEventScan`) under a new id. Saves
+  (found by name, content-hash chain and feature id, through `DataStores.SpecificationEventScan`) under a new id. An approval is recorded too (TASK-233, `ProjectService.SpecificationEvents`, naming the session's person). Saves
   through `SpecificationService` (REST, definitions) are recorded like Dragon's; `view_specification_history` reads a
   specification the session did not load; `Project.Tracking.SpecificationId` mirrors the id
 - **Specification Version Tracking** (added 2026-02-26)

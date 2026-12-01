@@ -1496,7 +1496,7 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         /// <param name="projectId">Project ID or name</param>
         /// <returns>True if approved successfully</returns>
-        public async Task<bool> ApproveProjectAsync(string projectId)
+        public async Task<bool> ApproveProjectAsync(string projectId, string approvedBy = "Dragon")
         {
             var project = _repository.GetById(projectId) ?? _repository.GetByName(projectId);
             if (project == null)
@@ -1542,9 +1542,43 @@ namespace DraCode.KoboldLair.Services
 
             // Create initial git commit with the specification
             await CreateInitialGitCommitAsync(project);
+            await RecordApprovalAsync(project, approvedBy);
 
             _logger.LogInformation("✅ Project '{ProjectName}' approved and ready for Wyvern processing", project.Name);
             return true;
+        }
+
+        /// <summary>Where a specification's history is recorded (TASK-233); set at startup. Null: no history.</summary>
+        public Services.EventSourcing.SpecificationEventService? SpecificationEvents { get; set; }
+
+        /// <summary>
+        /// Records the approval in the specification's history, under its stable id (TASK-233, TASK-226). A failure is
+        /// logged; the approval stands.
+        /// </summary>
+        private async Task RecordApprovalAsync(Project project, string approvedBy)
+        {
+            if (SpecificationEvents == null || string.IsNullOrEmpty(project.Paths.Specification))
+                return;
+            try
+            {
+                var path = project.Paths.Specification;
+                var full = Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(_projectsPath, path));
+                if (!File.Exists(full))
+                    full = Path.GetFullPath(path);
+                var folder = Path.GetDirectoryName(full)!;
+                var spec = new Specification
+                {
+                    Name = project.Name, FilePath = full, ProjectFolder = folder, ProjectId = project.Id,
+                    Content = File.Exists(full) ? await File.ReadAllTextAsync(full) : ""
+                };
+                await SpecificationService.LoadFeaturesAsync(spec, folder);
+                var id = await SpecificationService.EnsureIdAsync(spec, SpecificationEvents);
+                await SpecificationEvents.RecordSpecificationApprovedAsync(id, approvedBy);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not record the approval of project {Name} in its specification's history", project.Name);
+            }
         }
 
         /// <summary>
@@ -1555,9 +1589,9 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         /// <param name="projectId">Project ID or name</param>
         /// <returns>True if approved successfully</returns>
-        public bool ApproveProject(string projectId)
+        public bool ApproveProject(string projectId, string approvedBy = "Dragon")
         {
-            return ApproveProjectAsync(projectId).GetAwaiter().GetResult();
+            return ApproveProjectAsync(projectId, approvedBy).GetAwaiter().GetResult();
         }
 
         /// <summary>

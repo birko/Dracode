@@ -914,7 +914,11 @@ var app = builder.Build();
 
 // A specification's stable id is mirrored to its project's row (TASK-226)
 if (app.Services.GetService<SpecificationEventService>() is { } specificationEvents)
+{
     specificationEvents.IdAssigned = spec => app.Services.GetRequiredService<ProjectService>().MirrorSpecificationIdAsync(spec);
+    // An approval is recorded in the specification's history too (TASK-233)
+    app.Services.GetRequiredService<ProjectService>().SpecificationEvents = specificationEvents;
+}
 
 // Stored budgets in force from the start, for the stats and get_metrics too, not only from the first LLM call (TASK-163)
 app.Services.GetRequiredService<BudgetSettingsService>();

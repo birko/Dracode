@@ -151,6 +151,38 @@ public class SpecificationHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Approving_a_specification_records_who_approved_it_in_its_history()
+    {
+        // TASK-233: nothing called RecordSpecificationApprovedAsync, so an approval left no trace in the history
+        var spec = await Specs().SaveContentAsync("shop", "# Shop\n");
+        var (projects, _) = await ProjectsAsync();
+        var project = projects.RegisterProject("shop", spec.FilePath, "owner-1");
+        projects.SpecificationEvents = _events;
+
+        (await projects.ApproveProjectAsync(project.Id, "github:4242")).Should().BeTrue();
+
+        (await HistoryTypes(spec.Id)).Should().Equal("SpecificationCreated", "SpecificationApproved");
+        var history = await new SpecificationHistoryTool(new Dictionary<string, Specification>(), _events, Specs().LoadByNameAsync)
+            .ExecuteAsync(".", new Dictionary<string, object> { ["name"] = "shop" });
+        history.Should().Contain("| SpecificationApproved |").And.Contain("By: github:4242");
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+
+    /// <summary>A project service over a test database in this test's folder.</summary>
+    private async Task<(ProjectService Projects, SqlProjectRepository Repo)> ProjectsAsync()
+    {
+        var repo = new SqlProjectRepository(Path.Combine(_root, "koboldlair.db"));
+        await repo.InitializeAsync();
+        var config = new KoboldLairConfiguration { ProjectsPath = _root };
+        var providers = new ProviderConfigurationService(Microsoft.Extensions.Logging.Abstractions.NullLogger<ProviderConfigurationService>.Instance,
+            Microsoft.Extensions.Options.Options.Create(config), Path.Combine(_root, "user-settings.json"));
+        var projects = new ProjectService(repo, new WyvernFactory(providers, repo, config),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ProjectService>.Instance,
+            new GitService(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitService>.Instance), config);
+        return (projects, repo);
+    }
+
+    [Fact]
     public async Task The_project_row_mirrors_the_id_from_registration_on_and_a_reset_keeps_it()
     {
         var specs = Specs();

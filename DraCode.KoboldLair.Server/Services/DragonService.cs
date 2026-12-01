@@ -604,7 +604,8 @@ namespace DraCode.KoboldLair.Server.Services
                 options,
                 specifications,
                 onSpecificationUpdated: path => _projectService.MarkSpecificationModified(path),
-                approveProject: name => _projectService.ApproveProject(name),
+                // The history names who approved: the session's person (TASK-233)
+                approveProject: name => _projectService.ApproveProject(name, string.IsNullOrEmpty(session.OwnerSub) ? "Dragon" : session.OwnerSub),
                 getProjectFolder: name => ResolveProjectFolder(session, name),
                 projectsPath: _projectsPath,
                 onProjectLoaded: projectFolder => OnProjectLoadedAsync(session, projectFolder),
