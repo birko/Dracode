@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 20:47. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 21:08. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 27                 | —                   |
-| todo         | —                  | —                  | 56                  |
+| todo         | —                  | —                  | 55                  |
 | in-progress  | 8                  | 7                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 21                 | 178                 |
+| done         | 1                  | 21                 | 179                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 36× P2 · 11× P3.
+`todo` by priority: 9× P1 · 35× P2 · 11× P3.
 
 ## In progress now
 
@@ -67,7 +67,7 @@ _None_
     - [x] [TASK-040](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-040-project-mode.md) /kobold project mode · FEATURE-017
     - [x] [TASK-095](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-095-per-project-drake-switch.md) Per-project Drake switch: Drake skips a project whose Drake is off, /kobold project mode still runs it · FEATURE-017
     - [x] [TASK-100](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-100-project-mode-drake-never-released.md) /kobold project mode never releases its Drake, so the project's background Drake is locked out afterwards · FEATURE-017
-    - [ ] [TASK-041](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-041-pathhelper-widening.md) Widen PathHelper for ad-hoc cwds ⏳ waits on TASK-122 · FEATURE-017
+    - [ ] [TASK-041](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-041-pathhelper-widening.md) Widen PathHelper for ad-hoc cwds · FEATURE-017
   - STORY-016 REST + SSE facade for non-streaming clients — done (9/9 done)
     - [x] [TASK-042](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-042-api-skeleton-openapi.md) /api/v1 minimal-API skeleton + OpenAPI · FEATURE-018
     - [x] [TASK-043](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-043-resource-endpoints.md) Project / spec / feature / task / plan REST endpoints · FEATURE-018
@@ -200,7 +200,7 @@ _None_
   - STORY-035 Reusable ConsensusService abstraction — planned (0/0 done)
   - STORY-036 Diverse-panel consensus (heterogeneous agents) — planned (0/0 done)
   - STORY-037 Retrofit EPIC-010 voting integrations onto the shared mechanism — planned (0/0 done)
-- **EPIC-018 Adopt Birko framework upstreams** — in-progress (16/30 tasks done)
+- **EPIC-018 Adopt Birko framework upstreams** — in-progress (17/30 tasks done)
   - STORY-038 Adopt the Birko security / OAuth upstreams — in-progress (2/4 done)
     - [x] [TASK-108](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-108-move-github-refresh-onto-birko-oauth-server.md) GitHub sign-in sessions are lost on every server restart — move refresh onto the Birko OAuth server · FEATURE-019
     - [x] [TASK-109](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-109-use-birko-oauth-server-stores.md) Use the framework OAuth server stores; delete SqliteOAuthStores and InMemoryOAuthStores · FEATURE-019
@@ -213,7 +213,7 @@ _None_
     - ~~[TASK-115](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-115-replace-hand-rolled-widgets-with-birko-web.md) Replace hand-rolled widgets and helpers with Birko.Web ones~~ · FEATURE-026
     - ~~[TASK-116](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-116-adopt-birko-web-core-upstreams.md) Adopt WsClient.request and the runtime-config loader from Birko.Web.Core; delete the local copies~~ · FEATURE-026
     - [ ] [TASK-117](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-117-archive-stale-birko-web-docs.md) Archive the two stale Birko.Web docs (investigation report, shell fixes)
-  - STORY-040 Adopt the Birko KoboldLair upstreams (agent runtime, data, server plumbing) — in-progress (11/21 done)
+  - STORY-040 Adopt the Birko KoboldLair upstreams (agent runtime, data, server plumbing) — in-progress (12/21 done)
     - [x] [TASK-125](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-125-rebuild-kobold-loop-on-birko-agent-hooks.md) Rebuild Kobold step detection on Birko Agent hooks; delete the loop fork and the tool-wrapping
     - [x] [TASK-126](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-126-use-birko-orchestration-plan-model.md) Use Birko.AI.Orchestration's plan model, analyzer and dispatcher; migrate stored plan statuses
     - [x] [TASK-127](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-127-use-birko-sql-event-store.md) Use the framework SQL event store; delete SqlEventStoreRepository and DomainEventEntity
@@ -221,7 +221,7 @@ _None_
     - [x] [TASK-135](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-135-use-birko-websocket-connection.md) Receive whole messages with Birko's ReceiveMessageAsync; delete WebSocketSender and the hand-written receive loops
     - [x] [TASK-174](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-174-websocket-query-token-refused-on-kestrel.md) With JWT on, a real server refuses every `?token=` WebSocket connect
     - [x] [TASK-177](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-177-sqlite-repositories-use-wal.md) KoboldLair's SQLite repositories run on the rollback journal, where a read can silently come back empty
-    - [ ] [TASK-122](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-122-use-birko-path-validator.md) Replace ExternalPathValidator with Birko's PathValidator / PathHelper.IsPathSafe
+    - [x] [TASK-122](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-122-use-birko-path-validator.md) Replace ExternalPathValidator with Birko's PathValidator / PathHelper.IsPathSafe
     - [ ] [TASK-128](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-128-persist-circuit-breaker-and-usage-via-birko.md) Persist circuit-breaker state and usage through Birko.AI.Resilience stores
     - [ ] [TASK-129](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-129-use-classified-llm-failures.md) Use classified LLM failures; retire ErrorClassifier's substring matching
     - [ ] [TASK-130](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-130-use-birko-secret-provider-and-cipher.md) Use the Birko config secret provider and field cipher; re-encrypt stored provider keys
