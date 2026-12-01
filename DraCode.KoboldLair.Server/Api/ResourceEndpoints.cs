@@ -125,6 +125,8 @@ public static class ResourceEndpoints
                 if (dto.Content is null)
                     return Results.BadRequest(new { error = "content is required" });
                 var spec = await specs.SaveContentAsync(project.Name, dto.Content);
+                // Re-analysed like a change Dragon makes, and on a layer-on project Wyrm's records refreshed first (TASK-240)
+                projects.MarkSpecificationModified(project.Paths.Specification);
                 return Results.Ok(new { spec.Name, spec.Version, spec.ContentHash });
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);

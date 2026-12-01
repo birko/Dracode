@@ -223,6 +223,10 @@ namespace DraCode.KoboldLair.Server.Services
 
             var reanalysisStart = DateTime.UtcNow;
 
+            // With the lifecycle layer, Wyrm refreshes its lasting records first; Wyvern analyses after it (TASK-240)
+            if (_projectService.RouteChangedSpecificationThroughWyrm(project.Id))
+                return;
+
             // Transition back to WyvernAssigned so normal analysis flow can pick it up
             // This allows Wyvern to re-analyze with potentially updated Wyrm recommendations
             _projectService.UpdateProjectStatus(project.Id, ProjectStatus.WyrmAssigned);

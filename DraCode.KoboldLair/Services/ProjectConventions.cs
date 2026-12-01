@@ -155,6 +155,20 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
+        /// The active records still in force (TASK-240): those whose quoted source is in <paramref name="specification"/>,
+        /// matched as <see cref="Merge"/> matches a draft's quote. A record whose source the specification no longer holds
+        /// is not enforced; Wyrm retires it at its next run.
+        /// </summary>
+        public static IReadOnlyList<ConventionEntry> InForce(ProjectConventionsDocument document, string specification)
+        {
+            var spec = Normalize(specification);
+            return document.Entries
+                .Where(e => e.Status == Active && !string.IsNullOrWhiteSpace(e.Source)
+                            && spec.Contains(Normalize(Regex.Replace(e.Source.Trim(), @"^([-*+]|\d+[.)])\s+", ""))))
+                .ToList();
+        }
+
+        /// <summary>
         /// What Wyrm is given to update the records: the active ones by id, and how to answer. An empty document asks for a
         /// first set.
         /// </summary>

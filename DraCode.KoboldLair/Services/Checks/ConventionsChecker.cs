@@ -60,9 +60,21 @@ namespace DraCode.KoboldLair.Services.Checks
             if (_projectFolderFor(projectId) is not { Length: > 0 } folder)
                 return [];
             var document = await ProjectConventions.LoadAsync(folder);
-            return document.Entries
-                .Where(e => e.Status == ProjectConventions.Active && e.Kind is "convention" or "decision")
-                .ToList();
+            // Only what the specification still says (TASK-240): a rule whose source it no longer holds is not enforced
+            var specPath = Path.Combine(folder, "specification.md");
+            var active = File.Exists(specPath)
+                ? ProjectConventions.InForce(document, await SpecificationTextAsync(folder, specPath))
+                : document.Entries.Where(e => e.Status == ProjectConventions.Active).ToList();
+            return active.Where(e => e.Kind is "convention" or "decision").ToList();
+        }
+
+        /// <summary>The specification as Wyrm read it: its text and its features' names and descriptions.</summary>
+        private static async Task<string> SpecificationTextAsync(string folder, string specPath)
+        {
+            var spec = new Models.Projects.Specification();
+            await SpecificationService.LoadFeaturesAsync(spec, folder);
+            return await File.ReadAllTextAsync(specPath) + "\n" +
+                   string.Join("\n", spec.Features.Select(f => $"- **{f.Name}**: {f.Description}"));
         }
     }
 

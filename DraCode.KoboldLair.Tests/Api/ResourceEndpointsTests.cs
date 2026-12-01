@@ -398,6 +398,23 @@ public class ResourceEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Put_specification_on_an_analysed_project_marks_it_modified_as_Dragon_does()
+    {
+        // TASK-240: a change made through REST was never re-analysed, so its new rules reached neither Wyvern nor Wyrm
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Spec", spec: "v1");
+        var projects = factory.Services.GetRequiredService<DraCode.KoboldLair.Services.ProjectService>();
+        projects.UpdateProjectStatus(id, DraCode.KoboldLair.Models.Projects.ProjectStatus.InProgress);
+
+        (await client.SendAsync(Authed(HttpMethod.Put, $"/api/v1/projects/{id}/specification", token, new { content = "v2 body" })))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        projects.GetProject(id)!.Status.Should().Be(DraCode.KoboldLair.Models.Projects.ProjectStatus.SpecificationModified);
+    }
+
+    [Fact]
     public async Task Feature_create_list_delete_round_trips()
     {
         using var factory = CreateFactory();
