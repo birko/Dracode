@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Models.Tasks;
@@ -32,6 +33,35 @@ namespace DraCode.KoboldLair.Services
         public const string FeaturesFileName = "specification.features.json";
 
         private readonly string _projectsPath;
+
+        /// <summary>
+        /// One gate per project folder (TASK-075), shared by every instance: a load-modify-save through this service runs
+        /// alone on its project, so two REST edits never save over each other. Single server.
+        /// </summary>
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
+
+        private SemaphoreSlim GateFor(string name) =>
+            Gates.GetOrAdd(Path.GetFullPath(ResolveProjectFolder(name)), _ => new SemaphoreSlim(1, 1));
+
+        /// <summary>
+        /// Loads the specification and runs <paramref name="work"/> on it (null when there is none) while no other edit of
+        /// the project through this service runs: the way to change features or anything else loaded from disk and saved
+        /// back (TASK-075). <paramref name="work"/> saves what it changed (<see cref="PersistFeaturesAsync"/>); it must not
+        /// call another gated method of this service for the same project.
+        /// </summary>
+        public async Task<T> WithSpecificationAsync<T>(string name, Func<Specification?, Task<T>> work)
+        {
+            var gate = GateFor(name);
+            await gate.WaitAsync();
+            try
+            {
+                return await work(await LoadByNameAsync(name));
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
 
         public SpecificationService(string? projectsPath = "./projects")
         {
@@ -248,6 +278,20 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         public async Task<Specification> SaveContentAsync(string name, string content)
         {
+            var gate = GateFor(name);
+            await gate.WaitAsync();
+            try
+            {
+                return await SaveContentCoreAsync(name, content);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        private async Task<Specification> SaveContentCoreAsync(string name, string content)
+        {
             var folder = ResolveProjectFolder(name);
             Directory.CreateDirectory(folder);
             var specPath = Path.Combine(folder, SpecFileName);
@@ -299,14 +343,20 @@ namespace DraCode.KoboldLair.Services
         /// through <see cref="SaveContentAsync"/>, so the version is bumped as for any change. Nothing happens for a project
         /// with no specification.
         /// </summary>
-        public async Task AppendDefinitionAsync(string name, string question, string answer)
+        public Task AppendDefinitionAsync(string name, string question, string answer) =>
+            WithSpecificationAsync<bool>(name, async spec =>
+            {
+                if (spec == null)
+                    return false;
+                await SaveContentCoreAsync(name, WithDefinition(spec.Content, question, answer));
+                return true;
+            });
+
+        private static string WithDefinition(string content, string question, string answer)
         {
-            var spec = await LoadByNameAsync(name);
-            if (spec == null)
-                return;
 
             var line = $"- {OneLine(question)} — {OneLine(answer)}";
-            var lines = spec.Content.Replace("\r\n", "\n").Split('\n').ToList();
+            var lines = content.Replace("\r\n", "\n").Split('\n').ToList();
             var heading = lines.FindIndex(l => l.Trim() == DefinitionsHeading);
             if (heading < 0)
             {
@@ -325,7 +375,7 @@ namespace DraCode.KoboldLair.Services
                 if (end >= 0 && lines[insertAt + 1].Trim().Length > 0)
                     lines.Insert(insertAt + 1, "");
             }
-            await SaveContentAsync(name, string.Join("\n", lines));
+            return string.Join("\n", lines);
         }
 
         private static string OneLine(string text) => System.Text.RegularExpressions.Regex.Replace(text.Trim(), @"\s+", " ");

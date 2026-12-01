@@ -21,7 +21,7 @@ generated: 2026-12-01
 
 ## Build progress
 
-7 / 8 tasks done.
+8 / 8 tasks done. Every task is built; next is the feature's review gate (`/feature review`).
 
 | Task | Status |
 |------|--------|
@@ -32,7 +32,7 @@ generated: 2026-12-01
 | The live stream works behind nginx (TASK-107) | ✅ done — checked behind nginx 2026-12-01; the guide's nginx block corrected |
 | Active agents and cost report (TASK-046) | ✅ done — each person sees their own projects; an admin sees all |
 | Deleting a project removes its files too, like in chat (TASK-074) | ✅ done — only a cancelled project; checked live 2026-12-01 |
-| Two people editing a specification at once don't overwrite each other (TASK-075) | ⬜ todo |
+| Two people editing a specification at once don't overwrite each other (TASK-075) | ✅ done — concurrent edits all land (checked by a test of 20 at once) |
 
 ## What can be tested now
 

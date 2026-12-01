@@ -521,6 +521,77 @@ public class ResourceEndpointsTests : IDisposable
             doc.RootElement.GetArrayLength().Should().Be(0);
     }
 
+    private static async Task<List<string>> FeatureNames(HttpClient client, string token, string id)
+    {
+        var list = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}/features", token));
+        using var doc = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+        return doc.RootElement.EnumerateArray().Select(f => f.GetProperty("name").GetString()!).ToList();
+    }
+
+    private static Task<HttpResponseMessage> AddFeature(HttpClient client, string token, string id, string name) =>
+        client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/projects/{id}/features", token, new { name, description = "d" }));
+
+    [Fact]
+    public async Task Concurrent_feature_adds_on_one_project_all_land()
+    {
+        // TASK-075: each request loads the features, adds one and saves; without a guard the later save drops the others
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Busy", spec: "# spec");
+        var names = Enumerable.Range(1, 20).Select(i => $"F{i}").ToList();
+
+        var responses = await Task.WhenAll(names.Select(n => AddFeature(client, token, id, n)));
+
+        responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Created);
+        (await FeatureNames(client, token, id)).Should().BeEquivalentTo(names);
+    }
+
+    [Fact]
+    public async Task Concurrent_feature_adds_and_deletes_on_one_project_all_land()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Churn", spec: "# spec");
+        var doomed = new List<string>();
+        for (var i = 1; i <= 8; i++)
+        {
+            using var doc = JsonDocument.Parse(await (await AddFeature(client, token, id, $"Old{i}")).Content.ReadAsStringAsync());
+            if (i % 2 == 0) doomed.Add(doc.RootElement.GetProperty("id").GetString()!);
+        }
+
+        await Task.WhenAll(
+            doomed.Select(f => client.SendAsync(Authed(HttpMethod.Delete, $"/api/v1/projects/{id}/features/{f}", token)))
+                .Concat(Enumerable.Range(1, 8).Select(i => AddFeature(client, token, id, $"New{i}"))));
+
+        (await FeatureNames(client, token, id)).Should().BeEquivalentTo(
+            new[] { "Old1", "Old3", "Old5", "Old7" }.Concat(Enumerable.Range(1, 8).Select(i => $"New{i}")));
+    }
+
+    [Fact]
+    public async Task Specification_updates_racing_feature_adds_lose_neither_the_features_nor_the_version()
+    {
+        // A feature save from a stale load would write back an older version and hash than the specification's
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Racing", spec: "# spec v1");
+
+        await Task.WhenAll(
+            Enumerable.Range(2, 5).Select(v => client.SendAsync(Authed(HttpMethod.Put, $"/api/v1/projects/{id}/specification", token,
+                    new { content = $"# spec v{v}" })))
+                .Concat(Enumerable.Range(1, 10).Select(i => AddFeature(client, token, id, $"F{i}"))));
+
+        (await FeatureNames(client, token, id)).Should().HaveCount(10);
+        var spec = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}/specification", token));
+        using var doc = JsonDocument.Parse(await spec.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("version").GetInt32().Should().Be(6, "created at 1, then five updates");
+        doc.RootElement.GetProperty("contentHash").GetString().Should().Be(
+            DraCode.KoboldLair.Models.Projects.Specification.ComputeHash(doc.RootElement.GetProperty("content").GetString()!),
+            "the stored hash is the stored text's");
+    }
+
     [Fact]
     public async Task Tasks_list_is_empty_and_unknown_task_is_404()
     {
