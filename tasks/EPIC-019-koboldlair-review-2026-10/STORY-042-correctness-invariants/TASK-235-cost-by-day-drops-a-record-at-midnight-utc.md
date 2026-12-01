@@ -3,8 +3,7 @@ id: TASK-235
 parent: STORY-042
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: in-progress
-blocked: 'waiting on Birko TASK-1027: the log model''s CreatedAt and UpdatedAt as [UtcField]'
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -43,9 +42,9 @@ stored times.
 
 ## Acceptance criteria
 
-- [ ] A failing test, independent of today's date and of the machine's time zone, pins the cause
-- [ ] Usage recorded at any time of a UTC day is counted on that day, in the overview and in a project's stats
-- [ ] The stats suite passes on every day of the month
+- [x] A failing test, independent of today's date and of the machine's time zone, pins the cause
+- [x] Usage recorded at any time of a UTC day is counted on that day, in the overview and in a project's stats
+- [x] The stats suite passes on every day of the month
 
 ## Out of scope
 
@@ -53,7 +52,7 @@ stored times.
 
 ## Human test plan
 
-- [ ] On a throwaway server, record usage at 00:30 UTC; the homepage's cost by day shows it on that UTC date
+- [x] On a throwaway server, record usage at 00:30 UTC; the homepage's cost by day shows it on that UTC date
 
 ## Implementation plan
 
@@ -75,7 +74,17 @@ started, with an ALTER script for DraCode's 13 tables. DraCode waits for it, wit
 - Rows written before `[UtcField]` use another text format on SQLite, so a filter bound equal to one, to the tick,
   misses it; Birko chose not to handle this. A fresh database has none; an existing one (the real `koboldlair.db`) is
   the person's call.
-- `StoredTimesStayUtcTests` stays on the task branch until Birko lands, so `main` does not carry a test that cannot
-  pass yet.
+- Done once Birko TASK-1027 was pushed (origin/main 40a0c028): every DraCode entity time that holds a moment, 19 on
+  7 entities (pending decisions 5, plans 2, projects 6, tasks 4, usage 1, users 1), is `[UtcField]`. The log model's
+  `CreatedAt` / `UpdatedAt` / `PrevUpdatedAt` are Birko's.
+- Tests: `StoredTimesStayUtcTests` (a guard that every entity `DateTime` is declared `[UtcField]`; a round trip of every
+  entity's times at 00:30Z through SQLite; the usage case), and `EveryStoreOnEveryDatabaseTests` now asserts a usage
+  record reads back as the same UTC instant, live on SQLite, InMemory, PostgreSQL and MongoDB. Full suite 864 passed.
+- Human test (throwaway server): usage at 2026-12-01 00:30Z showed under 2026-12-01 and in this month's spend. On this
+  UTC+1 machine it would have landed on 30 November, outside the month.
+- PostgreSQL: an existing `timestamp` column reads correctly as UTC with this build. On a server whose TimeZone is not
+  UTC, change the columns to `timestamptz` (the statements `connector.PlanRepair(typeof(X))` lists) before writing
+  with this build. Otherwise a write stores the session's wall clock, and the later type change keeps that wrong hour
+  (Birko's measurement). SQLite needs nothing.
 - Other DraCode readers of stored times are affected the same way: `ProjectStatsService` (usage by day, this month,
   tasks this week). `SqlPendingDecisionRepository` normalises only what it writes.

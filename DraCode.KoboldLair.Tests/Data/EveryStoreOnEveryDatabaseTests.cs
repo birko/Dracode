@@ -194,6 +194,9 @@ public class EveryStoreOnEveryDatabaseTests(ITestOutputHelper output) : IDisposa
         (await usage2.GetProjectSpendAsync(project.Id)).Should().BeApproximately(0.5, 1e-9, "usage");
         (await usage2.GetUsageByProviderAsync(now.AddHours(-1), now.AddHours(1)))
             .Should().ContainSingle(r => r.Provider == "lan2" && r.TotalTokens == 10, "the cost report's aggregation");
+        var recorded = (await usage2.GetProjectRecordsAsync(project.Id)).Single();
+        (recorded.RecordedAt.Kind, recorded.RecordedAt.ToUniversalTime(), recorded.UpdatedAt.Kind)
+            .Should().Be((DateTimeKind.Utc, now, DateTimeKind.Utc), "a stored moment reads back as the same UTC instant (TASK-235)");
 
         var providers2 = new SqlProviderConfigRepository(read);
         await providers2.InitializeAsync();

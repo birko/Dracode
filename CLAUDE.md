@@ -664,6 +664,8 @@ refuses to start (`DataStorageConfig.EnsureSupported`, checked on start and by `
 
 - **SQLite** (the default): one file under `ProjectsPath`; the WAL and backup rules below are SQLite's alone.
 - **PostgreSQL**: create the database first; the tables are created on first start. Specification history is `__Events`.
+  Stored moments are `timestamptz` (TASK-235); on a server whose TimeZone is not UTC, an older database's `timestamp`
+  columns must be changed first (the statements `connector.PlanRepair(typeof(X))` lists), before this build writes.
 - **MongoDB**: the database and its collections are created on first use; specification history uses Birko's MongoDB
   event store.
 - On either, the OAuth stores live in that database too (TASK-230); no SQLite file is made.
@@ -1103,6 +1105,11 @@ Realignment audit was applied 2026-05-28 — see commit history for `DraCode.Kob
 ### JSON Serialization
 - Incoming: `PropertyNameCaseInsensitive = true` (accepts camelCase from JS)
 - Outgoing: `PropertyNamingPolicy.CamelCase` (sends camelCase to JS)
+
+### Stored times are moments
+Every `DateTime` an entity stores is a UTC moment, declared `[UtcField]` (Birko.Data.SQL.Attributes), so it reads back
+`DateTimeKind.Utc`; a plain one is a wall clock to Birko, read back `Unspecified`, and `ToUniversalTime` then shifts it
+(TASK-235). `StoredTimesStayUtcTests` fails on a new one without it.
 
 ### Stored enums keep their numbers
 An enum stored as a number (`TaskStatus` in the tasks table and the tracker JSON, the `PendingDecision` enums, the

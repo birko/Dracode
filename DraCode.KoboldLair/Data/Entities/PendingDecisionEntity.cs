@@ -28,11 +28,13 @@ namespace DraCode.KoboldLair.Data.Entities
         public string QuestionJson { get; set; } = "";
         public string? EscalationJson { get; set; }
 
+        [UtcField]
         public DateTime DecisionCreatedAt { get; set; } = DateTime.UtcNow;
 
         /// <summary>The timeout in seconds; null waits until answered.</summary>
         public long? TimeoutSeconds { get; set; }
 
+        [UtcField]
         public DateTime? TimeoutAt { get; set; }
 
         public string? Resolution { get; set; }
@@ -40,6 +42,7 @@ namespace DraCode.KoboldLair.Data.Entities
         /// <summary>Null while unresolved; otherwise <see cref="Models.Tasks.PendingDecisionResolution"/>.</summary>
         public int? ResolutionKind { get; set; }
 
+        [UtcField]
         public DateTime? ResolvedAt { get; set; }
 
         /// <summary>The chain path as a JSON array of <see cref="Models.Tasks.QuestionLevel"/> numbers; null off the chain.</summary>
@@ -48,7 +51,9 @@ namespace DraCode.KoboldLair.Data.Entities
         public int? AnsweredBy { get; set; }
         public string? AnswerReason { get; set; }
         public string? AgentAnswer { get; set; }
+        [UtcField]
         public DateTime? ReviewedAt { get; set; }
+        [UtcField]
         public DateTime? RevisedAt { get; set; }
 
         public override AbstractModel CopyTo(AbstractModel? clone = null)

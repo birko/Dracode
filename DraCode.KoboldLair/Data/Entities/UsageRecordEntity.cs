@@ -38,6 +38,7 @@ namespace DraCode.KoboldLair.Data.Entities
         [MaxLengthField(100)]
         public string? CallerContext { get; set; }
 
+        [UtcField]
         public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
 
         public override AbstractModel CopyTo(AbstractModel? clone = null)

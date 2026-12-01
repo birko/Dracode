@@ -43,11 +43,17 @@ namespace DraCode.KoboldLair.Data.Entities
         public bool LifecycleCommits { get; set; }
 
         // Timestamps - stored as columns for query efficiency
+        [UtcField]
         public DateTime? ProjectCreatedAt { get; set; }
+        [UtcField]
         public DateTime? ProjectUpdatedAt { get; set; }
+        [UtcField]
         public DateTime? AnalyzedAt { get; set; }
+        [UtcField]
         public DateTime? LastProcessedAt { get; set; }
+        [UtcField]
         public DateTime? VerificationStartedAt { get; set; }
+        [UtcField]
         public DateTime? VerificationCompletedAt { get; set; }
 
         // Tracking - frequently accessed fields as columns
