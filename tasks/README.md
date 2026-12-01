@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 12:18. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 12:41. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 10                 | 27                 | —                   |
-| todo         | —                  | —                  | 60                  |
+| todo         | —                  | —                  | 64                  |
 | in-progress  | 7                  | 9                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 17                 | 165                 |
+| done         | 1                  | 18                 | 165                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 39× P2 · 12× P3.
+`todo` by priority: 9× P1 · 40× P2 · 15× P3.
 
 ## In progress now
 
@@ -22,7 +22,7 @@ _None_
 
 ## Tree
 
-> Parents out of step (3): EPIC-020 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks; STORY-042 in-progress, every child closed → `/tasks close STORY-042`, or keep it open; STORY-054 planned, every child closed → `/tasks close STORY-054`, or keep it open.
+> Parents out of step (2): EPIC-020 planned, 4 of 5 children started → `/tasks pick` of one of its open tasks; STORY-042 in-progress, every child closed → `/tasks close STORY-042`, or keep it open.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -270,7 +270,7 @@ _None_
     - [x] [TASK-233](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-233-specification-approval-not-in-history.md) A specification's approval is never recorded in its history
   - STORY-043 Reuse & dead code — done (1/1 done)
     - [x] [TASK-123](EPIC-019-koboldlair-review-2026-10/STORY-043-reuse-dead-code/TASK-123-dead-code-and-null-singletons.md) Clean-up from the KoboldLair review: dead code, `null!` singletons, in-memory aggregation
-- **EPIC-020 Project lifecycle in KoboldLair** — planned (25/25 tasks done)
+- **EPIC-020 Project lifecycle in KoboldLair** — planned (25/28 tasks done)
   - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
     - [x] [TASK-201](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-201-a-question-climbs-the-agent-hierarchy-one-way-and.md) A question climbs the agent hierarchy one way, and its answer returns down the same path · FEATURE-078
     - [x] [TASK-202](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-202-a-kobold-s-ask-human-goes-through-the-chain.md) A Kobold's ask_human goes through the chain · FEATURE-078
@@ -298,8 +298,12 @@ _None_
     - [x] [TASK-220](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-220-a-checker-finds-stale-or-redundant-comments.md) A checker finds stale or redundant comments · FEATURE-078
     - [x] [TASK-221](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-221-a-checker-looks-for-correctness-problems.md) A checker looks for correctness problems · FEATURE-078
     - [x] [TASK-223](EPIC-020-project-lifecycle-in-koboldlair/STORY-053-verify-gate-and-self-healing/TASK-223-repeated-failures-and-monitor-alerts-become-tracke.md) Repeated failures and monitor alerts become tracked fix tasks, worked by impact · FEATURE-078
-  - STORY-054 Following the lifecycle skills — planned (1/1 done)
+  - STORY-054 Following the lifecycle skills — done (1/1 done)
     - [x] [TASK-224](EPIC-020-project-lifecycle-in-koboldlair/STORY-054-following-the-skills/TASK-224-a-scheduled-ci-check-opens-an-issue-when-a-mirrore.md) A scheduled CI check opens an issue when a mirrored lifecycle skill changes · FEATURE-078
+  - STORY-055 FEATURE-078 review follow-ups — planned (0/3 done)
+    - [ ] [TASK-237](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-237-the-lifecycle-layer-turns-the-verify-gate-on.md) The lifecycle layer turns the verify gate on for its project · FEATURE-078
+    - [ ] [TASK-238](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-238-wyvern-writes-a-human-test-plan-for-each-task.md) Wyvern writes a human test plan for each task, and the rendered plan carries it · FEATURE-078
+    - [ ] [TASK-239](EPIC-020-project-lifecycle-in-koboldlair/STORY-055-review-follow-ups/TASK-239-the-overseer-and-dragon-answer-from-the-decision-ledger.md) The overseer and Dragon levels answer from the features' decision ledgers too · FEATURE-078
 
 ## Loose tasks
 
@@ -329,6 +333,7 @@ _None_
 - [x] [TASK-085](_loose/TASK-085-dragon-sends-specification-created-after-failed-request.md) Dragon sends specification_created after a request that failed (P3, ai)
 - [x] [TASK-087](_loose/TASK-087-use-birko-ensurecolumns-in-usage-repository.md) Replace SqlUsageRepository's local add-missing-columns helper with Birko's EnsureColumns (P3, ai)
 - [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
+- [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
 
 <details><summary>Completed (1 epic)</summary>
 
