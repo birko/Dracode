@@ -50,7 +50,7 @@ public static class GitEndpoints
                 ProjectService projects, GitService git, ProjectNotificationService notifications) =>
             {
                 var project = projects.GetProject(id);
-                if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var folder = projects.ResolveProjectFolder(project);
                 var branch = Uri.UnescapeDataString(name);
@@ -90,7 +90,7 @@ public static class GitEndpoints
     private static string? GitFolder(string id, ICurrentUser user, ProjectService projects)
     {
         var project = projects.GetProject(id);
-        if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+        if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
             return null;
         return projects.ResolveProjectFolder(project);
     }

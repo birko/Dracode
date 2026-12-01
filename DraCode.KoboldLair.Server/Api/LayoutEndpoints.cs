@@ -28,7 +28,7 @@ public static class LayoutEndpoints
     {
         api.MapGet("/layouts/current", async (ICurrentUser user, IServiceProvider services) =>
             {
-                if (ApiOwnership.CallerId(user) is not { } owner) return NoIdentity();
+                if (user.Subject is not { } owner) return NoIdentity();
                 var store = services.GetService<SqlLayoutRepository>();
                 var json = store == null ? null : await store.GetCurrentAsync(owner);
                 return Results.Ok(new { layout = json == null ? (JsonElement?)null : Parse(json) });
@@ -37,7 +37,7 @@ public static class LayoutEndpoints
 
         api.MapPut("/layouts/current", async (HttpRequest request, ICurrentUser user, IServiceProvider services) =>
             {
-                if (ApiOwnership.CallerId(user) is not { } owner) return NoIdentity();
+                if (user.Subject is not { } owner) return NoIdentity();
                 var (json, problem) = await ReadLayout(request);
                 if (problem != null) return Results.BadRequest(new { error = problem });
                 if (services.GetService<SqlLayoutRepository>() is not { } store) return NoStore();
@@ -48,7 +48,7 @@ public static class LayoutEndpoints
 
         api.MapGet("/layouts", async (ICurrentUser user, IServiceProvider services) =>
             {
-                if (ApiOwnership.CallerId(user) is not { } owner) return NoIdentity();
+                if (user.Subject is not { } owner) return NoIdentity();
                 if (services.GetService<SqlLayoutRepository>() is not { } store) return Results.Ok(Array.Empty<object>());
                 var rows = await store.ListAsync(owner);
                 return Results.Ok(rows.Select(r => new { name = r.Name, layout = Parse(r.LayoutJson), updatedAt = r.UpdatedAt }));
@@ -57,7 +57,7 @@ public static class LayoutEndpoints
 
         api.MapPut("/layouts/{name}", async (string name, HttpRequest request, ICurrentUser user, IServiceProvider services) =>
             {
-                if (ApiOwnership.CallerId(user) is not { } owner) return NoIdentity();
+                if (user.Subject is not { } owner) return NoIdentity();
                 name = name.Trim();
                 if (name.Length is 0 or > MaxNameLength)
                     return Results.BadRequest(new { error = $"A layout's name is 1 to {MaxNameLength} characters." });
@@ -73,7 +73,7 @@ public static class LayoutEndpoints
 
         api.MapDelete("/layouts/{name}", async (string name, ICurrentUser user, IServiceProvider services) =>
             {
-                if (ApiOwnership.CallerId(user) is not { } owner) return NoIdentity();
+                if (user.Subject is not { } owner) return NoIdentity();
                 if (services.GetService<SqlLayoutRepository>() is not { } store) return Results.NotFound();
                 return await store.DeleteAsync(owner, name.Trim()) ? Results.NoContent() : Results.NotFound();
             })

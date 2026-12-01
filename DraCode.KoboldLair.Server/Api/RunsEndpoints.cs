@@ -43,7 +43,7 @@ public static class RunsEndpoints
                 if (handler is null)
                     return Results.BadRequest(new { error = $"unknown mode '{request.Mode}'" });
 
-                var owner = ApiOwnership.CallerId(user);
+                var owner = user.Subject;
                 var caller = new KoboldCaller(owner, IsAdmin(user), user.GetClaim("name"), user.Email);
 
                 // Subscribe-before-start: register (which subscribes to the event source) before the run begins,
@@ -82,7 +82,7 @@ public static class RunsEndpoints
                 // Ownership: admins see all; otherwise the caller must have a concrete identity that matches the
                 // run's owner. A null caller identity or a null-owner run is never readable by a non-admin (so a
                 // subject-less token can't read another subject-less caller's run). 404 (not 403) avoids leaking existence.
-                var owner = ApiOwnership.CallerId(user);
+                var owner = user.Subject;
                 if (!IsAdmin(user) && (owner is null || run.Owner is null || run.Owner != owner))
                     return Results.NotFound();
 
@@ -96,14 +96,14 @@ public static class RunsEndpoints
         api.MapGet("/runs", (ICurrentUser user, RunRegistry registry, IProjectRepository projects,
                 string? scope, string? projectId, bool? adhoc) =>
             {
-                var caller = ApiOwnership.CallerId(user);
+                var caller = user.Subject;
                 var runs = IsAdmin(user) && (scope == "all" || caller is null) ? registry.List() : registry.ListByOwner(caller);
                 if (!IsAdmin(user) && caller is null)
                     runs = []; // a subject-less caller owns nothing it could be shown
                 if (projectId != null)
                 {
                     var project = projects.GetById(projectId);
-                    if (project is null || !ApiOwnership.CanAccess(user, project.OwnerId))
+                    if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                         return Results.NotFound();
                     var withAdHoc = adhoc == true;
                     runs = runs.Where(r => r.ProjectId == projectId || (withAdHoc && r.ProjectId is null && r.Owner == caller)).ToList();
@@ -118,7 +118,7 @@ public static class RunsEndpoints
         api.MapGet("/runs/{id:guid}/events", (Guid id, ICurrentUser user, RunRegistry registry, RunEvents events) =>
             {
                 var run = registry.Get(id);
-                var owner = ApiOwnership.CallerId(user);
+                var owner = user.Subject;
                 if (run is null || (!IsAdmin(user) && (owner is null || run.Owner is null || run.Owner != owner)))
                     return Results.NotFound();
 
@@ -223,5 +223,5 @@ public static class RunsEndpoints
             }
             : new KoboldWireMessage { Type = "error", RunId = run.RunId, Message = run.Summary };
 
-    private static bool IsAdmin(ICurrentUser user) => ApiOwnership.IsAdmin(user);
+    private static bool IsAdmin(ICurrentUser user) => user.SeesEverything(KoboldLairPermissionChecker.ViewAll);
 }

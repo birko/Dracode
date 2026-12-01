@@ -25,7 +25,7 @@ public static class BudgetEndpoints
                     return Results.BadRequest(new { error = problem });
                 if (!budgets.Editable)
                     return Results.Conflict(new { error = "Budgets cannot be saved on this server: it keeps no SQLite database. Set them in appsettings." });
-                await budgets.UpdateAsync(change, ApiOwnership.CallerId(user));
+                await budgets.UpdateAsync(change, user.Subject);
                 return Results.Ok(await budgets.GetAsync(ct));
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageConfig);
