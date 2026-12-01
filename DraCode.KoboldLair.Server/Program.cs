@@ -609,9 +609,20 @@ builder.Services.AddSingleton<RunEvents>();
 // run, so REST/SSE callers can poll a runId after completion. Shared by the /kobold WS + /api/v1/runs.
 // It also registers the runs nobody started over a transport — the pipeline's own Kobolds (TASK-184) — owned by their
 // project's owner.
+// The records are stored in the database (TASK-185), so the run list survives a restart; runs left in flight read failed.
+builder.Services.AddSingleton<SqlRunRepository>(sp =>
+{
+    var dataConfig = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<DataStorageConfig>>().Value;
+    var repo = new SqlRunRepository(RepositoryFactory.StoreFactoryFor(dataConfig),
+        sp.GetRequiredService<ILoggerFactory>().CreateLogger<SqlRunRepository>());
+    repo.InitializeAsync().GetAwaiter().GetResult();
+    return repo;
+});
 builder.Services.AddSingleton<RunRegistry>(sp =>
 {
-    var registry = new RunRegistry(sp.GetRequiredService<RunEvents>());
+    var registry = new RunRegistry(sp.GetRequiredService<RunEvents>(), store: sp.GetRequiredService<SqlRunRepository>(),
+        logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<RunRegistry>());
+    registry.LoadAsync().GetAwaiter().GetResult();
     var projects = sp.GetRequiredService<IProjectRepository>();
     registry.TrackUnregisteredRuns(projectId => string.IsNullOrEmpty(projectId) ? null : projects.GetById(projectId)?.OwnerId);
     return registry;

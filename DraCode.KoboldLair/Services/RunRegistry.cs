@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using DraCode.KoboldLair.Events.Run;
 using DraCode.KoboldLair.Models.Agents;
+using Microsoft.Extensions.Logging;
 
 namespace DraCode.KoboldLair.Services
 {
@@ -16,7 +18,8 @@ namespace DraCode.KoboldLair.Services
     public sealed class RunRegistry
     {
         /// <summary>Coarse, transport-facing run state (the REST <c>status</c> field).</summary>
-        public enum RunState { Pending, Running, Completed, Failed }
+        /// <remarks>Stored as its number (TASK-185): append new states, never renumber.</remarks>
+        public enum RunState { Pending = 0, Running = 1, Completed = 2, Failed = 3 }
 
         /// <summary>A single run's metadata + latest folded status. Mutated in place by the reader loop.</summary>
         public sealed class RunRecord
@@ -55,6 +58,9 @@ namespace DraCode.KoboldLair.Services
         /// <summary>How much of an ad-hoc run's request a record keeps for listing.</summary>
         public const int PromptLength = 200;
 
+        /// <summary>The reason a run reads Failed when the server restarted while it was in flight (TASK-185).</summary>
+        public const string RestartedSummary = "server restarted";
+
         private readonly RunEvents _events;
         private readonly int _maxRuns;
         private readonly ConcurrentDictionary<Guid, RunRecord> _runs = new();
@@ -63,11 +69,79 @@ namespace DraCode.KoboldLair.Services
         /// <summary>Serializes adopting a run nobody registered, so a run offered twice is registered once.</summary>
         private readonly object _adoptGate = new();
 
-        public RunRegistry(RunEvents events, int maxRuns = 1000)
+        private readonly IRunStore? _store;
+        private readonly ILogger? _logger;
+        /// <summary>The store's writes, in the order the records changed, done one at a time off the event fold.</summary>
+        private readonly Channel<Func<Task>>? _writes;
+
+        /// <param name="store">Where records are kept across a restart (TASK-185); null keeps them in memory only.</param>
+        public RunRegistry(RunEvents events, int maxRuns = 1000, IRunStore? store = null, ILogger? logger = null)
         {
             _events = events;
             _maxRuns = maxRuns;
+            _store = store;
+            _logger = logger;
+            if (store != null)
+            {
+                _writes = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
+                _ = Task.Run(WriteAllAsync);
+            }
         }
+
+        /// <summary>
+        /// Loads the stored runs (TASK-185), the newest up to the cap; older ones are deleted. A run stored Pending or
+        /// Running has no Kobold behind it any more, so it reads <see cref="RunState.Failed"/> with
+        /// <see cref="RestartedSummary"/>, stored too. Call once at startup, before runs start.
+        /// </summary>
+        public async Task LoadAsync()
+        {
+            if (_store == null) return;
+            var stored = (await _store.LoadAllAsync()).OrderByDescending(r => r.StartedAt).ToList();
+            var now = DateTime.UtcNow;
+            foreach (var run in stored.Take(_maxRuns))
+            {
+                if (!run.IsTerminal)
+                {
+                    run.State = RunState.Failed;
+                    run.Summary = RestartedSummary;
+                    run.CompletedAt = now;
+                    Save(run.Snapshot());
+                }
+                _runs.TryAdd(run.RunId, run);
+            }
+            foreach (var old in stored.Skip(_maxRuns))
+                Delete(old.RunId);
+            await FlushAsync();
+        }
+
+        /// <summary>Completes once every record change made so far is in the store.</summary>
+        public Task FlushAsync()
+        {
+            if (_writes == null) return Task.CompletedTask;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!_writes.Writer.TryWrite(() => { done.TrySetResult(); return Task.CompletedTask; }))
+                done.TrySetResult();
+            return done.Task;
+        }
+
+        private void Save(RunRecord snapshot) => _writes?.Writer.TryWrite(() => _store!.UpsertAsync(snapshot));
+
+        private void Delete(Guid runId) => _writes?.Writer.TryWrite(() => _store!.DeleteAsync(runId));
+
+        private async Task WriteAllAsync()
+        {
+            await foreach (var write in _writes!.Reader.ReadAllAsync())
+            {
+                try { await write(); }
+                catch (Exception ex) { _logger?.LogWarning(ex, "Could not store a run record"); }
+            }
+        }
+
+        /// <summary>Whether a fold changed anything a record shows (and so stores).</summary>
+        private static bool Changed(RunRecord before, RunRecord after) =>
+            before.State != after.State || before.CompletedAt != after.CompletedAt
+            || before.CompletedSteps != after.CompletedSteps || before.TotalSteps != after.TotalSteps
+            || before.Summary != after.Summary;
 
         /// <summary>
         /// Records a new run as <see cref="RunState.Pending"/> and subscribes to its event stream so the
@@ -88,6 +162,7 @@ namespace DraCode.KoboldLair.Services
                 StartedAt = DateTime.UtcNow
             };
             _runs[runId] = record;
+            lock (_gate) Save(record.Snapshot());
             PruneIfNeeded();
 
             var subscription = _events.Subscribe(runId, out var reader);
@@ -96,7 +171,12 @@ namespace DraCode.KoboldLair.Services
                 try
                 {
                     await foreach (var evt in reader.ReadAllAsync())
-                        lock (_gate) Apply(record, evt);
+                        lock (_gate)
+                        {
+                            var before = record.Snapshot();
+                            Apply(record, evt);
+                            if (Changed(before, record)) Save(record.Snapshot());
+                        }
                 }
                 catch { /* reader faulted/cancelled — leave the last known state */ }
                 finally { subscription.Dispose(); }
@@ -177,6 +257,7 @@ namespace DraCode.KoboldLair.Services
                         record.State = RunState.Failed;
                         record.Summary = message;
                         record.CompletedAt = DateTime.UtcNow;
+                        Save(record.Snapshot());
                     }
                 }
             }
@@ -217,6 +298,7 @@ namespace DraCode.KoboldLair.Services
                              .Take(_runs.Count - _maxRuns))
                 {
                     _runs.TryRemove(stale.RunId, out _);
+                    Delete(stale.RunId);
                 }
             }
         }

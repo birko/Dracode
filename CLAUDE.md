@@ -643,7 +643,9 @@ Every repository gets its store from one Birko `IStoreFactory` (TASK-990's unifi
 `KoboldLair:Data:ConnectionString` (an Npgsql string, `mongodb://host:port/db`, or a SQLite file; for SQLite without one,
 `SqLitePath` under `ProjectsPath` as before). Repositories hold a `StoreRepository<T>` (`Data/DataStores.cs`); what only SQL
 has runs behind a check: column repair only where there is a SQL connector, aggregation through `IAsyncAggregatableStore`
-(else in memory). Each `Sql*Repository` keeps a `dbPath` constructor for SQLite. The service-key registry
+(else in memory). Each `Sql*Repository` keeps a `dbPath` constructor for SQLite. Run records (TASK-185, `runs`,
+`SqlRunRepository`) are written by `RunRegistry` when a record changes and loaded at startup, the newest up to its cap;
+a run left in flight reads Failed, "server restarted". The service-key registry
 and the specification event store come from the factory too (TASK-228): `DataStores.EventStore` is Birko's
 `GetEventStore` with the SQL and MongoDB overrides (`__Events` on SQL, `MongoDBEventStore` on MongoDB, Birko's generic one
 on InMemory), and `SpecificationEventService` retries a version another writer took up to `MaxAppendAttempts` (32) times

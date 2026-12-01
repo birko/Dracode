@@ -5,7 +5,7 @@ namespace DraCode.KoboldLair.Server.Services
 {
     /// <summary>
     /// Saves what is still in memory when the server stops (TASK-121): Drakes' pending task-file saves, the shared
-    /// planning contexts and pending notifications. It is registered before the background services, and hosted
+    /// planning contexts, pending notifications and the run records not yet stored (TASK-185). It is registered before the background services, and hosted
     /// services stop in reverse order, so it runs after <see cref="DrakeExecutionService"/> has drained its runs — the
     /// host cancels that service's stopping token, the runs save their plans and end, and its cycle returns. Everything
     /// is bounded by <c>HostOptions.ShutdownTimeout</c>; nothing waits on a fixed sleep.
@@ -15,12 +15,14 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly DrakeFactory _drakeFactory;
         private readonly SharedPlanningContextService _planningContext;
         private readonly ProjectNotificationService _notifications;
+        private readonly RunRegistry _runs;
         private readonly ILogger<ShutdownFlushService> _logger;
 
         // Taken when the host starts: by the time hosted services stop, a test host has already disposed its provider
         public ShutdownFlushService(DrakeFactory drakeFactory, SharedPlanningContextService planningContext,
-            ProjectNotificationService notifications, ILogger<ShutdownFlushService> logger)
+            ProjectNotificationService notifications, RunRegistry runs, ILogger<ShutdownFlushService> logger)
         {
+            _runs = runs;
             _drakeFactory = drakeFactory;
             _planningContext = planningContext;
             _notifications = notifications;
@@ -45,6 +47,9 @@ namespace DraCode.KoboldLair.Server.Services
 
                 _logger.LogInformation("Persisting pending notifications on shutdown...");
                 _notifications.PersistAll();
+
+                _logger.LogInformation("Storing run records on shutdown...");
+                await _runs.FlushAsync().WaitAsync(cancellationToken);
 
                 _logger.LogInformation("Graceful shutdown complete");
             }
