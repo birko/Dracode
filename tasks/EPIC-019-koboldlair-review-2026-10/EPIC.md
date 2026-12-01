@@ -1,6 +1,6 @@
 ---
 id: EPIC-019
-status: in-progress
+status: done
 created: 2026-10-08
 owner: ai
 affects: [DraCode.KoboldLair, DraCode.KoboldLair.Server, DraCode.KoboldLair.Client]
@@ -28,3 +28,7 @@ The same review also produced work that is not a defect — switching to a frame
 - [[STORY-041]] Security & tenancy — TASK-118, TASK-119
 - [[STORY-042]] Correctness & invariants — TASK-120, TASK-121
 - [[STORY-043]] Reuse & dead code — TASK-123
+
+## Closed
+
+2026-12-01: every story is done, STORY-042 last (TASK-244). New review findings get a new epic or story.

@@ -1,28 +1,26 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 21:08. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 21:41. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 27                 | —                   |
-| todo         | —                  | —                  | 55                  |
-| in-progress  | 8                  | 7                  | 0                   |
+| todo         | —                  | —                  | 56                  |
+| in-progress  | 7                  | 6                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 21                 | 179                 |
+| done         | 2                  | 22                 | 180                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 35× P2 · 11× P3.
+`todo` by priority: 9× P1 · 36× P2 · 11× P3.
 
 ## In progress now
 
 _None_
 
 ## Tree
-
-> Parents out of step (1): EPIC-019 in-progress, every child closed → `/tasks close EPIC-019`, or keep it open.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -56,18 +54,18 @@ _None_
   - STORY-011 Design EvaluatorAgent — planned (0/0 done)
   - STORY-012 Integrate EvaluatorAgent into the Kobold tool loop — planned (0/0 done)
   - STORY-013 Measure: does external evaluator catch failures the reflect tool misses? — planned (0/0 done)
-- **EPIC-012 Backend consolidation — unify on KoboldLair.Server** — in-progress (26/30 tasks done)
+- **EPIC-012 Backend consolidation — unify on KoboldLair.Server** — in-progress (27/30 tasks done)
   - STORY-014 Retire DraCode.WebSocket and DraCode.Web — done (2/2 done)
     - [x] [TASK-029](EPIC-012-backend-consolidation/STORY-014-retire-old-stack/TASK-029-delete-old-stack.md) Retire DraCode.WebSocket and DraCode.Web · FEATURE-016
     - [x] [TASK-070](EPIC-012-backend-consolidation/STORY-014-retire-old-stack/TASK-070-scrub-full-project-spec.md) Retire FULL_PROJECT_SPECIFICATION.md (stale regeneration spec) · FEATURE-016
-  - STORY-015 /kobold WebSocket endpoint — ad-hoc + project-scoped Kobold execution — in-progress (6/7 done)
+  - STORY-015 /kobold WebSocket endpoint — ad-hoc + project-scoped Kobold execution — done (7/7 done)
     - [x] [TASK-037](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-037-run-event-source.md) Internal per-run event source (Kobold tool-loop event sink) · FEATURE-017
     - [x] [TASK-038](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-038-kobold-endpoint-protocol.md) /kobold WebSocket endpoint + message protocol · FEATURE-017
     - [x] [TASK-039](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-039-adhoc-mode.md) /kobold ad-hoc mode · FEATURE-017
     - [x] [TASK-040](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-040-project-mode.md) /kobold project mode · FEATURE-017
     - [x] [TASK-095](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-095-per-project-drake-switch.md) Per-project Drake switch: Drake skips a project whose Drake is off, /kobold project mode still runs it · FEATURE-017
     - [x] [TASK-100](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-100-project-mode-drake-never-released.md) /kobold project mode never releases its Drake, so the project's background Drake is locked out afterwards · FEATURE-017
-    - [ ] [TASK-041](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-041-pathhelper-widening.md) Widen PathHelper for ad-hoc cwds · FEATURE-017
+    - [x] [TASK-041](EPIC-012-backend-consolidation/STORY-015-kobold-endpoint/TASK-041-pathhelper-widening.md) Widen PathHelper for ad-hoc cwds · FEATURE-017
   - STORY-016 REST + SSE facade for non-streaming clients — done (9/9 done)
     - [x] [TASK-042](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-042-api-skeleton-openapi.md) /api/v1 minimal-API skeleton + OpenAPI · FEATURE-018
     - [x] [TASK-043](EPIC-012-backend-consolidation/STORY-016-rest-sse-facade/TASK-043-resource-endpoints.md) Project / spec / feature / task / plan REST endpoints · FEATURE-018
@@ -157,7 +155,7 @@ _None_
     - [x] [TASK-188](EPIC-013-multi-platform-clients/STORY-049-settings/TASK-188-theme-setting-follows-browser.md) The theme setting is applied, and "Auto" follows the browser's light/dark preference · FEATURE-026
   - STORY-050 Web UI: phone check-and-respond layout — done (1/1 done)
     - [x] [TASK-164](EPIC-013-multi-platform-clients/STORY-050-phone-layout/TASK-164-phone-check-and-respond.md) Phone check-and-respond layout · FEATURE-026
-- **EPIC-014 Human-in-the-loop decision gates** — in-progress (9/11 tasks done)
+- **EPIC-014 Human-in-the-loop decision gates** — in-progress (9/13 tasks done)
   - STORY-024 Blocking "AwaitingHumanDecision" escalation tier — in-progress (2/3 done)
     - [x] [TASK-019](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-019-awaiting-human-decision-state.md) AwaitingHumanDecision state + HumanDecisionRequired disposition · FEATURE-027
     - [x] [TASK-020](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-020-drake-parks-routes-to-human.md) Drake parks task & routes decision to human instead of auto-resolving · FEATURE-027
@@ -173,6 +171,9 @@ _None_
     - [ ] [TASK-023](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-023-decision-gate-policy-config.md) DecisionGatePolicy config + enforcement in escalation routing · FEATURE-029
   - STORY-027 Answerable decisions surfaced in Dragon — done (1/1 done)
     - [x] [TASK-024](EPIC-014-human-in-the-loop-gates/STORY-027-answerable-notifications/TASK-024-answerable-notifications-dragon.md) Answerable notifications + Dragon actionable prompt round-trip · FEATURE-030
+  - STORY-057 An agent's reach ends where its sandbox says — planned (0/2 done)
+    - [ ] [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) A boundary for `run_command`
+    - [ ] [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) Sandbox mode enforced, or removed
 - **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (2/6 tasks done)
   - STORY-028 End-to-end task acceptance verification — in-progress (2/3 done)
     - [x] [TASK-025](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-025-task-acceptance-check.md) Post-plan task-acceptance check against acceptance criteria · FEATURE-031
@@ -238,40 +239,6 @@ _None_
   - STORY-044 Follow Birko framework contract changes — planned (0/1 done)
     - [ ] [TASK-079](EPIC-018-adopt-birko-upstreams/STORY-044-follow-birko-contract-changes/TASK-079-thread-the-cancellation-token-through-tool-bodies.md) Thread the cancellation token through the tool bodies
     - ~~[TASK-080](EPIC-018-adopt-birko-upstreams/STORY-044-follow-birko-contract-changes/TASK-080-rename-domainevententity-aggregateid.md) Rename DomainEventEntity.AggregateId to follow Birko's Guid naming rule~~
-- **EPIC-019 KoboldLair review 2026-10** (review-intake) — in-progress (30/30 tasks done)
-  - STORY-041 Security & tenancy — done (4/4 done)
-    - [x] [TASK-118](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-118-jwt-falls-back-to-a-public-secret.md) With no JWT secret configured, the server signs tokens with a secret published in the source — in every environment
-    - [x] [TASK-119](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-119-client-proxy-tls-and-token-leak.md) The client host's WebSocket proxy skips TLS validation, and `/api/config` hands the auth token to any caller
-    - [x] [TASK-141](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-141-rest-ownership-drops-non-guid-subjects.md) The /api/v1 ownership rule reads the caller as `ICurrentUser.UserGuid`, so GitHub and service-account callers own nothing
-    - [x] [TASK-194](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-194-key-name-can-reuse-an-untracked-client-identity.md) A new API key can take the name, and so the identity, of a client registered before key owners were recorded
-  - STORY-042 Correctness & invariants — done (25/25 done)
-    - [x] [TASK-120](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-120-reflection-tool-static-state.md) ReflectionTool keeps the current plan, task and Kobold in static fields, so parallel Kobolds overwrite each other
-    - [x] [TASK-168](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-168-worktree-removed-with-uncommitted-work.md) A task's worktree is force-removed after its run even when the work was never committed
-    - [x] [TASK-121](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-121-shutdown-blocks-the-host-thread.md) Graceful shutdown blocks the host thread with Thread.Sleep inside ApplicationStopping
-    - [x] [TASK-166](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-166-task-file-reads-failed-tasks-as-unassigned.md) A task file read back turns Failed and BlockedByFailure tasks into Unassigned, so they run again
-    - [x] [TASK-169](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-169-monitor-escalations-routed-to-first-drake.md) Reasoning-monitor escalations go to the project's first Drake, not the one holding the task
-    - [x] [TASK-178](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-178-verification-fix-tasks-never-run.md) Verification fix tasks are never run, and new ones are written every cycle
-    - [x] [TASK-179](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-179-verification-checks-run-outside-the-workspace.md) Verification checks run outside the code they check, so a fixed project fails verification forever
-    - [x] [TASK-180](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-180-chat-project-switch-keeps-old-context.md) A project switch made from the chat keeps the old project's conversation in Dragon's context
-    - [x] [TASK-186](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-186-new-project-reuses-loaded-project-folder.md) A new project cannot be created once Dragon has loaded another project in the session
-    - [x] [TASK-187](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-187-new-message-cancels-running-answer.md) A message sent while Dragon is still answering cancels that answer, and Dragon replies without it
-    - [x] [TASK-190](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-190-dock-stays-on-project-after-chat-switch.md) After Dragon switches project from the chat, the web dock still shows the project that was opened · FEATURE-026
-    - [x] [TASK-195](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-195-planner-result-shared-across-runs.md) Two planners running at once can take each other's plans
-    - [x] [TASK-225](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-225-drake-never-loads-the-analysis-kobolds-get-no-constraints.md) Drake never loads the project's analysis, so Kobolds get no project constraints
-    - [x] [TASK-231](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-231-acceptance-fix-task-satisfies-the-failed-tasks-dependents.md) A finished acceptance fix task counts as the failed task, so its dependents run on a failed dependency
-    - [x] [TASK-234](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-234-dragon-reports-work-that-did-not-happen.md) Dragon reports work that did not happen, and misquotes what its council returned
-    - [x] [TASK-235](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-235-cost-by-day-drops-a-record-at-midnight-utc.md) The stats overview's cost by day drops usage recorded at midnight UTC, and the suite is red on the 29th
-    - [x] [TASK-244](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-244-dragon-saves-a-stale-specification.md) Dragon saves its stale copy of a specification over changes made since it loaded it
-    - [x] [TASK-181](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-181-dragon-request-queue-dispose-throws.md) DragonRequestQueue.Dispose throws when it stops its workers
-    - [x] [TASK-182](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-182-finished-task-escalated-as-stalled.md) A finished task is escalated as "progress stalled" and its plan revised after it is Done
-    - [x] [TASK-189](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-189-flaky-auth-spec-config-route.md) An e2e auth test fails about one run in six: its config route is still fetching when the page closes
-    - [x] [TASK-191](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-191-cancelled-run-logged-as-iteration-limit.md) A run stopped by a shutdown is logged as having reached its iteration limit
-    - [x] [TASK-193](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-193-usage-records-name-provider-class.md) Usage records and rate limits name the provider class, not the configured provider
-    - [x] [TASK-196](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-196-retry-in-completed-project-never-runs.md) A retried task of a Completed project is never run
-    - [x] [TASK-226](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-226-specification-history-lost-on-reload.md) A specification's history is lost on every reload: its id is never saved
-    - [x] [TASK-233](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-233-specification-approval-not-in-history.md) A specification's approval is never recorded in its history
-  - STORY-043 Reuse & dead code — done (1/1 done)
-    - [x] [TASK-123](EPIC-019-koboldlair-review-2026-10/STORY-043-reuse-dead-code/TASK-123-dead-code-and-null-singletons.md) Clean-up from the KoboldLair review: dead code, `null!` singletons, in-memory aggregation
 - **EPIC-020 Project lifecycle in KoboldLair** — in-progress (29/31 tasks done)
   - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
     - [x] [TASK-201](EPIC-020-project-lifecycle-in-koboldlair/STORY-051-questions-climb-the-hierarchy/TASK-201-a-question-climbs-the-agent-hierarchy-one-way-and.md) A question climbs the agent hierarchy one way, and its answer returns down the same path · FEATURE-078
@@ -341,11 +308,45 @@ _None_
 - [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
 - [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
 
-<details><summary>Completed (1 epic)</summary>
+<details><summary>Completed (2 epics)</summary>
 
 - **EPIC-006 Self-reasoning — Option 2 (structured tools)** — done (2/2 tasks done)
   - STORY-003 Structured reasoning tools — done (2/2 done)
     - [x] [TASK-011](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-011-reflection-tool.md) ReflectionTool — structured reasoning capture · FEATURE-005
     - [x] [TASK-012](EPIC-006-self-reasoning-option-2/STORY-003-structured-reasoning-tools/TASK-012-reasoning-monitor-service.md) ReasoningMonitorService · FEATURE-005
+- **EPIC-019 KoboldLair review 2026-10** (review-intake) — done (30/30 tasks done)
+  - STORY-041 Security & tenancy — done (4/4 done)
+    - [x] [TASK-118](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-118-jwt-falls-back-to-a-public-secret.md) With no JWT secret configured, the server signs tokens with a secret published in the source — in every environment
+    - [x] [TASK-119](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-119-client-proxy-tls-and-token-leak.md) The client host's WebSocket proxy skips TLS validation, and `/api/config` hands the auth token to any caller
+    - [x] [TASK-141](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-141-rest-ownership-drops-non-guid-subjects.md) The /api/v1 ownership rule reads the caller as `ICurrentUser.UserGuid`, so GitHub and service-account callers own nothing
+    - [x] [TASK-194](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-194-key-name-can-reuse-an-untracked-client-identity.md) A new API key can take the name, and so the identity, of a client registered before key owners were recorded
+  - STORY-042 Correctness & invariants — done (25/25 done)
+    - [x] [TASK-120](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-120-reflection-tool-static-state.md) ReflectionTool keeps the current plan, task and Kobold in static fields, so parallel Kobolds overwrite each other
+    - [x] [TASK-168](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-168-worktree-removed-with-uncommitted-work.md) A task's worktree is force-removed after its run even when the work was never committed
+    - [x] [TASK-121](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-121-shutdown-blocks-the-host-thread.md) Graceful shutdown blocks the host thread with Thread.Sleep inside ApplicationStopping
+    - [x] [TASK-166](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-166-task-file-reads-failed-tasks-as-unassigned.md) A task file read back turns Failed and BlockedByFailure tasks into Unassigned, so they run again
+    - [x] [TASK-169](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-169-monitor-escalations-routed-to-first-drake.md) Reasoning-monitor escalations go to the project's first Drake, not the one holding the task
+    - [x] [TASK-178](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-178-verification-fix-tasks-never-run.md) Verification fix tasks are never run, and new ones are written every cycle
+    - [x] [TASK-179](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-179-verification-checks-run-outside-the-workspace.md) Verification checks run outside the code they check, so a fixed project fails verification forever
+    - [x] [TASK-180](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-180-chat-project-switch-keeps-old-context.md) A project switch made from the chat keeps the old project's conversation in Dragon's context
+    - [x] [TASK-186](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-186-new-project-reuses-loaded-project-folder.md) A new project cannot be created once Dragon has loaded another project in the session
+    - [x] [TASK-187](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-187-new-message-cancels-running-answer.md) A message sent while Dragon is still answering cancels that answer, and Dragon replies without it
+    - [x] [TASK-190](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-190-dock-stays-on-project-after-chat-switch.md) After Dragon switches project from the chat, the web dock still shows the project that was opened · FEATURE-026
+    - [x] [TASK-195](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-195-planner-result-shared-across-runs.md) Two planners running at once can take each other's plans
+    - [x] [TASK-225](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-225-drake-never-loads-the-analysis-kobolds-get-no-constraints.md) Drake never loads the project's analysis, so Kobolds get no project constraints
+    - [x] [TASK-231](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-231-acceptance-fix-task-satisfies-the-failed-tasks-dependents.md) A finished acceptance fix task counts as the failed task, so its dependents run on a failed dependency
+    - [x] [TASK-234](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-234-dragon-reports-work-that-did-not-happen.md) Dragon reports work that did not happen, and misquotes what its council returned
+    - [x] [TASK-235](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-235-cost-by-day-drops-a-record-at-midnight-utc.md) The stats overview's cost by day drops usage recorded at midnight UTC, and the suite is red on the 29th
+    - [x] [TASK-244](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-244-dragon-saves-a-stale-specification.md) Dragon saves its stale copy of a specification over changes made since it loaded it
+    - [x] [TASK-181](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-181-dragon-request-queue-dispose-throws.md) DragonRequestQueue.Dispose throws when it stops its workers
+    - [x] [TASK-182](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-182-finished-task-escalated-as-stalled.md) A finished task is escalated as "progress stalled" and its plan revised after it is Done
+    - [x] [TASK-189](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-189-flaky-auth-spec-config-route.md) An e2e auth test fails about one run in six: its config route is still fetching when the page closes
+    - [x] [TASK-191](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-191-cancelled-run-logged-as-iteration-limit.md) A run stopped by a shutdown is logged as having reached its iteration limit
+    - [x] [TASK-193](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-193-usage-records-name-provider-class.md) Usage records and rate limits name the provider class, not the configured provider
+    - [x] [TASK-196](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-196-retry-in-completed-project-never-runs.md) A retried task of a Completed project is never run
+    - [x] [TASK-226](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-226-specification-history-lost-on-reload.md) A specification's history is lost on every reload: its id is never saved
+    - [x] [TASK-233](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-233-specification-approval-not-in-history.md) A specification's approval is never recorded in its history
+  - STORY-043 Reuse & dead code — done (1/1 done)
+    - [x] [TASK-123](EPIC-019-koboldlair-review-2026-10/STORY-043-reuse-dead-code/TASK-123-dead-code-and-null-singletons.md) Clean-up from the KoboldLair review: dead code, `null!` singletons, in-memory aggregation
 
 </details>

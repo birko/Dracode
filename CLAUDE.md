@@ -809,7 +809,8 @@ Unified format combining project metadata and agent configuration:
 - `maxParallel` - Maximum concurrent instances of this agent type
 - `timeout` - Timeout in seconds (0 = no timeout)
 
-**Security Modes:**
+**Security Modes** (stored and settable, but **not enforced yet**: nothing reads the mode, so every project behaves as
+`relaxed`; TASK-246 enforces or removes it):
 - `workspace` - Only project workspace accessible (default)
 - `relaxed` - Workspace + allowed external paths
 - `strict` - Minimal access, explicit allowlist only
@@ -1080,6 +1081,7 @@ Per-project access control for directories outside workspace:
   never a filesystem root; a refusal is reported by the tool
 - Birko's `PathHelper.IsPathSafe` checks every file operation against the workspace and the allowed paths (full paths;
   it does not follow symlinks yet, raised with Birko)
+- `run_command` is not path-checked: a shell command can reach anything the server process can (TASK-245)
 
 ## Important Patterns
 

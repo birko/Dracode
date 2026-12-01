@@ -1,7 +1,7 @@
 ---
 id: STORY-015
 parent: EPIC-012
-status: in-progress
+status: done
 created: 2026-05-28
 ---
 
@@ -71,3 +71,8 @@ So the `kobold_stream` / `kobold_tool_call` / `kobold_reflect` protocol requires
 - Worktree creation in arbitrary cwds means the server touches paths outside KoboldLair's normal project sandbox. `PathHelper` validation needs to be widened (or explicitly bypassed) for `/kobold` ad-hoc mode — scope this carefully so it doesn't weaken sandboxing for the project pipeline.
 - `git init` on a non-repo cwd is convenient but writes `.git/` into the user's directory. Document it loudly in the CLI verb's help.
 - The run-event source touches the hot path of every Kobold execution; make publication non-blocking (drop/buffer if no subscriber) so streaming never stalls execution.
+
+## Closed
+
+2026-12-01: every task is done, TASK-041 last (an ad-hoc run is kept inside its worktree, checked live).
+FEATURE-017 waits for its review gate.
