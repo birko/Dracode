@@ -96,6 +96,33 @@ public class ConventionsCheckerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_record_whose_source_left_the_specification_is_not_enforced()
+    {
+        // TASK-240: CONV-7 "only cash and card" held back work the person had approved after the specification changed
+        await Record();
+        File.WriteAllText(Path.Combine(ProjectFolder, "specification.md"),
+            Spec.Replace("- All prices are stored as integer cents.", "- All prices are stored as decimal euros."));
+        File.WriteAllText(Path.Combine(Workspace, "menu.py"), "price = 3.5\n");
+        var model = new ScriptedProvider("""{ "findings": [] }""");
+
+        await new ConventionsChecker(_ => model, _ => ProjectFolder).CheckAsync(Input());
+
+        model.Message.Should().Contain("CONV-1: Python names use snake_case").And.Contain("DEC-1: The menu is read from menu.json")
+            .And.NotContain("CONV-2", "its source is no longer in the specification");
+    }
+
+    [Fact]
+    public async Task A_project_whose_every_record_left_the_specification_passes_without_a_model_call()
+    {
+        await Record();
+        File.WriteAllText(Path.Combine(ProjectFolder, "specification.md"), "# Menu\n\nNothing of the old rules is left.\n");
+        var model = new ScriptedProvider("""{ "findings": [ { "kind": "convention", "text": "x" } ] }""");
+
+        (await new ConventionsChecker(_ => model, _ => ProjectFolder).CheckAsync(Input())).Should().BeEmpty();
+        model.Calls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_project_with_nothing_recorded_passes_without_a_model_call()
     {
         var model = new ScriptedProvider("""{ "findings": [ { "kind": "convention", "text": "x" } ] }""");

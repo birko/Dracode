@@ -328,6 +328,21 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
+        /// Sends a project whose specification changed back through Wyrm when it uses the lifecycle layer (TASK-240): Wyrm
+        /// takes up New projects, refreshes its lasting records against the new text (retiring what changed, with a
+        /// reason, and adding what is new) and its recommendation, and Wyvern then analyses as usual. Returns whether it
+        /// did; a project without the layer keeps no records and is re-analysed at once.
+        /// </summary>
+        public bool RouteChangedSpecificationThroughWyrm(string projectId)
+        {
+            if (_repository.GetById(projectId) is not { LifecycleEnabled: true } project)
+                return false;
+            UpdateProjectStatus(project.Id, ProjectStatus.New);
+            _logger.LogInformation("Specification of {Name} changed: Wyrm refreshes its records before the re-analysis", project.Name);
+            return true;
+        }
+
+        /// <summary>
         /// Records a merged feature branch in the CHANGELOG.md at the project's repository root (TASK-216, FEATURE-078 D12;
         /// <see cref="ProjectChangelog"/>), and commits it when <see cref="Project.LifecycleCommits"/> says so. Only with the
         /// lifecycle layer on, for a branch a feature owns, and while the repository is on <paramref name="baseBranch"/> (the

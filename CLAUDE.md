@@ -275,8 +275,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     **conventions checker** (TASK-219, `ConventionsChecker`, cost 25, `conventions-check`): code the change wrote that
     breaks one of the project's recorded conventions (`convention`) or goes against a recorded hard-to-reverse choice
     (`decision`), each finding starting with the record's id; read from the active `CONV-n` / `DEC-n` records in the
-    project folder's `project-conventions.json` (TASK-215; vocabulary and retired records are not rules) and the change
-    material. A project with nothing recorded passes without a model call
+    project folder's `project-conventions.json` (TASK-215; vocabulary and retired records are not rules), only those still
+    in force (`ProjectConventions.InForce`: the quoted source is still in the specification, TASK-240), and the change
+    material. A project with nothing in force passes without a model call. A changed specification of a layer-on project
+    goes back through Wyrm before its re-analysis (`ProjectService.RouteChangedSpecificationThroughWyrm`), which retires
+    and adds records; the REST update marks a specification modified as Dragon's does
   - **Lifecycle layer switch** (TASK-211, FEATURE-078 D5): `Project.LifecycleEnabled` (a `projects` column, added off to an
     older table). Off, a project behaves as before FEATURE-078: no checker agents (`TaskChecks` skipped), the last
     acceptance failure fails with a fix task instead of a person's card, and failures and monitor alerts file no fix task
