@@ -335,12 +335,29 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
 
         #region Security / External Paths
 
+        /// <summary>
+        /// What may be granted as an external path (TASK-122): a fully qualified path, resolved (so <c>C:\a\..\b</c> is
+        /// stored as <c>C:\b</c>, and a name like <c>release..notes</c> is fine), and not a filesystem root, which would
+        /// open the whole disk. Checked before resolving: a relative path would otherwise resolve against the server's
+        /// working directory. Agents' access is then checked by Birko's <c>PathHelper.IsPathSafe</c> against what is stored.
+        /// </summary>
+        /// <exception cref="ArgumentException">The path is empty, not absolute, or a root.</exception>
+        public static string ResolveExternalPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("An external path is required.", nameof(path));
+            if (!Path.IsPathFullyQualified(path))
+                throw new ArgumentException($"'{path}' is not an absolute path; give the full path to the folder.", nameof(path));
+
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if (string.Equals(full, Path.GetPathRoot(full), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException($"'{path}' is the root of a drive or file system; give a folder inside it.", nameof(path));
+            return full;
+        }
+
         public async Task AddAllowedExternalPathAsync(string projectId, string path)
         {
-            if (string.IsNullOrEmpty(path))
-                throw new ArgumentException("Path cannot be empty", nameof(path));
-
-            var canonicalPath = Path.GetFullPath(path);
+            var canonicalPath = ResolveExternalPath(path);
             var project = GetById(projectId)
                 ?? throw new InvalidOperationException($"Project not found: {projectId}");
 

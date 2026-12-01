@@ -1076,7 +1076,10 @@ Per-project access control for directories outside workspace:
 - Managed via the `manage_external_paths` tool (Warden), persisted through `IProjectRepository`
 - Stored on the project row (`Project.Security.AllowedExternalPaths`, `SecurityJson` column) — the database is the only store for per-project agent settings
 - Kobolds inherit project's allowed paths during execution
-- PathHelper validates all file operations against workspace + allowed paths
+- What may be granted (TASK-122, `SqlProjectRepository.ResolveExternalPath`): a fully qualified path, stored resolved,
+  never a filesystem root; a refusal is reported by the tool
+- Birko's `PathHelper.IsPathSafe` checks every file operation against the workspace and the allowed paths (full paths;
+  it does not follow symlinks yet, raised with Birko)
 
 ## Important Patterns
 

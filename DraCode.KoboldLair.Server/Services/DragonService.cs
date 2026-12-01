@@ -666,16 +666,9 @@ namespace DraCode.KoboldLair.Server.Services
                 },
                 addExternalPath: async (id, path) =>
                 {
-                    // Normalize path to prevent traversal attacks
-                    var normalizedPath = Path.GetFullPath(path);
-                    if (!Path.IsPathRooted(normalizedPath))
-                    {
-                        _logger.LogWarning("Rejected non-absolute external path for {Project}: {Path}", id, path);
-                        return;
-                    }
-
-                    await _projectRepository.AddAllowedExternalPathAsync(id, normalizedPath);
-                    _logger.LogInformation("External path added for {Project}: {Path}", id, normalizedPath);
+                    // The repository refuses a path that is not absolute, or a root, and the tool reports why (TASK-122)
+                    await _projectRepository.AddAllowedExternalPathAsync(id, path);
+                    _logger.LogInformation("External path added for {Project}: {Path}", id, path);
 
                     // Update Dragon's context if this is the current session's project
                     RefreshDragonContextForProject(session, id);
