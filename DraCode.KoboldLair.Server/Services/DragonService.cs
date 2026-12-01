@@ -2389,111 +2389,18 @@ namespace DraCode.KoboldLair.Server.Services
                 .ToList();
         }
 
-        /// <summary>
-        /// Gets running agent information for all projects
-        /// </summary>
-        private List<RunningAgentInfo> GetRunningAgents()
-        {
-            var result = new List<RunningAgentInfo>();
-            var projects = _projectService.GetAllProjects();
+        /// <summary>What runs in every project, for Warden's agent_status tool (TASK-046: built by <see cref="AgentStatusService"/>).</summary>
+        private List<RunningAgentInfo> GetRunningAgents() =>
+            new AgentStatusService(_koboldFactory, _drakeFactory).Running(_projectService.GetAllProjects());
 
-            foreach (var project in projects)
-            {
-                var info = BuildRunningAgentInfo(project);
-                if (info.ActiveDrakes > 0 || info.ActiveKobolds > 0)
-                {
-                    result.Add(info);
-                }
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        /// Gets running agent information for a specific project
-        /// </summary>
+        /// <summary>What runs in one project, found by name or id.</summary>
         private RunningAgentInfo? GetRunningAgentsForProject(string projectIdOrName)
         {
-            var projects = _projectService.GetAllProjects();
-            var project = projects.FirstOrDefault(p =>
+            var project = _projectService.GetAllProjects().FirstOrDefault(p =>
                 p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
                 p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
-
-            if (project == null)
-            {
-                return null;
-            }
-
-            return BuildRunningAgentInfo(project);
+            return project == null ? null : new AgentStatusService(_koboldFactory, _drakeFactory).For(project);
         }
-
-        /// <summary>
-        /// Builds running agent info for a project
-        /// </summary>
-        private RunningAgentInfo BuildRunningAgentInfo(Project project)
-        {
-            var info = new RunningAgentInfo
-            {
-                ProjectId = project.Id,
-                ProjectName = project.Name,
-                ProjectStatus = project.Status.ToString()
-            };
-
-            // Get Kobolds for this project
-            if (_koboldFactory != null)
-            {
-                var projectKobolds = _koboldFactory.GetAllKobolds()
-                    .Where(k => k.ProjectId == project.Id)
-                    .ToList();
-
-                info.ActiveKobolds = projectKobolds.Count(k =>
-                    k.Status == KoboldStatus.Assigned || k.Status == KoboldStatus.Working);
-                info.WorkingKobolds = projectKobolds.Count(k => k.Status == KoboldStatus.Working);
-                info.AssignedKobolds = projectKobolds.Count(k => k.Status == KoboldStatus.Assigned);
-
-                info.Kobolds = projectKobolds
-                    .Where(k => k.Status == KoboldStatus.Assigned || k.Status == KoboldStatus.Working)
-                    .Select(k => new KoboldInfo
-                    {
-                        Id = k.Id.ToString(),
-                        AgentType = k.AgentType,
-                        Status = k.Status.ToString(),
-                        TaskDescription = k.TaskDescription,
-                        StartedAt = k.StartedAt,
-                        WorkingDuration = k.StartedAt.HasValue ? DateTime.UtcNow - k.StartedAt.Value : null,
-                        IsStuck = k.IsStuck
-                    })
-                    .ToList();
-            }
-
-            // Get Drakes for this project
-            if (_drakeFactory != null)
-            {
-                var allDrakes = _drakeFactory.GetAllDrakes();
-                var projectDrakes = allDrakes
-                    .Where(d => d.ProjectId == project.Id)
-                    .ToList();
-
-                info.ActiveDrakes = projectDrakes.Count;
-
-                info.Drakes = projectDrakes.Select(d =>
-                {
-                    var stats = d.GetStatistics();
-                    return new DrakeInfo
-                    {
-                        Name = d.Name,
-                        TaskFile = d.TaskFilePath,
-                        TotalTasks = stats.TotalTasks,
-                        CompletedTasks = stats.DoneTasks,
-                        WorkingTasks = stats.WorkingTasks,
-                        PendingTasks = stats.UnassignedTasks
-                    };
-                }).ToList();
-            }
-
-            return info;
-        }
-
 
         /// <summary>
         /// Gets projects needing verification (AwaitingVerification or Failed verification)

@@ -1051,6 +1051,9 @@ LLM usage tracking with per-call token recording, cost estimation, and budget en
   `budget_settings` and wins over `Budget` here from then on. `BudgetSettingsService` writes it over the live budget
   object at startup and on each change, so enforcement uses it from the next call
 - **Dragon Tool**: `view_cost_report` with actions: summary, daily, project, budget, rate_limits
+- **REST** (TASK-046): `GET /api/v1/cost-report?period=daily|monthly` (UTC; the caller's own projects' usage by
+  provider; an admin's report has every record, `byProject` and the budgets) and `GET /api/v1/agents/active[?scope=all]`
+  (what runs per project, from `AgentStatusService`, the same data as Warden's `agent_status`)
 - **Storage**: Usage records persisted to SQLite via `SqlUsageRepository` (same DB as other entities)
 
 ### Allowed External Paths
