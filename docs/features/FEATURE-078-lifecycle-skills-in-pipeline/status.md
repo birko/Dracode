@@ -1,6 +1,6 @@
 ---
 id: FEATURE-078
-generated: 2026-11-28 20:34
+generated: 2026-12-01 11:31
 ---
 
 # Project lifecycle discipline inside the KoboldLair pipeline — Status
@@ -47,7 +47,7 @@ generated: 2026-11-28 20:34
 - TASK-221 A checker looks for correctness problems — done
 - TASK-222 Checker findings go back to the worker, twice at most, then escalate — done
 - TASK-223 Repeated failures and monitor alerts become tracked fix tasks, worked by impact — done
-- TASK-224 A scheduled CI check opens an issue when a mirrored lifecycle skill changes — todo
+- TASK-224 A scheduled CI check opens an issue when a mirrored lifecycle skill changes — verify (awaiting its run on GitHub)
 
 ## What can be tested now
 

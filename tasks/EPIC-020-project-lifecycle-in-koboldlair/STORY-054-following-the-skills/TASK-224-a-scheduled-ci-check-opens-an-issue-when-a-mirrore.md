@@ -3,7 +3,7 @@ id: TASK-224
 parent: STORY-054
 feature: FEATURE-078
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -32,9 +32,9 @@ Decisions: FEATURE-078 D28.
 
 ## Acceptance criteria
 
-- [ ] A mapping file lists each mirrored skill file, its KoboldLair counterpart and the reviewed version
-- [ ] A scheduled workflow opens one issue, or updates the open one, when a mapped file changed
-- [ ] No change, no issue; the workflow can also be run by hand
+- [x] A mapping file lists each mirrored skill file, its KoboldLair counterpart and the reviewed version
+- [x] A scheduled workflow opens one issue, or updates the open one, when a mapped file changed
+- [x] No change, no issue; the workflow can also be run by hand
 
 ## Out of scope
 
@@ -46,4 +46,27 @@ Decisions: FEATURE-078 D28.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-224` — leave empty until then._
+Decided by the person (2026-12-01): the reviewed version is the skills repo's commit SHA (it has one tag, v0.1.0, and
+does not tag releases); an item is a whole skill folder; weekly on Mondays and by hand; one issue, labelled
+`lifecycle-skills`, closed when a run finds nothing unreviewed.
+
+1. `.github/lifecycle-skills.json`: each mirrored skill folder, its KoboldLair counterpart(s), the DraCode task that
+   mirrored it, and the skills commit it was reviewed at. Baseline: the skills' `origin/main` as it stood when that
+   task merged (e403762a for all of them, the skills' latest pushed commit, 15 Nov).
+2. `.github/scripts/lifecycle_skills.py` (stdlib): `check` lists, per item, the commits on the skills' `main` that
+   touched its folder since its reviewed commit (GitHub's commits API with `path` and `since`) and writes the issue
+   body; `reviewed <skill|all> [sha]` moves an item forward. A run by hand may treat every item as reviewed at an older
+   commit (`pretend_reviewed`), to see the issue without editing the mapping.
+3. `.github/workflows/lifecycle-skills.yml`: weekly and `workflow_dispatch`; runs the unit tests, then the check, then
+   creates or edits the open issue, or closes it when nothing is unreviewed.
+
+## Notes
+
+- Tests: `.github/scripts/test_lifecycle_skills.py` (render, no change → no issue, reviewed, the mapping's counterparts
+  exist). Run locally against GitHub: no change today (`changed=false`); with every item treated as reviewed at the
+  skills' last commit before 1 Nov, the body listed review-comments (2 commits), domain (3), feature (21), tasks (45),
+  roll-changelog (2), fix-next (8)… each with its counterpart and a compare link.
+- The check sees only the skills' pushed `main`; the local skills checkout holds many unpushed commits, which it
+  will report once they are pushed.
+- Status `verify`: the human test plan (run the workflow by hand on GitHub) needs the workflow on DraCode's default
+  branch, so it runs after the merge.

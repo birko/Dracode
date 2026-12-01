@@ -1,0 +1,97 @@
+{
+  "repository": "birko/project-lifecycle-skills",
+  "branch": "main",
+  "items": [
+    {
+      "skill": "skills/verify-intent",
+      "counterparts": [
+        "DraCode.KoboldLair/Services/Checks/IntentChecker.cs"
+      ],
+      "mirroredBy": "TASK-218",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/verify-conventions",
+      "counterparts": [
+        "DraCode.KoboldLair/Services/Checks/ConventionsChecker.cs"
+      ],
+      "mirroredBy": "TASK-219",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/review-comments",
+      "counterparts": [
+        "DraCode.KoboldLair/Services/Checks/CommentChecker.cs"
+      ],
+      "mirroredBy": "TASK-220",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/domain",
+      "counterparts": [
+        "DraCode.KoboldLair/Services/ProjectConventions.cs"
+      ],
+      "mirroredBy": "TASK-215",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/feature",
+      "counterparts": [
+        "DraCode.KoboldLair/Models/Tasks/FeatureLedger.cs",
+        "DraCode.KoboldLair/Agents/Tools/FeatureManagementTool.cs"
+      ],
+      "mirroredBy": "TASK-214",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/tasks",
+      "counterparts": [
+        "DraCode.KoboldLair/Models/Tasks/TaskLifecycle.cs",
+        "DraCode.KoboldLair/Services/ProjectPlanRenderer.cs"
+      ],
+      "mirroredBy": "TASK-212",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/roll-changelog",
+      "counterparts": [
+        "DraCode.KoboldLair/Services/ProjectChangelog.cs"
+      ],
+      "mirroredBy": "TASK-216",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/fix-next",
+      "counterparts": [
+        "DraCode.KoboldLair/Orchestrators/Drake.cs"
+      ],
+      "mirroredBy": "TASK-223",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/new-project",
+      "counterparts": [
+        "DraCode.KoboldLair/Services/ProjectLayer.cs"
+      ],
+      "mirroredBy": "TASK-213",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/adopt-project",
+      "counterparts": [
+        "DraCode.KoboldLair/Services/ProjectLayer.cs"
+      ],
+      "mirroredBy": "TASK-213",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    },
+    {
+      "skill": "skills/grill-me",
+      "counterparts": [
+        "DraCode.KoboldLair/Agents/Tools/AskHumanTool.cs",
+        "DraCode.KoboldLair/Agents/DragonAgent.cs"
+      ],
+      "mirroredBy": "TASK-209",
+      "reviewed": "e403762aa667ada4cef0aed35773ba2eb6e2f914"
+    }
+  ]
+}
