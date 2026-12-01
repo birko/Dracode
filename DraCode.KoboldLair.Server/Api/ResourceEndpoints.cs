@@ -208,21 +208,24 @@ public static class ResourceEndpoints
                 if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Description))
                     return Results.BadRequest(new { error = "name and description are required" });
 
-                var spec = await specs.LoadByNameAsync(project.Name);
-                if (spec is null)
-                    return Results.NotFound();
-
-                var feature = new Feature
+                // Loaded, changed and saved alone on the project, so a concurrent edit is not lost (TASK-075)
+                return await specs.WithSpecificationAsync(project.Name, async spec =>
                 {
-                    Name = dto.Name,
-                    Description = dto.Description,
-                    Priority = dto.Priority ?? "medium",
-                    SpecificationId = spec.Id,
-                    Status = FeatureStatus.Draft
-                };
-                spec.WithFeatures(f => f.Add(feature));
-                await SpecificationService.PersistFeaturesAsync(spec);
-                return Results.Created($"/api/v1/projects/{id}/features/{feature.Id}", FeatureView(feature));
+                    if (spec is null)
+                        return Results.NotFound();
+
+                    var feature = new Feature
+                    {
+                        Name = dto.Name,
+                        Description = dto.Description,
+                        Priority = dto.Priority ?? "medium",
+                        SpecificationId = spec.Id,
+                        Status = FeatureStatus.Draft
+                    };
+                    spec.WithFeatures(f => f.Add(feature));
+                    await SpecificationService.PersistFeaturesAsync(spec);
+                    return Results.Created($"/api/v1/projects/{id}/features/{feature.Id}", FeatureView(feature));
+                });
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 
@@ -232,22 +235,24 @@ public static class ResourceEndpoints
                 var project = projects.GetProject(id);
                 if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
-                var spec = await specs.LoadByNameAsync(project.Name);
-                if (spec is null)
-                    return Results.NotFound();
-
-                var removed = spec.WithFeatures(f =>
+                return await specs.WithSpecificationAsync(project.Name, async spec =>
                 {
-                    var match = f.FirstOrDefault(x => x.Id == featureId);
-                    if (match is null)
-                        return false;
-                    f.Remove(match);
-                    return true;
+                    if (spec is null)
+                        return Results.NotFound();
+
+                    var removed = spec.WithFeatures(f =>
+                    {
+                        var match = f.FirstOrDefault(x => x.Id == featureId);
+                        if (match is null)
+                            return false;
+                        f.Remove(match);
+                        return true;
+                    });
+                    if (!removed)
+                        return Results.NotFound();
+                    await SpecificationService.PersistFeaturesAsync(spec);
+                    return Results.NoContent();
                 });
-                if (!removed)
-                    return Results.NotFound();
-                await SpecificationService.PersistFeaturesAsync(spec);
-                return Results.NoContent();
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
     }

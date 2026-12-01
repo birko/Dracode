@@ -496,6 +496,10 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   (found by name, content-hash chain and feature id, through `DataStores.SpecificationEventScan`) under a new id. An approval is recorded too (TASK-233, `ProjectService.SpecificationEvents`, naming the session's person). Saves
   through `SpecificationService` (REST, definitions) are recorded like Dragon's; `view_specification_history` reads a
   specification the session did not load; `Project.Tracking.SpecificationId` mirrors the id
+- **One edit at a time per project** (TASK-075): `SpecificationService` gates each project's load-modify-save (one
+  `SemaphoreSlim` per project folder, shared by every instance). The REST feature endpoints edit inside
+  `WithSpecificationAsync`, and `SaveContentAsync` / `AppendDefinitionAsync` take the same gate, so concurrent REST
+  edits never save over each other. Single server; Dragon's session keeps its own cached specification
 - **Specification Version Tracking** (added 2026-02-26)
   - Specifications track version number and SHA-256 content hash
   - Kobolds capture spec version when assigned, detect changes before execution
