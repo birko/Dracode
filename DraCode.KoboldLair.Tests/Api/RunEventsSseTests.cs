@@ -143,6 +143,46 @@ public class RunEventsSseTests
     }
 
     [Fact]
+    public async Task Each_frame_carries_the_runs_sequence_as_its_id()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA);
+        var events = factory.Services.GetRequiredService<RunEvents>();
+        var runId = await StartRunAsync(client, token);
+
+        using var response = await OpenStreamAsync(client, runId, token);
+        events.Publish(new RunStartedEvent { RunId = runId });
+        events.Publish(new ToolCallStartedEvent { RunId = runId, ToolName = "list_files", InputJson = "{}" });
+        events.Publish(new RunCompletedEvent { RunId = runId, FinalStatus = KoboldStatus.Done });
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var body = await response.Content.ReadAsStringAsync(cts.Token);
+
+        // The registry subscribed first, so the stream sees the same per-run numbers: 1, 2, 3
+        body.Split('\n').Where(l => l.StartsWith("id: ")).Should().Equal("id: 1", "id: 2", "id: 3");
+    }
+
+    [Fact]
+    public async Task A_run_whose_start_fails_while_watched_gets_its_ending_and_the_stream_closes()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA);
+        var registry = factory.Services.GetRequiredService<RunRegistry>();
+        var runId = await StartRunAsync(client, token);
+
+        using var response = await OpenStreamAsync(client, runId, token);
+        // A start failure publishes no terminal event: the registry records it and the run's stream completes
+        registry.Fail(runId, "could not start");
+        var frames = await ReadFramesAsync(response, TimeSpan.FromSeconds(10));
+
+        frames.Should().ContainSingle();
+        frames[0].Event.Should().Be("error");
+        frames[0].Data.Should().Contain("could not start");
+    }
+
+    [Fact]
     public async Task A_run_that_already_ended_gets_its_ending_and_the_stream_closes()
     {
         using var factory = CreateFactory();
