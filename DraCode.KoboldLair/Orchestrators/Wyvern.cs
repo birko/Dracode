@@ -434,6 +434,36 @@ namespace DraCode.KoboldLair.Orchestrators
         /// instead of its id is accepted on an exact (case-insensitive) match; anything else unlinks the task. Each
         /// linked task id is added to its feature's <see cref="Feature.TaskIds"/>.
         /// </summary>
+        /// <summary>
+        /// Saves what the analysis changed on the features (TASK-244): the analysis held its copy for as long as the model
+        /// took, so it is re-applied by feature id to what is on disk now (the task ids it linked, and the assignment and
+        /// branch of the features it covered), alone on the project. A feature added or changed meanwhile is kept, one
+        /// removed meanwhile stays removed.
+        /// </summary>
+        private async Task SaveAnalyzedFeaturesAsync(IReadOnlyCollection<Feature> covered)
+        {
+            var specification = _specification!;
+            var linked = specification.Features.Where(f => f.TaskIds.Count > 0).ToDictionary(f => f.Id, f => f.TaskIds.ToList());
+            var assigned = covered.ToDictionary(f => f.Id, f => (f.Status, f.GitBranch, f.UpdatedAt));
+            await SpecificationService.EditAsync(specification, async () =>
+            {
+                foreach (var feature in specification.Features)
+                {
+                    if (linked.TryGetValue(feature.Id, out var taskIds))
+                        foreach (var taskId in taskIds.Where(t => !feature.TaskIds.Contains(t)))
+                            feature.TaskIds.Add(taskId);
+                    if (assigned.TryGetValue(feature.Id, out var change))
+                    {
+                        feature.Status = change.Status;
+                        feature.GitBranch = change.GitBranch ?? feature.GitBranch;
+                        feature.UpdatedAt = change.UpdatedAt;
+                    }
+                }
+                await SpecificationService.PersistFeaturesAsync(specification);
+                return true;
+            });
+        }
+
         public static void LinkTasksToFeatures(WyvernAnalysis analysis, IReadOnlyCollection<Feature> features)
         {
             foreach (var task in analysis.Areas.SelectMany(area => area.Tasks))
@@ -786,7 +816,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
 
                     await AssignFeaturesAsync(covered);
                     if (covered.Any() || linkedFeatureIds.Any())
-                        await SpecificationService.PersistFeaturesAsync(_specification);
+                        await SaveAnalyzedFeaturesAsync(covered);
                 }
 
                 _analysis.AnalyzedAt = DateTime.UtcNow;

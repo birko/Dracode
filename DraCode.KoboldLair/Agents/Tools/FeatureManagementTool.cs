@@ -119,22 +119,27 @@ namespace DraCode.KoboldLair.Agents.Tools
                 return $"Error: Specification '{specName}' not found. Load or create it first.";
             }
 
-            switch (action)
+            // On what is on disk now, alone on the project: the session's copy may be older than a REST edit, another
+            // session's change or a definition written from an answer (TASK-244)
+            return await SpecificationService.EditAsync(spec, async () =>
             {
-                case "create":
-                    return await CreateFeatureAsync(spec, input);
-                case "update":
-                    return await UpdateFeatureAsync(spec, input);
-                case "list":
-                    return ListFeatures(spec);
-                case "add_decision":
-                case "decide":
-                    if (_lifecycleFor?.Invoke(spec) != true)
-                        return $"Error: '{specName}' does not use the lifecycle layer, so its features are built whole and keep no decision ledger.";
-                    return action == "add_decision" ? await AddDecisionAsync(spec, input) : await DecideAsync(spec, input);
-                default:
-                    return $"Error: Unknown action '{action}'";
-            }
+                switch (action)
+                {
+                    case "create":
+                        return await CreateFeatureAsync(spec, input);
+                    case "update":
+                        return await UpdateFeatureAsync(spec, input);
+                    case "list":
+                        return ListFeatures(spec);
+                    case "add_decision":
+                    case "decide":
+                        if (_lifecycleFor?.Invoke(spec) != true)
+                            return $"Error: '{specName}' does not use the lifecycle layer, so its features are built whole and keep no decision ledger.";
+                        return action == "add_decision" ? await AddDecisionAsync(spec, input) : await DecideAsync(spec, input);
+                    default:
+                        return $"Error: Unknown action '{action}'";
+                }
+            });
         }
 
         private async Task<string> CreateFeatureAsync(Specification spec, Dictionary<string, object> input)

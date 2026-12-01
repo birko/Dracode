@@ -40,8 +40,61 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
 
-        private SemaphoreSlim GateFor(string name) =>
-            Gates.GetOrAdd(Path.GetFullPath(ResolveProjectFolder(name)), _ => new SemaphoreSlim(1, 1));
+        private SemaphoreSlim GateFor(string name) => GateForFolder(ResolveProjectFolder(name));
+
+        private static SemaphoreSlim GateForFolder(string folder) =>
+            Gates.GetOrAdd(Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                _ => new SemaphoreSlim(1, 1));
+
+        /// <summary>
+        /// Runs <paramref name="change"/> on a copy of a specification held since it was loaded (a Dragon session's,
+        /// Wyvern's), alone on its project and after reading the files again (<see cref="RefreshAsync"/>), so it changes and
+        /// saves what is on disk now, not what was there at load (TASK-244). <paramref name="change"/> saves through the
+        /// static primitives (<see cref="PersistFeaturesAsync"/>) and must not call a gated method for the same project.
+        /// </summary>
+        public static async Task<T> EditAsync<T>(Specification spec, Func<Task<T>> change)
+        {
+            var folder = ResolveFolder(spec);
+            if (string.IsNullOrEmpty(folder))
+                return await change();
+            var gate = GateForFolder(folder);
+            await gate.WaitAsync();
+            try
+            {
+                await RefreshAsync(spec, folder);
+                return await change();
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        /// <summary>Runs <paramref name="work"/> alone on the project in <paramref name="folder"/>, reading nothing first.</summary>
+        public static async Task<T> UnderGateAsync<T>(string folder, Func<Task<T>> work)
+        {
+            var gate = GateForFolder(folder);
+            await gate.WaitAsync();
+            try
+            {
+                return await work();
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        /// <summary>
+        /// Reads a held specification's text and features (with the version and hash the sidecar keeps) from disk again.
+        /// What is missing on disk is left as it is.
+        /// </summary>
+        public static async Task RefreshAsync(Specification spec, string folder)
+        {
+            if (!string.IsNullOrEmpty(spec.FilePath) && File.Exists(spec.FilePath))
+                spec.Content = await File.ReadAllTextAsync(spec.FilePath);
+            await LoadFeaturesAsync(spec, folder);
+        }
 
         /// <summary>
         /// Loads the specification and runs <paramref name="work"/> on it (null when there is none) while no other edit of

@@ -389,74 +389,108 @@ namespace DraCode.KoboldLair.Agents.Tools
                     }
                 }
 
-                // Write file (outside lock)
-                await File.WriteAllTextAsync(fullPath, content);
-
-                // A specification this session has not loaded is read first, so its version and id carry on (TASK-226)
-                Specification? loaded = null;
-                lock (_specificationsLock)
-                {
-                    _specifications.TryGetValue(name, out loaded);
-                }
-                if (loaded == null)
-                {
-                    loaded = new Specification { Name = name, FilePath = fullPath, ProjectFolder = folder ?? Path.GetDirectoryName(fullPath) ?? "" };
-                    await SpecificationService.LoadFeaturesAsync(loaded, loaded.ProjectFolder);
-                }
-                var previousHash = loaded.ContentHash;
-                var historyId = await SpecificationService.EnsureIdAsync(loaded, _eventService);
-
-                // Update spec under lock
-                lock (_specificationsLock)
-                {
-                    var spec = _specifications.GetValueOrDefault(name) ?? loaded;
-
-                    spec.Content = content;
-                    spec.UpdatedAt = DateTime.UtcNow;
-                    spec.IncrementVersion();
-
-                    _specifications[name] = spec;
-                }
-
-                // The sidecar keeps the new version and hash, so the next change, by any route, records this as its
-                // previous one (TASK-226: it kept the old ones, and the history's chain broke)
-                Specification saved;
-                lock (_specificationsLock)
-                {
-                    saved = _specifications[name];
-                }
-                await SpecificationService.PersistFeaturesAsync(saved);
-
-                // Record event sourcing audit trail
-                if (_eventService != null)
-                {
-                    int specVersion;
-                    lock (_specificationsLock)
-                    {
-                        specVersion = _specifications[name].Version;
-                    }
-                    try { await _eventService.RecordSpecificationUpdatedAsync(historyId, content, previousHash, specVersion); }
-                    catch { /* Event recording is non-critical */ }
-                }
-
-                // Notify that specification was updated (triggers Wyvern reprocessing)
-                _onSpecificationUpdated?.Invoke(fullPath);
-
-                SendMessage("success", $"Specification updated: {name}");
-
-                int version;
-                lock (_specificationsLock)
-                {
-                    version = _specifications[name].Version;
-                }
-                return $"✅ Specification '{name}' updated successfully (version {version}). Wyvern will reprocess changes.\n\n" +
-                       $"💡 **Tip**: If you want to restart the project from scratch with this new specification, " +
-                       $"ask Warden to use `reset_project` to clear all existing analysis, tasks, and workspace.";
+                // Alone on the project, and only over the text this session loaded (TASK-244)
+                return await SpecificationService.UnderGateAsync(folder ?? Path.GetDirectoryName(fullPath) ?? "",
+                    () => SaveUpdateAsync(name, content, fullPath, folder));
             }
             catch (Exception ex)
             {
                 return $"Error updating specification: {ex.Message}";
             }
+        }
+
+        /// <summary>
+        /// Writes an update under the project's gate (TASK-244). A text that changed on disk since this session loaded it (a
+        /// definition written from an answer, a REST edit, another session) is not overwritten: the update is refused, the
+        /// session's copy is read again, and the reply carries the current text to redo the change on.
+        /// </summary>
+        private async Task<string> SaveUpdateAsync(string name, string content, string fullPath, string? folder)
+        {
+            Specification? held;
+            lock (_specificationsLock)
+            {
+                _specifications.TryGetValue(name, out held);
+            }
+            if (held != null && !string.IsNullOrEmpty(held.Content))
+            {
+                var onDisk = await File.ReadAllTextAsync(fullPath);
+                if (!string.Equals(onDisk, held.Content, StringComparison.Ordinal))
+                {
+                    await SpecificationService.RefreshAsync(held, held.ProjectFolder ?? folder ?? Path.GetDirectoryName(fullPath) ?? "");
+                    return $"Error: specification '{name}' changed since you loaded it (it is now version {held.Version}), so your " +
+                           "update was not saved. Its current text is below: make your change on this text and update again.\n\n" + onDisk;
+                }
+            }
+
+            // Write file (outside lock)
+            await File.WriteAllTextAsync(fullPath, content);
+
+            // A specification this session has not loaded is read first, so its version and id carry on (TASK-226)
+            Specification? loaded = null;
+            lock (_specificationsLock)
+            {
+                _specifications.TryGetValue(name, out loaded);
+            }
+            if (loaded == null)
+            {
+                loaded = new Specification { Name = name, FilePath = fullPath, ProjectFolder = folder ?? Path.GetDirectoryName(fullPath) ?? "" };
+                await SpecificationService.LoadFeaturesAsync(loaded, loaded.ProjectFolder);
+            }
+            else
+            {
+                // The features and version on disk, not the ones held since the load: a feature added meanwhile (over
+                // REST, by another session) is kept, and the version goes on from the file's (TASK-244)
+                await SpecificationService.LoadFeaturesAsync(loaded, loaded.ProjectFolder ?? folder ?? Path.GetDirectoryName(fullPath) ?? "");
+            }
+            var previousHash = loaded.ContentHash;
+            var historyId = await SpecificationService.EnsureIdAsync(loaded, _eventService);
+
+            // Update spec under lock
+            lock (_specificationsLock)
+            {
+                var spec = _specifications.GetValueOrDefault(name) ?? loaded;
+
+                spec.Content = content;
+                spec.UpdatedAt = DateTime.UtcNow;
+                spec.IncrementVersion();
+
+                _specifications[name] = spec;
+            }
+
+            // The sidecar keeps the new version and hash, so the next change, by any route, records this as its
+            // previous one (TASK-226: it kept the old ones, and the history's chain broke)
+            Specification saved;
+            lock (_specificationsLock)
+            {
+                saved = _specifications[name];
+            }
+            await SpecificationService.PersistFeaturesAsync(saved);
+
+            // Record event sourcing audit trail
+            if (_eventService != null)
+            {
+                int specVersion;
+                lock (_specificationsLock)
+                {
+                    specVersion = _specifications[name].Version;
+                }
+                try { await _eventService.RecordSpecificationUpdatedAsync(historyId, content, previousHash, specVersion); }
+                catch { /* Event recording is non-critical */ }
+            }
+
+            // Notify that specification was updated (triggers Wyvern reprocessing)
+            _onSpecificationUpdated?.Invoke(fullPath);
+
+            SendMessage("success", $"Specification updated: {name}");
+
+            int version;
+            lock (_specificationsLock)
+            {
+                version = _specifications[name].Version;
+            }
+            return $"✅ Specification '{name}' updated successfully (version {version}). Wyvern will reprocess changes.\n\n" +
+                   $"💡 **Tip**: If you want to restart the project from scratch with this new specification, " +
+                   $"ask Warden to use `reset_project` to clear all existing analysis, tasks, and workspace.";
         }
     }
 }

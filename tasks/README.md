@@ -1,26 +1,28 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 20:29. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-01 20:47. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 27                 | —                   |
-| todo         | —                  | —                  | 57                  |
-| in-progress  | 8                  | 8                  | 0                   |
+| todo         | —                  | —                  | 56                  |
+| in-progress  | 8                  | 7                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 1                  | 20                 | 177                 |
+| done         | 1                  | 21                 | 178                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 37× P2 · 11× P3.
+`todo` by priority: 9× P1 · 36× P2 · 11× P3.
 
 ## In progress now
 
 _None_
 
 ## Tree
+
+> Parents out of step (1): EPIC-019 in-progress, every child closed → `/tasks close EPIC-019`, or keep it open.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -236,13 +238,13 @@ _None_
   - STORY-044 Follow Birko framework contract changes — planned (0/1 done)
     - [ ] [TASK-079](EPIC-018-adopt-birko-upstreams/STORY-044-follow-birko-contract-changes/TASK-079-thread-the-cancellation-token-through-tool-bodies.md) Thread the cancellation token through the tool bodies
     - ~~[TASK-080](EPIC-018-adopt-birko-upstreams/STORY-044-follow-birko-contract-changes/TASK-080-rename-domainevententity-aggregateid.md) Rename DomainEventEntity.AggregateId to follow Birko's Guid naming rule~~
-- **EPIC-019 KoboldLair review 2026-10** (review-intake) — in-progress (29/30 tasks done)
+- **EPIC-019 KoboldLair review 2026-10** (review-intake) — in-progress (30/30 tasks done)
   - STORY-041 Security & tenancy — done (4/4 done)
     - [x] [TASK-118](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-118-jwt-falls-back-to-a-public-secret.md) With no JWT secret configured, the server signs tokens with a secret published in the source — in every environment
     - [x] [TASK-119](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-119-client-proxy-tls-and-token-leak.md) The client host's WebSocket proxy skips TLS validation, and `/api/config` hands the auth token to any caller
     - [x] [TASK-141](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-141-rest-ownership-drops-non-guid-subjects.md) The /api/v1 ownership rule reads the caller as `ICurrentUser.UserGuid`, so GitHub and service-account callers own nothing
     - [x] [TASK-194](EPIC-019-koboldlair-review-2026-10/STORY-041-security-tenancy/TASK-194-key-name-can-reuse-an-untracked-client-identity.md) A new API key can take the name, and so the identity, of a client registered before key owners were recorded
-  - STORY-042 Correctness & invariants — in-progress (24/25 done)
+  - STORY-042 Correctness & invariants — done (25/25 done)
     - [x] [TASK-120](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-120-reflection-tool-static-state.md) ReflectionTool keeps the current plan, task and Kobold in static fields, so parallel Kobolds overwrite each other
     - [x] [TASK-168](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-168-worktree-removed-with-uncommitted-work.md) A task's worktree is force-removed after its run even when the work was never committed
     - [x] [TASK-121](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-121-shutdown-blocks-the-host-thread.md) Graceful shutdown blocks the host thread with Thread.Sleep inside ApplicationStopping
@@ -259,7 +261,7 @@ _None_
     - [x] [TASK-231](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-231-acceptance-fix-task-satisfies-the-failed-tasks-dependents.md) A finished acceptance fix task counts as the failed task, so its dependents run on a failed dependency
     - [x] [TASK-234](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-234-dragon-reports-work-that-did-not-happen.md) Dragon reports work that did not happen, and misquotes what its council returned
     - [x] [TASK-235](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-235-cost-by-day-drops-a-record-at-midnight-utc.md) The stats overview's cost by day drops usage recorded at midnight UTC, and the suite is red on the 29th
-    - [ ] [TASK-244](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-244-dragon-saves-a-stale-specification.md) Dragon saves its stale copy of a specification over changes made since it loaded it
+    - [x] [TASK-244](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-244-dragon-saves-a-stale-specification.md) Dragon saves its stale copy of a specification over changes made since it loaded it
     - [x] [TASK-181](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-181-dragon-request-queue-dispose-throws.md) DragonRequestQueue.Dispose throws when it stops its workers
     - [x] [TASK-182](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-182-finished-task-escalated-as-stalled.md) A finished task is escalated as "progress stalled" and its plan revised after it is Done
     - [x] [TASK-189](EPIC-019-koboldlair-review-2026-10/STORY-042-correctness-invariants/TASK-189-flaky-auth-spec-config-route.md) An e2e auth test fails about one run in six: its config route is still fetching when the page closes
