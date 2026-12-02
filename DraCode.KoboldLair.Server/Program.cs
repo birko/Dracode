@@ -30,7 +30,7 @@ using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Security;
 using DraCode.KoboldLair.Services;
 using Birko.BackgroundJobs;
-using Birko.BackgroundJobs.Processing;
+using Birko.BackgroundJobs.Hosting;
 using DraCode.KoboldLair.Server.Jobs;
 using DraCode.KoboldLair.Server.Services;
 using DraCode.KoboldLair.Server.Api;
@@ -832,30 +832,10 @@ builder.Services.AddTransient<FailureRecoveryJob>(sp =>
     return new FailureRecoveryJob(logger, projectRepository, projectService, circuitBreaker, drakeFactory, maxRetryAttempts: 5);
 });
 
-// Register Birko.BackgroundJobs infrastructure
-var clock = new Birko.Time.SystemDateTimeProvider();
-builder.Services.AddSingleton<IJobQueue>(new InMemoryJobQueue(clock));
-builder.Services.AddSingleton<IJobExecutor>(sp =>
-    new JobExecutor(type => sp.GetRequiredService(type)));
-builder.Services.AddSingleton<JobDispatcher>(sp =>
-    new JobDispatcher(sp.GetRequiredService<IJobQueue>(), clock));
-
-// Register RecurringJobScheduler as hosted service with FailureRecoveryJob at 5-minute interval
-builder.Services.AddHostedService(sp =>
-{
-    var scheduler = new RecurringJobScheduler(sp.GetRequiredService<IJobQueue>(), clock);
-    scheduler.Register<FailureRecoveryJob>("failure-recovery", TimeSpan.FromMinutes(5));
-    return new RecurringJobSchedulerHostedService(scheduler);
-});
-
-// Register BackgroundJobProcessor as hosted service to process enqueued jobs
-builder.Services.AddHostedService(sp =>
-{
-    var processor = new BackgroundJobProcessor(
-        sp.GetRequiredService<IJobQueue>(),
-        sp.GetRequiredService<IJobExecutor>());
-    return new BackgroundJobProcessorHostedService(processor);
-});
+// Background jobs on Birko's hosting (TASK-136): the in-memory queue, the processor and the recurring scheduler as hosted
+// services, each job resolved from its own DI scope; FailureRecoveryJob (registered above) every five minutes
+builder.Services.AddBackgroundJobs();
+builder.Services.AddRecurringJob<FailureRecoveryJob>("failure-recovery", TimeSpan.FromMinutes(5));
 
 // Register Birko.EventBus (in-process) and event handlers
 builder.Services.AddEventBus();
