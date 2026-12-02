@@ -13,7 +13,7 @@ public sealed class DaemonLock : IDisposable
     /// <summary>The lock, or null when another daemon holds it.</summary>
     public static DaemonLock? TryAcquire(DaemonPaths paths)
     {
-        Directory.CreateDirectory(paths.Home);
+        paths.EnsureHome();
         try
         {
             return new DaemonLock(new FileStream(paths.LockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,

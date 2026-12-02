@@ -9,18 +9,42 @@ public enum DaemonStatusKind { NotRunning, Running, Stale }
 public sealed record DaemonStatus(DaemonStatusKind Kind, DaemonState? State);
 
 /// <summary>
-/// <c>daemon.json</c> (TASK-047; TASK-048 adds the port, token, owner and version): written by the daemon once it
-/// listens, removed when it stops gracefully.
+/// <c>daemon.json</c> (TASK-047, TASK-048): written by the daemon once it listens, readable by its owner only (it holds
+/// the token), removed when it stops gracefully.
 /// </summary>
 public sealed class DaemonState
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    // Relaxed escaping: a local file a person may read, so "1.0.0+abc" stays as written rather than "+"
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     public int Pid { get; set; }
     public DateTime StartedAt { get; set; }
 
     /// <summary>The addresses the server bound, for <c>--status</c>'s request to <c>GET /</c>.</summary>
     public List<string> Addresses { get; set; } = [];
+
+    /// <summary>The port it listens on, taken from the first bound address: a free one unless an address was configured.</summary>
+    public int Port { get; set; }
+
+    /// <summary>A random secret made for this start (32 bytes, base64url). TASK-049 decides how a client presents it.</summary>
+    public string? Token { get; set; }
+
+    /// <summary>The OS user the daemon runs as.</summary>
+    public string? OwnerUser { get; set; }
+
+    /// <summary>The server build that runs (its informational version), so a newer client can tell a stale daemon.</summary>
+    public string? ServerVersion { get; set; }
+
+    /// <summary>This server build's version, as <see cref="ServerVersion"/> records it.</summary>
+    public static string CurrentServerVersion { get; } =
+        typeof(DaemonState).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion
+        ?? typeof(DaemonState).Assembly.GetName().Version?.ToString() ?? "unknown";
 
     /// <summary>The daemon's shutdown budget, which <c>--stop</c> waits out (plus a margin) before it kills the process.</summary>
     public int ShutdownTimeoutSeconds { get; set; } = 30;
@@ -33,12 +57,15 @@ public sealed class DaemonState
         catch (JsonException) { return null; }
     }
 
-    /// <summary>Written to a temporary file and moved into place, so a reader never sees half of it.</summary>
+    /// <summary>
+    /// Written owner-only to a temporary file and moved into place, so a reader never sees half of it and nobody else
+    /// ever sees the token.
+    /// </summary>
     public static void Write(DaemonPaths paths, DaemonState state)
     {
-        Directory.CreateDirectory(paths.Home);
+        paths.EnsureHome();
         var temp = paths.StateFile + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(state, Json));
+        DaemonStateFileSecurity.WriteOwnerOnly(temp, JsonSerializer.Serialize(state, Json));
         File.Move(temp, paths.StateFile, overwrite: true);
     }
 

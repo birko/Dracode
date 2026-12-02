@@ -10,6 +10,15 @@ public sealed record DaemonPaths(string Home)
     public string LockFile => Path.Combine(Home, "daemon.lock");
     public string LogFile => Path.Combine(Home, "daemon.log");
 
+    /// <summary>Creates the home when missing; on Unix for its owner alone (0700).</summary>
+    public void EnsureHome()
+    {
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(Home); // under the user profile, which is the user's alone
+        else
+            Directory.CreateDirectory(Home, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     public static DaemonPaths At(string home) => new(Path.GetFullPath(home));
 
     public static DaemonPaths Resolve(Func<string, string?>? environment = null)

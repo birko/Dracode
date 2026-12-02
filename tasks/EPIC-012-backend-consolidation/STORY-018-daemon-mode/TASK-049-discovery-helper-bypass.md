@@ -20,6 +20,13 @@ jira-key: null
 
 Shared library helper (in `DraCode.KoboldLair` or a new `DraCode.KoboldLair.Discovery`) used by all clients to find/spawn a local daemon, plus wiring the loopback auth-bypass token. **Consumed by STORY-019 (CLI)** and other EPIC-013 clients — design for reuse. The `"local-trust-bypass"` token in `daemon.json` is the concrete handle for TASK-032's loopback bypass.
 
+**From TASK-048 (2026-12-02):**
+- `daemon.json` carries a random `token`, made fresh on each start (32 bytes, base64url). The file is readable by its
+  owner only: 0600 on Unix, an owner-only ACL on Windows.
+- The open loopback bypass (`Authentication:Daemon:LoopbackBypass`) trusts every process that can reach loopback,
+  including other OS users on a shared machine.
+- Decide here how a client presents the token, and whether presenting it replaces the open bypass for the daemon.
+
 ## Acceptance criteria
 
 - [ ] `DaemonInfo? TryFindLocalDaemon()` — reads `daemon.json`, checks PID alive + `GET /`

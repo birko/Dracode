@@ -50,7 +50,7 @@ public static class DaemonCli
         if (status.Kind == DaemonStatusKind.Stale)
             DaemonState.Remove(paths);
 
-        Directory.CreateDirectory(paths.Home); // its working directory
+        paths.EnsureHome(); // its working directory
         int pid;
         try { pid = StartDetached(DaemonStartInfo(paths, args, contentRoot)); }
         catch (Exception ex) when (ex is Win32Exception or IOException)

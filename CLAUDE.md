@@ -1021,7 +1021,11 @@ notifications. No lifetime callback blocks or sleeps.
   3 not running.
 - **Home.** Each user's daemon lives in `~/.koboldlair` (`KOBOLDLAIR_HOME` overrides it), which is also its working
   directory:
-  - `daemon.json` holds `pid`, `startedAt`, the bound `addresses` and `shutdownTimeoutSeconds`.
+  - `daemon.json` holds `pid`, `startedAt`, the bound `addresses`, `port`, a random per-start `token`, `ownerUser`,
+    `serverVersion` (with the commit) and `shutdownTimeoutSeconds`. It is readable by its owner only: 0600 on Unix, an
+    owner-only ACL on Windows (TASK-048).
+  - The daemon listens on a free loopback port unless an address is configured (`urls` / `ASPNETCORE_URLS` /
+    `--urls`, `http_ports`, `https_ports`, Kestrel endpoints).
   - `daemon.lock` is held with `FileShare.None`: one daemon per user.
   - `daemon.log` rolls at `KoboldLair:Daemon:LogMaxBytes` (10 MB) and keeps `LogRetainedFiles` (3) generations, through
     Birko.Logging.File. A failed write goes to `daemon.log.errors`.

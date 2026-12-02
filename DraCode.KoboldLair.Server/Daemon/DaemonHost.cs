@@ -19,6 +19,18 @@ public static class DaemonHost
     public static string AbsoluteProjectsPath(string? configured, string contentRoot) =>
         Path.GetFullPath(string.IsNullOrWhiteSpace(configured) ? "./projects" : configured, contentRoot);
 
+    /// <summary>
+    /// Where the daemon listens when nothing says otherwise (TASK-048): a free loopback port. Any configured address
+    /// (<c>urls</c> / <c>ASPNETCORE_URLS</c> / <c>--urls</c>, <c>http_ports</c>, <c>https_ports</c>, Kestrel endpoints)
+    /// is kept, and then null is returned.
+    /// </summary>
+    public static string? DefaultUrls(IConfiguration configuration)
+    {
+        var configured = new[] { "urls", "http_ports", "https_ports" }.Any(k => !string.IsNullOrWhiteSpace(configuration[k]))
+            || configuration.GetSection("Kestrel:Endpoints").GetChildren().Any();
+        return configured ? null : "http://127.0.0.1:0";
+    }
+
     public const long DefaultLogMaxBytes = 10 * 1024 * 1024;
     public const int DefaultLogRetainedFiles = 3;
 
@@ -39,6 +51,9 @@ public static class DaemonHost
             log.RetainedFiles = builder.Configuration.GetValue<int?>("KoboldLair:Daemon:LogRetainedFiles") ?? DefaultLogRetainedFiles;
             log.OnWriteError = ex => File.AppendAllText(paths.LogFile + ".errors", $"{DateTime.UtcNow:O} {ex.Message}{Environment.NewLine}");
         });
+
+        if (DefaultUrls(builder.Configuration) is { } urls)
+            builder.WebHost.UseUrls(urls);
 
         builder.Services.AddSingleton(paths);
         builder.Services.AddSingleton(daemonLock);
@@ -78,6 +93,10 @@ internal sealed class DaemonStateService(
                 Pid = Environment.ProcessId,
                 StartedAt = DateTime.UtcNow,
                 Addresses = addresses,
+                Port = addresses.Select(a => Uri.TryCreate(a, UriKind.Absolute, out var uri) ? uri.Port : 0).FirstOrDefault(),
+                Token = System.Buffers.Text.Base64Url.EncodeToString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
+                OwnerUser = Environment.UserName,
+                ServerVersion = DaemonState.CurrentServerVersion,
                 ShutdownTimeoutSeconds = (int)Math.Ceiling(hostOptions.Value.ShutdownTimeout.TotalSeconds),
             });
             logger.LogInformation("Daemon running (pid {Pid}) on {Addresses}", Environment.ProcessId, string.Join(", ", addresses));
