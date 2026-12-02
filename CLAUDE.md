@@ -461,7 +461,8 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   - Exponential backoff: 1min, 2min, 5min, 15min, 30min (max 5 retries)
   - Circuit breaker pattern: 3 failures = 10 minute pause
   - Error classification: transient (network) vs permanent (syntax)
-  - Background service runs every 5 minutes
+  - Background service runs every 5 minutes (`FailureRecoveryJob`, on Birko's `AddBackgroundJobs` /
+    `AddRecurringJob<T>` since TASK-136; each run resolves the job from its own DI scope)
   - **Fix tasks** (TASK-223, FEATURE-078 D14): when recovery gives up on a task — a permanent error, or its retries used
     up (`FailureRecoveryJob.GaveUpReason`; not an acceptance failure, which files its own fix of kind `acceptance`,
     nor a fix task) — its Drake
