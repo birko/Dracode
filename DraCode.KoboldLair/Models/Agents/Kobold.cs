@@ -1385,7 +1385,7 @@ You are working on a task that is part of a larger project. Below is the project
                           "Do NOT redo already-completed steps.";
                     _logger?.LogInformation(
                         "Kobold {KoboldId} resumed with conversation checkpoint ({MessageCount} messages, step {StepIndex}, {Answers} new answer(s))",
-                        Id.ToString()[..8], checkpoint.Messages.Count, checkpoint.StepIndex, undelivered.Count);
+                        Id.ToString()[..8], checkpoint.MessageCount, checkpoint.StepIndex, undelivered.Count);
                     result = await Agent.ContinueWithOutcomeAsync(restored, resumeMessage, maxIterations, cancellationToken);
                 }
                 else
@@ -1454,7 +1454,7 @@ You are working on a task that is part of a larger project. Below is the project
         /// The saved conversation to resume from, when one fits the plan and the plan is past its first step — or a
         /// person's answer is waiting, since a question asked on the first step must resume the turn that asked it.
         /// </summary>
-        private async Task<ConversationCheckpoint?> LoadResumableCheckpointAsync(KoboldPlanService? planService)
+        private async Task<TaskConversationCheckpoint?> LoadResumableCheckpointAsync(KoboldPlanService? planService)
         {
             var plan = ImplementationPlan!;
             // An answer passed on from a task this one depends on resumes nothing: this task never asked (TASK-175)

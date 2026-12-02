@@ -301,6 +301,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     which never changes the project's status; a new Wyvern reloads `analysis.json`), and loads `wyrm-recommendation.json`
     then (TASK-225: before, nothing called `SetWyvern`, and every reader of the Wyvern through Drake saw none)
 - **Kobold Planner**: Creates structured implementation plans → enables resumability
+  - **Conversation checkpoints** (TASK-133): each task's conversation is saved beside its plan
+    (`kobold-plans/{plan}-context.json`, `TaskConversationCheckpoint`) in Birko's checkpoint format
+    (`ConversationCheckpoint.Serialize`). It is trimmed to 50 messages by Birko's `ConversationTrimmer`, which keeps the
+    first user message and never splits a tool call from its result. A resumed run gets back its text, tool calls and
+    results. A file saved before TASK-133 is converted on load
   - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness
   - **Plan revision**: `RevisePlanAsync` revises plans after escalation, preserving completed steps and generating new remaining steps
 - **Kobold**: Executes plans step-by-step → outputs to `workspace/` subfolder

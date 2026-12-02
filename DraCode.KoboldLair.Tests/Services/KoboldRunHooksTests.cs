@@ -585,7 +585,7 @@ public class KoboldRunHooksTests : IDisposable
         first.Status.Should().Be(KoboldStatus.Working);
         var checkpoint = await plans.LoadConversationCheckpointAsync(AnswerProject, taskId.ToString());
         checkpoint.Should().NotBeNull("the conversation ending in the question is saved, as for any question");
-        System.Text.Json.JsonSerializer.Serialize(checkpoint!.Messages).Should().Contain("ask-1");
+        checkpoint!.Conversation.Should().Contain("ask-1");
     }
 
     [Fact]
@@ -634,7 +634,7 @@ public class KoboldRunHooksTests : IDisposable
         stored.Steps[0].Status.Should().Be(StepStatus.Completed, "the sibling's finished step is kept");
         stored.ExecutionLog.Should().Contain(e => e.Message.Contains("ask_human"), "the asker's log entry is kept");
         var checkpoint = (await plans.LoadConversationCheckpointAsync(AnswerProject, taskId.ToString()))!;
-        System.Text.Json.JsonSerializer.Serialize(checkpoint.Messages).Should().Contain("ask-1", "only the asker keeps the checkpoint");
+        checkpoint.Conversation.Should().Contain("ask-1", "only the asker keeps the checkpoint");
         checkpoint.BatchSteps.Should().Equal(1);
 
         var answer = Answered("dec-1", "Which database?", "postgres");
