@@ -1,5 +1,7 @@
 using Birko.AI.Resilience.Services;
 using Birko.Communication.WebSocket.Middleware;
+using Birko.Communication.OAuth;
+using Birko.Communication.OAuth.Providers;
 using Birko.Security;
 using Birko.Security.AspNetCore;
 using Birko.Security.Authorization;
@@ -81,12 +83,21 @@ builder.Services.AddSingleton<FederatedSessions>();
 // the services are inert when disabled; the endpoints are only mapped when Enabled (see below).
 builder.Services.Configure<GitHubFederationConfiguration>(
     builder.Configuration.GetSection("Authentication:GitHub"));
-builder.Services.AddSingleton<OAuthStateStore>();
-builder.Services.AddHttpClient<IGitHubUserInfoClient, GitHubUserInfoClient>();
-builder.Services.AddHttpClient<IGitHubTokenExchanger, GitHubTokenExchanger>();
+// Birko's sign-in pieces (TASK-111): states bound to the starting browser and spent once, five minutes; the code
+// exchanger and the user client over one named HttpClient (GitHub refuses a request without a User-Agent).
+builder.Services.AddHttpClient("github", http => http.DefaultRequestHeaders.UserAgent.ParseAdd("DraCode-KoboldLair"));
+builder.Services.AddSingleton<IOAuthStateStore>(sp => new InMemoryOAuthStateStore(
+    new OAuthStateStoreOptions { Lifetime = GitHubAuthEndpoints.SignInLifetime },
+    sp.GetService<TimeProvider>() ?? TimeProvider.System));
+builder.Services.AddTransient<IGitHubUserClient>(sp =>
+    new GitHubUserClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("github"), "DraCode-KoboldLair"));
+builder.Services.AddTransient<IOAuthCodeExchanger>(sp => new OAuthCodeExchanger(
+    GitHubAuthEndpoints.WebFlowSettings(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<GitHubFederationConfiguration>>().Value),
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("github")));
 builder.Services.AddScoped<GitHubFederationService>();
 
-// Daemon loopback bypass options (TASK-032). Bound from Authentication:Daemon; off by default.
+// Daemon loopback bypass switch (TASK-032). Bound from Authentication:Daemon; off by default. Birko's middleware
+// applies it (TASK-111, below).
 builder.Services.Configure<DaemonAuthOptions>(
     builder.Configuration.GetSection("Authentication:Daemon"));
 
@@ -1056,34 +1067,18 @@ if (jwtRuntimeEnabled)
             "Authentication:Jwt:Secret is not set; tokens are signed with the public development secret. " +
             "Set KOBOLDLAIR_JWT_SECRET before exposing this server.");
 
-    // Daemon loopback bypass: when configured AND every bind is loopback, trust the OS user and run
-    // requests as a synthetic principal with the "*" permission so both RequireAuthorization and
-    // PermissionEndpointFilter pass. Any non-loopback bind enforces JWT.
+    // Daemon loopback bypass (TASK-111, Birko TASK-522): with Authentication:Daemon:LoopbackBypass on, a request with
+    // no token runs as a "*"-permission principal while every address Kestrel bound is loopback, decided per request
+    // from the bound addresses. Copied onto Birko's option here, where the runtime configuration (a test host's too)
+    // has been read; the host refuses to start with it on and the middleware missing.
     var daemonOpts = app.Services
         .GetRequiredService<Microsoft.Extensions.Options.IOptions<DaemonAuthOptions>>().Value;
-    var bindUrls = app.Urls.Count > 0
-        ? app.Urls.AsEnumerable()
-        : (app.Configuration["urls"] ?? app.Configuration["ASPNETCORE_URLS"] ?? string.Empty)
-            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    if (DaemonLoopback.ShouldBypass(daemonOpts.LoopbackBypass, bindUrls))
-    {
+    app.Services.GetRequiredService<BirkoSecurityOptions>().LoopbackBypass = daemonOpts.LoopbackBypass;
+    if (daemonOpts.LoopbackBypass)
         app.Logger.LogWarning(
-            "⚠ Daemon loopback bypass ACTIVE — JWT validation is skipped (all binds are loopback). " +
-            "Never enable LoopbackBypass on a non-loopback bind.");
-        app.Use(async (ctx, next) =>
-        {
-            if (ctx.User?.Identity?.IsAuthenticated != true)
-            {
-                ctx.User = new ClaimsPrincipal(new ClaimsIdentity(
-                    [
-                        new Claim("scope", "*"),
-                        new Claim(ClaimTypes.NameIdentifier, Guid.Empty.ToString())
-                    ],
-                    authenticationType: "DaemonLoopback"));
-            }
-            await next();
-        });
-    }
+            "⚠ Daemon loopback bypass is ON: requests without a token are let in while every bound address is loopback. " +
+            "Never enable it behind a reverse proxy on this machine.");
+    app.UseBirkoLoopbackBypass();
 
     app.UseAuthorization();
 }

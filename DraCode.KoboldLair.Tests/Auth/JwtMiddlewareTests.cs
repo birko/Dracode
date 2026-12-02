@@ -15,42 +15,9 @@ using Microsoft.Extensions.Hosting;
 namespace DraCode.KoboldLair.Tests.Auth;
 
 /// <summary>
-/// Pure-logic coverage for the daemon loopback bypass decision (TASK-032) — no host required.
-/// </summary>
-public class DaemonLoopbackTests
-{
-    [Fact]
-    public void Disabled_flag_never_bypasses()
-    {
-        DaemonLoopback.ShouldBypass(false, ["http://127.0.0.1:5000"]).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Enabled_with_all_loopback_binds_bypasses()
-    {
-        DaemonLoopback.ShouldBypass(true, ["http://127.0.0.1:5000", "http://localhost:5001", "http://[::1]:5002"])
-            .Should().BeTrue();
-    }
-
-    [Fact]
-    public void Enabled_but_any_non_loopback_bind_enforces()
-    {
-        DaemonLoopback.ShouldBypass(true, ["http://127.0.0.1:5000", "http://0.0.0.0:8080"]).Should().BeFalse();
-        DaemonLoopback.ShouldBypass(true, ["http://192.168.1.10:5000"]).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Enabled_but_unknown_binds_fail_safe_to_enforce()
-    {
-        DaemonLoopback.ShouldBypass(true, null).Should().BeFalse();
-        DaemonLoopback.ShouldBypass(true, []).Should().BeFalse();
-    }
-}
-
-/// <summary>
 /// End-to-end coverage for the JWT validation middleware (TASK-032): 401 without a token, 200 with
-/// a valid token, the <c>?token=</c> query path, the permission filter, and the daemon loopback
-/// bypass. Boots the real server via <see cref="WebApplicationFactory{T}"/> with a JSON backend and
+/// a valid token, the <c>?token=</c> query path, the permission filter. The daemon
+/// loopback bypass is in LoopbackBypassKestrelTests. Boots the real server via <see cref="WebApplicationFactory{T}"/> with a JSON backend and
 /// background services removed to keep the host light.
 /// </summary>
 public class JwtMiddlewareTests
@@ -58,9 +25,7 @@ public class JwtMiddlewareTests
     private const string Secret = "test-secret-key-at-least-32-characters-long-xyz";
     private static readonly Guid AdminId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
-    private static WebApplicationFactory<Program> CreateFactory(
-        bool loopbackBypass = false,
-        string? bindUrls = null)
+    private static WebApplicationFactory<Program> CreateFactory()
     {
         var projectsPath = Path.Combine(Path.GetTempPath(), "kl-jwt-tests", Guid.NewGuid().ToString("N"));
 
@@ -70,12 +35,9 @@ public class JwtMiddlewareTests
             ["Authentication:Jwt:Secret"] = Secret,
             ["Authentication:Jwt:Issuer"] = "KoboldLair",
             ["Authentication:Jwt:Audience"] = "KoboldLair",
-            ["Authentication:Daemon:LoopbackBypass"] = loopbackBypass ? "true" : "false",
             // JSON-file backend avoids SQLite migration + SQL repos for a light test host.
             ["KoboldLair:ProjectsPath"] = projectsPath,
         };
-        if (bindUrls is not null)
-            config["urls"] = bindUrls;
 
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -187,17 +149,5 @@ public class JwtMiddlewareTests
         (await client.PostAsJsonAsync("/auth/logout", new { refreshToken = body.RefreshToken })).EnsureSuccessStatusCode();
         (await client.PostAsJsonAsync("/auth/refresh", new { refreshToken = body.RefreshToken })).StatusCode
             .Should().Be(HttpStatusCode.Unauthorized, "logout ends the session");
-    }
-
-    [Fact]
-    public async Task Loopback_daemon_bypass_allows_no_token()
-    {
-        using var factory = CreateFactory(loopbackBypass: true, bindUrls: "http://127.0.0.1:5000");
-        var client = factory.CreateClient();
-
-        // No token at all — the synthetic loopback principal carries the "*" permission.
-        var response = await client.GetAsync("/api/v1/whoami");
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

@@ -1,6 +1,6 @@
 # Tasks — DraCode
 
-_Generated 2026-12-01 21:57. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-02 07:59. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
@@ -11,7 +11,7 @@ _Generated 2026-12-01 21:57. Run `/tasks triage` to refresh. **Do not hand-edit*
 | in-progress  | 7                  | 6                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 20 (20 also counted in their own state) |
-| done         | 2                  | 22                 | 181                 |
+| done         | 2                  | 22                 | 182                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
 `todo` by priority: 9× P1 · 35× P2 · 11× P3.
@@ -85,7 +85,7 @@ _None_
     - [x] [TASK-035](EPIC-012-backend-consolidation/STORY-017-oauth-identity/TASK-035-service-account-registration.md) Service-account client registration · FEATURE-019
     - [x] [TASK-036](EPIC-012-backend-consolidation/STORY-017-oauth-identity/TASK-036-deprecate-legacy-auth.md) Deprecate and remove legacy auth · FEATURE-019
   - STORY-018 Daemon mode for KoboldLair.Server — planned (0/3 done)
-    - [ ] [TASK-047](EPIC-012-backend-consolidation/STORY-018-daemon-mode/TASK-047-daemon-lifecycle.md) Daemon lifecycle flags ⏳ waits on TASK-111 · FEATURE-020
+    - [ ] [TASK-047](EPIC-012-backend-consolidation/STORY-018-daemon-mode/TASK-047-daemon-lifecycle.md) Daemon lifecycle flags · FEATURE-020
     - [ ] [TASK-048](EPIC-012-backend-consolidation/STORY-018-daemon-mode/TASK-048-dynamic-port-state-file.md) Dynamic port + daemon.json state + absolute ProjectsPath ⏳ waits on TASK-047 ⚠ blocked: waiting on TASK-047 · FEATURE-020
     - [ ] [TASK-049](EPIC-012-backend-consolidation/STORY-018-daemon-mode/TASK-049-discovery-helper-bypass.md) Client discovery helper + loopback auth-bypass ⏳ waits on TASK-048 ⚠ blocked: waiting on TASK-048 · FEATURE-020
   - (epic level) — 2/2 done
@@ -185,28 +185,29 @@ _None_
     - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor · FEATURE-033
   - STORY-031 Cross-step coherence re-plan check — planned (0/1 done)
     - [ ] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed · FEATURE-034
-- **EPIC-016 Database-backed agent working state** — in-progress (7/7 tasks done)
+- **EPIC-016 Database-backed agent working state** — in-progress (7/8 tasks done)
   - STORY-032 Migrate remaining file-based working artifacts to the database — done (2/2 done)
     - [x] [TASK-094](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-094-remove-project-configs-json.md) Remove project-configs.json — the database is the only store for per-project agent settings
     - [x] [TASK-096](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-096-remove-dead-project-config-client.md) Remove the dead project-config-client.js (calls /api/project-configs routes nothing serves)
   - STORY-033 Persist structured decision & reasoning records — planned (0/0 done)
   - STORY-034 Codify and enforce the deliverable-vs-working-state boundary — planned (0/0 done)
-  - (epic level) — 5/5 done
+  - (epic level) — 5/6 done
     - [x] [TASK-200](EPIC-016-db-backed-agent-state/TASK-200-stores-work-on-any-database.md) Stores work on any database (1/4): one database setting, every repository built from Birko's store factory
     - [x] [TASK-227](EPIC-016-db-backed-agent-state/TASK-227-drop-the-json-backend-and-the-null-stores.md) Stores work on any database (2/4): drop the JSON backend and the `null!` stores
     - [x] [TASK-228](EPIC-016-db-backed-agent-state/TASK-228-oauth-service-keys-and-events-on-the-store-factory.md) Stores work on any database (3/4): OAuth stores, service keys and the event store on the store factory
     - [x] [TASK-229](EPIC-016-db-backed-agent-state/TASK-229-live-tests-on-postgresql-and-mongodb.md) Stores work on any database (4/4): live tests on PostgreSQL and MongoDB, and the human test
     - [x] [TASK-230](EPIC-016-db-backed-agent-state/TASK-230-oauth-stores-on-the-store-factory.md) The OAuth stores and client names on the store factory
+    - [ ] [TASK-247](EPIC-016-db-backed-agent-state/TASK-247-mongodb-collection-names-match-sql-tables.md) MongoDB collection names match the SQL table names
 - **EPIC-017 Generalized agent consensus** — planned (0/0 tasks done)
   - STORY-035 Reusable ConsensusService abstraction — planned (0/0 done)
   - STORY-036 Diverse-panel consensus (heterogeneous agents) — planned (0/0 done)
   - STORY-037 Retrofit EPIC-010 voting integrations onto the shared mechanism — planned (0/0 done)
-- **EPIC-018 Adopt Birko framework upstreams** — in-progress (18/30 tasks done)
-  - STORY-038 Adopt the Birko security / OAuth upstreams — in-progress (2/4 done)
+- **EPIC-018 Adopt Birko framework upstreams** — in-progress (19/30 tasks done)
+  - STORY-038 Adopt the Birko security / OAuth upstreams — in-progress (3/4 done)
     - [x] [TASK-108](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-108-move-github-refresh-onto-birko-oauth-server.md) GitHub sign-in sessions are lost on every server restart — move refresh onto the Birko OAuth server · FEATURE-019
     - [x] [TASK-109](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-109-use-birko-oauth-server-stores.md) Use the framework OAuth server stores; delete SqliteOAuthStores and InMemoryOAuthStores · FEATURE-019
     - [ ] [TASK-110](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-110-use-birko-oauth-endpoint-mapping.md) Use the framework OAuth endpoint mapping and client-credentials hook; delete OAuthEndpoints and ServiceAccountTokenIssuer · FEATURE-019
-    - [ ] [TASK-111](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-111-use-birko-web-sign-in-and-loopback-helpers.md) Use the framework GitHub web sign-in helpers and loopback bypass; delete the local copies · FEATURE-019
+    - [x] [TASK-111](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-111-use-birko-web-sign-in-and-loopback-helpers.md) Use the framework GitHub web sign-in helpers and loopback bypass; delete the local copies · FEATURE-019
   - STORY-039 Adopt Birko.Web upstreams in the web client — in-progress (3/4 done)
     - [x] [TASK-112](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-112-fix-toasts-and-settings-tabs.md) Toasts show nothing and the settings tabs never render — both use Birko.Web components wrongly · FEATURE-026
     - [x] [TASK-113](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-113-use-birko-router-and-module-routes.md) Use the Birko.Web router with module routes and an auth guard; drop the hand-rolled router · FEATURE-026

@@ -1,3 +1,5 @@
+using Birko.Communication.OAuth;
+using Birko.Communication.OAuth.Providers;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Models.Users;
 using Microsoft.Extensions.Options;
@@ -17,7 +19,7 @@ public sealed class FederationDeniedException(string message) : Exception(messag
 /// (<see cref="FederatedSessions"/>, TASK-108) so its refresh token survives a restart.
 /// </summary>
 public sealed class GitHubFederationService(
-    IGitHubUserInfoClient userInfo,
+    IGitHubUserClient userInfo,
     FederatedSessions sessions,
     IOptions<GitHubFederationConfiguration> gitHubConfig,
     IUserRepository? userRepository = null)
@@ -38,6 +40,7 @@ public sealed class GitHubFederationService(
                 $"GitHub user {gh.Login} (id {gh.Id}) is not permitted to sign in.");
 
         var sub = $"github:{gh.Id}";
+        var email = gh.Email ?? await PrimaryEmailAsync(gitHubAccessToken, ct).ConfigureAwait(false);
 
         // Created-on-first-login, reused-after (AC #3). Null off-SQLite — ownership still keys on `sub`.
         if (userRepository != null)
@@ -47,13 +50,23 @@ public sealed class GitHubFederationService(
             {
                 Sub = sub,
                 DisplayName = gh.Name ?? gh.Login,
-                Email = gh.Email,
+                Email = email,
                 CreatedAt = existing?.CreatedAt ?? DateTime.UtcNow
             }).ConfigureAwait(false);
         }
 
         // The session's scope carries the expanded role permissions, which ClaimsCurrentUser.Permissions +
         // PermissionEndpointFilter enforce per endpoint.
-        return await sessions.IssueAsync(sub, gh.Name ?? gh.Login, _gitHub.DefaultRoles, gh.Email, ct).ConfigureAwait(false);
+        return await sessions.IssueAsync(sub, gh.Name ?? gh.Login, _gitHub.DefaultRoles, email, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The verified primary email, for the usual account that keeps its public email private. A token without the
+    /// <c>user:email</c> scope (an app configured with an older scope) is refused by GitHub: the sign-in goes on without one.
+    /// </summary>
+    private async Task<string?> PrimaryEmailAsync(string accessToken, CancellationToken ct)
+    {
+        try { return await userInfo.GetPrimaryEmailAsync(accessToken, ct).ConfigureAwait(false); }
+        catch (OAuthException) { return null; }
     }
 }
