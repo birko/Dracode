@@ -560,6 +560,17 @@ LLAMACPP_BASE_URL=http://localhost:8080
 ASPNETCORE_ENVIRONMENT=Development|Production
 ```
 
+### Sign-in pieces (TASK-111)
+
+- **GitHub web sign-in** uses Birko's `IOAuthStateStore`, `IOAuthCodeExchanger` and `IGitHubUserClient`. The allowlist and
+  user provisioning stay in `GitHubFederationService`.
+- **State.** A sign-in's state is tied to the browser that started it, through the `kl_github_signin` cookie (HttpOnly,
+  Lax, path `/auth/github`), and lives five minutes.
+- **Scope.** The default scope is `read:user user:email`. A private public email falls back to the verified primary one.
+- **Daemon loopback bypass.** Switched by `Authentication:Daemon:LoopbackBypass` and applied by Birko's
+  `UseBirkoLoopbackBypass`. It decides per request from the addresses Kestrel actually bound, so a bind to every
+  interface enforces the token, whatever `urls` says. Never enable it behind a reverse proxy on the same machine.
+
 ### WebSocket Endpoints
 
 - `/wyvern` - Wyvern task delegation endpoint
@@ -1080,8 +1091,8 @@ Per-project access control for directories outside workspace:
 - Kobolds inherit project's allowed paths during execution
 - What may be granted (TASK-122, `SqlProjectRepository.ResolveExternalPath`): a fully qualified path, stored resolved,
   never a filesystem root; a refusal is reported by the tool
-- Birko's `PathHelper.IsPathSafe` checks every file operation against the workspace and the allowed paths (full paths;
-  it does not follow symlinks yet, raised with Birko)
+- Birko's `PathHelper.IsPathSafe` checks every file operation against the workspace and the allowed paths (full paths,
+  following symlinks since Birko TASK-1038/1039)
 - `run_command` is not path-checked: a shell command can reach anything the server process can (TASK-245)
 
 ## Important Patterns

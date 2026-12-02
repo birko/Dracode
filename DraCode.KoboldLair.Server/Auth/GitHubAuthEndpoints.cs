@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Birko.Communication.OAuth;
 using Birko.Communication.OAuth.Providers;
 using Microsoft.Extensions.Options;
@@ -9,15 +10,20 @@ namespace DraCode.KoboldLair.Server.Auth;
 /// browser to GitHub; <c>/auth/github/callback</c> validates the CSRF <c>state</c>, exchanges the
 /// code, federates to a DraCode token, and hands it to the SPA via the URL fragment. Mapped only
 /// when <c>Authentication:GitHub:Enabled</c> is true (and JWT is enabled — see Program.cs).
+/// The state store, the code exchanger and the user client are Birko's (TASK-111).
 /// </summary>
 public static class GitHubAuthEndpoints
 {
     /// <summary>
-    /// GitHub's authorization-code endpoint. Kept local rather than added to the framework's
-    /// device-flow-only <see cref="GitHubOAuthProvider"/> (FEATURE-019: local for this task;
-    /// follow-up to upstream a web-flow helper).
+    /// The cookie that ties a sign-in's <c>state</c> to the browser that started it, so a callback URL sent to someone
+    /// else cannot sign them in as the sender (login CSRF).
     /// </summary>
-    public const string AuthorizationEndpoint = "https://github.com/login/oauth/authorize";
+    public const string BindingCookie = "kl_github_signin";
+
+    /// <summary>How long a started sign-in may take, and how long its state and cookie live.</summary>
+    public static readonly TimeSpan SignInLifetime = TimeSpan.FromMinutes(5);
+
+    private const string CookiePath = "/auth/github";
 
     public static void MapGitHubAuthEndpoints(this WebApplication app)
     {
@@ -25,40 +31,48 @@ public static class GitHubAuthEndpoints
         app.MapGet("/auth/github/callback", HandleCallback);
     }
 
-    private static IResult HandleLogin(
+    /// <summary>The web-flow settings for GitHub from the configuration.</summary>
+    public static OAuthSettings WebFlowSettings(GitHubFederationConfiguration cfg) =>
+        GitHubOAuthProvider.CreateWebFlowSettings(cfg.ResolveClientId(), cfg.ResolveClientSecret(), cfg.RedirectUri, cfg.Scope);
+
+    private static async Task<IResult> HandleLogin(
+        HttpContext ctx,
         IOptions<GitHubFederationConfiguration> config,
-        OAuthStateStore stateStore)
+        IOAuthStateStore stateStore)
     {
-        var cfg = config.Value;
-        var state = stateStore.Issue();
+        var binding = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var state = await stateStore.CreateAsync(binding, ct: ctx.RequestAborted).ConfigureAwait(false);
 
-        var settings = new OAuthSettings
+        // Lax: GitHub's redirect back is a top-level GET, which a Lax cookie goes along with.
+        ctx.Response.Cookies.Append(BindingCookie, binding, new CookieOptions
         {
-            GrantType = OAuthGrantType.AuthorizationCode,
-            ClientId = cfg.ResolveClientId(),
-            AuthorizationEndpoint = AuthorizationEndpoint,
-            TokenEndpoint = GitHubOAuthProvider.TokenEndpoint,
-            RedirectUri = cfg.RedirectUri,
-            Scope = cfg.Scope
-        };
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = ctx.Request.IsHttps,
+            Path = CookiePath,
+            MaxAge = SignInLifetime,
+        });
 
-        var authUrl = new OAuthClient(settings).BuildAuthorizationUrl(state);
+        var authUrl = new OAuthClient(WebFlowSettings(config.Value)).BuildAuthorizationUrl(state);
         return Results.Redirect(authUrl);
     }
 
     private static async Task<IResult> HandleCallback(
         HttpContext ctx,
         IOptions<GitHubFederationConfiguration> config,
-        OAuthStateStore stateStore,
-        IGitHubTokenExchanger exchanger,
+        IOAuthStateStore stateStore,
+        IOAuthCodeExchanger exchanger,
         GitHubFederationService federation)
     {
         var query = ctx.Request.Query;
         var code = query["code"].ToString();
         var state = query["state"].ToString();
+        var binding = ctx.Request.Cookies[BindingCookie];
+        ctx.Response.Cookies.Delete(BindingCookie, new CookieOptions { Path = CookiePath });
 
-        // CSRF guard: state must be one we issued, unexpired, single-use. Never reflect it back.
-        if (!stateStore.TryConsume(state))
+        // CSRF guard: a state we issued, unexpired, single-use, presented by the browser it was issued to. Never reflected.
+        if (string.IsNullOrEmpty(binding)
+            || await stateStore.TryConsumeAsync(state, binding, ctx.RequestAborted).ConfigureAwait(false) is null)
             return Results.BadRequest(new { error = "invalid_state" });
 
         if (string.IsNullOrEmpty(code))
@@ -67,9 +81,9 @@ public static class GitHubAuthEndpoints
         string gitHubToken;
         try
         {
-            gitHubToken = await exchanger.ExchangeAsync(code, ctx.RequestAborted).ConfigureAwait(false);
+            gitHubToken = (await exchanger.ExchangeAsync(code, ct: ctx.RequestAborted).ConfigureAwait(false)).AccessToken;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is OAuthException or HttpRequestException)
         {
             return Results.BadRequest(new { error = "code_exchange_failed", detail = ex.Message });
         }

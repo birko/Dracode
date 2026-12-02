@@ -33,9 +33,10 @@ public class GitHubFederationConfiguration
     public string RedirectUri { get; set; } = string.Empty;
 
     /// <summary>
-    /// OAuth scope requested from GitHub. "read:user" is sufficient to read the stable numeric id.
+    /// OAuth scope requested from GitHub: "read:user" reads the stable numeric id, "user:email" the verified primary
+    /// email, used when the profile's public email is not set (TASK-111).
     /// </summary>
-    public string Scope { get; set; } = "read:user";
+    public string Scope { get; set; } = "read:user user:email";
 
     /// <summary>
     /// Roles granted to a freshly federated human. Expanded to the JWT scope/permission claim via
