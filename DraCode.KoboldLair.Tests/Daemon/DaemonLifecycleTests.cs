@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Discovery;
 using Microsoft.Extensions.Configuration;
 using System.Diagnostics;
 using DraCode.KoboldLair.Server.Daemon;

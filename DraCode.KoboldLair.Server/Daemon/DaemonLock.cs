@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Discovery;
 namespace DraCode.KoboldLair.Server.Daemon;
 
 /// <summary>

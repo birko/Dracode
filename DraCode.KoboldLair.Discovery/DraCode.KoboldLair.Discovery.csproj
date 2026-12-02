@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Finding, starting and connecting to a user's local KoboldLair daemon (TASK-049, FEATURE-020), and daemon.json's
+       format, shared by the server and its clients (the CLI, the Discord bot). No other dependencies on purpose. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Clients may be trimmed, AOT-compiled or .NET 10 file-based programs, where reflection-based JSON is off: the
+         analyzers make any such use a build error here (TASK-049 found daemon.json unreadable in a file-based client). -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL3050</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

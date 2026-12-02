@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Discovery;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -21,7 +22,7 @@ public static class DaemonCli
     public static Task<int> RunAsync(DaemonVerb verb, string[] args, TextWriter output) => verb switch
     {
         DaemonVerb.Spawn => SpawnAsync(DaemonPaths.Resolve(), args, ContentRootOf(args), output),
-        DaemonVerb.Stop => StopAsync(DaemonPaths.Resolve(), output),
+        DaemonVerb.Stop => StopAsync(DaemonPaths.Resolve(), output, force: args.Contains("--force")),
         DaemonVerb.Status => StatusAsync(DaemonPaths.Resolve(), output),
         _ => throw new ArgumentOutOfRangeException(nameof(verb)),
     };
@@ -84,7 +85,11 @@ public static class DaemonCli
         return 1;
     }
 
-    public static async Task<int> StopAsync(DaemonPaths paths, TextWriter output)
+    /// <summary>
+    /// Stops the daemon gracefully; with <paramref name="force"/> (<c>--stop --force</c>, the recovery for a daemon that
+    /// does not answer) kills it at once. A stale state file is removed either way.
+    /// </summary>
+    public static async Task<int> StopAsync(DaemonPaths paths, TextWriter output, bool force = false)
     {
         var status = DaemonState.Inspect(paths);
         switch (status.Kind)
@@ -100,6 +105,14 @@ public static class DaemonCli
 
         var state = status.State!;
         using var process = Process.GetProcessById(state.Pid);
+        if (force)
+        {
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            await process.WaitForExitAsync();
+            DaemonState.Remove(paths);
+            await output.WriteLineAsync($"KoboldLair daemon (pid {state.Pid}) killed (--force).");
+            return 0;
+        }
         if (!SignalStop(paths, state.Pid))
         {
             await output.WriteLineAsync($"Could not signal the KoboldLair daemon (pid {state.Pid}) to stop.");
@@ -154,7 +167,10 @@ public static class DaemonCli
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-            var response = await http.GetAsync(new Uri(new Uri(Reachable(address)), "/"));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(LocalDaemon.Reachable(address), "/"));
+            if (state.Token != null)
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", state.Token);
+            var response = await http.SendAsync(request);
             return response.IsSuccessStatusCode ? "answered" : $"answered {(int)response.StatusCode}";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException)
@@ -162,11 +178,6 @@ public static class DaemonCli
             return $"did not answer ({ex.Message})";
         }
     }
-
-    /// <summary>A bound wildcard address (every interface) is reached through loopback.</summary>
-    private static string Reachable(string address) => address
-        .Replace("://0.0.0.0", "://127.0.0.1").Replace("://[::]", "://127.0.0.1")
-        .Replace("://+", "://127.0.0.1").Replace("://*", "://127.0.0.1");
 
     /// <summary>
     /// How the detached daemon is started: this server with the same arguments, <c>--daemon</c> replaced by

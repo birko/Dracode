@@ -2,7 +2,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-namespace DraCode.KoboldLair.Server.Daemon;
+namespace DraCode.KoboldLair.Discovery;
 
 /// <summary>
 /// <c>daemon.json</c> carries the daemon's token, so only its owner may read it (TASK-048): mode 0600 on Unix; on

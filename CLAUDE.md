@@ -24,7 +24,7 @@ cd DraCode.KoboldLair.Client && npm run build
 
 ## Project Structure
 
-8 projects in the solution (`DraCode.slnx`):
+9 projects in the solution (`DraCode.slnx`):
 
 | Project | Purpose |
 |---------|---------|
@@ -34,6 +34,7 @@ cd DraCode.KoboldLair.Client && npm run build
 | `DraCode.ServiceDefaults` | Shared Aspire configuration (health checks, resilience) |
 | `DraCode.KoboldLair` | Multi-agent system core library (agents, models, services, orchestrators) |
 | `DraCode.KoboldLair.Server` | WebSocket server hosting for KoboldLair (references `DraCode.KoboldLair`) |
+| `DraCode.KoboldLair.Discovery` | Finding, starting and connecting to the local daemon; `daemon.json`'s format (no other dependencies, AOT-compatible) |
 | `DraCode.KoboldLair.Client` | Multi-agent system web UI (TypeScript / Shadow DOM components) |
 | `DraCode.KoboldLair.Tests` | Test suite for the KoboldLair system |
 
@@ -1035,6 +1036,18 @@ notifications. No lifetime callback blocks or sleeps.
   gracefully (TASK-121): plans saved, task files flushed, then the state file and lock are removed. `--stop` kills the
   daemon only after its shutdown budget plus 15 s.
 - **Process.** The detached server runs with `--daemon-run` (`DaemonHost`). Not meant to be typed.
+- **Who gets in** (TASK-049, `DaemonTokenGate`):
+  - A request carrying the daemon's token (`Authorization: Bearer`, or `?token=` for a socket) runs as its owner with
+    every permission.
+  - Without it, with JWT off, nothing gets in (401). With JWT on, the JWT rules decide.
+  - A daemon ignores `Authentication:Daemon:LoopbackBypass`, which would let in every local user.
+  - `--stop --force` kills a daemon that does not answer.
+- **Clients** use `DraCode.KoboldLair.Discovery` (no other dependencies; `daemon.json`'s format lives there):
+  - `LocalDaemon.TryFindLocalDaemonAsync` returns the running daemon, or null.
+  - `SpawnLocalDaemonAsync` starts one and returns whichever answers; two clients at once land on one daemon.
+  - `ConnectAsync(serverUrl, token, spawn)` uses a named server (`--server`) as it is, else finds or starts the local
+    daemon.
+  - The project is AOT-compatible: no reflection-based JSON.
 
 ### WebSocket Message Cap
 
