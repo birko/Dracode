@@ -34,6 +34,13 @@ project with its status, execution state and progress; the request asks for `sco
 says to start a project with Dragon; signed out it asks to sign in and requests nothing; a failed load says so; at
 375px wide the cards stack in one column with no horizontal scroll. The deleted ribbon views show the not-found view.
 
+`preview.spec.ts` (TASK-143): the workspace's Preview, with `.../preview` stubbed.
+- Publish from the suggested folder: the link opens in a new tab with `noopener`, and what was left out is said.
+- A refused folder says why.
+- Manage: Copy link, Keep after the reminder, Unpublish.
+- A server without previews says so and offers no button.
+- A phone shows the link only.
+
 `workspace.spec.ts` (TASK-150): a project card opens `#/projects/{id}/spec`, the workspace frame with its Spec tab. With
 the project, specification and features stubbed (a regex route: the glob `**/projects**` misses `/projects/{id}/…`):
 the Markdown renders (headings, lists, code) beside the features and their status; the tab has no edit controls and

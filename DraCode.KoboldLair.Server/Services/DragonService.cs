@@ -762,6 +762,12 @@ namespace DraCode.KoboldLair.Server.Services
                     (id, commits) => _projectService.SetLifecycleCommitsAsync(id, commits)),
                 cancelTaskTool: _drakeFactory != null
                     ? new CancelTaskTool(_drakeFactory, _projectService, () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList())
+                    : null,
+                previewTool: _projectService.Previews is { } previews
+                    ? new PreviewTool(
+                        nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
+                        () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
+                        previews)
                     : null);
 
             // Create Dragon coordinator with delegation function

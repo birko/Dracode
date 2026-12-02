@@ -48,6 +48,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         private readonly ViewCostReportTool? _viewCostReportTool;
         private readonly PendingDecisionsTool? _pendingDecisionsTool;
         private readonly LifecycleLayerTool? _lifecycleLayerTool;
+        private readonly PreviewTool? _previewTool;
         private readonly CancelTaskTool? _cancelTaskTool;
         private readonly Func<string, bool, Task<(bool Success, string Message)>>? _resetProject;
 
@@ -89,7 +90,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             ViewCostReportTool? viewCostReportTool = null,
             PendingDecisionsTool? pendingDecisionsTool = null,
             LifecycleLayerTool? lifecycleLayerTool = null,
-            CancelTaskTool? cancelTaskTool = null)
+            CancelTaskTool? cancelTaskTool = null,
+            PreviewTool? previewTool = null)
             : base(provider, options)
         {
             _getProjectConfig = getProjectConfig;
@@ -126,6 +128,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             _pendingDecisionsTool = pendingDecisionsTool;
             _lifecycleLayerTool = lifecycleLayerTool;
             _cancelTaskTool = cancelTaskTool;
+            _previewTool = previewTool;
             RebuildTools();
         }
 
@@ -177,6 +180,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
                 tools.Add(_lifecycleLayerTool);
             if (_cancelTaskTool != null)
                 tools.Add(_cancelTaskTool);
+            if (_previewTool != null)
+                tools.Add(_previewTool);
 
             return tools;
         }

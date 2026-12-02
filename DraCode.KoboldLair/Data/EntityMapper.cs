@@ -50,6 +50,7 @@ namespace DraCode.KoboldLair.Data
                 PendingAreasJson = JsonSerializer.Serialize(project.Tracking.PendingAreas, JsonOptions),
                 AgentsJson = JsonSerializer.Serialize(project.Agents, JsonOptions),
                 SecurityJson = JsonSerializer.Serialize(project.Security, JsonOptions),
+                PreviewJson = project.Preview == null ? null : JsonSerializer.Serialize(project.Preview, JsonOptions),
                 VerificationReport = project.VerificationReport ?? "",
                 VerificationChecksJson = JsonSerializer.Serialize(project.VerificationChecks, JsonOptions),
                 ExternalReferencesJson = JsonSerializer.Serialize(project.ExternalProjectReferences, JsonOptions),
@@ -91,6 +92,7 @@ namespace DraCode.KoboldLair.Data
                 Paths = DeserializeOrDefault(entity.PathsJson, new ProjectPaths()),
                 Agents = DeserializeOrDefault(entity.AgentsJson, new AgentsConfig()),
                 Security = DeserializeOrDefault(entity.SecurityJson, new SecurityConfig()),
+                Preview = string.IsNullOrEmpty(entity.PreviewJson) ? null : DeserializeOrDefault<ProjectPreview>(entity.PreviewJson, null!),
                 VerificationReport = string.IsNullOrEmpty(entity.VerificationReport) ? null : entity.VerificationReport,
                 VerificationChecks = DeserializeOrDefault(entity.VerificationChecksJson, new List<VerificationCheck>()),
                 ExternalProjectReferences = DeserializeOrDefault(entity.ExternalReferencesJson, new List<ExternalProjectReference>()),
@@ -125,6 +127,7 @@ namespace DraCode.KoboldLair.Data
             entity.PendingAreasJson = JsonSerializer.Serialize(project.Tracking.PendingAreas, JsonOptions);
             entity.AgentsJson = JsonSerializer.Serialize(project.Agents, JsonOptions);
             entity.SecurityJson = JsonSerializer.Serialize(project.Security, JsonOptions);
+            entity.PreviewJson = project.Preview == null ? null : JsonSerializer.Serialize(project.Preview, JsonOptions);
             entity.VerificationReport = project.VerificationReport ?? "";
             entity.VerificationChecksJson = JsonSerializer.Serialize(project.VerificationChecks, JsonOptions);
             entity.ExternalReferencesJson = JsonSerializer.Serialize(project.ExternalProjectReferences, JsonOptions);

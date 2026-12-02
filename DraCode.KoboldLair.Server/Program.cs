@@ -641,8 +641,18 @@ builder.Services.AddSingleton<ProjectService>(sp =>
     var config = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value;
     var drakeFactory = sp.GetRequiredService<DrakeFactory>();
     return new ProjectService(repository, wyvernFactory, logger, gitService, config, drakeFactory,
-        sp.GetService<ITaskRepository>(), sp.GetService<SqlPlanRepository>());
+        sp.GetService<ITaskRepository>(), sp.GetService<SqlPlanRepository>())
+    {
+        Previews = sp.GetRequiredService<PreviewService>(),
+    };
 });
+
+// Public previews (TASK-143, FEATURE-026 D23): KoboldLair:Previews { Path, Domain, MaxBytes, MaxFiles, ReminderDays }.
+// Off until Path and Domain are both set; a separate static server serves Path on the preview domain (TASK-248).
+builder.Services.AddSingleton(sp =>
+    sp.GetRequiredService<IConfiguration>().GetSection("KoboldLair:Previews").Get<PreviewOptions>() ?? new PreviewOptions());
+builder.Services.AddSingleton(sp => new PreviewService(sp.GetRequiredService<IProjectRepository>(),
+    sp.GetRequiredService<PreviewOptions>(), sp.GetService<TimeProvider>()));
 
 // Register remaining factories
 // Per-run telemetry stream (TASK-037) — shared foundation for the /kobold WS (TASK-038) and SSE
@@ -880,6 +890,8 @@ builder.Services.AddTransient<FailureRecoveryJob>(sp =>
 // services, each job resolved from its own DI scope; FailureRecoveryJob (registered above) every five minutes
 builder.Services.AddBackgroundJobs();
 builder.Services.AddRecurringJob<FailureRecoveryJob>("failure-recovery", TimeSpan.FromMinutes(5));
+// The preview reminder (TASK-143): every hour, one notification per preview public for 30 days since its last publish
+builder.Services.AddRecurringJob<PreviewReminderJob>("preview-reminders", TimeSpan.FromHours(1));
 
 // Register Birko.EventBus (in-process) and event handlers
 builder.Services.AddEventBus();

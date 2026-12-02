@@ -959,6 +959,25 @@ The web client picks a layout by window width (`services/layout-mode.ts`).
 
 Anything new that is desktop-only should check `layoutMode()` and re-render on `onLayoutModeChange`.
 
+### Public previews (TASK-143, FEATURE-026 D23)
+
+- **What it is:** a project's built static files (a workspace folder holding `index.html`), published at
+  `https://<name>.<preview domain>/` for anyone with the link. Unlisted; the name is the project's slug plus 6 random
+  characters, kept across republishes until Unpublish.
+- **Hand-off:** `PreviewService` copies the folder to `KoboldLair:Previews:Path/<name>/`, through a staging folder
+  swapped in. A separate static server serves it (TASK-248, at the godzilla release); KoboldLair serves none of it and
+  runs no build.
+- **What is copied:** regular files only. Links (symlinks, junctions) and anything whose name starts with a dot are
+  skipped and listed. At most `MaxBytes` (100 MB) and `MaxFiles` (5,000), or nothing.
+- **Off** until `Previews:Path` and `Previews:Domain` are both set: 409 from REST, and the workspace says so.
+- **Who and where:** the owner or an admin, by an explicit Publish:
+  - REST: `GET`/`POST`/`DELETE /api/v1/projects/{id}/preview`, `POST .../preview/keep`;
+  - Warden's `preview` tool;
+  - the workspace header's `kobold-preview-link` (the link only on a phone).
+- **Taking it down:** Unpublish, or deleting the project (`ProjectService.Previews`). There is no expiry:
+  `PreviewReminderJob` (hourly) raises one `preview_reminder` notification 30 days after a publish or Keep.
+- **Stored:** `Project.Preview` (`PreviewJson` column).
+
 ### Workspace layouts (TASK-058)
 
 Each person's own, across all their projects, keyed by their subject (`view_own`):
