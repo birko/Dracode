@@ -28,12 +28,16 @@ public class DaemonEndToEndTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch { }
     }
 
-    private async Task<(int Code, string Output)> ServerAsync(params string[] args)
+    private Task<(int Code, string Output)> ServerAsync(params string[] args) =>
+        ServerInAsync(ServerFolder, new Dictionary<string, string?> { ["ASPNETCORE_URLS"] = "http://127.0.0.1:0" }, args);
+
+    /// <summary>Runs the server from <paramref name="folder"/> with <paramref name="environment"/> on top (null removes a variable).</summary>
+    private async Task<(int Code, string Output)> ServerInAsync(string folder, Dictionary<string, string?> environment, params string[] args)
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows()
             ? "DraCode.KoboldLair.Server.exe" : "DraCode.KoboldLair.Server"))
         {
-            WorkingDirectory = ServerFolder,
+            WorkingDirectory = folder,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -43,7 +47,11 @@ public class DaemonEndToEndTests : IDisposable
         start.Environment["KOBOLDLAIR_HOME"] = Home;
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Testing";
         start.Environment["KoboldLair__ProjectsPath"] = Projects;
-        start.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
+        start.Environment.Remove("ASPNETCORE_URLS");
+        start.Environment.Remove("ASPNETCORE_HTTP_PORTS");
+        start.Environment.Remove("ASPNETCORE_HTTPS_PORTS");
+        foreach (var (name, value) in environment)
+            if (value is null) start.Environment.Remove(name); else start.Environment[name] = value;
 
         using var process = Process.Start(start)!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -84,5 +92,74 @@ public class DaemonEndToEndTests : IDisposable
         File.ReadAllText(paths.LogFile).Should().Contain("Application is shutting down", "it stopped gracefully, logged to its file");
 
         (await ServerAsync("--status")).Code.Should().Be(3);
+    }
+
+    private async Task StopAsync()
+    {
+        var stopped = await ServerAsync("--stop");
+        stopped.Code.Should().Be(0, stopped.Output);
+    }
+
+    [Fact]
+    public async Task With_no_address_configured_the_daemon_takes_a_free_loopback_port_and_records_who_and_what()
+    {
+        var paths = DaemonPaths.At(Home);
+        var started = await ServerInAsync(ServerFolder, [], "--daemon");
+        started.Code.Should().Be(0, started.Output);
+        try
+        {
+            var state = DaemonState.Read(paths)!;
+            state.Port.Should().BeGreaterThan(0);
+            state.Addresses.Should().Equal($"http://127.0.0.1:{state.Port}");
+            using (var http = new HttpClient())
+                (await http.GetAsync($"http://127.0.0.1:{state.Port}/")).IsSuccessStatusCode.Should().BeTrue("the recorded port is the one it listens on");
+
+            state.OwnerUser.Should().Be(Environment.UserName);
+            state.ServerVersion.Should().Be(DaemonState.CurrentServerVersion).And.NotBeNullOrWhiteSpace();
+            state.Token.Should().MatchRegex("^[A-Za-z0-9_-]{43}$", "32 random bytes, base64url");
+            DaemonStateFileSecurity.IsOwnerOnly(paths.StateFile).Should().BeTrue("the token is a secret: only its owner reads daemon.json");
+        }
+        finally { await StopAsync(); }
+
+        // A new start, a new token
+        var again = await ServerInAsync(ServerFolder, [], "--daemon");
+        again.Code.Should().Be(0, again.Output);
+        try { DaemonState.Read(paths)!.Token.Should().NotBeNullOrEmpty(); }
+        finally { await StopAsync(); }
+    }
+
+    [Fact]
+    public async Task A_configured_address_is_kept()
+    {
+        var port = FreePort();
+        var started = await ServerInAsync(ServerFolder, new() { ["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}" }, "--daemon");
+        started.Code.Should().Be(0, started.Output);
+        try { DaemonState.Read(DaemonPaths.At(Home))!.Port.Should().Be(port); }
+        finally { await StopAsync(); }
+    }
+
+    [Fact]
+    public async Task Started_from_another_folder_a_relative_projects_path_lands_in_that_folder_not_in_the_daemons_home()
+    {
+        var spawnFolder = Path.Combine(_root, "elsewhere");
+        Directory.CreateDirectory(spawnFolder);
+        var started = await ServerInAsync(spawnFolder, new() { ["KoboldLair__ProjectsPath"] = "./projects-here" }, "--daemon");
+        started.Code.Should().Be(0, started.Output);
+        try
+        {
+            Directory.EnumerateFiles(Path.Combine(spawnFolder, "projects-here"), "*.db").Should().NotBeEmpty(
+                "the database is created in the configured folder, resolved against where the daemon was started");
+            Directory.Exists(Path.Combine(Home, "projects-here")).Should().BeFalse("not in the daemon's working directory");
+        }
+        finally { await StopAsync(); }
+    }
+
+    private static int FreePort()
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
     }
 }

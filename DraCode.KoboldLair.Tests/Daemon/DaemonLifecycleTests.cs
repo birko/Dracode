@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Diagnostics;
 using DraCode.KoboldLair.Server.Daemon;
 using FluentAssertions;
@@ -116,6 +117,28 @@ public class DaemonLifecycleTests : IDisposable
     public void The_command_line_picks_the_verb(string[] args, DaemonVerb verb)
     {
         DaemonCommandLine.Parse(args).Should().Be(verb);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("urls", "http://0.0.0.0:5000")]
+    [InlineData("http_ports", "8080")]
+    [InlineData("https_ports", "8443")]
+    [InlineData("Kestrel:Endpoints:Http:Url", "http://localhost:5000")]
+    public void A_daemon_listens_on_a_free_loopback_port_unless_an_address_is_configured(string? key, string? value)
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(key is null ? [] : [new(key, value)]).Build();
+
+        DaemonHost.DefaultUrls(config).Should().Be(key is null ? "http://127.0.0.1:0" : null);
+    }
+
+    [Fact]
+    public void The_state_file_is_readable_by_its_owner_only()
+    {
+        DaemonState.Write(Paths, new DaemonState { Pid = 1, StartedAt = DateTime.UtcNow, Token = "secret" });
+
+        DaemonStateFileSecurity.IsOwnerOnly(Paths.StateFile).Should().BeTrue();
     }
 
     private static int DeadPid()
