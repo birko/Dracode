@@ -8,8 +8,6 @@ using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Birko.AI;
 using DraCode.KoboldLair.Models.Agents;
-// Birko.AI.Models has its own ConversationCheckpoint since Birko TASK-535; this service persists DraCode's.
-using ConversationCheckpoint = DraCode.KoboldLair.Models.Agents.ConversationCheckpoint;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using Microsoft.Extensions.Logging;
@@ -693,10 +691,13 @@ namespace DraCode.KoboldLair.Services
             return Path.Combine(GetPlansDirectory(projectId), $"{planFilename}-context.json");
         }
 
+        /// <summary>The most messages a checkpoint keeps.</summary>
+        public const int MaxCheckpointMessages = 50;
+
         /// <summary>
-        /// Saves a conversation checkpoint for a plan. Trims to last 50 messages
-        /// and serializes all content to JsonElement for safe round-tripping.
-        /// Stored separately from plan JSON to keep plan files lean.
+        /// Saves a conversation checkpoint for a plan (TASK-133): trimmed to <see cref="MaxCheckpointMessages"/> by
+        /// Birko's <c>ConversationTrimmer</c> (the first user message kept, a tool call never split from its result) and
+        /// written in Birko's checkpoint format. Stored beside the plan, to keep plan files lean.
         /// </summary>
         public async Task SaveConversationCheckpointAsync(
             KoboldImplementationPlan plan,
@@ -713,26 +714,19 @@ namespace DraCode.KoboldLair.Services
                 var plansDir = GetPlansDirectory(plan.ProjectId);
                 Directory.CreateDirectory(plansDir);
 
-                // Trim to last 50 messages to keep checkpoint manageable
-                const int maxMessages = 50;
-                var trimmedConversation = conversation.Count > maxMessages
-                    ? conversation.Skip(conversation.Count - maxMessages).ToList()
+                var trimmed = conversation.Count > MaxCheckpointMessages
+                    ? ConversationTrimmer.Trim(conversation, MaxCheckpointMessages)
                     : conversation;
 
-                var checkpoint = new ConversationCheckpoint
+                var checkpoint = new TaskConversationCheckpoint
                 {
                     TaskId = plan.TaskId,
                     ProjectId = plan.ProjectId,
                     StepIndex = plan.CurrentStepIndex,
                     BatchSteps = plan.BatchSteps?.ToList(),
                     SavedAt = DateTime.UtcNow,
-                    Messages = trimmedConversation.Select(m => new CheckpointMessage
-                    {
-                        Role = m.Role,
-                        Content = m.Content != null
-                            ? JsonSerializer.SerializeToElement(m.Content, _jsonOptions)
-                            : null
-                    }).ToList()
+                    Conversation = ConversationCheckpoint.Serialize(trimmed),
+                    MessageCount = trimmed.Count,
                 };
 
                 var checkpointPath = GetCheckpointPath(plan.ProjectId, plan.PlanFilename);
@@ -741,7 +735,7 @@ namespace DraCode.KoboldLair.Services
 
                 _logger?.LogDebug(
                     "Saved conversation checkpoint for task {TaskId} at step {StepIndex} ({MessageCount} messages)",
-                    plan.TaskId[..Math.Min(8, plan.TaskId.Length)], plan.CurrentStepIndex, checkpoint.Messages.Count);
+                    plan.TaskId[..Math.Min(8, plan.TaskId.Length)], plan.CurrentStepIndex, checkpoint.MessageCount);
             }
             catch (Exception ex)
             {
@@ -753,7 +747,7 @@ namespace DraCode.KoboldLair.Services
         /// Loads a conversation checkpoint for a plan.
         /// Returns null if no checkpoint exists or if loading fails.
         /// </summary>
-        public async Task<ConversationCheckpoint?> LoadConversationCheckpointAsync(string projectId, string taskId)
+        public async Task<TaskConversationCheckpoint?> LoadConversationCheckpointAsync(string projectId, string taskId)
         {
             try
             {
@@ -771,13 +765,15 @@ namespace DraCode.KoboldLair.Services
                 }
 
                 var json = await File.ReadAllTextAsync(checkpointPath);
-                var checkpoint = JsonSerializer.Deserialize<ConversationCheckpoint>(json, _jsonOptions);
+                var checkpoint = JsonSerializer.Deserialize<TaskConversationCheckpoint>(json, _jsonOptions);
+                if (checkpoint is { Conversation: null, Messages: { } legacy })
+                    checkpoint.MessageCount = legacy.Count;
 
                 if (checkpoint != null)
                 {
                     _logger?.LogDebug(
                         "Loaded conversation checkpoint for task {TaskId} at step {StepIndex} ({MessageCount} messages)",
-                        taskId[..Math.Min(8, taskId.Length)], checkpoint.StepIndex, checkpoint.Messages.Count);
+                        taskId[..Math.Min(8, taskId.Length)], checkpoint.StepIndex, checkpoint.MessageCount);
                 }
 
                 return checkpoint;
@@ -790,15 +786,53 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Restores a conversation from a checkpoint, converting CheckpointMessages back to Messages.
+        /// The checkpoint's conversation as the agent built it (Birko's <c>ConversationCheckpoint.Deserialize</c>), ready
+        /// to resume. A file saved before TASK-133 is converted: each content through <c>ContentFromJson</c>, a tool
+        /// result whose call was trimmed away dropped, and, when what is left does not open with a user turn, a short
+        /// note that the start was trimmed put first (providers refuse a conversation opening with the assistant).
         /// </summary>
-        public static List<Message> RestoreConversation(ConversationCheckpoint checkpoint)
+        public static List<Message> RestoreConversation(TaskConversationCheckpoint checkpoint)
         {
-            return checkpoint.Messages.Select(m => new Message
+            if (checkpoint.Conversation != null)
+                return ConversationCheckpoint.Deserialize(checkpoint.Conversation);
+
+            var converted = (checkpoint.Messages ?? []).Select(m => new Message
             {
                 Role = m.Role,
-                Content = m.Content.HasValue ? (object)m.Content.Value : null
+                Content = m.Content.HasValue ? ConversationCheckpoint.ContentFromJson(m.Content.Value) : null,
             }).ToList();
+            var repaired = WithoutOrphanedToolResults(converted);
+            if (repaired.Count > 0 && repaired[0].Role != "user")
+                repaired.Insert(0, new Message { Role = "user", Content = "(The start of this conversation was trimmed when it was saved.)" });
+            return repaired.Count > MaxCheckpointMessages ? ConversationTrimmer.Trim(repaired, MaxCheckpointMessages) : repaired;
+        }
+
+        // ContentBlock has no JSON names of its own; the wire names are camelCase (type, id, tool_use_id)
+        private static readonly JsonSerializerOptions WireNames = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+        /// <summary>Drops each message made only of tool results whose tool call is not earlier in the conversation.</summary>
+        private static List<Message> WithoutOrphanedToolResults(List<Message> messages)
+        {
+            var calls = new HashSet<string>();
+            var kept = new List<Message>();
+            foreach (var message in messages)
+            {
+                var json = JsonSerializer.SerializeToElement(message.Content, WireNames);
+                var blocks = new List<(string Type, string? Id)>();
+                if (json.ValueKind == JsonValueKind.Array)
+                    foreach (var block in json.EnumerateArray())
+                    {
+                        var type = block.TryGetProperty("type", out var t) ? t.GetString() : null;
+                        if (type == "tool_use" && block.TryGetProperty("id", out var id)) blocks.Add(("tool_use", id.GetString()));
+                        if (type == "tool_result" && block.TryGetProperty("tool_use_id", out var use)) blocks.Add(("tool_result", use.GetString()));
+                    }
+                if (blocks.Count > 0 && blocks.All(b => b.Type == "tool_result") && blocks.Any(b => b.Id == null || !calls.Contains(b.Id)))
+                    continue;
+                foreach (var (type, id) in blocks)
+                    if (type == "tool_use" && id != null) calls.Add(id);
+                kept.Add(message);
+            }
+            return kept;
         }
 
         /// <summary>
