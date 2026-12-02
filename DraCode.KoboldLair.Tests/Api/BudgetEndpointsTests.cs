@@ -81,7 +81,7 @@ public class BudgetEndpointsTests : IDisposable
     }
 
     private static Task AddUsage(WebApplicationFactory<Program> factory, string projectId, double cost, DateTime at) =>
-        factory.Services.GetRequiredService<SqlUsageRepository>().RecordUsageAsync(new UsageRecordEntity
+        factory.Services.GetRequiredService<Birko.AI.Resilience.Stores.IUsageRepository>().RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity
         {
             ProjectId = projectId, Provider = "openai", Model = "gpt-4o", PromptTokens = 10, CompletionTokens = 10, TotalTokens = 20,
             EstimatedCostUsd = cost, RecordedAt = at

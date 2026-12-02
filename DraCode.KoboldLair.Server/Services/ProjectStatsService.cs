@@ -33,10 +33,10 @@ public sealed class ProjectStatsService(
     public async Task<Stats> ForAsync(IReadOnlyList<Project> projects, CancellationToken ct = default)
     {
         var taskStore = services.GetService<ITaskRepository>();
-        var usage = services.GetService<SqlUsageRepository>();
+        var usage = services.GetService<Birko.AI.Resilience.Stores.IUsageRepository>();
 
         var tasks = new List<TaskRecord>();
-        var usageRecords = new List<Data.Entities.UsageRecordEntity>();
+        var usageRecords = new List<Birko.AI.Resilience.Stores.UsageRecordEntity>();
         foreach (var project in projects)
         {
             if (taskStore != null) tasks.AddRange(await taskStore.GetByProjectAsync(project.Id));
@@ -107,13 +107,13 @@ public sealed class ProjectStatsService(
     public async Task<Overview> OverviewAsync(IReadOnlyList<Project> projects, DateTime utcNow, CancellationToken ct = default)
     {
         var taskStore = services.GetService<ITaskRepository>();
-        var usage = services.GetService<SqlUsageRepository>();
+        var usage = services.GetService<Birko.AI.Resilience.Stores.IUsageRepository>();
         var statuses = Enum.GetValues<TaskStatus>();
         Dictionary<string, int> ByStatus(IEnumerable<TaskRecord> tasks) =>
             statuses.ToDictionary(s => s.ToString(), s => tasks.Count(t => t.Status == s));
 
         var tasks = new List<TaskRecord>();
-        var usageRecords = new List<Data.Entities.UsageRecordEntity>();
+        var usageRecords = new List<Birko.AI.Resilience.Stores.UsageRecordEntity>();
         var byProject = new List<ProjectTasks>();
         foreach (var project in projects)
         {

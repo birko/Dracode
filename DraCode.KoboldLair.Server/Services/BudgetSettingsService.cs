@@ -16,7 +16,7 @@ public sealed class BudgetSettingsService
 {
     private readonly BudgetConfiguration _live;
     private readonly SqlBudgetRepository? _store;
-    private readonly SqlUsageRepository? _usage;
+    private readonly Birko.AI.Resilience.Stores.IUsageRepository? _usage;
     private readonly IProjectRepository? _projects;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -26,7 +26,7 @@ public sealed class BudgetSettingsService
         bool Editable, Spend Spend);
     public sealed record Change(double DailyBudgetUsd, double MonthlyBudgetUsd, double ProjectBudgetUsd, double WarningThresholdPercent);
 
-    public BudgetSettingsService(IOptions<KoboldLairConfiguration> config, SqlBudgetRepository? store, SqlUsageRepository? usage,
+    public BudgetSettingsService(IOptions<KoboldLairConfiguration> config, SqlBudgetRepository? store, Birko.AI.Resilience.Stores.IUsageRepository? usage,
         IProjectRepository? projects = null)
     {
         _projects = projects;

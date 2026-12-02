@@ -13,7 +13,7 @@ namespace DraCode.KoboldLair.Tests.Data;
 /// A time stored in UTC comes back as UTC (TASK-235). By Birko's rule a plain DateTime column is a wall clock, read back
 /// Unspecified, and <c>ToUniversalTime</c> then took it for local time and moved it, so usage recorded in the first hours
 /// of a UTC day (east of Greenwich) was counted on the day before. Every DraCode time is a moment, so every one is
-/// declared <see cref="UtcField"/>; the log model's own times are Birko's (TASK-1027).
+/// declared <see cref="UtcFieldAttribute"/>; the log model's own times are Birko's (TASK-1027).
 /// </summary>
 public class StoredTimesStayUtcTests : IDisposable
 {
@@ -28,9 +28,9 @@ public class StoredTimesStayUtcTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch { }
     }
 
-    private static IEnumerable<Type> Entities() => typeof(UsageRecordEntity).Assembly.GetTypes()
+    private static IEnumerable<Type> Entities() => typeof(ProjectEntity).Assembly.GetTypes()
         .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(AbstractModel).IsAssignableFrom(t)
-                    && t.Namespace == typeof(UsageRecordEntity).Namespace);
+                    && t.Namespace == typeof(ProjectEntity).Namespace);
 
     private static IEnumerable<PropertyInfo> Times(Type type) => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
         .Where(p => (p.PropertyType == typeof(DateTime) || p.PropertyType == typeof(DateTime?)) && p.CanWrite
@@ -39,7 +39,7 @@ public class StoredTimesStayUtcTests : IDisposable
     [Fact]
     public void Every_time_a_DraCode_entity_stores_is_declared_a_moment()
     {
-        var plain = Entities().SelectMany(t => Times(t).Where(p => p.GetCustomAttribute<UtcField>() == null).Select(p => $"{t.Name}.{p.Name}")).ToList();
+        var plain = Entities().SelectMany(t => Times(t).Where(p => p.GetCustomAttribute<UtcFieldAttribute>() == null).Select(p => $"{t.Name}.{p.Name}")).ToList();
 
         plain.Should().BeEmpty("a DateTime without [UtcField] is read back as a wall clock and shifted by ToUniversalTime");
     }
@@ -47,9 +47,8 @@ public class StoredTimesStayUtcTests : IDisposable
     [Fact]
     public async Task A_usage_record_at_half_past_midnight_utc_reads_back_on_the_same_utc_day()
     {
-        var usage = new SqlUsageRepository(DataStores.SqLite(Path.Combine(_dir, "koboldlair.db")), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
-        await usage.InitializeAsync();
-        await usage.RecordUsageAsync(new UsageRecordEntity { ProjectId = "p-1", Provider = "openai", Model = "m", TotalTokens = 1, EstimatedCostUsd = 1, RecordedAt = HalfPastMidnight });
+        var usage = await ResilienceStores.UsageAsync(DataStores.SqLite(Path.Combine(_dir, "koboldlair.db")));
+        await usage.RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity { ProjectId = "p-1", Provider = "openai", Model = "m", TotalTokens = 1, EstimatedCostUsd = 1, RecordedAt = HalfPastMidnight });
 
         var read = (await usage.GetProjectRecordsAsync("p-1")).Single();
 

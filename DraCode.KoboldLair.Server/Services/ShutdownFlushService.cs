@@ -16,12 +16,15 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly SharedPlanningContextService _planningContext;
         private readonly ProjectNotificationService _notifications;
         private readonly RunRegistry _runs;
+        private readonly Birko.AI.Resilience.Services.ProviderCircuitBreaker? _circuitBreaker;
         private readonly ILogger<ShutdownFlushService> _logger;
 
         // Taken when the host starts: by the time hosted services stop, a test host has already disposed its provider
         public ShutdownFlushService(DrakeFactory drakeFactory, SharedPlanningContextService planningContext,
-            ProjectNotificationService notifications, RunRegistry runs, ILogger<ShutdownFlushService> logger)
+            ProjectNotificationService notifications, RunRegistry runs, ILogger<ShutdownFlushService> logger,
+            Birko.AI.Resilience.Services.ProviderCircuitBreaker? circuitBreaker = null)
         {
+            _circuitBreaker = circuitBreaker;
             _runs = runs;
             _drakeFactory = drakeFactory;
             _planningContext = planningContext;
@@ -50,6 +53,10 @@ namespace DraCode.KoboldLair.Server.Services
 
                 _logger.LogInformation("Storing run records on shutdown...");
                 await _runs.FlushAsync().WaitAsync(cancellationToken);
+
+                // The breaker writes each change in the background (TASK-128): the last ones land before the process ends
+                if (_circuitBreaker != null)
+                    await _circuitBreaker.FlushPersistenceAsync().WaitAsync(cancellationToken);
 
                 _logger.LogInformation("Graceful shutdown complete");
             }

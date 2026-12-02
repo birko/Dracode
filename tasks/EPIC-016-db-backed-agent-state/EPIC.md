@@ -21,8 +21,8 @@ This continues the Birko.Data.SQL (PostgreSQL) migration already underway. Today
 |---|---|
 | Plans (`SqlPlanRepository`) | `wyrm-recommendation.json` |
 | Dragon history (`SqlHistoryRepository`) | `analysis.json` / `analysis.md` |
-| Circuit-breaker state (`CircuitBreakerEntity`) | `planning-context.json` |
-| Cost/usage (`SqlUsageRepository`) | `notifications.json` |
+| Circuit-breaker state (Birko's `StoreCircuitBreakerStore`, `AiCircuitBreakerStates`; corrected by TASK-128: until then it was in memory only) | `planning-context.json` |
+| Cost/usage (Birko's `StoreUsageRepository`, `AiUsageRecords`, TASK-128) | `notifications.json` |
 | Tasks (`TaskEntity`, with `.md` as a view) | `kobold-plans/*.md` (human-readable copies) |
 
 The genuinely **new** part: **decisions and reasoning are not durably persisted as structured records anywhere**. They live in transient LLM turns and ephemeral `reflect` outputs. Persisting them as structured rows is what unlocks audit, cross-project learning (see `SharedPlanningContextService`), and — crucially — feeds the consensus/voting checks tracked in EPIC-010 and EPIC-011 (a verdict reads stored reasoning and writes back a new reasoning record).
