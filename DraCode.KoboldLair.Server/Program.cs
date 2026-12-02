@@ -3,6 +3,7 @@ using Birko.Communication.WebSocket.Middleware;
 using Birko.Communication.OAuth;
 using Birko.Communication.OAuth.Providers;
 using Birko.Security;
+using DraCode.KoboldLair.Server.Daemon;
 using Birko.Security.AspNetCore;
 using Birko.Security.Authorization;
 using Birko.Security.Jwt;
@@ -47,12 +48,43 @@ using DraCode.KoboldLair.Services.EventSourcing;
 using DraCode.KoboldLair.Messages;
 using DraCode.KoboldLair.MessageQueue;
 
+// Daemon mode (TASK-047): --daemon starts a detached server and returns once it is up, --stop and --status talk to it;
+// none of the three starts a server here. The detached server itself runs with DaemonCommandLine.RunFlag and must
+// hold the per-user lock first (exit code 2 when another daemon has it).
+var daemonVerb = DaemonCommandLine.Parse(args);
+if (daemonVerb is DaemonVerb.Spawn or DaemonVerb.Stop or DaemonVerb.Status)
+{
+    Environment.ExitCode = await DaemonCli.RunAsync(daemonVerb, args, Console.Out);
+    return;
+}
+DaemonPaths? daemonPaths = null;
+DaemonLock? daemonLock = null;
+if (daemonVerb == DaemonVerb.Run)
+{
+    daemonPaths = DaemonPaths.Resolve();
+    daemonLock = DaemonLock.TryAcquire(daemonPaths);
+    if (daemonLock == null)
+    {
+        Environment.ExitCode = 2;
+        return;
+    }
+    args = args.Where(a => a != DaemonCommandLine.RunFlag).ToArray();
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Load local configuration (not committed to git). It belongs to the developer's machine, so the Testing environment
 // never reads it — tests must behave the same on every machine (TASK-104).
 if (!builder.Environment.IsEnvironment("Testing"))
     builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
+
+if (daemonPaths != null)
+    DaemonHost.Configure(builder, daemonPaths, daemonLock!);
+
+// user-settings.json sits beside the settings: the daemon's working directory is its home, not its content root
+var userSettingsPath = daemonPaths != null
+    ? Path.Combine(builder.Environment.ContentRootPath, "user-settings.json")
+    : "./user-settings.json";
 
 // Add services
 builder.AddServiceDefaults();
@@ -267,10 +299,10 @@ builder.Services.AddSingleton<ProviderConfigurationService>(sp =>
     var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>();
     var masterKey = ResolveProviderMasterKey(sp.GetRequiredService<IConfiguration>());
     if (string.IsNullOrWhiteSpace(masterKey))
-        return new ProviderConfigurationService(logger, options); // legacy: appsettings + user-settings + env
+        return new ProviderConfigurationService(logger, options, userSettingsPath); // legacy: appsettings + user-settings + env
 
     var svc = new ProviderConfigurationService(
-        logger, options, "./user-settings.json",
+        logger, options, userSettingsPath,
         sp.GetRequiredService<SqlProviderConfigRepository>(),
         sp.GetRequiredService<ProviderKeyCipher>());
     svc.InitializeAsync().GetAwaiter().GetResult();
