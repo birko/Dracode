@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Discovery;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -56,6 +57,7 @@ public static class DaemonHost
             builder.WebHost.UseUrls(urls);
 
         builder.Services.AddSingleton(paths);
+        builder.Services.AddSingleton<DaemonToken>();
         builder.Services.AddSingleton(daemonLock);
         builder.Services.AddHostedService<DaemonStateService>();
     }
@@ -65,6 +67,7 @@ public static class DaemonHost
 internal sealed class DaemonStateService(
     DaemonPaths paths,
     DaemonLock daemonLock,
+    DaemonToken token,
     IServer server,
     IHostApplicationLifetime lifetime,
     IOptions<HostOptions> hostOptions,
@@ -94,7 +97,7 @@ internal sealed class DaemonStateService(
                 StartedAt = DateTime.UtcNow,
                 Addresses = addresses,
                 Port = addresses.Select(a => Uri.TryCreate(a, UriKind.Absolute, out var uri) ? uri.Port : 0).FirstOrDefault(),
-                Token = System.Buffers.Text.Base64Url.EncodeToString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
+                Token = token.Value,
                 OwnerUser = Environment.UserName,
                 ServerVersion = DaemonState.CurrentServerVersion,
                 ShutdownTimeoutSeconds = (int)Math.Ceiling(hostOptions.Value.ShutdownTimeout.TotalSeconds),

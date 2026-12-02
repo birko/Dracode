@@ -1,5 +1,5 @@
+using DraCode.KoboldLair.Discovery;
 using System.Diagnostics;
-using System.Text.Json;
 using DraCode.KoboldLair.Server.Daemon;
 using FluentAssertions;
 
@@ -10,61 +10,12 @@ namespace DraCode.KoboldLair.Tests.Daemon;
 /// sees it; a second <c>--daemon</c> is refused by the lock; <c>--stop</c> drains it and removes its state and lock. The
 /// daemon runs in the Testing environment on a free loopback port with a scratch home and projects folder.
 /// </summary>
-public class DaemonEndToEndTests : IDisposable
+public class DaemonEndToEndTests : DaemonProcessTestBase
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "kl-daemon-e2e", Guid.NewGuid().ToString("N"));
-    private string Home => Path.Combine(_root, "home");
-    private string Projects => Path.Combine(_root, "projects");
-
-    /// <summary>The server project's folder, the content root a person running it from there would have.</summary>
-    private static readonly string ServerFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "DraCode.KoboldLair.Server"));
-
-    public void Dispose()
-    {
-        // Never leave a daemon behind, whatever the test did
-        var state = DaemonState.Read(DaemonPaths.At(Home));
-        if (state != null)
-            try { Process.GetProcessById(state.Pid).Kill(entireProcessTree: true); } catch { }
-        try { Directory.Delete(_root, recursive: true); } catch { }
-    }
-
-    private Task<(int Code, string Output)> ServerAsync(params string[] args) =>
-        ServerInAsync(ServerFolder, new Dictionary<string, string?> { ["ASPNETCORE_URLS"] = "http://127.0.0.1:0" }, args);
-
-    /// <summary>Runs the server from <paramref name="folder"/> with <paramref name="environment"/> on top (null removes a variable).</summary>
-    private async Task<(int Code, string Output)> ServerInAsync(string folder, Dictionary<string, string?> environment, params string[] args)
-    {
-        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows()
-            ? "DraCode.KoboldLair.Server.exe" : "DraCode.KoboldLair.Server"))
-        {
-            WorkingDirectory = folder,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        foreach (var a in args) start.ArgumentList.Add(a);
-        start.Environment["KOBOLDLAIR_HOME"] = Home;
-        start.Environment["ASPNETCORE_ENVIRONMENT"] = "Testing";
-        start.Environment["KoboldLair__ProjectsPath"] = Projects;
-        start.Environment.Remove("ASPNETCORE_URLS");
-        start.Environment.Remove("ASPNETCORE_HTTP_PORTS");
-        start.Environment.Remove("ASPNETCORE_HTTPS_PORTS");
-        foreach (var (name, value) in environment)
-            if (value is null) start.Environment.Remove(name); else start.Environment[name] = value;
-
-        using var process = Process.Start(start)!;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-        await process.WaitForExitAsync(timeout.Token);
-        return (process.ExitCode, await stdout + await stderr);
-    }
-
     [Fact]
     public async Task Daemon_starts_detached_reports_status_refuses_a_second_and_stops_cleanly()
     {
-        var paths = DaemonPaths.At(Home);
+        var paths = Paths;
 
         var started = await ServerAsync("--daemon");
         started.Code.Should().Be(0, started.Output);
@@ -94,16 +45,10 @@ public class DaemonEndToEndTests : IDisposable
         (await ServerAsync("--status")).Code.Should().Be(3);
     }
 
-    private async Task StopAsync()
-    {
-        var stopped = await ServerAsync("--stop");
-        stopped.Code.Should().Be(0, stopped.Output);
-    }
-
     [Fact]
     public async Task With_no_address_configured_the_daemon_takes_a_free_loopback_port_and_records_who_and_what()
     {
-        var paths = DaemonPaths.At(Home);
+        var paths = Paths;
         var started = await ServerInAsync(ServerFolder, [], "--daemon");
         started.Code.Should().Be(0, started.Output);
         try
@@ -111,8 +56,8 @@ public class DaemonEndToEndTests : IDisposable
             var state = DaemonState.Read(paths)!;
             state.Port.Should().BeGreaterThan(0);
             state.Addresses.Should().Equal($"http://127.0.0.1:{state.Port}");
-            using (var http = new HttpClient())
-                (await http.GetAsync($"http://127.0.0.1:{state.Port}/")).IsSuccessStatusCode.Should().BeTrue("the recorded port is the one it listens on");
+            using (var http = Client(state))
+                (await http.GetAsync("/")).IsSuccessStatusCode.Should().BeTrue("the recorded port is the one it listens on");
 
             state.OwnerUser.Should().Be(Environment.UserName);
             state.ServerVersion.Should().Be(DaemonState.CurrentServerVersion).And.NotBeNullOrWhiteSpace();
@@ -134,14 +79,14 @@ public class DaemonEndToEndTests : IDisposable
         var port = FreePort();
         var started = await ServerInAsync(ServerFolder, new() { ["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}" }, "--daemon");
         started.Code.Should().Be(0, started.Output);
-        try { DaemonState.Read(DaemonPaths.At(Home))!.Port.Should().Be(port); }
+        try { DaemonState.Read(Paths)!.Port.Should().Be(port); }
         finally { await StopAsync(); }
     }
 
     [Fact]
     public async Task Started_from_another_folder_a_relative_projects_path_lands_in_that_folder_not_in_the_daemons_home()
     {
-        var spawnFolder = Path.Combine(_root, "elsewhere");
+        var spawnFolder = Path.Combine(Root, "elsewhere");
         Directory.CreateDirectory(spawnFolder);
         var started = await ServerInAsync(spawnFolder, new() { ["KoboldLair__ProjectsPath"] = "./projects-here" }, "--daemon");
         started.Code.Should().Be(0, started.Output);
@@ -152,14 +97,5 @@ public class DaemonEndToEndTests : IDisposable
             Directory.Exists(Path.Combine(Home, "projects-here")).Should().BeFalse("not in the daemon's working directory");
         }
         finally { await StopAsync(); }
-    }
-
-    private static int FreePort()
-    {
-        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

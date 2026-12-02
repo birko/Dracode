@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DraCode.KoboldLair\DraCode.KoboldLair.csproj" />
+    <ProjectReference Include="..\DraCode.KoboldLair.Discovery\DraCode.KoboldLair.Discovery.csproj" />
     <ProjectReference Include="..\DraCode.ServiceDefaults\DraCode.ServiceDefaults.csproj" />
   </ItemGroup>
 

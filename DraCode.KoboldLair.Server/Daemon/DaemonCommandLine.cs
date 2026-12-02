@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Discovery;
 namespace DraCode.KoboldLair.Server.Daemon;
 
 public enum DaemonVerb { None, Spawn, Stop, Status, Run }

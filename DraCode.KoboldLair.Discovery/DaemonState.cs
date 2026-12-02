@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 
-namespace DraCode.KoboldLair.Server.Daemon;
+namespace DraCode.KoboldLair.Discovery;
 
 public enum DaemonStatusKind { NotRunning, Running, Stale }
 
@@ -14,12 +14,15 @@ public sealed record DaemonStatus(DaemonStatusKind Kind, DaemonState? State);
 /// </summary>
 public sealed class DaemonState
 {
-    // Relaxed escaping: a local file a person may read, so "1.0.0+abc" stays as written rather than "+"
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    // Source-generated (no reflection), so a trimmed or AOT-compiled client, or a .NET 10 file-based program, reads it
+    // too. Relaxed escaping: a local file a person may read, so "1.0.0+abc" stays as written rather than "+".
+    private static readonly JsonSerializerOptions Json = new(DaemonStateJsonContext.Default.Options)
     {
-        WriteIndented = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    private static System.Text.Json.Serialization.Metadata.JsonTypeInfo<DaemonState> DaemonStateJson =>
+        (System.Text.Json.Serialization.Metadata.JsonTypeInfo<DaemonState>)Json.GetTypeInfo(typeof(DaemonState));
 
     public int Pid { get; set; }
     public DateTime StartedAt { get; set; }
@@ -51,7 +54,7 @@ public sealed class DaemonState
 
     public static DaemonState? Read(DaemonPaths paths)
     {
-        try { return JsonSerializer.Deserialize<DaemonState>(File.ReadAllText(paths.StateFile), Json); }
+        try { return JsonSerializer.Deserialize(File.ReadAllText(paths.StateFile), DaemonStateJson); }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
         catch (JsonException) { return null; }
@@ -65,7 +68,7 @@ public sealed class DaemonState
     {
         paths.EnsureHome();
         var temp = paths.StateFile + ".tmp";
-        DaemonStateFileSecurity.WriteOwnerOnly(temp, JsonSerializer.Serialize(state, Json));
+        DaemonStateFileSecurity.WriteOwnerOnly(temp, JsonSerializer.Serialize(state, DaemonStateJson));
         File.Move(temp, paths.StateFile, overwrite: true);
     }
 
@@ -97,3 +100,7 @@ public sealed class DaemonState
         catch (InvalidOperationException) { return false; } // it exited meanwhile
     }
 }
+
+[System.Text.Json.Serialization.JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web, WriteIndented = true)]
+[System.Text.Json.Serialization.JsonSerializable(typeof(DaemonState))]
+internal sealed partial class DaemonStateJsonContext : System.Text.Json.Serialization.JsonSerializerContext;

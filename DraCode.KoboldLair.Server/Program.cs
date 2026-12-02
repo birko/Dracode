@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Discovery;
 using Birko.AI.Resilience.Services;
 using Birko.Communication.WebSocket.Middleware;
 using Birko.Communication.OAuth;
@@ -1086,6 +1087,9 @@ var jwtRuntimeConfig = app.Services
 var jwtRuntimeEnabled = jwtRuntimeConfig.Enabled;
 
 app.UseAuthentication();
+// The daemon's door (TASK-049): its token, or (with JWT on) the JWT rules; with JWT off nothing else gets in
+if (daemonPaths != null)
+    app.UseMiddleware<DaemonTokenGate>(jwtRuntimeEnabled);
 // Birko TASK-161: AddBirkoSecurity requires the tenant header guard by default, and the host refuses to start
 // without it — with JWT off too, since AddBirkoSecurity is registered unconditionally. It compares an X-Tenant-Id
 // header with the token's tenant claim; DraCode sends neither, so it is inert.
@@ -1105,8 +1109,11 @@ if (jwtRuntimeEnabled)
     // has been read; the host refuses to start with it on and the middleware missing.
     var daemonOpts = app.Services
         .GetRequiredService<Microsoft.Extensions.Options.IOptions<DaemonAuthOptions>>().Value;
-    app.Services.GetRequiredService<BirkoSecurityOptions>().LoopbackBypass = daemonOpts.LoopbackBypass;
-    if (daemonOpts.LoopbackBypass)
+    // A daemon never uses it (TASK-049): it would let in every local user; the daemon's token does that job
+    app.Services.GetRequiredService<BirkoSecurityOptions>().LoopbackBypass = daemonOpts.LoopbackBypass && daemonPaths == null;
+    if (daemonOpts.LoopbackBypass && daemonPaths != null)
+        app.Logger.LogWarning("Authentication:Daemon:LoopbackBypass is ignored by a daemon: it lets in its token's holders only.");
+    else if (daemonOpts.LoopbackBypass)
         app.Logger.LogWarning(
             "⚠ Daemon loopback bypass is ON: requests without a token are let in while every bound address is loopback. " +
             "Never enable it behind a reverse proxy on this machine.");

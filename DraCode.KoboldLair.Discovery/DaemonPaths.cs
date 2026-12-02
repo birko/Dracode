@@ -1,4 +1,4 @@
-namespace DraCode.KoboldLair.Server.Daemon;
+namespace DraCode.KoboldLair.Discovery;
 
 /// <summary>
 /// Where a user's daemon keeps its files (TASK-047, FEATURE-020): <c>~/.koboldlair/</c>, or <c>KOBOLDLAIR_HOME</c> when
