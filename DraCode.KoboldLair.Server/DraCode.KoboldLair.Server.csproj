@@ -47,5 +47,7 @@
   <Import Project="$(BirkoSrc)\Birko.BackgroundJobs\Birko.BackgroundJobs.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.BackgroundJobs.Hosting\Birko.BackgroundJobs.Hosting.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.MessageQueue.InMemory\Birko.MessageQueue.InMemory.projitems" Label="Shared" />
+  <!-- The daemon's rolling log file (TASK-047, Birko TASK-1044) -->
+  <Import Project="$(BirkoSrc)\Birko.Logging.File\Birko.Logging.File.projitems" Label="Shared" />
 
 </Project>

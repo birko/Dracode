@@ -21,17 +21,19 @@ generated: 2026-06-17
 
 ## Build progress
 
-0 / 3 tasks done.
+1 / 3 tasks done.
 
 | Task | Status |
 |------|--------|
-| Background daemon with start / stop / status commands (+ graceful drain) | ⬜ todo |
+| Background daemon with start / stop / status commands (+ graceful drain) (TASK-047) | ✅ done |
 | State file in the user's home (port, paths) + single-instance lock + stale-state recovery | ⬜ todo |
 | Client auto-discovery, spawn-on-demand, and direct-address bypass | ⬜ todo |
 
 ## What can be tested now
 
-Nothing yet — decisions are approved but no task has been built.
+The server can run in the background for one person: start it, ask whether it is running, and stop it. Stopping
+lets work in progress save first. A second background server for the same person is refused, and its log file stays
+a fixed size. Clients cannot find it on their own yet; that comes with the remaining two tasks.
 
 ## Prototype
 Skipped — this is server process/lifecycle plumbing; the test suite and running the daemon are the proof.

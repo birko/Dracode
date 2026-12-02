@@ -1014,6 +1014,24 @@ plan and its run ends before the service stops. `ShutdownFlushService`, register
 (hosted services stop in reverse order), then saves Drakes' pending task files, the planning contexts and the
 notifications. No lifetime callback blocks or sleeps.
 
+### Daemon mode (TASK-047, FEATURE-020)
+
+- **Commands.** `KoboldLair.Server --daemon` starts a detached server and returns once it is up. `--status` and
+  `--stop` talk to it. None of the three runs a server of its own. Exit codes: 0 running, 1 stale state file,
+  3 not running.
+- **Home.** Each user's daemon lives in `~/.koboldlair` (`KOBOLDLAIR_HOME` overrides it), which is also its working
+  directory:
+  - `daemon.json` holds `pid`, `startedAt`, the bound `addresses` and `shutdownTimeoutSeconds`.
+  - `daemon.lock` is held with `FileShare.None`: one daemon per user.
+  - `daemon.log` rolls at `KoboldLair:Daemon:LogMaxBytes` (10 MB) and keeps `LogRetainedFiles` (3) generations, through
+    Birko.Logging.File. A failed write goes to `daemon.log.errors`.
+- **Starting.** The spawner passes its own content root (`--contentRoot`). The daemon resolves a relative
+  `ProjectsPath` and `user-settings.json` against it, so it reads exactly what a foreground run from that folder reads.
+- **Stopping.** `--stop` sends SIGTERM on Unix and sets a named event per home on Windows. The host then stops
+  gracefully (TASK-121): plans saved, task files flushed, then the state file and lock are removed. `--stop` kills the
+  daemon only after its shutdown budget plus 15 s.
+- **Process.** The detached server runs with `--daemon-run` (`DaemonHost`). Not meant to be typed.
+
 ### WebSocket Message Cap
 
 `/dragon`, `/wyvern` and `/kobold` read whole messages up to a cap:
