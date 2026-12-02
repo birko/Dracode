@@ -1,0 +1,227 @@
+using System.Text.RegularExpressions;
+using Birko.VersionControl.Git;
+using DraCode.KoboldLair.Models.Git;
+using Microsoft.Extensions.Logging;
+
+namespace DraCode.KoboldLair.Services
+{
+    /// <summary>
+    /// Result of a commit attempt. Tri-state so callers can tell "actually committed" from "nothing to commit" (suspicious
+    /// when the agent claimed success) from a failure.
+    /// </summary>
+    public enum CommitResult
+    {
+        Committed,
+        NoChanges,
+        Failed
+    }
+
+    /// <summary>
+    /// How DraCode uses Birko's <see cref="GitService"/> (TASK-132, Birko TASK-534/1049). Birko's calls throw on a failed
+    /// git command; these give the answers DraCode's callers act on (created or not, the path or null, the commit's
+    /// outcome), log the failure, and add KoboldLair's commit author and its view of a branch for the Git tab. No git
+    /// command runs here that Birko's service does not run.
+    /// </summary>
+    public static class ProjectGit
+    {
+        /// <summary>Whether git can be run at all.</summary>
+        public static async Task<bool> IsGitInstalledAsync(this GitService git, CancellationToken ct = default) =>
+            await git.GetVersionAsync(ct) != null;
+
+        /// <summary>Creates a repository on the default branch (nothing when one exists); false when git refused.</summary>
+        public static Task<bool> InitRepositoryAsync(this GitService git, string path, ILogger? logger = null) =>
+            TryAsync(() => git.InitAsync(path), logger, "initialize a repository in {Path}", path);
+
+        /// <summary>Creates <paramref name="branch"/> at HEAD (nothing when it exists); false when git refused.</summary>
+        public static Task<bool> TryCreateBranchAsync(this GitService git, string path, string branch, ILogger? logger = null) =>
+            TryAsync(() => git.CreateBranchAsync(path, branch), logger, "create branch in {Path}", path);
+
+        /// <summary>The worktree's path (an existing one reused), or null when git refused.</summary>
+        public static async Task<string?> TryCreateWorktreeAsync(this GitService git, string path, string branch,
+            string? worktreePath = null, ILogger? logger = null)
+        {
+            try { return await git.CreateWorktreeAsync(path, branch, worktreePath); }
+            catch (Exception ex) when (IsGitFailure(ex))
+            {
+                logger?.LogWarning(ex, "Could not create a worktree for {Branch} in {Path}", branch, path);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Removes a worktree, uncommitted work in it included (Birko removes with --force): a caller keeps a worktree
+        /// that holds work by checking <see cref="HasUncommittedChangesAsync"/> first. False when git refused.
+        /// </summary>
+        public static Task<bool> TryRemoveWorktreeAsync(this GitService git, string path, string worktreePath, ILogger? logger = null) =>
+            TryAsync(() => git.RemoveWorktreeAsync(path, worktreePath), logger, "remove a worktree of {Path}", path);
+
+        /// <summary>Forgets worktrees whose folder is gone; false when <paramref name="path"/> is not a repository or git refused.</summary>
+        public static Task<bool> TryPruneWorktreesAsync(this GitService git, string path, ILogger? logger = null) =>
+            TryAsync(() => git.PruneWorktreesAsync(path), logger, "prune worktrees of {Path}", path);
+
+        /// <summary>Deletes a branch; false when git refused (an unmerged branch without <paramref name="force"/>).</summary>
+        public static Task<bool> TryDeleteBranchAsync(this GitService git, string path, string branch, bool force = false, ILogger? logger = null) =>
+            TryAsync(() => git.DeleteBranchAsync(path, branch, force), logger, "delete a branch in {Path}", path);
+
+        /// <summary>
+        /// Whether a working tree holds changes no commit has: modified, staged or untracked files (TASK-168). False for a
+        /// folder that is gone; null when git cannot tell, which a caller deciding whether to delete the tree treats as "yes".
+        /// </summary>
+        public static async Task<bool?> HasUncommittedChangesAsync(this GitService git, string workingTree)
+        {
+            if (!Directory.Exists(workingTree))
+                return false;
+            try { return (await git.GetStatusAsync(workingTree)).Count > 0; }
+            catch (Exception ex) when (IsGitFailure(ex)) { return null; }
+        }
+
+        /// <summary>Commits what is staged, as <paramref name="authorName"/> (KoboldLair's own address for it).</summary>
+        public static async Task<CommitResult> CommitChangesAsync(this GitService git, string path, string message,
+            string? authorName = null, ILogger? logger = null)
+        {
+            try
+            {
+                var (name, email) = Author(authorName);
+                return await git.CommitAsync(path, message, name, email) == CommitOutcome.Committed
+                    ? CommitResult.Committed
+                    : CommitResult.NoChanges;
+            }
+            catch (Exception ex) when (IsGitFailure(ex))
+            {
+                logger?.LogError(ex, "Could not commit in {Path}", path);
+                return CommitResult.Failed;
+            }
+        }
+
+        /// <summary>Stages exactly <paramref name="files"/> and commits them (the lifecycle layer's own files, TASK-213).</summary>
+        public static async Task<CommitResult> CommitFilesAsync(this GitService git, string path, string message,
+            IReadOnlyList<string> files, string? authorName = null, ILogger? logger = null)
+        {
+            if (files.Count == 0)
+                return CommitResult.NoChanges;
+            try { await git.StageAsync(path, files); }
+            catch (Exception ex) when (IsGitFailure(ex))
+            {
+                logger?.LogError(ex, "Could not stage files in {Path}", path);
+                return CommitResult.Failed;
+            }
+            return await git.CommitChangesAsync(path, message, authorName ?? "KoboldLair", logger);
+        }
+
+        /// <summary>A feature's branch: <c>feature/{first 8 of its id}-{its name, sanitized}</c> (Birko's sanitizing rule).</summary>
+        public static string CreateFeatureBranchName(string featureId, string featureName) =>
+            $"feature/{(featureId.Length > 8 ? featureId[..8] : featureId)}-{GitService.SanitizeBranchName(featureName)}";
+
+        /// <summary>KoboldLair's author for a name: the name, and an address made from it under koboldlair.local.</summary>
+        public static (string Name, string Email) Author(string? name)
+        {
+            var author = string.IsNullOrWhiteSpace(name) ? "KoboldLair" : name;
+            return (author, Regex.Replace(author.ToLowerInvariant(), "[^a-z0-9-]", "-") + "@koboldlair.local");
+        }
+
+        private static readonly Regex FeatureBranch = new("^feature/([^-]+)-(.+)$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// The Git tab's branch list (TASK-156): Birko's summaries, each with whether it merges cleanly into the base
+        /// (computed read-only) and the feature its name belongs to (<c>feature/{id}-{name}</c>). Empty outside a repository.
+        /// </summary>
+        public static async Task<List<BranchSummary>> ListBranchReviewsAsync(this GitService git, string path, string baseBranch)
+        {
+            var branches = new List<BranchSummary>();
+            foreach (var branch in await git.ListBranchesAsync(path, baseBranch))
+            {
+                var (clean, conflicts) = await git.TryCheckMergeAsync(path, branch.Name, baseBranch);
+                var feature = FeatureBranch.Match(branch.Name);
+                branches.Add(new BranchSummary
+                {
+                    Name = branch.Name,
+                    Ahead = branch.Ahead,
+                    Behind = branch.Behind,
+                    LastCommitHash = branch.LastCommitSha.Length > 7 ? branch.LastCommitSha[..7] : branch.LastCommitSha,
+                    LastCommitDate = branch.LastCommitDate.UtcDateTime,
+                    LastCommitMessage = branch.LastCommitSubject,
+                    MergesCleanly = clean,
+                    Conflicts = conflicts,
+                    FeatureId = feature.Success ? feature.Groups[1].Value : null,
+                    FeatureName = feature.Success ? feature.Groups[2].Value.Replace("-", " ") : null,
+                });
+            }
+            return branches;
+        }
+
+        /// <summary>Whether a branch merges cleanly and its conflicting files; null when git cannot tell (git before 2.38).</summary>
+        public static async Task<(bool? Clean, List<string> Conflicts)> TryCheckMergeAsync(this GitService git, string path,
+            string branch, string baseBranch)
+        {
+            try
+            {
+                var check = await git.CheckMergeAsync(path, branch, baseBranch);
+                return (check.CanMerge, check.Conflicts.ToList());
+            }
+            catch (Exception ex) when (IsGitFailure(ex)) { return (null, new List<string>()); }
+        }
+
+        /// <summary>
+        /// A branch's changes against the base, file by file, for the Git tab (TASK-156): Birko's per-file diff in the
+        /// shape the web client reads. Null for a branch the repository does not have, or a name git would refuse.
+        /// </summary>
+        public static async Task<BranchDiff?> GetBranchReviewAsync(this GitService git, string path, string branch, string baseBranch)
+        {
+            GitBranchFiles? files;
+            try { files = await git.GetBranchFilesAsync(path, branch, baseBranch); }
+            catch (ArgumentException) { return null; } // not a usable branch name: never passed to git
+            if (files == null)
+                return null;
+            return new BranchDiff
+            {
+                Branch = files.Branch,
+                Base = files.Base,
+                Truncated = files.Truncated,
+                Files = files.Files.Select(f => new BranchFileChange
+                {
+                    Path = f.Path,
+                    OldPath = f.OldPath,
+                    Status = f.Status switch
+                    {
+                        GitFileChangeStatus.Added => "Added",
+                        GitFileChangeStatus.Modified => "Modified",
+                        GitFileChangeStatus.Deleted => "Deleted",
+                        GitFileChangeStatus.Renamed => "Renamed",
+                        GitFileChangeStatus.Copied => "Copied",
+                        _ => "Changed",
+                    },
+                    Added = f.Added,
+                    Deleted = f.Deleted,
+                    Binary = f.Binary,
+                    Patch = f.Patch,
+                    Truncated = f.Truncated,
+                }).ToList(),
+            };
+        }
+
+        /// <summary>Whether a local branch exists; false for a name git would refuse (an option-like or invalid name).</summary>
+        public static async Task<bool> HasBranchAsync(this GitService git, string path, string branch)
+        {
+            try { return await git.BranchExistsAsync(path, branch); }
+            catch (ArgumentException) { return false; }
+        }
+
+        private static bool IsGitFailure(Exception ex) =>
+            ex is GitCommandException or InvalidOperationException or IOException or ArgumentException
+                or System.ComponentModel.Win32Exception or TimeoutException;
+
+        private static async Task<bool> TryAsync(Func<Task> operation, ILogger? logger, string what, string path)
+        {
+            try
+            {
+                await operation();
+                return true;
+            }
+            catch (Exception ex) when (IsGitFailure(ex))
+            {
+                logger?.LogWarning(ex, "Could not " + what, path);
+                return false;
+            }
+        }
+    }
+}

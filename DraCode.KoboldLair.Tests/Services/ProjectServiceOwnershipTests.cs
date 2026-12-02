@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Configuration;
@@ -34,7 +35,7 @@ public class ProjectServiceOwnershipTests : IAsyncLifetime
             Options.Create(config),
             Path.Combine(_dir, "user-settings.json"));
         var wyvernFactory = new WyvernFactory(providerConfig, _repo, config);
-        var gitService = new GitService(NullLogger<GitService>.Instance);
+        var gitService = new GitService();
 
         _service = new ProjectService(_repo, wyvernFactory, NullLogger<ProjectService>.Instance, gitService, config);
     }

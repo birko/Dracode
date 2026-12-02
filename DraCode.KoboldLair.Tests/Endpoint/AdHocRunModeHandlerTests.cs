@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Server.Services;
 using DraCode.KoboldLair.Services;
 using FluentAssertions;
@@ -92,7 +93,7 @@ public class AdHocRunModeHandlerTests
 
     // ---- git scaffolding (real git, no LLM) -----------------------------------------------------
 
-    private static GitService Git() => new(NullLogger<GitService>.Instance);
+    private static GitService Git() => new();
 
     [Fact]
     public async Task EnsureRepository_inits_and_snapshots_existing_files_in_a_non_repo_dir()
@@ -104,7 +105,7 @@ public class AdHocRunModeHandlerTests
         await AdHocRunModeHandler.EnsureRepositoryAsync(git, dir.Path);
 
         Directory.Exists(Path.Combine(dir.Path, ".git")).Should().BeTrue("git init must run");
-        (await git.GetLastCommitShaAsync(dir.Path)).Should().NotBeNullOrEmpty("an initial commit must exist");
+        (await git.GetHeadShaAsync(dir.Path)).Should().NotBeNullOrEmpty("an initial commit must exist");
 
         // The existing files (and the seeded .koboldlair/.gitignore) are committed → the working tree is clean,
         // so a re-stage + re-commit finds nothing to do. (diff-tree can't enumerate a root commit's files.)
@@ -127,13 +128,13 @@ public class AdHocRunModeHandlerTests
         var branch = AdHocRunModeHandler.BranchName(runId);
         var worktreePath = AdHocRunModeHandler.WorktreePath(dir.Path, runId);
 
-        (await git.CreateBranchAsync(dir.Path, branch)).Should().BeTrue();
+        (await git.TryCreateBranchAsync(dir.Path, branch)).Should().BeTrue();
         var created = await git.CreateWorktreeAsync(dir.Path, branch, worktreePath);
 
         created.Should().NotBeNull();
         Directory.Exists(worktreePath).Should().BeTrue("the worktree directory must exist on disk");
         // The worktree shares the repo's history → the initial commit is reachable from it.
-        (await git.GetLastCommitShaAsync(worktreePath)).Should().NotBeNullOrEmpty();
+        (await git.GetHeadShaAsync(worktreePath)).Should().NotBeNullOrEmpty();
     }
 
     // ---- cleanup policy -------------------------------------------------------------------------

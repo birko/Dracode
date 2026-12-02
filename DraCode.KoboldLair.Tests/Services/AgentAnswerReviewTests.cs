@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using System.Text.Json;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
@@ -77,7 +78,7 @@ public class AgentAnswerReviewTests : IAsyncLifetime
             OnDecisionResolved = (_, d) => _retired.Add(d)
         };
         _service = new ProjectService(_projects, new WyvernFactory(providers, _projects, _config), NullLogger<ProjectService>.Instance,
-            new GitService(NullLogger<GitService>.Instance), _config, _drakes);
+            new GitService(), _config, _drakes);
         _desk = new DecisionDesk(_decisions, _drakes.ResolvePendingDecisionAsync, _drakes.ReviewAgentAnswerAsync);
     }
 

@@ -156,7 +156,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `FEATURE-NNN-<name>/idea.md` each and an index; numbers in the `.koboldlair` marker), unless the repository has a
     features folder of its own. An imported repository is never given a local path. `ProjectService.RefreshLifecycleLayerAsync`
     runs on creation (Dragon, REST), when the layer is switched on, after each plan rendering (`DrakeFactory.AfterPlanRendered`)
-    and after Wyrm's records; it commits exactly the files it wrote (`GitService.CommitFilesAsync`, "docs: the lifecycle
+    and after Wyrm's records; it commits exactly the files it wrote (`ProjectGit.CommitFilesAsync`, "docs: the lifecycle
     layer, by KoboldLair") when `Project.LifecycleCommits` is on: on for a project KoboldLair creates, off for an imported
     one, switched with `PATCH /lifecycle { commit }`, Warden's `lifecycle_layer commits_on|commits_off` and the Settings tab
   - **Rendered plan** (TASK-212, FEATURE-078 D2, D3, D31; lifecycle layer on): `ProjectPlanRenderer` writes the project's
@@ -391,10 +391,9 @@ Located in `DraCode.KoboldLair/Agents/Tools/`:
 - `view_specification_history` - View specification version history
 - `approve_specification` - Approve projects for processing
 - `add_existing_project` - Register existing projects
-- `git_status` - View branch status, merge readiness, init repos
-- `git_diff` - View branch diffs, commit logs, change summaries (NEW - 2026-03-14)
-- `git_commit` - Stage and commit changes in project repos (NEW - 2026-03-14)
-- `git_merge` - Merge feature branches with conflict detection
+- `git_status`, `git_diff`, `git_commit`, `git_merge` - Birko.VersionControl.Git's tools (TASK-132), given Sentinel's
+  project lookup; a merge through `git_merge` records the feature in the CHANGELOG (TASK-216) through its after-merge
+  hook
 - `manage_external_paths` - Add/remove allowed external paths
 - `select_agent` - Select agent type for tasks
 - `retry_analysis` - Retry failed Wyvern analysis (list/retry/status actions)
@@ -735,6 +734,18 @@ error. `SqliteJournalModeTests` guards each repository.
 - WAL needs shared memory, so keep the database on a local disk, not a network share.
 
 ### Git Workflow (Automatic Feature Branch Management)
+
+Git runs on Birko.VersionControl.Git's `GitService` (TASK-132, Birko TASK-534/1049/1051); `ProjectGit` adds what
+DraCode's callers act on:
+- answers that never throw (`TryCreateBranchAsync`, `TryCreateWorktreeAsync`, `TryRemoveWorktreeAsync`,
+  `HasUncommittedChangesAsync`, which is false for a folder that is gone);
+- the commit with KoboldLair's author and the three outcomes (`CommitChangesAsync`, `CommitFilesAsync`);
+- `CreateFeatureBranchName`;
+- the Git tab's branch list and per-file diff, in the JSON the client reads.
+
+Birko's merge normally refuses a working tree with local changes. A project's repository holds KoboldLair's own
+changing files, so the server turns on `MergeWithLocalChanges`: git judges the local changes, and a merge that would
+overwrite one is refused (409 `merge_failed`) with nothing changed.
 
 KoboldLair manages git automatically throughout the project lifecycle:
 
@@ -1295,7 +1306,7 @@ dotnet run --project DraCode.AppHost
 
 ### Concurrency Issues — resolved
 - **Blocking sync-over-async** → Fully resolved as of TASK-018 (2026-05-29): `Tool` base class is `ExecuteAsync`-only (sync `Execute` removed; `ExecuteAsync` promoted to `abstract` in `Birko.AI.Contracts\Tools\Tool.cs`); all 23 DraCode tools + 9 Birko.AI tools migrated to async-only; `Kobold.cs:1344` second caller migrated to `await tool.ExecuteAsync(...)`; `AskUserTool`'s internal `Task.WhenAny+GetAwaiter().GetResult()` rewritten as proper `await`; DragonService callbacks remain `Func<..., Task>`. Zero `.GetAwaiter().GetResult()` in either DragonService or `Agents/Tools/` (DraCode or Birko.AI).
-- **Git lock contention** → `static ConcurrentDictionary<string, SemaphoreSlim> _repoLocks` in `GitService.cs` — all git ops serialized per working directory.
+- **Git lock contention** → Birko's `GitService` (TASK-132) holds a lock per repository for each operation, process-wide; its commands run through `ProcessRunner` (both pipes drained, a timeout, cancellation), which removed the old pipe deadlock.
 
 ### Data Persistence Issues — resolved by Birko.Data.SQL migration
 - **Plan save debounce race** → `SqlPlanRepository` writes immediately on every `SavePlanAsync`; file debounce kept only for human-readable output.
@@ -1304,7 +1315,7 @@ dotnet run --project DraCode.AppHost
 - **Circuit breaker state lost** → resolved by TASK-128: the breaker keeps its state in the database through Birko.AI.Resilience.Data's store.
 
 ### Git/Worktree Issues — resolved
-- **Stale worktrees on restart** → `GitService.PruneStaleWorktreesAsync()` invoked from `Program.cs` startup, iterates all projects.
+- **Stale worktrees on restart** → `ProjectGit.TryPruneWorktreesAsync` (Birko's `PruneWorktreesAsync`) invoked from `Program.cs` startup, iterates all projects.
 - **Commit failure silent** → `CommitFailed` bool added to `TaskRecord` / `TaskEntity` / `TaskViewModel` / `EntityMapper`; Drake sets it on commit failure.
 
 ### Client-Side Issues — resolved

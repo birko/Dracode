@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
@@ -83,7 +84,7 @@ public class SpecificationPathLookupTests : IAsyncLifetime
         var providerConfig = new ProviderConfigurationService(
             NullLogger<ProviderConfigurationService>.Instance, Options.Create(config), Path.Combine(_dir, "user-settings.json"));
         var service = new ProjectService(repo, new WyvernFactory(providerConfig, repo, config),
-            NullLogger<ProjectService>.Instance, new GitService(NullLogger<GitService>.Instance), config);
+            NullLogger<ProjectService>.Instance, new GitService(), config);
 
         service.MarkSpecificationModified(BackslashForm(project.Paths.Specification));
 

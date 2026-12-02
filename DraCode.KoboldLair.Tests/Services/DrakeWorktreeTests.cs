@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using System.Diagnostics;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
@@ -30,12 +31,12 @@ public class DrakeWorktreeTests : IAsyncLifetime
         _dir = Path.Combine(Path.GetTempPath(), $"dracode_wt_{Guid.NewGuid():N}");
         _repo = Path.Combine(_dir, "proj");
         Directory.CreateDirectory(Path.Combine(_repo, "tasks"));
-        _git = new GitService(NullLogger<GitService>.Instance);
+        _git = new GitService();
         (await _git.InitRepositoryAsync(_repo)).Should().BeTrue("the tests need git");
         await File.WriteAllTextAsync(Path.Combine(_repo, "README.md"), "# proj");
         Git(_repo, "add", "-A");
         Git(_repo, "commit", "-m", "init");
-        (await _git.CreateBranchAsync(_repo, Branch)).Should().BeTrue();
+        (await _git.TryCreateBranchAsync(_repo, Branch)).Should().BeTrue();
 
         _projects = new SqlProjectRepository(Path.Combine(_dir, "koboldlair.db"));
         await _projects.InitializeAsync();

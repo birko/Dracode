@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using Birko.AI.Orchestration.Models;
 using System.Text.Json;
 using Birko.AI;
@@ -299,10 +300,10 @@ namespace DraCode.KoboldLair.Orchestrators
                     return;
 
                 // Create branch name: feature/{id}-{sanitized-name}
-                var branchName = _gitService.CreateFeatureBranchName(feature.Id, feature.Name);
+                var branchName = ProjectGit.CreateFeatureBranchName(feature.Id, feature.Name);
 
                 // Create the branch
-                var created = await _gitService.CreateBranchAsync(_outputPath, branchName);
+                var created = await _gitService.TryCreateBranchAsync(_outputPath, branchName);
                 if (created)
                 {
                     feature.GitBranch = branchName;

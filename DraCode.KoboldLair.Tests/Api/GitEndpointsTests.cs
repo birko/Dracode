@@ -207,6 +207,38 @@ public class GitEndpointsTests : IDisposable
         client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/projects/{id}/git/branches/{Uri.EscapeDataString(branch)}/merge", token));
 
     [Fact]
+    public async Task A_merge_goes_through_beside_local_changes_and_is_refused_when_it_would_overwrite_one()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = Token(factory, GitHubOwner);
+        var id = await CreateProject(client, token, "Shop");
+        var folder = SeedRepository(factory, id);
+        // Uncommitted work in app.js, which feature/f1-login also changes (TASK-132, Birko TASK-1051)
+        Write(folder, "app.js", "const greeting = 'hey there';\n" + Filler + "module.exports = greeting;\n");
+        var head = Git(folder, "rev-parse", "HEAD");
+
+        var refused = await Merge(client, token, id, "feature/f1-login");
+
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("merge_failed").And.Contain("would be overwritten");
+        Git(folder, "rev-parse", "HEAD").Should().Be(head, "nothing was merged");
+        File.ReadAllText(Path.Combine(folder, "app.js")).Should().Contain("'hey there'", "the local change is kept");
+        Git(folder, "branch", "--list", "feature/f1-login").Trim().Should().NotBeEmpty("a branch that was not merged is kept");
+
+        // A local change the merge does not touch stays as it was, and the merge goes through
+        Git(folder, "checkout", "-q", "--", "app.js");
+        Write(folder, "notes.txt", "kept\n");
+        Git(folder, "add", "notes.txt");
+        Git(folder, "commit", "-q", "-m", "notes");
+        Write(folder, "notes.txt", "kept, and edited\n");
+
+        (await Merge(client, token, id, "feature/f1-login")).StatusCode.Should().Be(HttpStatusCode.OK);
+        File.ReadAllText(Path.Combine(folder, "notes.txt")).Replace("\r", "").Should().Be("kept, and edited\n");
+        Git(folder, "status", "--porcelain", "notes.txt").Trim().Should().Be("M notes.txt", "still a local change, not committed");
+    }
+
+    [Fact]
     public async Task Merging_a_clean_branch_merges_it_into_main_deletes_it_and_retires_its_ready_notification()
     {
         using var factory = CreateFactory();

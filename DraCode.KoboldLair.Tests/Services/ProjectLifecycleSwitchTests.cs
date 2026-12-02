@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Agents.Tools;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
@@ -45,7 +46,7 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
         _drakes = new DrakeFactory(new KoboldFactory(_projects, NullLoggerFactory.Instance, _config), providers, _config,
             NullLoggerFactory.Instance, projectRepository: _projects);
         _service = new ProjectService(_projects, new WyvernFactory(providers, _projects, _config), NullLogger<ProjectService>.Instance,
-            new GitService(NullLogger<GitService>.Instance), _config, _drakes);
+            new GitService(), _config, _drakes);
     }
 
     public Task DisposeAsync()

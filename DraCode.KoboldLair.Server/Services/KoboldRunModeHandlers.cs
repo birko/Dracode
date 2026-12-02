@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using System.Collections.Concurrent;
 using Birko.AI;
 using DraCode.KoboldLair.Data.Repositories;
@@ -129,10 +130,10 @@ namespace DraCode.KoboldLair.Server.Services
 
                 // The ad-hoc branch forks from the cwd's CURRENT HEAD (wherever the caller is), not a fixed
                 // 'main' — intentional, so the caller merges the result back into the same context they ran from.
-                if (!await _git.CreateBranchAsync(fullCwd, branch))
+                if (!await _git.TryCreateBranchAsync(fullCwd, branch))
                     throw new InvalidOperationException($"failed to create ad-hoc branch '{branch}'");
                 branchCreated = true;
-                createdPath = await _git.CreateWorktreeAsync(fullCwd, branch, worktreePath)
+                createdPath = await _git.TryCreateWorktreeAsync(fullCwd, branch, worktreePath)
                     ?? throw new InvalidOperationException($"failed to create worktree at '{worktreePath}'");
 
                 // Spawn the Kobold in the worktree (its WorkingDirectory is the sandbox root for file ops).
@@ -168,10 +169,10 @@ namespace DraCode.KoboldLair.Server.Services
                 // Don't orphan the worktree/branch — nothing else reclaims the branch, and a failed run committed
                 // nothing, so the branch is safe to force-delete.
                 if (createdPath != null)
-                    try { await _git.RemoveWorktreeAsync(fullCwd, createdPath); }
+                    try { await _git.TryRemoveWorktreeAsync(fullCwd, createdPath); }
                     catch (Exception cleanup) { _logger.LogWarning(cleanup, "ad-hoc run {RunId}: worktree cleanup failed", runId); }
                 if (branchCreated)
-                    try { await _git.DeleteBranchAsync(fullCwd, branch, force: true); }
+                    try { await _git.TryDeleteBranchAsync(fullCwd, branch, force: true); }
                     catch (Exception cleanup) { _logger.LogWarning(cleanup, "ad-hoc run {RunId}: branch cleanup failed", runId); }
 
                 // Terminal error + complete the run so the pump and the registry reader both finish. If the
@@ -248,7 +249,7 @@ namespace DraCode.KoboldLair.Server.Services
                 await git.CommitChangesAsync(cwd, "chore: koboldlair initial snapshot", authorName: "KoboldLair");
             }
 
-            if (string.IsNullOrEmpty(await git.GetLastCommitShaAsync(cwd)))
+            if (string.IsNullOrEmpty(await git.GetHeadShaAsync(cwd)))
                 throw new InvalidOperationException(
                     $"cwd '{cwd}' is a git repository with no commits; create an initial commit before running ad-hoc mode");
         }
@@ -328,7 +329,7 @@ namespace DraCode.KoboldLair.Server.Services
                 if (!Path.GetFileName(dir).StartsWith("r-", StringComparison.Ordinal)) continue;
                 if (inUseWorktrees != null && inUseWorktrees.Contains(NormalizePath(dir))) continue;
                 if (nowUtc - Directory.GetLastWriteTimeUtc(dir) <= maxAge) continue;
-                if (await git.RemoveWorktreeAsync(cwd, dir)) removed++;
+                if (await git.TryRemoveWorktreeAsync(cwd, dir)) removed++;
             }
             return removed;
         }

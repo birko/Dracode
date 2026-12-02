@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Agents;
@@ -60,7 +61,7 @@ public class ProjectDeletionTests : IAsyncLifetime
         _drakes = new DrakeFactory(new KoboldFactory(_repo, NullLoggerFactory.Instance, config), providerConfig, config,
             NullLoggerFactory.Instance, projectRepository: _repo);
         _service = new ProjectService(_repo, _wyverns,
-            NullLogger<ProjectService>.Instance, new GitService(NullLogger<GitService>.Instance), config,
+            NullLogger<ProjectService>.Instance, new GitService(), config,
             drakeFactory: _drakes, taskRepository: _tasks, planRepository: _plans);
     }
 

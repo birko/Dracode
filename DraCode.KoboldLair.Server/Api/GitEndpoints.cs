@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using Birko.Security.AspNetCore;
 using DraCode.KoboldLair.Server.Auth;
 using DraCode.KoboldLair.Server.Services;
@@ -27,7 +28,7 @@ public static class GitEndpoints
                 if (folder is null)
                     return Results.NotFound();
                 var repository = await git.IsRepositoryAsync(folder);
-                var branches = repository ? await git.ListBranchesAsync(folder, BaseBranch) : [];
+                var branches = repository ? await git.ListBranchReviewsAsync(folder, BaseBranch) : [];
                 return Results.Ok(new { repository, baseBranch = BaseBranch, branches });
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
@@ -38,7 +39,7 @@ public static class GitEndpoints
                 var folder = GitFolder(id, user, projects);
                 if (folder is null)
                     return Results.NotFound();
-                var diff = await git.GetBranchFilesAsync(folder, Uri.UnescapeDataString(name), BaseBranch);
+                var diff = await git.GetBranchReviewAsync(folder, Uri.UnescapeDataString(name), BaseBranch);
                 return diff is null ? Results.NotFound() : Results.Ok(diff);
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
@@ -54,24 +55,26 @@ public static class GitEndpoints
                     return Results.NotFound();
                 var folder = projects.ResolveProjectFolder(project);
                 var branch = Uri.UnescapeDataString(name);
-                if (folder is null || branch == BaseBranch || !await git.BranchExistsAsync(folder, branch))
+                if (folder is null || branch == BaseBranch || !await git.HasBranchAsync(folder, branch))
                     return Results.NotFound();
 
-                var (clean, conflicts) = await git.CheckMergeAsync(folder, branch, BaseBranch);
+                var (clean, conflicts) = await git.TryCheckMergeAsync(folder, branch, BaseBranch);
                 if (clean == false)
                     return Results.Conflict(new { error = "conflicts", message = $"{branch} does not merge into {BaseBranch} cleanly.", conflicts });
 
-                var merge = await git.MergeBranchAsync(folder, branch, BaseBranch);
-                if (!merge.Success)
+                GitMergeResult merge;
+                try { merge = await git.MergeAsync(folder, branch, BaseBranch); }
+                catch (Exception ex) when (ex is InvalidOperationException or GitCommandException)
                 {
-                    return merge.HasConflicts
-                        ? Results.Conflict(new { error = "conflicts", message = $"{branch} does not merge into {BaseBranch} cleanly.", conflicts = merge.ConflictFiles })
-                        : Results.Conflict(new { error = "merge_failed", message = merge.ErrorMessage ?? "The merge did not go through.", conflicts = new List<string>() });
+                    // A dirty working tree, or git refusing: nothing was merged
+                    return Results.Conflict(new { error = "merge_failed", message = ex.Message, conflicts = new List<string>() });
                 }
+                if (!merge.Merged)
+                    return Results.Conflict(new { error = "conflicts", message = $"{branch} does not merge into {BaseBranch} cleanly.", conflicts = merge.Conflicts });
 
                 // The feature goes into the project's changelog (TASK-216)
                 var changelog = await projects.RecordMergeInChangelogAsync(project, branch, BaseBranch);
-                var deleted = await git.DeleteBranchAsync(folder, branch);
+                var deleted = await git.TryDeleteBranchAsync(folder, branch);
                 // Its "ready to merge" notification is done with: it leaves the bell and Needs you (TASK-147)
                 var ready = notifications.GetPendingNotifications(project.Name)
                     .Where(n => n.Type == "feature_branch_ready" && n.Metadata.TryGetValue("branchName", out var b) && b == branch)
@@ -79,7 +82,7 @@ public static class GitEndpoints
                     .ToList();
                 if (ready.Count > 0)
                     notifications.MarkAsRead(project.Name, ready);
-                return Results.Ok(new { merged = true, branch, mergeCommit = merge.MergeCommitHash, deleted, changelog });
+                return Results.Ok(new { merged = true, branch, mergeCommit = merge.MergeCommitSha, deleted, changelog });
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 

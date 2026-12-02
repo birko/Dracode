@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
@@ -103,7 +104,7 @@ public class WyvernQuestionsTests : IAsyncLifetime
             OnDecisionRequired = (_, decision) => _cards.Add(decision)
         };
         var projects = new ProjectService(_repo, wyverns, NullLogger<ProjectService>.Instance,
-            new GitService(NullLogger<GitService>.Instance), _config, drakes);
+            new GitService(), _config, drakes);
         return (projects, drakes, decisions);
     }
 
