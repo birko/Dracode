@@ -1145,7 +1145,12 @@ LLM usage tracking with per-call token recording, cost estimation, and budget en
 - **REST** (TASK-046): `GET /api/v1/cost-report?period=daily|monthly` (UTC; the caller's own projects' usage by
   provider; an admin's report has every record, `byProject` and the budgets) and `GET /api/v1/agents/active[?scope=all]`
   (what runs per project, from `AgentStatusService`, the same data as Warden's `agent_status`)
-- **Storage**: Usage records persisted to SQLite via `SqlUsageRepository` (same DB as other entities)
+- **Storage** (TASK-128): usage records live on Birko's `StoreUsageRepository` (`AiUsageRecords`) in the configured
+  database (`ResilienceStores.UsageAsync`). Every total is a database aggregate: per provider, per project, per provider
+  and project, a project's records. DraCode's old `usage_records` history was dropped at the person's choice, and every
+  start drops it again if it reappears. The provider circuit breaker keeps its state in `AiCircuitBreakerStates`
+  (`ResilienceStores.CircuitBreakerAsync`): loaded at startup and flushed at shutdown, so an open circuit stays open
+  across a restart
 
 ### Allowed External Paths
 
@@ -1296,7 +1301,7 @@ dotnet run --project DraCode.AppHost
 - **Plan save debounce race** → `SqlPlanRepository` writes immediately on every `SavePlanAsync`; file debounce kept only for human-readable output.
 - **Dragon history race** → `SqlHistoryRepository` with `SemaphoreSlim`-serialized writes.
 - **Escalation persistence gap** → `ReflectionTool` now awaits `SavePlanAsync` (immediate, not debounced) before invoking the escalation callback.
-- **Circuit breaker state lost** → still open: the breaker keeps its state in memory (the unused `CircuitBreakerEntity` was removed in TASK-123); persisting it through Birko.AI.Resilience's stores is TASK-128.
+- **Circuit breaker state lost** → resolved by TASK-128: the breaker keeps its state in the database through Birko.AI.Resilience.Data's store.
 
 ### Git/Worktree Issues — resolved
 - **Stale worktrees on restart** → `GitService.PruneStaleWorktreesAsync()` invoked from `Program.cs` startup, iterates all projects.

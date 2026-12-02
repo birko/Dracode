@@ -191,7 +191,7 @@ public class SqliteJournalModeTests : IAsyncLifetime
         {
             nameof(SqlBudgetRepository), nameof(SqlHistoryRepository), nameof(SqlLayoutRepository), nameof(SqlPendingDecisionRepository), nameof(SqlPlanRepository),
             nameof(SqlProjectRepository), nameof(SqlProviderConfigRepository), nameof(SqlRunRepository), nameof(SqlTaskRepository),
-            nameof(SqlUsageRepository), nameof(SqlUserRepository)
+            nameof(SqlUserRepository)
         });
     }
 

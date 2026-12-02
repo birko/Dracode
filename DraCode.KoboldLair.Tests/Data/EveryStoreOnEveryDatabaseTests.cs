@@ -153,9 +153,9 @@ public class EveryStoreOnEveryDatabaseTests(ITestOutputHelper output) : IDisposa
             State = RunRegistry.RunState.Completed, CompletedAt = now.AddMinutes(2), CompletedSteps = 2, TotalSteps = 2
         });
 
-        var usage = new SqlUsageRepository(write, NullLogger.Instance);
-        await usage.InitializeAsync();
-        await usage.RecordUsageAsync(new UsageRecordEntity { Provider = "lan2", Model = "m", TotalTokens = 10, EstimatedCostUsd = 0.5, ProjectId = project.Id, RecordedAt = now });
+        var usage = await ResilienceStores.UsageAsync(write);
+        await usage.RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity { Provider = "lan2", Model = "m", TotalTokens = 10, EstimatedCostUsd = 0.5, ProjectId = project.Id, RecordedAt = now,
+            CreatedAt = now, UpdatedAt = now }); // as CostTrackingService stamps them
 
         var providers = new SqlProviderConfigRepository(write);
         await providers.InitializeAsync();
@@ -205,8 +205,7 @@ public class EveryStoreOnEveryDatabaseTests(ITestOutputHelper output) : IDisposa
         await budgets2.InitializeAsync();
         (await budgets2.GetAsync())!.MonthlyBudgetUsd.Should().Be(500, "budgets");
 
-        var usage2 = new SqlUsageRepository(read, NullLogger.Instance);
-        await usage2.InitializeAsync();
+        var usage2 = await ResilienceStores.UsageAsync(read);
         (await usage2.GetProjectSpendAsync(project.Id)).Should().BeApproximately(0.5, 1e-9, "usage");
         (await usage2.GetUsageByProviderAsync(now.AddHours(-1), now.AddHours(1)))
             .Should().ContainSingle(r => r.Provider == "lan2" && r.TotalTokens == 10, "the cost report's aggregation");

@@ -59,16 +59,15 @@ public class StoreFactoryTests : IDisposable
         await tasks.InitializeAsync();   // column repair is skipped, not failed
         var decisions = new SqlPendingDecisionRepository(factory);
         await decisions.InitializeAsync();
-        var usage = new SqlUsageRepository(factory, NullLogger.Instance);
-        await usage.InitializeAsync();
+        var usage = await ResilienceStores.UsageAsync(factory);
 
         var decision = new PendingDecision { ProjectId = "p", TaskId = "", Source = PendingDecisionSource.AskHuman, Question = "{}" };
         await decisions.CreateAsync(decision);
         (await decisions.GetByIdAsync(decision.Id)).Should().NotBeNull();
 
         var now = DateTime.UtcNow;
-        await usage.RecordUsageAsync(new UsageRecordEntity { Provider = "lan2", Model = "m", TotalTokens = 10, EstimatedCostUsd = 0.5, ProjectId = "p", RecordedAt = now });
-        await usage.RecordUsageAsync(new UsageRecordEntity { Provider = "lan2", Model = "m", TotalTokens = 5, EstimatedCostUsd = 0.25, ProjectId = "p", RecordedAt = now });
+        await usage.RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity { Provider = "lan2", Model = "m", TotalTokens = 10, EstimatedCostUsd = 0.5, ProjectId = "p", RecordedAt = now });
+        await usage.RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity { Provider = "lan2", Model = "m", TotalTokens = 5, EstimatedCostUsd = 0.25, ProjectId = "p", RecordedAt = now });
         var byProvider = await usage.GetUsageByProviderAsync(now.AddHours(-1), now.AddHours(1));
         byProvider.Should().ContainSingle(r => r.Provider == "lan2" && r.TotalRequests == 2 && r.TotalTokens == 15);
         (await usage.GetProjectSpendAsync("p")).Should().BeApproximately(0.75, 1e-9);

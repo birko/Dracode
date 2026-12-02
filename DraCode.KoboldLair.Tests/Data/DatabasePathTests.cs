@@ -43,7 +43,7 @@ public class DatabasePathTests : IDisposable
         });
 
         // The usage store first, before anything has built the project repository
-        await factory.Services.GetRequiredService<SqlUsageRepository>().RecordUsageAsync(new UsageRecordEntity
+        await factory.Services.GetRequiredService<Birko.AI.Resilience.Stores.IUsageRepository>().RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity
         {
             ProjectId = "p-1", Provider = "openai", Model = "gpt-4o", TotalTokens = 1, EstimatedCostUsd = 0.1, RecordedAt = DateTime.UtcNow
         });
@@ -54,7 +54,7 @@ public class DatabasePathTests : IDisposable
         using var connection = new SqliteConnection($"Data Source={expected};Pooling=False");
         connection.Open();
         using var count = connection.CreateCommand();
-        count.CommandText = "select count(*) from usage_records where ProjectId = 'p-1'";
+        count.CommandText = "select count(*) from AiUsageRecords where ProjectId = 'p-1'";
         Convert.ToInt32(count.ExecuteScalar()).Should().Be(1);
     }
 }

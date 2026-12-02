@@ -42,9 +42,9 @@ public static class AgentsAndCostEndpoints
                 }
 
                 var admin = user.SeesEverything(KoboldLairPermissionChecker.ViewAll);
-                var usage = services.GetService<SqlUsageRepository>() is { } repo
+                var usage = services.GetService<Birko.AI.Resilience.Stores.IUsageRepository>() is { } repo
                     ? await repo.GetUsageByProviderAndProjectAsync(from, to, ct)
-                    : new List<SqlUsageRepository.ProviderProjectUsage>();
+                    : new List<Birko.AI.Resilience.Stores.ProviderProjectUsageSummary>();
                 if (!admin)
                 {
                     var own = ProjectVisibility.VisibleProjects(user, projects, null).Select(p => p.Id).ToHashSet();
@@ -52,13 +52,13 @@ public static class AgentsAndCostEndpoints
                 }
 
                 var byProvider = usage.GroupBy(u => u.Provider)
-                    .Select(g => new { provider = g.Key, requests = g.Sum(u => u.Requests), tokens = g.Sum(u => u.Tokens), costUsd = Math.Round(g.Sum(u => u.CostUsd), 6) })
+                    .Select(g => new { provider = g.Key, requests = g.Sum(u => u.TotalRequests), tokens = g.Sum(u => u.TotalTokens), costUsd = Math.Round(g.Sum(u => u.TotalCostUsd), 6) })
                     .OrderByDescending(p => p.costUsd).ThenBy(p => p.provider, StringComparer.Ordinal).ToList();
                 var totals = new
                 {
-                    requests = usage.Sum(u => u.Requests),
-                    tokens = usage.Sum(u => u.Tokens),
-                    costUsd = Math.Round(usage.Sum(u => u.CostUsd), 6)
+                    requests = usage.Sum(u => u.TotalRequests),
+                    tokens = usage.Sum(u => u.TotalTokens),
+                    costUsd = Math.Round(usage.Sum(u => u.TotalCostUsd), 6)
                 };
                 var periodName = period ?? "daily";
                 if (!admin)
@@ -69,9 +69,9 @@ public static class AgentsAndCostEndpoints
                     {
                         projectId = g.Key,
                         projectName = g.Key is null ? null : projects.GetById(g.Key)?.Name,
-                        requests = g.Sum(u => u.Requests),
-                        tokens = g.Sum(u => u.Tokens),
-                        costUsd = Math.Round(g.Sum(u => u.CostUsd), 6)
+                        requests = g.Sum(u => u.TotalRequests),
+                        tokens = g.Sum(u => u.TotalTokens),
+                        costUsd = Math.Round(g.Sum(u => u.TotalCostUsd), 6)
                     })
                     .OrderByDescending(p => p.costUsd).ToList();
                 return Results.Ok(new { period = periodName, from, to, totals, byProvider, byProject, budget = await budgets.GetAsync(ct) });

@@ -94,7 +94,7 @@ public class AgentsAndCostEndpointsTests : IDisposable
             .AssignTask(Guid.NewGuid(), task, projectId);
 
     private static Task AddUsage(WebApplicationFactory<Program> factory, string projectId, string provider, double cost, DateTime at) =>
-        factory.Services.GetRequiredService<SqlUsageRepository>().RecordUsageAsync(new UsageRecordEntity
+        factory.Services.GetRequiredService<Birko.AI.Resilience.Stores.IUsageRepository>().RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity
         {
             ProjectId = projectId, Provider = provider, Model = "m", PromptTokens = 50, CompletionTokens = 50,
             TotalTokens = 100, EstimatedCostUsd = cost, RecordedAt = at

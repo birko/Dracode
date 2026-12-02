@@ -319,11 +319,12 @@ builder.Services.AddSingleton<SpecificationService>(sp =>
     return new SpecificationService(config.ProjectsPath ?? "./projects") { EventService = sp.GetService<SpecificationEventService>() };
 });
 
-// Register provider circuit breaker for failure tracking
+// The provider circuit breaker, its state kept in the database (TASK-128): a circuit open before a restart stays open
 builder.Services.AddSingleton(sp =>
 {
+    var dataConfig = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<DataStorageConfig>>().Value;
     var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("ProviderCircuitBreaker");
-    return new ProviderCircuitBreaker(logger: logger);
+    return ResilienceStores.CircuitBreakerAsync(RepositoryFactory.StoreFactoryFor(dataConfig), logger).GetAwaiter().GetResult();
 });
 
 // Register rate limiter
@@ -334,14 +335,11 @@ builder.Services.AddSingleton(sp =>
     return new ProviderRateLimiter(config.RateLimiting, logger);
 });
 
-// Usage records (cost tracking), on the configured database
-builder.Services.AddSingleton<SqlUsageRepository>(sp =>
+// Usage records (cost tracking) on Birko's store, in the configured database (TASK-128); the old history is dropped
+builder.Services.AddSingleton<Birko.AI.Resilience.Stores.IUsageRepository>(sp =>
 {
     var dataConfig = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<DataStorageConfig>>().Value;
-    var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger<SqlUsageRepository>();
-    var repo = new SqlUsageRepository(RepositoryFactory.StoreFactoryFor(dataConfig), logger);
-    repo.InitializeAsync().GetAwaiter().GetResult();
-    return repo;
+    return ResilienceStores.UsageAsync(RepositoryFactory.StoreFactoryFor(dataConfig)).GetAwaiter().GetResult();
 });
 
 // Budgets an admin set in Settings (TASK-163): stored in the database, written over appsettings' at startup
@@ -364,7 +362,7 @@ builder.Services.AddSingleton<SqlLayoutRepository>(sp =>
 });
 builder.Services.AddSingleton(sp => new BudgetSettingsService(
     sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>(),
-    sp.GetService<SqlBudgetRepository>(), sp.GetService<SqlUsageRepository>(), sp.GetService<IProjectRepository>()));
+    sp.GetService<SqlBudgetRepository>(), sp.GetService<Birko.AI.Resilience.Stores.IUsageRepository>(), sp.GetService<IProjectRepository>()));
 
 // Register cost tracking service
 builder.Services.AddSingleton<CostTrackingService>(sp =>
@@ -373,7 +371,7 @@ builder.Services.AddSingleton<CostTrackingService>(sp =>
     sp.GetRequiredService<BudgetSettingsService>();
     var config = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value;
     var logger = sp.GetRequiredService<ILogger<CostTrackingService>>();
-    var usageRepo = sp.GetService<SqlUsageRepository>();
+    var usageRepo = sp.GetService<Birko.AI.Resilience.Stores.IUsageRepository>();
     return new CostTrackingService(config.CostTracking, logger, usageRepo);
 });
 

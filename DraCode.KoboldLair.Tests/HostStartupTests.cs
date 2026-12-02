@@ -58,7 +58,7 @@ public class HostStartupTests : IDisposable
         services.GetService<SqlPlanRepository>().Should().NotBeNull();
         services.GetService<SqlPendingDecisionRepository>().Should().NotBeNull();
         services.GetService<SqlHistoryRepository>().Should().NotBeNull();
-        services.GetService<SqlUsageRepository>().Should().NotBeNull();
+        services.GetService<Birko.AI.Resilience.Stores.IUsageRepository>().Should().NotBeNull();
         services.GetService<SqlBudgetRepository>().Should().NotBeNull();
         services.GetService<SqlLayoutRepository>().Should().NotBeNull();
         services.GetService<Birko.Data.EventSourcing.Events.IAsyncEventStore>().Should().NotBeNull();
