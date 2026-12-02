@@ -34,7 +34,7 @@ generated: 2026-12-01 19:10
 - TASK-115 Replace hand-rolled widgets and helpers with Birko.Web ones — cancelled
 - TASK-116 Adopt WsClient.request and the runtime-config loader from Birko.Web.Core; delete the local copies — cancelled
 - TASK-142 Wire the web client's views to the server; they show mock data — cancelled
-- TASK-143 Public preview deployments of projects on subdomains — todo
+- TASK-143 Public preview deployments of projects on subdomains — done
 - TASK-248 Switch on public previews at the godzilla release — todo
 - TASK-144 Phone push notifications when a project needs you — todo
 - TASK-145 App frame and projects homepage — done
@@ -76,4 +76,4 @@ Nothing waits for a test: each done task's human test is recorded in its notes.
 
 ## Next step
 
-4 tasks to do: TASK-143, TASK-144, TASK-198, TASK-248. TASK-143 is grilled and ready to build; TASK-248 switches previews on at the godzilla release (after TASK-008); TASK-144 is deferred; TASK-198 waits on Birko TASK-981.
+3 tasks to do: TASK-144, TASK-198, TASK-248. TASK-248 switches previews on at the godzilla release (after TASK-008); TASK-144 is deferred; TASK-198 waits on Birko TASK-981.

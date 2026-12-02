@@ -70,6 +70,9 @@ namespace DraCode.KoboldLair.Data.Entities
         public string PendingAreasJson { get; set; } = "[]";
         public string AgentsJson { get; set; } = "{}";
         public string SecurityJson { get; set; } = "{}";
+
+        /// <summary>The public preview (TASK-143) as JSON, null while unpublished; an older table gains the column.</summary>
+        public string? PreviewJson { get; set; }
         public string VerificationReport { get; set; } = "";
         public string VerificationChecksJson { get; set; } = "[]";
         public string ExternalReferencesJson { get; set; } = "[]";
@@ -101,6 +104,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.PendingAreasJson = PendingAreasJson;
             target.AgentsJson = AgentsJson;
             target.SecurityJson = SecurityJson;
+            target.PreviewJson = PreviewJson;
             target.VerificationReport = VerificationReport;
             target.VerificationChecksJson = VerificationChecksJson;
             target.ExternalReferencesJson = ExternalReferencesJson;

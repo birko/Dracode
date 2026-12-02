@@ -32,6 +32,7 @@ import './git-tab.js';
 import './stats-tab.js';
 import './settings-tab.js';
 import './dragon-dock.js';
+import '../components/preview-link.js';
 import type { DragonDock } from './dragon-dock.js';
 import { DRAGON_PIN_EVENT, DRAGON_SHORTCUT, isDragonPinned } from '../services/dock-layout.js';
 import type { BDropdownMenu, BSplitPanel, BTabs, DropdownItem, SplitSizes } from 'birko-web-components/layout';
@@ -232,6 +233,7 @@ export class ProjectWorkspace extends KoboldComponent {
               <b-badge variant="neutral">${escapeHtml(project.status)}</b-badge>
               <b-badge variant="neutral">${escapeHtml(project.executionState)}</b-badge>
             </div>
+            <kobold-preview-link project-id="${escapeHtml(project.id)}"></kobold-preview-link>
             ${this.renderLayouts()}
           </div>
           ${this.offered(active.id)

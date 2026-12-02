@@ -54,10 +54,23 @@ public sealed class DaemonState
 
     public static DaemonState? Read(DaemonPaths paths)
     {
-        try { return JsonSerializer.Deserialize(File.ReadAllText(paths.StateFile), DaemonStateJson); }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
-        catch (JsonException) { return null; }
+        // Opened sharing everything, so a reader never blocks the daemon swapping in a new file; a read that meets the
+        // swap (a sharing violation on Windows) is tried again a few times before it reads as no file
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(paths.StateFile, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return JsonSerializer.Deserialize(reader.ReadToEnd(), DaemonStateJson);
+            }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+            catch (JsonException) { return null; }
+            catch (IOException) when (attempt < 10) { Thread.Sleep(25); }
+            catch (IOException) { return null; }
+        }
     }
 
     /// <summary>

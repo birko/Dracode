@@ -121,6 +121,26 @@ public class ProjectDeletionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Deleting_a_project_unpublishes_its_preview()
+    {
+        var previews = Path.Combine(_dir, "previews");
+        var (project, folder) = await ProjectWithGitObjectAsync("published");
+        project.Paths.Output = folder;
+        Directory.CreateDirectory(Path.Combine(folder, "workspace"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "workspace", "index.html"), "<h1>live</h1>");
+        await _repo.UpdateAsync(project);
+        _service.Previews = new PreviewService(_repo, new PreviewOptions { Path = previews, Domain = "preview.example" });
+        (await _service.Previews.PublishAsync(project.Id, null)).Outcome.Should().Be(PreviewOutcome.Published);
+        Directory.EnumerateDirectories(previews).Should().ContainSingle();
+
+        var result = await CancelAndDeleteAsync(project.Id, deleteFiles: false);
+
+        result.Outcome.Should().Be(ProjectDeletionOutcome.Deleted);
+        result.Message.Should().Contain("preview");
+        Directory.EnumerateDirectories(previews).Should().BeEmpty("deleting a project unpublishes its preview");
+    }
+
+    [Fact]
     public async Task An_unknown_project_reads_not_found()
     {
         (await _service.DeleteProjectAsync("no-such-project", deleteFiles: true)).Outcome.Should().Be(ProjectDeletionOutcome.NotFound);

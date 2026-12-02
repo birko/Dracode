@@ -905,6 +905,9 @@ namespace DraCode.KoboldLair.Services
             return true;
         }
 
+        /// <summary>Public previews (TASK-143); a deleted project's preview is removed through it. Null in hosts without them.</summary>
+        public PreviewService? Previews { get; set; }
+
         /// <summary>
         /// Permanently deletes a cancelled project: its registry row, its task and plan rows, and — when
         /// <paramref name="deleteFiles"/> — its folder under the projects path. A folder outside the projects path (an
@@ -922,6 +925,20 @@ namespace DraCode.KoboldLair.Services
                     $"its execution state is {project.ExecutionState}; only a cancelled project can be deleted, so cancel it first");
 
             var notes = new List<string>();
+            // Deleting a project unpublishes its preview (TASK-143): nobody is left to answer its reminder
+            if (project.Preview != null && Previews != null)
+            {
+                try
+                {
+                    await Previews.RemoveAsync(project);
+                    notes.Add("unpublished its preview");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not remove the preview of {Project}", project.Name);
+                    notes.Add("could not remove its preview files");
+                }
+            }
             var (drakes, wyvern) = ReleaseAgents(project);
             if (drakes > 0 || wyvern)
                 notes.Add($"stopped {drakes} Drake(s){(wyvern ? " and its Wyvern" : "")}");

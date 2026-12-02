@@ -187,6 +187,61 @@ public static class ResourceEndpoints
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 
+        // GET/POST/DELETE /projects/{id}/preview, POST …/preview/keep — the project's public preview (TASK-143, FEATURE-026
+        // D23): its state, publish a workspace folder (the last one, else the suggestion), unpublish, and keep (the
+        // reminder). Owner-scoped; 409 while previews are not set up on this server, 422 for a refused folder.
+        api.MapGet("/projects/{id}/preview", (string id, ICurrentUser user, ProjectService projects, PreviewService previews) =>
+            {
+                var project = projects.GetProject(id);
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
+                    return Results.NotFound();
+                return Results.Ok(PreviewView(project, previews));
+            })
+            .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
+
+        api.MapPost("/projects/{id}/preview", async (string id, PublishPreviewDto? dto, ICurrentUser user, ProjectService projects,
+                PreviewService previews) =>
+            {
+                var project = projects.GetProject(id);
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
+                    return Results.NotFound();
+                var result = await previews.PublishAsync(project.Id, string.IsNullOrWhiteSpace(dto?.Folder) ? null : dto.Folder);
+                return result.Outcome switch
+                {
+                    PreviewOutcome.Published => Results.Ok(new
+                    {
+                        url = result.Url,
+                        message = result.Message,
+                        skipped = result.Skipped,
+                        preview = PreviewView(projects.GetProject(project.Id)!, previews),
+                    }),
+                    PreviewOutcome.NotConfigured => Results.Conflict(new { error = result.Message }),
+                    PreviewOutcome.NotFound => Results.NotFound(),
+                    _ => Results.UnprocessableEntity(new { error = result.Message }),
+                };
+            })
+            .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
+
+        api.MapDelete("/projects/{id}/preview", async (string id, ICurrentUser user, ProjectService projects, PreviewService previews) =>
+            {
+                var project = projects.GetProject(id);
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
+                    return Results.NotFound();
+                return await previews.UnpublishAsync(project.Id) ? Results.NoContent() : Results.NotFound();
+            })
+            .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
+
+        api.MapPost("/projects/{id}/preview/keep", async (string id, ICurrentUser user, ProjectService projects, PreviewService previews) =>
+            {
+                var project = projects.GetProject(id);
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
+                    return Results.NotFound();
+                return await previews.KeepAsync(project.Id)
+                    ? Results.Ok(PreviewView(projects.GetProject(project.Id)!, previews))
+                    : Results.NotFound();
+            })
+            .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
+
         // GET/POST /projects/{id}/features, DELETE …/features/{featureId}
         api.MapGet("/projects/{id}/features", async (string id, ICurrentUser user,
                 ProjectService projects, SpecificationService specs) =>
@@ -412,6 +467,22 @@ public static class ResourceEndpoints
         return project is not null && user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll);
     }
 
+    /// <summary>A project's preview as the workspace shows it (TASK-143).</summary>
+    private static object PreviewView(Project project, PreviewService previews) => new
+    {
+        configured = previews.IsConfigured,
+        published = project.Preview != null,
+        url = previews.UrlOf(project.Preview),
+        name = project.Preview?.Name,
+        folder = project.Preview?.SourceFolder,
+        publishedAt = project.Preview?.PublishedAt,
+        bytes = project.Preview?.Bytes,
+        files = project.Preview?.Files,
+        remindAt = project.Preview?.RemindAt,
+        reminded = project.Preview is { RemindAt: null },
+        suggestedFolder = project.Preview == null ? previews.SuggestFolder(project) : null,
+    };
+
     private static object ProjectView(Project p) => new
     {
         p.Id,
@@ -515,6 +586,9 @@ public static class ResourceEndpoints
     public sealed record CreateProjectDto(string Name, string? SpecificationContent, bool? LifecycleEnabled = null);
     /// <param name="Commit">Whether KoboldLair commits the lifecycle files it writes (TASK-213).</param>
     public sealed record SetLifecycleDto(bool? Enabled, bool? Commit = null);
+
+    /// <summary>The folder of the workspace to publish (TASK-143); null: the one used last, else the suggested one.</summary>
+    public sealed record PublishPreviewDto(string? Folder);
     public sealed record CancelTaskDto(string? Reason);
     public sealed record UpdateSpecDto(string? Content);
     public sealed record ExecutionStateDto(string? State);

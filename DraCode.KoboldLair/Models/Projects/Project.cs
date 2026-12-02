@@ -79,6 +79,9 @@ namespace DraCode.KoboldLair.Models.Projects
         /// </summary>
         public bool LifecycleCommits { get; set; }
 
+        /// <summary>The project's public preview (TASK-143); null while unpublished.</summary>
+        public ProjectPreview? Preview { get; set; }
+
         /// <summary>
         /// When verification was started
         /// </summary>
