@@ -33,7 +33,7 @@ created: 2026-05-31
 | D20 | v1 screens also include: live run view (plan steps, progress), git review and merge (branch diff, merge), settings (providers, API keys, budgets) | approved | The pipeline ends in a merge; settings are needed to run it | 2026-11-12 | owner | TASK-155, TASK-057, TASK-156, TASK-157, TASK-161, TASK-163 |
 | D21 | Mobile "check and respond": projects and progress, a read-only board, Dragon chat and decisions, notifications; git, settings, API keys and reprioritising stay desktop | approved | What is done away from the desk, without doubling the work | 2026-11-12 | owner | TASK-164 |
 | D22 | Responsive from the start: one breakpoint at ~900px; phones get a bottom tab bar with Dragon as its own tab; tablets the desktop layout with Dragon as an overlay | approved | Retrofitting mobile onto desktop-only views is the expensive way round | 2026-11-12 | owner | TASK-145, TASK-164 |
-| D23 | Public preview deployments of projects on subdomains | deferred | Needs hosting, DNS and security decisions of its own; a Preview link is reserved in the workspace. Unblock: its own task | 2026-11-12 | owner | — |
+| D23 | Public preview deployments of projects on subdomains | approved | Static files only (apps deferred) on a dedicated preview domain, one subdomain per preview, served by a separate static server from a folder KoboldLair writes; owner or admin publishes explicitly; anyone with the link, unlisted; Unpublish or project deletion takes it down, with a 30-day Keep/Unpublish reminder instead of expiry; built now, switched on at the godzilla release | 2026-12-02 | owner | TASK-143, TASK-248 |
 | D24 | Phone push notifications (PWA web push + a server sender) | deferred | In-app badge and bell cover v1. Unblock: its own task | 2026-11-12 | owner | — |
 
 **States:** proposed · approved · deferred · changed · removed.
@@ -65,3 +65,4 @@ Only `approved` and `changed` generate tasks.
 - 2026-11-24 — D1, D2 approved with the owner when TASK-058 was picked (prototypes on the layout canvas); built in TASK-058 (PR #60)
 - 2026-11-24 — D2 — TASK-197 spawned from TASK-058 (dragging the divider leaves a gap beside Dragon until the drop)
 - 2026-11-25 — D2 — TASK-198 split from TASK-197 (the divider stopping at the minimums while dragged; waits on Birko TASK-981)
+- 2026-12-02 — D23 deferred → approved after its grill (TASK-143): the publishing side is TASK-143, switching it on at the godzilla release is TASK-248 (waits on TASK-008)
