@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Discovery;
 using Birko.AI.Resilience.Services;
 using Birko.Communication.WebSocket.Middleware;
@@ -376,7 +377,10 @@ builder.Services.AddSingleton<CostTrackingService>(sp =>
 });
 
 // Register git service for version control integration
-builder.Services.AddSingleton<GitService>();
+// Git (TASK-132): Birko's service; its commands run through ProcessRunner, with a timeout and both pipes drained. A
+// project's repository holds KoboldLair's own ever-changing files (features, task files), so a merge lets git judge
+// local changes (Birko TASK-1051) and is refused only when it would overwrite one
+builder.Services.AddSingleton(_ => new GitService(new GitServiceOptions { DefaultBranch = "main", MergeWithLocalChanges = true }));
 builder.Services.AddSingleton<ProjectStatsService>(); // a project's numbers for the Stats tab (TASK-158)
 
 // Register project management components
@@ -1069,7 +1073,7 @@ using (var scope = app.Services.CreateScope())
             }
 
             if (!string.IsNullOrEmpty(projectFolder))
-                await gitService.PruneStaleWorktreesAsync(projectFolder);
+                await gitService.TryPruneWorktreesAsync(projectFolder);
         }
         catch (Exception ex)
         {

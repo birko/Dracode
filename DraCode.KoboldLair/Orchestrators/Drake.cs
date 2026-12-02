@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using Birko.AI.Orchestration.Models;
 using System.Threading.Channels;
 using Birko.AI.Models;
@@ -1580,7 +1581,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     return (null, null);
 
                 // Create a worktree for this feature branch (reuses existing if available)
-                var worktreePath = await _gitService.CreateWorktreeAsync(projectFolder, featureBranch);
+                var worktreePath = await _gitService.TryCreateWorktreeAsync(projectFolder, featureBranch, logger: _logger);
                 if (worktreePath != null)
                 {
                     _logger?.LogInformation("Worktree ready at {Path} for branch {Branch} (task {TaskId})",
@@ -1657,7 +1658,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 var projectFolder = GetProjectFolder();
                 if (projectFolder == null) return;
 
-                await _gitService.RemoveWorktreeAsync(projectFolder, worktreePath);
+                await _gitService.TryRemoveWorktreeAsync(projectFolder, worktreePath, _logger);
                 _logger?.LogDebug("Cleaned up worktree at {Path}", worktreePath);
             }
             catch (Exception ex)
@@ -1722,7 +1723,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 // Commit with Kobold agent type as author
                 var authorName = $"Kobold-{kobold.AgentType}";
-                var commitResult = await _gitService.CommitChangesAsync(commitFolder, commitMessage, authorName);
+                var commitResult = await _gitService.CommitChangesAsync(commitFolder, commitMessage, authorName, _logger);
 
                 if (commitResult == CommitResult.Committed)
                 {
@@ -1737,11 +1738,11 @@ namespace DraCode.KoboldLair.Orchestrators
                         projectInfo, currentBranch ?? "current branch", taskSummary, kobold.AgentType);
 
                     // Track commit SHA and output files for dependency context
-                    var commitSha = await _gitService.GetLastCommitShaAsync(commitFolder);
+                    var commitSha = await _gitService.GetHeadShaAsync(commitFolder);
                     if (!string.IsNullOrEmpty(commitSha))
                     {
                         task.CommitSha = commitSha;
-                        task.OutputFiles = await _gitService.GetFilesFromCommitAsync(commitFolder, commitSha);
+                        task.OutputFiles = (await _gitService.GetFilesInCommitAsync(commitFolder, commitSha)).ToList();
 
                         _logger?.LogDebug(
                             "Tracked {FileCount} output files for task {TaskId} (commit: {CommitSha})",

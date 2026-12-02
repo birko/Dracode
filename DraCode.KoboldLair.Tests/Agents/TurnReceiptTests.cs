@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
@@ -72,7 +73,7 @@ public class TurnReceiptTests
         var agents = new Birko.AI.Agents.Agent[]
         {
             new DragonAgent(provider), new SageAgent(provider), new SeekerAgent(provider),
-            new SentinelAgent(provider, new GitService(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitService>.Instance)),
+            new SentinelAgent(provider, new GitService()),
             new WardenAgent(provider)
         };
 

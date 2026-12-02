@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using System.Text.Json;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Agents;
@@ -160,7 +161,7 @@ namespace DraCode.KoboldLair.Services
             {
                 if (await _gitService.IsGitInstalledAsync())
                 {
-                    var initialized = await _gitService.InitRepositoryAsync(projectFolder);
+                    var initialized = await _gitService.InitRepositoryAsync(projectFolder, _logger);
                     if (initialized)
                     {
                         _logger.LogInformation("Initialized git repository for project at {Path}", projectFolder);
@@ -304,7 +305,7 @@ namespace DraCode.KoboldLair.Services
                     return;
                 _logger.LogInformation("Lifecycle layer of {Name}: {Count} file(s) written in {Root}", project.Name, written.Count, root);
                 if (project.LifecycleCommits && await _gitService.IsRepositoryAsync(root))
-                    await _gitService.CommitFilesAsync(root, "docs: the lifecycle layer, by KoboldLair", written);
+                    await _gitService.CommitFilesAsync(root, "docs: the lifecycle layer, by KoboldLair", written, logger: _logger);
             }
             catch (Exception ex)
             {
@@ -382,7 +383,7 @@ namespace DraCode.KoboldLair.Services
                 await File.WriteAllTextAsync(path, after);
                 _logger.LogInformation("Changelog of {Name}: recorded feature {Feature}", project.Name, feature.Name);
                 if (project.LifecycleCommits && await _gitService.IsRepositoryAsync(root))
-                    await _gitService.CommitFilesAsync(root, $"docs: changelog for {feature.Name}", ["CHANGELOG.md"]);
+                    await _gitService.CommitFilesAsync(root, $"docs: changelog for {feature.Name}", ["CHANGELOG.md"], logger: _logger);
                 return true;
             }
             catch (Exception ex)
@@ -1139,7 +1140,7 @@ namespace DraCode.KoboldLair.Services
             {
                 try
                 {
-                    await _gitService.PruneStaleWorktreesAsync(projectFolder);
+                    await _gitService.TryPruneWorktreesAsync(projectFolder, _logger);
                     TryDelete(worktreesPath, ".worktrees/");
                 }
                 catch (Exception ex)

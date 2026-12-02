@@ -28,6 +28,8 @@
        Birko.Configuration via Birko.Data.Stores (below) — importing them directly here too emits
        MSB4011 (duplicate import, ignored), so they're intentionally omitted. -->
   <Import Project="$(BirkoSrc)\Birko.Helpers\Birko.Helpers.projitems" Label="Shared" />
+  <!-- Git: the service and the four tools (TASK-132, Birko TASK-534), on Birko.Helpers' ProcessRunner -->
+  <Import Project="$(BirkoSrc)\Birko.VersionControl.Git\Birko.VersionControl.Git.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Serialization\Birko.Serialization.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Time\Birko.Time.projitems" Label="Shared" />
 

@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using System.Collections.Concurrent;
 using Birko.AI.Resilience.Services;
 using System.Net.WebSockets;

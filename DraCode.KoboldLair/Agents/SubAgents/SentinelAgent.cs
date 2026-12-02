@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using Birko.AI;
 using Birko.AI.Agents;
 using Birko.AI.Models;
@@ -40,6 +41,9 @@ namespace DraCode.KoboldLair.Agents.SubAgents
 
         protected override List<Tool> CreateTools()
         {
+            // The base constructor builds the tools before this one has set the git service; RebuildTools builds them then
+            if (_gitService == null)
+                return new List<Tool>();
             Func<string, string?> getFolder = projectName =>
             {
                 if (_getProjectFolder != null)
@@ -58,10 +62,14 @@ namespace DraCode.KoboldLair.Agents.SubAgents
 
             var tools = new List<Tool>
             {
-                new GitStatusTool(_gitService, getFolder),
-                new GitDiffTool(_gitService, getFolder),
-                new GitCommitTool(_gitService, getFolder),
-                new GitMergeTool(_gitService, getFolder, _onMerged)
+                new Birko.VersionControl.Git.Tools.GitStatusTool(_gitService, getFolder),
+                new Birko.VersionControl.Git.Tools.GitDiffTool(_gitService, getFolder),
+                new Birko.VersionControl.Git.Tools.GitCommitTool(_gitService, getFolder),
+                // After a merge the feature goes into the project's CHANGELOG (TASK-216), said in the tool's reply
+                new Birko.VersionControl.Git.Tools.GitMergeTool(_gitService, getFolder, _onMerged == null ? null : async (merged, _) =>
+                    merged.Project != null && await _onMerged(merged.Project, merged.Branch)
+                        ? "Recorded in the project's CHANGELOG."
+                        : null)
             };
             return tools;
         }
@@ -82,29 +90,12 @@ Your role is to protect code integrity through git operations. You manage branch
 5. **Merge branches** - merge feature branches to main
 6. **Delete branches** - cleanup merged branches
 
-## Tools Available:
-- **git_status**: View git branches and status (actions: branches, status, check_merge, init)
-- **git_diff**: View branch diffs, commit logs, and change summaries (actions: diff, log, summary)
-- **git_commit**: Stage and commit changes (actions: commit, stage, commit_staged)
-- **git_merge**: Merge feature branches (actions: merge, delete)
-
-## Workflow:
-
-### Viewing Branches:
-- Use git_status with action:'branches' to list unmerged feature branches
-- Use git_status with action:'status' to see current branch state
-
-### Previewing Changes:
-- Use git_diff with action:'summary' for a quick overview (files changed, can merge, commit count)
-- Use git_diff with action:'log' to see commit history on a branch
-- Use git_diff with action:'diff' to see actual code changes
-
-### Merging Branches:
-1. **ALWAYS** preview changes first with git_diff action:'summary'
-2. Check for conflicts with git_status action:'check_merge'
-3. Only proceed with merge if no conflicts detected
-4. Use git_merge with action:'merge' to merge to main
-5. Optionally delete the branch after merge with action:'delete'
+## Process:
+1. Look before you act: list the branches and the current status with git_status.
+2. Preview a branch before merging it: its stat, then its log or full diff, with git_diff.
+3. Check it merges cleanly (git_status check_merge); the check changes nothing in the repository.
+4. Merge only a branch that merges cleanly, with git_merge; delete the branch afterwards only when the user wants it.
+5. Commit with git_commit only when the user asks for a commit.
 
 ### Safety Rules:
 - **NEVER** merge without previewing changes and checking for conflicts first

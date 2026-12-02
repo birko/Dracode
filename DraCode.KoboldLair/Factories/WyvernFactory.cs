@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using Birko.AI;
 using Birko.AI.Resilience.Services;
 using DraCode.KoboldLair.Agents;

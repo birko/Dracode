@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Agents.Tools;
 using DraCode.KoboldLair.Data;
 using DraCode.KoboldLair.Data.Repositories.Sql;
@@ -178,7 +179,7 @@ public class SpecificationHistoryTests : IDisposable
             Microsoft.Extensions.Options.Options.Create(config), Path.Combine(_root, "user-settings.json"));
         var projects = new ProjectService(repo, new WyvernFactory(providers, repo, config),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ProjectService>.Instance,
-            new GitService(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitService>.Instance), config);
+            new GitService(), config);
         return (projects, repo);
     }
 
@@ -194,7 +195,7 @@ public class SpecificationHistoryTests : IDisposable
             Microsoft.Extensions.Options.Options.Create(config), Path.Combine(_root, "user-settings.json"));
         var projects = new ProjectService(repo, new WyvernFactory(providers, repo, config),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ProjectService>.Instance,
-            new GitService(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitService>.Instance), config);
+            new GitService(), config);
 
         var project = projects.RegisterProject("shop", spec.FilePath, "owner-1");
         repo.GetById(project.Id)!.Tracking.SpecificationId.Should().Be(spec.Id, "registration reads the saved id");

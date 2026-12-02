@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Configuration;
@@ -58,7 +59,7 @@ public class DrakeProjectAnalysisTests : IAsyncLifetime
         var kobolds = new KoboldFactory(_repo, NullLoggerFactory.Instance, _config);
         var drakes = new DrakeFactory(kobolds, providers, _config, NullLoggerFactory.Instance, projectRepository: _repo);
         var projects = new ProjectService(_repo, new WyvernFactory(providers, _repo, _config), NullLogger<ProjectService>.Instance,
-            new GitService(NullLogger<GitService>.Instance), _config, drakes);
+            new GitService(), _config, drakes);
 
         // An analyzed project as Wyvern and Wyrm leave it on disk
         var folder = Path.Combine(_dir, "greet");

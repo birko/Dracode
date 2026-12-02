@@ -1,3 +1,4 @@
+using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Factories;
@@ -50,7 +51,7 @@ public class RecordsFollowTheSpecificationTests : IDisposable
         var providers = new ProviderConfigurationService(NullLogger<ProviderConfigurationService>.Instance,
             Options.Create(config), Path.Combine(_dir, "user-settings.json"));
         return new ProjectService(repo, new WyvernFactory(providers, repo, config), NullLogger<ProjectService>.Instance,
-            new GitService(NullLogger<GitService>.Instance), config);
+            new GitService(), config);
     }
 
     [Fact]
