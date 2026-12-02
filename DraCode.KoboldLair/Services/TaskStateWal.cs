@@ -1,3 +1,4 @@
+using Birko.AI.Models;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -13,7 +14,8 @@ namespace DraCode.KoboldLair.Services
         string PreviousStatus,
         string NewStatus,
         string? AssignedAgent = null,
-        string? ErrorMessage = null);
+        string? ErrorMessage = null,
+        LlmFailure? Failure = null);
 
     /// <summary>
     /// Write-Ahead Log for task state changes to prevent data loss during crashes.

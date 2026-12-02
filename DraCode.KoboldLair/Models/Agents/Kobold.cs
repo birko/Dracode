@@ -172,6 +172,12 @@ namespace DraCode.KoboldLair.Models.Agents
         public string? ErrorMessage { get; private set; }
 
         /// <summary>
+        /// The provider's classification when the run ended on a failed model call (TASK-129): what decides whether the task
+        /// is retried, and how soon. Null for any other ending.
+        /// </summary>
+        public LlmFailure? Failure { get; private set; }
+
+        /// <summary>
         /// Implementation plan for this task (optional, for resumability)
         /// </summary>
         public KoboldImplementationPlan? ImplementationPlan { get; internal set; }
@@ -645,7 +651,9 @@ You are working on a task that is part of a larger project. Below is the project
                 }
 
                 // Execute the task through the underlying agent in non-interactive mode
-                var messages = await Agent.RunAsync(fullTaskPrompt, maxIterations);
+                var run = await Agent.RunWithOutcomeAsync(fullTaskPrompt, maxIterations);
+                var messages = run.Conversation;
+                Failure = run.Failure;
 
                 var llmDuration = DateTime.UtcNow - llmStart;
                 _logger?.LogDebug("[Kobold] LLM call completed in {Duration}ms | {KoboldId}",
@@ -989,7 +997,9 @@ You are working on a task that is part of a larger project. Below is the project
                 Agent.Hooks = hooks;
                 try
                 {
-                    messages = await Agent.RunAsync(fullTaskPrompt, effectiveMaxIterations, cancellationToken);
+                    var run = await Agent.RunWithOutcomeAsync(fullTaskPrompt, effectiveMaxIterations, cancellationToken);
+                    messages = run.Conversation;
+                    Failure = run.Failure;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -1404,6 +1414,7 @@ You are working on a task that is part of a larger project. Below is the project
                 Agent.Hooks = null;
             }
 
+            Failure = result.Failure;
             if (result.Outcome == AgentRunOutcome.MaxIterationsReached)
                 await hooks.CompleteAsync(result.Conversation);
 
@@ -2650,6 +2661,7 @@ You are working on a task that is part of a larger project. Below is the project
             LastLlmResponseAt = null;
             CompletedAt = null;
             ErrorMessage = null;
+            Failure = null;
             IsStuck = false;
         }
 

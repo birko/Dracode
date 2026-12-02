@@ -1,3 +1,4 @@
+using Birko.AI.Models;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -146,24 +147,31 @@ namespace DraCode.KoboldLair.Models.Tasks
         }
 
         /// <summary>
-        /// Mark a task as having an error
+        /// Marks a task as failed with <paramref name="errorMessage"/>. Its category (retried or not) comes from
+        /// <paramref name="failure"/>, the provider's classification of a failed model call (TASK-129); a failure that is
+        /// only text goes through <see cref="Services.ErrorClassifier"/>. A transient one is retried no sooner than a
+        /// minute after the first failure, nor sooner than the provider's Retry-After.
         /// </summary>
-        public void SetError(TaskRecord task, string errorMessage)
+        public void SetError(TaskRecord task, string errorMessage, LlmFailure? failure = null)
         {
             lock (_lock)
             {
+                var now = DateTime.UtcNow;
                 task.ErrorMessage = errorMessage;
-                task.UpdatedAt = DateTime.UtcNow;
+                task.UpdatedAt = now;
 
-                // Classify error for retry eligibility
-                var category = Services.ErrorClassifier.Classify(errorMessage);
+                var category = failure != null
+                    ? (failure.IsTransient ? Services.ErrorClassifier.ErrorCategory.Transient : Services.ErrorClassifier.ErrorCategory.Permanent)
+                    : Services.ErrorClassifier.Classify(errorMessage);
                 task.ErrorCategory = category.ToString();
 
-                // Set initial retry timing if this is a transient error
-                if (category == Services.ErrorClassifier.ErrorCategory.Transient && task.RetryCount == 0)
+                if (category == Services.ErrorClassifier.ErrorCategory.Transient)
                 {
-                    // Set NextRetryAt to 1 minute from now (first retry)
-                    task.NextRetryAt = DateTime.UtcNow.AddMinutes(1);
+                    DateTime? asked = failure?.RetryAfter is { } wait ? now + wait : null;
+                    if (task.RetryCount == 0)
+                        task.NextRetryAt = asked is { } a && a > now.AddMinutes(1) ? a : now.AddMinutes(1);
+                    else if (asked is { } later && later > (task.NextRetryAt ?? DateTime.MinValue))
+                        task.NextRetryAt = later; // the backoff the recovery job set stands unless the provider asks for longer
                 }
 
                 SyncToRepository(task);
