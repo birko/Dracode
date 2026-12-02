@@ -466,7 +466,12 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   - Automatic retry of failed tasks with transient errors
   - Exponential backoff: 1min, 2min, 5min, 15min, 30min (max 5 retries)
   - Circuit breaker pattern: 3 failures = 10 minute pause
-  - Error classification: transient (network) vs permanent (syntax)
+  - Error classification (TASK-129): a failed model call is judged by its provider's classification (Birko's
+    `LlmFailure`), carried from `Kobold.Failure` through Drake and the WAL to `TaskTracker.SetError`, which stores
+    `ErrorCategory` and retries no sooner than Retry-After (the later of it and the backoff). Text alone (tool output,
+    exceptions, timeouts) goes through `ErrorClassifier`, which reads network, timeout, auth, config and syntax words,
+    but no longer HTTP codes, rate limits or quotas; unrecognised text is transient. The recovery job reads the stored
+    category
   - Background service runs every 5 minutes (`FailureRecoveryJob`, on Birko's `AddBackgroundJobs` /
     `AddRecurringJob<T>` since TASK-136; each run resolves the job from its own DI scope)
   - **Fix tasks** (TASK-223, FEATURE-078 D14): when recovery gives up on a task — a permanent error, or its retries used

@@ -290,7 +290,8 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>
         /// Updates task status with WAL logging for crash safety
         /// </summary>
-        private async Task UpdateTaskWithWalAsync(TaskRecord task, TaskStatus newStatus, string? assignedAgent = null, string? errorMessage = null)
+        private async Task UpdateTaskWithWalAsync(TaskRecord task, TaskStatus newStatus, string? assignedAgent = null, string? errorMessage = null,
+            LlmFailure? failure = null)
         {
             var previousStatus = task.Status.ToString();
             
@@ -301,14 +302,15 @@ namespace DraCode.KoboldLair.Orchestrators
                 previousStatus,
                 newStatus.ToString(),
                 assignedAgent,
-                errorMessage));
+                errorMessage,
+                failure));
 
             // Update in-memory state
             _taskTracker.UpdateTask(task, newStatus, assignedAgent);
 
             if (!string.IsNullOrEmpty(errorMessage))
             {
-                _taskTracker.SetError(task, errorMessage);
+                _taskTracker.SetError(task, errorMessage, failure);
             }
             else if (newStatus == TaskStatus.Done)
             {
@@ -1282,7 +1284,8 @@ namespace DraCode.KoboldLair.Orchestrators
                 return;
 
             // Update task with WAL logging for crash safety
-            await UpdateTaskWithWalAsync(task, taskStatus, task.AssignedAgent, kobold.HasError ? (kobold.ErrorMessage ?? "Unknown error") : null);
+            await UpdateTaskWithWalAsync(task, taskStatus, task.AssignedAgent, kobold.HasError ? (kobold.ErrorMessage ?? "Unknown error") : null,
+                kobold.HasError ? kobold.Failure : null);
 
             // Unregister agent from shared planning context when done or failed
             if ((taskStatus == TaskStatus.Done || taskStatus == TaskStatus.Failed) &&
@@ -4239,7 +4242,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                         if (!string.IsNullOrEmpty(entry.ErrorMessage))
                         {
-                            _taskTracker.SetError(task, entry.ErrorMessage);
+                            _taskTracker.SetError(task, entry.ErrorMessage, entry.Failure);
                         }
 
                         _logger?.LogDebug("WAL recovery: {TaskId} → {NewStatus}", entry.TaskId, entry.NewStatus);

@@ -168,12 +168,23 @@ namespace DraCode.KoboldLair.Server.Jobs
                 return null;
             if (task.ErrorMessage.StartsWith(ErrorClassifier.AcceptanceFailurePrefix, StringComparison.OrdinalIgnoreCase))
                 return null;
-            if (ErrorClassifier.IsPermanent(task.ErrorMessage))
+            if (IsPermanent(task))
                 return $"it failed with an error that is not retried: {Truncate(task.ErrorMessage, 300)}";
             if (task.RetryCount >= maxRetryAttempts)
                 return $"it failed {task.RetryCount + 1} times; the last error: {Truncate(task.ErrorMessage, 300)}";
             return null;
         }
+
+        /// <summary>
+        /// Whether the task's failure is not retried (TASK-129): its stored category, set from the provider's
+        /// classification or the text when it failed; a task stored before TASK-129 without one is read from its text.
+        /// </summary>
+        public static bool IsPermanent(TaskRecord task) => task.ErrorCategory switch
+        {
+            "Permanent" => true,
+            "Transient" => false,
+            _ => ErrorClassifier.IsPermanent(task.ErrorMessage),
+        };
 
         /// <summary>
         /// Determines if a task should be retried based on error category, retry count, and timing.
@@ -192,7 +203,7 @@ namespace DraCode.KoboldLair.Server.Jobs
             }
 
             // Check if error is transient
-            if (ErrorClassifier.IsPermanent(task.ErrorMessage))
+            if (IsPermanent(task))
             {
                 _logger.LogDebug(
                     "Skipping task {TaskId}: Permanent error - {Error}",

@@ -1,7 +1,10 @@
 namespace DraCode.KoboldLair.Services
 {
     /// <summary>
-    /// Categorizes errors to determine if they are transient (retriable) or permanent
+    /// Categorizes failures that are only text (a step the model marks failed with tool output, an exception, a timeout)
+    /// as transient or permanent. A failed model call is not judged here: it comes classified by its provider
+    /// (Birko's <c>LlmFailure</c>, TASK-129), so HTTP codes, rate limits and quotas are no longer read out of words, where
+    /// "line 500" read as a server error and an exhausted quota as worth retrying.
     /// </summary>
     public static class ErrorClassifier
     {
@@ -43,21 +46,7 @@ namespace DraCode.KoboldLair.Services
             "host unreachable",
             "network unreachable",
             
-            // HTTP errors
-            "429",
-            "rate limit",
-            "too many requests",
-            "503",
-            "service unavailable",
-            "502",
-            "bad gateway",
-            "504",
-            "gateway timeout",
-            "500",
-            "internal server error",
             
-            // Provider-specific transient errors
-            "quota exceeded",
             "overloaded",
             "capacity exceeded",
             "try again later",
@@ -68,12 +57,10 @@ namespace DraCode.KoboldLair.Services
         private static readonly string[] PermanentErrorPatterns = new[]
         {
             // Authentication & Authorization
-            "401",
             "unauthorized",
             "authentication failed",
             "invalid api key",
             "invalid token",
-            "403",
             "forbidden",
             "access denied",
             "permission denied",
@@ -84,8 +71,6 @@ namespace DraCode.KoboldLair.Services
             "model not found",
             "invalid parameter",
             "invalid request",
-            "bad request",
-            "400",
             
             // Syntax & Validation errors
             "syntax error",
