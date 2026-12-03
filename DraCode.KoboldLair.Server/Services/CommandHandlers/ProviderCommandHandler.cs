@@ -1,3 +1,4 @@
+using Birko.Communication.WebSocket.Messaging;
 using DraCode.KoboldLair.Services;
 using System.Text.Json;
 
@@ -49,7 +50,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> ConfigureProviderAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var agentType = data.Value.GetProperty("agentType").GetString();
             var providerName = data.Value.GetProperty("providerName").GetString();
@@ -61,7 +62,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> ValidateProviderAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var providerName = data.Value.GetProperty("providerName").GetString();
             var (isValid, message) = _providerConfigService.ValidateProvider(providerName!);
@@ -70,7 +71,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> GetProvidersForAgentAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var agentType = data.Value.GetProperty("agentType").GetString();
             var providers = _providerConfigService.GetProvidersForAgent(agentType!);

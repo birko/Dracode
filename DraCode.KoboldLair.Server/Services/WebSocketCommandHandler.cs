@@ -1,38 +1,25 @@
 using Birko.AI.Resilience.Services;
+using Birko.Communication.WebSocket.Messaging;
 using DraCode.KoboldLair.Factories;
-using DraCode.KoboldLair.Server.Models.WebSocket;
 using DraCode.KoboldLair.Server.Services.CommandHandlers;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Services;
 using System.Net.WebSockets;
-using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace DraCode.KoboldLair.Server.Services
 {
     /// <summary>
-    /// Routes WebSocket commands to specialized handler classes.
+    /// The /wyvern commands (TASK-137), on Birko's <see cref="WebSocketCommandRouter"/>: the web client's ApiClient sends
+    /// <c>{ type: "command", id, command, data }</c>, and every reply, an error included, carries the request's id. A
+    /// handler's expected error (<see cref="WebSocketCommandException"/>) reaches the client as written; an unexpected one
+    /// reaches it only as an error reference, which the server log carries with the full exception.
     /// </summary>
     public class WebSocketCommandHandler
     {
-        private static readonly JsonSerializerOptions s_camelCaseOptions = new()
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            PropertyNameCaseInsensitive = true
-        };
-
-        private static readonly JsonSerializerOptions s_writeOptions = new()
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            WriteIndented = false
-        };
-
         private readonly ILogger<WebSocketCommandHandler> _logger;
-        private readonly StatsCommandHandler _stats;
-        private readonly ProviderCommandHandler _providers;
-        private readonly ProjectConfigCommandHandler _projectConfig;
-        private readonly OperationsCommandHandler _operations;
-        private readonly MetricsCommandHandler _metrics;
+        private readonly WebSocketCommandRouter _router;
 
         public WebSocketCommandHandler(
             ILogger<WebSocketCommandHandler> logger,
@@ -42,120 +29,85 @@ namespace DraCode.KoboldLair.Server.Services
             IProjectRepository projectRepository,
             DrakeFactory drakeFactory,
             WyvernFactory wyvernFactory,
-            DragonRequestQueue? dragonRequestQueue = null,
             CostTrackingService? costTracker = null,
             ProviderRateLimiter? rateLimiter = null,
             KoboldPlanService? planService = null)
         {
             _logger = logger;
 
-            _stats = new StatsCommandHandler(projectService, dragonService, drakeFactory, wyvernFactory);
-            _providers = new ProviderCommandHandler(providerConfigService);
-            _projectConfig = new ProjectConfigCommandHandler(projectService, providerConfigService, projectRepository);
-            _operations = new OperationsCommandHandler(
-                logger,
-                projectService,
-                dragonRequestQueue ?? throw new ArgumentNullException(nameof(dragonRequestQueue)));
-            _metrics = new MetricsCommandHandler(projectService, costTracker, rateLimiter, drakeFactory, planService);
+            var stats = new StatsCommandHandler(projectService, dragonService, drakeFactory, wyvernFactory);
+            var providers = new ProviderCommandHandler(providerConfigService);
+            var projectConfig = new ProjectConfigCommandHandler(projectService, providerConfigService, projectRepository);
+            // The queue Dragon's requests are actually in: cancel_dragon_request used to look in a second one, always empty
+            var operations = new OperationsCommandHandler(logger, projectService, dragonService.RequestQueue);
+            var metrics = new MetricsCommandHandler(projectService, costTracker, rateLimiter, drakeFactory, planService);
+
+            _router = new WebSocketCommandRouter(new WebSocketCommandRouterOptions { CommandField = "command" }, logger);
+
+            // Stats & hierarchy
+            Map("get_hierarchy", async _ => await stats.GetHierarchyAsync());
+            Map("get_projects", async _ => await stats.GetProjectsAsync());
+            Map("get_project_agents", async d => await stats.GetProjectAgentsAsync(d));
+            Map("get_stats", async _ => await stats.GetStatsAsync());
+
+            // Provider configuration
+            Map("get_providers", async _ => await providers.GetProvidersAsync());
+            Map("configure_provider", async d => await providers.ConfigureProviderAsync(d));
+            Map("validate_provider", async d => await providers.ValidateProviderAsync(d));
+            Map("get_providers_for_agent", async d => await providers.GetProvidersForAgentAsync(d));
+
+            // Project configuration
+            Map("get_project_config", async d => await projectConfig.GetProjectConfigAsync(d));
+            Map("update_project_config", async d => await projectConfig.UpdateProjectConfigAsync(d));
+            Map("get_project_providers", async d => await projectConfig.GetProjectProvidersAsync(d));
+            Map("update_project_providers", async d => await projectConfig.UpdateProjectProvidersAsync(d));
+            Map("toggle_agent", async d => await projectConfig.ToggleAgentAsync(d));
+            Map("get_agent_status", async d => await projectConfig.GetAgentStatusAsync(d));
+            Map("get_all_project_configs", async _ => await projectConfig.GetAllProjectConfigsAsync());
+            Map("get_project_config_full", async d => await projectConfig.GetProjectConfigFullAsync(d));
+            Map("update_project_config_full", async d => await projectConfig.UpdateProjectConfigFullAsync(d));
+            Map("delete_project_config", async d => await projectConfig.DeleteProjectConfigAsync(d));
+            Map("get_agent_config", async d => await projectConfig.GetAgentConfigAsync(d));
+            Map("update_agent_config", async d => await projectConfig.UpdateAgentConfigAsync(d));
+
+            // Operations
+            Map("retry_analysis", async d => await operations.RetryAnalysisAsync(d));
+            Map("cancel_dragon_request", async d => await operations.CancelDragonRequestAsync(d));
+            Map("get_implementation_summary", async d => await operations.GetImplementationSummaryAsync(d));
+
+            // Metrics & cost tracking
+            Map("get_metrics", async d => await metrics.GetMetricsAsync(d));
+            Map("get_comparison", async d => await metrics.GetComparisonAsync(d));
         }
 
-        public async Task HandleCommandAsync(WebSocket webSocket, string messageText)
-        {
-            try
+        /// <summary>Handles one command message and sends its reply on <paramref name="webSocket"/>.</summary>
+        public Task HandleCommandAsync(WebSocket webSocket, string messageText) => _router.HandleAsync(webSocket, messageText);
+
+        /// <summary>
+        /// Maps a command. An exception other than <see cref="WebSocketCommandException"/> is unexpected: it is logged with
+        /// an error reference, and the client is told only that reference, so it can be found in the log without the
+        /// exception's text (paths, SQL) reaching the client.
+        /// </summary>
+        private void Map(string command, Func<JsonElement?, Task<object?>> handler) =>
+            _router.Map(command, async (context, _) =>
             {
-                _logger.LogDebug("Received command message: {Message}", messageText);
-                var message = JsonSerializer.Deserialize<WebSocketCommand>(messageText, s_camelCaseOptions);
-                if (message == null)
+                // A JSON "data": null is no data, as the handlers expect
+                var data = context.Data is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } d ? d : (JsonElement?)null;
+                try
                 {
-                    await SendErrorAsync(webSocket, null, "Invalid message format");
-                    return;
+                    return await handler(data);
                 }
-
-                _logger.LogInformation("Processing command: {Command} (ID: {RequestId})", message.Command, message.Id);
-
-                object? responseData = message.Command?.ToLowerInvariant() switch
+                catch (WebSocketCommandException)
                 {
-                    // Stats & hierarchy
-                    "get_hierarchy" => await _stats.GetHierarchyAsync(),
-                    "get_projects" => await _stats.GetProjectsAsync(),
-                    "get_project_agents" => await _stats.GetProjectAgentsAsync(message.Data),
-                    "get_stats" => await _stats.GetStatsAsync(),
-
-                    // Provider configuration
-                    "get_providers" => await _providers.GetProvidersAsync(),
-                    "configure_provider" => await _providers.ConfigureProviderAsync(message.Data),
-                    "validate_provider" => await _providers.ValidateProviderAsync(message.Data),
-                    "get_providers_for_agent" => await _providers.GetProvidersForAgentAsync(message.Data),
-
-                    // Project configuration
-                    "get_project_config" => await _projectConfig.GetProjectConfigAsync(message.Data),
-                    "update_project_config" => await _projectConfig.UpdateProjectConfigAsync(message.Data),
-                    "get_project_providers" => await _projectConfig.GetProjectProvidersAsync(message.Data),
-                    "update_project_providers" => await _projectConfig.UpdateProjectProvidersAsync(message.Data),
-                    "toggle_agent" => await _projectConfig.ToggleAgentAsync(message.Data),
-                    "get_agent_status" => await _projectConfig.GetAgentStatusAsync(message.Data),
-                    "get_all_project_configs" => await _projectConfig.GetAllProjectConfigsAsync(),
-                    "get_project_config_full" => await _projectConfig.GetProjectConfigFullAsync(message.Data),
-                    "update_project_config_full" => await _projectConfig.UpdateProjectConfigFullAsync(message.Data),
-                    "delete_project_config" => await _projectConfig.DeleteProjectConfigAsync(message.Data),
-                    "get_agent_config" => await _projectConfig.GetAgentConfigAsync(message.Data),
-                    "update_agent_config" => await _projectConfig.UpdateAgentConfigAsync(message.Data),
-
-                    // Operations
-                    "retry_analysis" => await _operations.RetryAnalysisAsync(message.Data),
-                    "cancel_dragon_request" => await _operations.CancelDragonRequestAsync(message.Data),
-                    "get_implementation_summary" => await _operations.GetImplementationSummaryAsync(message.Data),
-
-                    // Metrics & Cost Tracking
-                    "get_metrics" => await _metrics.GetMetricsAsync(message.Data),
-                    "get_comparison" => await _metrics.GetComparisonAsync(message.Data),
-
-                    _ => throw new InvalidOperationException($"Unknown command: {message.Command}")
-                };
-
-                await SendResponseAsync(webSocket, message.Id, responseData);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error handling command");
-                await SendErrorAsync(webSocket, null, ex.Message);
-            }
-        }
-
-        private async Task SendResponseAsync(WebSocket webSocket, string? requestId, object? data)
-        {
-            if (webSocket.State != WebSocketState.Open) return;
-
-            var response = new
-            {
-                id = requestId,
-                type = "response",
-                data,
-                timestamp = DateTime.UtcNow
-            };
-
-            var json = JsonSerializer.Serialize(response, s_writeOptions);
-            _logger.LogDebug("Sending response: {Response}", json);
-            var bytes = Encoding.UTF8.GetBytes(json);
-            await webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
-        }
-
-        private async Task SendErrorAsync(WebSocket webSocket, string? requestId, string error)
-        {
-            if (webSocket.State != WebSocketState.Open) return;
-
-            var response = new
-            {
-                id = requestId,
-                type = "error",
-                error,
-                timestamp = DateTime.UtcNow
-            };
-
-            var json = JsonSerializer.Serialize(response, s_writeOptions);
-            _logger.LogWarning("Sending error: {Error}", json);
-            var bytes = Encoding.UTF8.GetBytes(json);
-            await webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
-        }
+                    throw;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    var reference = Convert.ToHexString(RandomNumberGenerator.GetBytes(4));
+                    _logger.LogError(ex, "Command {Command} failed unexpectedly (error ref {Reference})", command, reference);
+                    throw new WebSocketCommandException(
+                        $"Command '{command}' failed unexpectedly (error ref {reference}); the server log has the details.", ex);
+                }
+            });
     }
 }

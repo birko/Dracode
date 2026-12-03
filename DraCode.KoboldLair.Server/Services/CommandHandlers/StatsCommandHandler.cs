@@ -1,3 +1,4 @@
+using Birko.Communication.WebSocket.Messaging;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Services;
@@ -108,11 +109,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> GetProjectAgentsAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var project = _projectService.GetProject(projectId!)
-                ?? throw new InvalidOperationException($"Project not found: {projectId}");
+                ?? throw new WebSocketCommandException($"Project not found: {projectId}");
 
             // Get all drakes for this project (there can be multiple, one per feature/task file)
             var drakesForProject = _drakeFactory.GetDrakesForProject(project.Id);

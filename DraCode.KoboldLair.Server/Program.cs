@@ -724,7 +724,7 @@ builder.Services.AddSingleton<ProjectNotificationService>(sp =>
     return new ProjectNotificationService(logger, config.ProjectsPath ?? "./projects");
 });
 
-// Register services (DragonRequestQueue must be registered first)
+// The /wyvern commands (TASK-137), on Birko's command router
 builder.Services.AddSingleton<WebSocketCommandHandler>(sp =>
 {
     var logger = sp.GetRequiredService<ILogger<WebSocketCommandHandler>>();
@@ -734,11 +734,10 @@ builder.Services.AddSingleton<WebSocketCommandHandler>(sp =>
     var projectRepository = sp.GetRequiredService<IProjectRepository>();
     var drakeFactory = sp.GetRequiredService<DrakeFactory>();
     var wyvernFactory = sp.GetRequiredService<WyvernFactory>();
-    var dragonRequestQueue = sp.GetRequiredService<DragonRequestQueue>();
     var costTracker = sp.GetRequiredService<CostTrackingService>();
     var rateLimiter = sp.GetRequiredService<ProviderRateLimiter>();
     var planService = sp.GetRequiredService<KoboldPlanService>();
-    return new WebSocketCommandHandler(logger, projectService, dragonService, providerConfigService, projectRepository, drakeFactory, wyvernFactory, dragonRequestQueue, costTracker, rateLimiter, planService);
+    return new WebSocketCommandHandler(logger, projectService, dragonService, providerConfigService, projectRepository, drakeFactory, wyvernFactory, costTracker, rateLimiter, planService);
 });
 builder.Services.AddSingleton<WyrmService>(sp =>
 {
@@ -760,15 +759,6 @@ builder.Services.AddSingleton<SqlHistoryRepository>(sp =>
     return repo;
 });
 
-// Register Dragon request queue before DragonService
-builder.Services.AddSingleton<DragonRequestQueue>(sp =>
-{
-    var logger = sp.GetRequiredService<ILogger<DragonRequestQueue>>();
-    var config = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value;
-    var maxConcurrent = config.Limits?.MaxConcurrentDragonRequests ?? 5;
-    var timeout = config.Limits?.DragonRequestTimeoutSeconds ?? 600;
-    return new DragonRequestQueue(logger, maxConcurrent, timeout);
-});
 
 builder.Services.AddSingleton<DragonService>(sp =>
 {

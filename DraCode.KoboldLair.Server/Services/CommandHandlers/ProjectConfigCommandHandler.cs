@@ -1,3 +1,4 @@
+using Birko.Communication.WebSocket.Messaging;
 using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Data.Repositories;
@@ -29,11 +30,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> GetProjectConfigAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var project = _projectService.GetProject(projectId!)
-                ?? throw new InvalidOperationException("Project not found");
+                ?? throw new WebSocketCommandException("Project not found");
 
             return Task.FromResult<object>(new
             {
@@ -45,7 +46,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> UpdateProjectConfigAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var maxParallelKobolds = data.Value.GetProperty("maxParallelKobolds").GetInt32();
@@ -56,11 +57,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> GetProjectProvidersAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var project = _projectService.GetProject(projectId!)
-                ?? throw new InvalidOperationException("Project not found");
+                ?? throw new WebSocketCommandException("Project not found");
 
             return Task.FromResult<object>(new
             {
@@ -92,7 +93,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> UpdateProjectProvidersAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var agentType = data.Value.GetProperty("agentType").GetString();
@@ -105,7 +106,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> ToggleAgentAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var agentType = data.Value.GetProperty("agentType").GetString();
@@ -118,7 +119,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> GetAgentStatusAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var agentType = data.Value.GetProperty("agentType").GetString();
@@ -153,11 +154,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> GetProjectConfigFullAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var project = _projectRepository.GetById(projectId!)
-                ?? throw new InvalidOperationException($"Project not found: {projectId}");
+                ?? throw new WebSocketCommandException($"Project not found: {projectId}");
 
             return Task.FromResult<object>(new
             {
@@ -170,11 +171,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> UpdateProjectConfigFullAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var project = _projectRepository.GetById(projectId!)
-                ?? throw new InvalidOperationException($"Project not found: {projectId}");
+                ?? throw new WebSocketCommandException($"Project not found: {projectId}");
 
             if (data.Value.TryGetProperty("agents", out var agentsElement))
             {
@@ -208,11 +209,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> DeleteProjectConfigAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var project = _projectRepository.GetById(projectId!)
-                ?? throw new InvalidOperationException($"Project not found: {projectId}");
+                ?? throw new WebSocketCommandException($"Project not found: {projectId}");
 
             project.Agents = new AgentsConfig
             {
@@ -230,13 +231,13 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> GetAgentConfigAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var agentType = data.Value.GetProperty("agentType").GetString();
 
             var agentConfig = _projectRepository.GetAgentConfig(projectId!, agentType!)
-                ?? throw new InvalidOperationException($"Configuration not found for agent {agentType} in project: {projectId}");
+                ?? throw new WebSocketCommandException($"Configuration not found for agent {agentType} in project: {projectId}");
 
             return Task.FromResult<object>(new
             {
@@ -250,7 +251,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> UpdateAgentConfigAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var agentType = data.Value.GetProperty("agentType").GetString();
