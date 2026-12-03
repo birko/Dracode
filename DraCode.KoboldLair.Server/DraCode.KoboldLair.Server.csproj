@@ -41,6 +41,7 @@
   <Import Project="$(BirkoSrc)\Birko.Data.Tenant\Birko.Data.Tenant.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Communication.AspNetCore\Birko.Communication.AspNetCore.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Security.AspNetCore\Birko.Security.AspNetCore.projitems" Label="Shared" />
+  <Import Project="$(BirkoSrc)\Birko.Security.OAuth.Server.AspNetCore\Birko.Security.OAuth.Server.AspNetCore.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Communication.WebSocket\Birko.Communication.WebSocket.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Communication.SSE\Birko.Communication.SSE.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Communication.SSE.AspNetCore\Birko.Communication.SSE.AspNetCore.projitems" Label="Shared" />

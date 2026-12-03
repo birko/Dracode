@@ -572,6 +572,15 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 
 ### Sign-in pieces (TASK-111)
 
+- **OAuth routes** (TASK-110) are Birko's `MapOAuthServer` (Birko.Security.OAuth.Server.AspNetCore): `/token`,
+  `/device_authorization`, `/device/approve`, `/authorize`, and `/register` (+ `/register/{id}/disable`) when
+  `Authentication:OAuth:AllowDynamicRegistration`, gated by `manage_users`. `ServiceAccounts` holds DraCode's two hooks:
+  `ShapeToken` (a `client_credentials` token's `sub` is `service:<client name>`, with a `name` claim; the scope is the
+  grant's, space-delimited, which `ClaimsCurrentUser` splits) and `RecordOwnerAsync` (the registering admin owns the
+  key, TASK-162; should it fail, Birko deletes the client and sends no 201). Token responses carry `no-store`; a bad
+  client authenticated with HTTP Basic is a 401 with a Basic challenge. A service token lives
+  `Authentication:OAuth:AccessTokenLifetimeSeconds`
+
 - **GitHub web sign-in** uses Birko's `IOAuthStateStore`, `IOAuthCodeExchanger` and `IGitHubUserClient`. The allowlist and
   user provisioning stay in `GitHubFederationService`.
 - **State.** A sign-in's state is tied to the browser that started it, through the `kl_github_signin` cookie (HttpOnly,

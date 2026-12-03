@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-03 18:04. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-03 19:23. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 46                  |
-| in-progress  | 6                  | 6                  | 0                   |
+| todo         | —                  | —                  | 45                  |
+| in-progress  | 6                  | 5                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 3                  | 24                 | 194                 |
+| done         | 3                  | 25                 | 195                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 25× P2 · 12× P3.
+`todo` by priority: 9× P1 · 25× P2 · 11× P3.
 
 ## In progress now
 
@@ -166,11 +166,11 @@ _None_
   - STORY-035 Reusable ConsensusService abstraction — planned (0/0 done)
   - STORY-036 Diverse-panel consensus (heterogeneous agents) — planned (0/0 done)
   - STORY-037 Retrofit EPIC-010 voting integrations onto the shared mechanism — planned (0/0 done)
-- **EPIC-018 Adopt Birko framework upstreams** — in-progress (26/30 tasks done)
-  - STORY-038 Adopt the Birko security / OAuth upstreams — in-progress (3/4 done)
+- **EPIC-018 Adopt Birko framework upstreams** — in-progress (27/30 tasks done)
+  - STORY-038 Adopt the Birko security / OAuth upstreams — done (4/4 done)
     - [x] [TASK-108](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-108-move-github-refresh-onto-birko-oauth-server.md) GitHub sign-in sessions are lost on every server restart — move refresh onto the Birko OAuth server · FEATURE-019
     - [x] [TASK-109](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-109-use-birko-oauth-server-stores.md) Use the framework OAuth server stores; delete SqliteOAuthStores and InMemoryOAuthStores · FEATURE-019
-    - [ ] [TASK-110](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-110-use-birko-oauth-endpoint-mapping.md) Use the framework OAuth endpoint mapping and client-credentials hook; delete OAuthEndpoints and ServiceAccountTokenIssuer · FEATURE-019
+    - [x] [TASK-110](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-110-use-birko-oauth-endpoint-mapping.md) Use the framework OAuth endpoint mapping and client-credentials hook; delete OAuthEndpoints and ServiceAccountTokenIssuer · FEATURE-019
     - [x] [TASK-111](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-111-use-birko-web-sign-in-and-loopback-helpers.md) Use the framework GitHub web sign-in helpers and loopback bypass; delete the local copies · FEATURE-019
   - STORY-039 Adopt Birko.Web upstreams in the web client — in-progress (3/4 done)
     - [x] [TASK-112](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-112-fix-toasts-and-settings-tabs.md) Toasts show nothing and the settings tabs never render — both use Birko.Web components wrongly · FEATURE-026
