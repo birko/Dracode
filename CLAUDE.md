@@ -583,7 +583,10 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 
 ### WebSocket Endpoints
 
-- `/wyvern` - Wyvern task delegation endpoint
+- `/wyvern` - Wyvern task delegation endpoint, and the web client's commands (TASK-137): `{ type: "command", id, command,
+  data }`, on Birko's `WebSocketCommandRouter`. Every reply carries the request's id. A handler's expected error
+  (`WebSocketCommandException`) is sent as written; an unexpected one only as "failed unexpectedly (error ref XXXXXXXX)",
+  and the server log carries the full exception under the same reference
 - `/dragon` - Dragon requirements gathering chat (multi-session support)
 - Token auth: `ws://server/dragon?token=your-token`
 - Keep-alive: 30 seconds

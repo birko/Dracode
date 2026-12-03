@@ -211,6 +211,9 @@ namespace DraCode.KoboldLair.Server.Services
 
         // Request queue for non-blocking Dragon execution
         private readonly DragonRequestQueue _requestQueue;
+
+        /// <summary>The queue Dragon's requests run in: the one a cancel command must reach (TASK-137).</summary>
+        public DragonRequestQueue RequestQueue => _requestQueue;
         private readonly ProjectNotificationService? _notificationService;
         private readonly DecisionDesk? _decisionDesk;
         private readonly DraCode.KoboldLair.Data.Repositories.Sql.SqlHistoryRepository? _historyRepository;

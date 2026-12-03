@@ -1,3 +1,4 @@
+using Birko.Communication.WebSocket.Messaging;
 using DraCode.KoboldLair.Services;
 using System.Text.Json;
 
@@ -21,7 +22,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public Task<object> RetryAnalysisAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var success = _projectService.RetryAnalysis(projectId!);
@@ -29,8 +30,8 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
             if (!success)
             {
                 var project = _projectService.GetProject(projectId!)
-                    ?? throw new InvalidOperationException($"Project not found: {projectId}");
-                throw new InvalidOperationException($"Cannot retry analysis - project status is {project.Status}, not Failed");
+                    ?? throw new WebSocketCommandException($"Project not found: {projectId}");
+                throw new WebSocketCommandException($"Cannot retry analysis - project status is {project.Status}, not Failed");
             }
 
             return Task.FromResult<object>(new { success = true, message = "Analysis retry initiated. Project will be reprocessed shortly." });
@@ -38,14 +39,14 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> CancelDragonRequestAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var sessionId = data.Value.TryGetProperty("sessionId", out var sessionIdElement)
                 ? sessionIdElement.GetString()
                 : null;
 
             if (string.IsNullOrEmpty(sessionId))
-                throw new InvalidOperationException("sessionId is required for cancel_dragon_request");
+                throw new WebSocketCommandException("sessionId is required for cancel_dragon_request");
 
             var cancelled = await _dragonRequestQueue.CancelSessionRequestAsync(sessionId!);
 
@@ -62,11 +63,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
         public async Task<object> GetImplementationSummaryAsync(JsonElement? data)
         {
-            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data == null) throw new WebSocketCommandException("This command needs data.");
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var project = _projectService.GetProject(projectId!)
-                ?? throw new InvalidOperationException($"Project not found: {projectId}");
+                ?? throw new WebSocketCommandException($"Project not found: {projectId}");
 
             var summaryPath = Path.Combine(project.Paths.Output ?? "", "implementation-summary.json");
             if (!Path.IsPathRooted(summaryPath))
