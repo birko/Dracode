@@ -329,6 +329,10 @@ Returns: Confirmation of the update with current plan progress.";
                                 "Planning context updated after step {StepIndex} completion (created: {CreatedCount}, modified: {ModifiedCount})",
                                 stepIndex, step.FilesToCreate.Count, step.FilesToModify.Count);
                         }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
                         catch (Exception ex)
                         {
                             // Log but don't fail - the main plan update succeeded
@@ -429,6 +433,10 @@ Progress: {completedCount}/{totalSteps} steps ({progress}%){blockedInfo}{nextSte
                 {
                     _semaphore.Release();
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

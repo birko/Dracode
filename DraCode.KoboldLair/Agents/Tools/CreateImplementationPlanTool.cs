@@ -101,6 +101,7 @@ Returns: Confirmation of the created plan with summary.";
 
         public override Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> arguments, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: parses the steps into an in-memory plan
             try
             {
                 if (!arguments.TryGetValue("steps", out var stepsObj) || stepsObj == null)

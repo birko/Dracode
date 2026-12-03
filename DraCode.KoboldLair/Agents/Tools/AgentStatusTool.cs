@@ -88,6 +88,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: reads in-memory agent status
             var action = input.TryGetValue("action", out var actionVal)
                 ? actionVal?.ToString()?.ToLowerInvariant()
                 : "list";

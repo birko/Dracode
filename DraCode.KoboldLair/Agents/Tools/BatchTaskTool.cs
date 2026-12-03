@@ -71,11 +71,15 @@ Examples:
 
                 return Task.FromResult(action switch
                 {
-                    "list_blocked" => ListBlocked(),
-                    "reset_blocked" => ResetBlocked(input),
-                    "reassign" => ReassignTask(input),
+                    "list_blocked" => ListBlocked(cancellationToken),
+                    "reset_blocked" => ResetBlocked(input, cancellationToken),
+                    "reassign" => ReassignTask(input, cancellationToken),
                     _ => $"Error: Unknown action '{action}'. Use: list_blocked, reset_blocked, reassign"
                 });
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -83,7 +87,7 @@ Examples:
             }
         }
 
-        private string ListBlocked()
+        private string ListBlocked(CancellationToken cancellationToken)
         {
             var allProjects = _projectService.GetAllProjects();
             var blockedTasks = new List<(string ProjectName, string ProjectId, string TaskId, string Description, string? ErrorMessage)>();
@@ -104,6 +108,7 @@ Examples:
                 {
                     foreach (var (area, filePath) in project.Paths.TaskFiles)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var tracker = new TaskTracker();
                         tracker.LoadFromFile(filePath);
                         foreach (var task in tracker.GetAllTasks().Where(t => t.Status == TaskStatus.BlockedByFailure))
@@ -136,7 +141,7 @@ Examples:
             return sb.ToString();
         }
 
-        private string ResetBlocked(Dictionary<string, object> input)
+        private string ResetBlocked(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("project", out var projObj) || string.IsNullOrEmpty(projObj?.ToString()))
                 return "Error: 'project' is required for 'reset_blocked'.";
@@ -167,6 +172,7 @@ Examples:
             {
                 foreach (var (area, filePath) in project.Paths.TaskFiles)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var tracker = new TaskTracker();
                     tracker.LoadFromFile(filePath);
                     var blocked = tracker.GetAllTasks().Where(t => t.Status == TaskStatus.BlockedByFailure).ToList();
@@ -190,7 +196,7 @@ Examples:
             return $"Reset {resetCount} blocked task(s) to Unassigned in project {project.Name}.\n{suffix}";
         }
 
-        private string ReassignTask(Dictionary<string, object> input)
+        private string ReassignTask(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("task_id", out var taskIdObj) || string.IsNullOrEmpty(taskIdObj?.ToString()))
                 return "Error: 'task_id' is required for 'reassign'.";
@@ -248,6 +254,7 @@ Examples:
                 {
                     foreach (var (area, filePath) in project.Paths.TaskFiles)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var tracker = new TaskTracker();
                         tracker.LoadFromFile(filePath);
                         var task = tracker.GetTaskById(taskId) ?? tracker.GetAllTasks().FirstOrDefault(t => t.Id.StartsWith(taskId));

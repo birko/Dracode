@@ -46,6 +46,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input,
             CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: DecisionDesk takes no token
             var action = Text(input, "action")?.ToLowerInvariant();
             return action switch
             {

@@ -82,14 +82,14 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             return Task.FromResult(action switch
             {
-                "tree" => ExecuteTree(resolvedPath, input),
+                "tree" => ExecuteTree(resolvedPath, input, cancellationToken),
                 "stats" => ExecuteStats(resolvedPath),
                 "recent" => ExecuteRecent(resolvedPath),
                 _ => $"Unknown action: {action}. Use 'tree', 'stats', or 'recent'."
             });
         }
 
-        private string ExecuteTree(string basePath, Dictionary<string, object> input)
+        private string ExecuteTree(string basePath, Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             try
             {
@@ -114,12 +114,16 @@ namespace DraCode.KoboldLair.Agents.Tools
                 sb.AppendLine();
 
                 var fileCount = 0;
-                BuildTree(sb, targetPath, basePath, 0, maxDepth, ref fileCount);
+                BuildTree(sb, targetPath, basePath, 0, maxDepth, ref fileCount, cancellationToken);
 
                 sb.AppendLine();
                 sb.AppendLine($"*{fileCount} file(s) shown (max depth: {maxDepth})*");
 
                 return sb.ToString();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -127,7 +131,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
-        private void BuildTree(StringBuilder sb, string dirPath, string basePath, int depth, int maxDepth, ref int fileCount, string indent = "")
+        private void BuildTree(StringBuilder sb, string dirPath, string basePath, int depth, int maxDepth, ref int fileCount, CancellationToken cancellationToken, string indent = "")
         {
             if (depth > maxDepth) return;
 
@@ -138,6 +142,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 foreach (var dir in dirs)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var dirName = Path.GetFileName(dir);
                     // Skip common non-essential directories
                     if (dirName is ".git" or "node_modules" or "bin" or "obj" or ".vs")
@@ -147,7 +152,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                     sb.AppendLine($"{indent}📁 **{dirName}/** ({subFiles} files)");
 
                     if (depth < maxDepth)
-                        BuildTree(sb, dir, basePath, depth + 1, maxDepth, ref fileCount, indent + "  ");
+                        BuildTree(sb, dir, basePath, depth + 1, maxDepth, ref fileCount, cancellationToken, indent + "  ");
                 }
 
                 foreach (var file in files)

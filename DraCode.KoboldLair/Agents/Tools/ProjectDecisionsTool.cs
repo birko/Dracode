@@ -26,6 +26,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> arguments,
             CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: the decisions callback takes no token
             var decisions = await _decisions();
             if (decisions.Count == 0)
                 return "No decisions recorded for this project.";

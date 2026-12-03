@@ -88,11 +88,11 @@ namespace DraCode.KoboldLair.Agents.Tools
                 case "list":
                     return ListSpecifications();
                 case "load":
-                    return await LoadSpecificationAsync(input);
+                    return await LoadSpecificationAsync(input, cancellationToken);
                 case "create":
-                    return await CreateSpecificationAsync(input);
+                    return await CreateSpecificationAsync(input, cancellationToken);
                 case "update":
-                    return await UpdateSpecificationAsync(input);
+                    return await UpdateSpecificationAsync(input, cancellationToken);
                 default:
                     return $"Error: Unknown action '{action}'";
             }
@@ -125,7 +125,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             return $"Specifications:\n{list}";
         }
 
-        private async Task<string> LoadSpecificationAsync(Dictionary<string, object> input)
+        private async Task<string> LoadSpecificationAsync(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("name", out var nameObj))
             {
@@ -147,7 +147,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             if (existingSpec != null && existingFilePath != null && File.Exists(existingFilePath))
             {
-                var content = await File.ReadAllTextAsync(existingFilePath);
+                var content = await File.ReadAllTextAsync(existingFilePath, cancellationToken);
                 existingSpec.Content = content;
 
                 // Load features from project folder
@@ -178,7 +178,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             try
             {
-                var content = await File.ReadAllTextAsync(specPath);
+                var content = await File.ReadAllTextAsync(specPath, cancellationToken);
                 var spec = new Specification
                 {
                     Name = name,
@@ -205,6 +205,10 @@ namespace DraCode.KoboldLair.Agents.Tools
                 }
                 return result;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error loading specification: {ex.Message}";
@@ -221,7 +225,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             return sanitized.Trim().Replace(" ", "-").ToLowerInvariant();
         }
 
-        private async Task<string> CreateSpecificationAsync(Dictionary<string, object> input)
+        private async Task<string> CreateSpecificationAsync(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("name", out var nameObj) || !input.TryGetValue("content", out var contentObj))
             {
@@ -286,7 +290,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 }
 
                 // Write file (outside lock to avoid holding lock during I/O)
-                await File.WriteAllTextAsync(fullPath, content);
+                await File.WriteAllTextAsync(fullPath, content); // not cancelled: a half-written specification is worse than a late stop
 
                 // The person's lifecycle answer travels with the specification until its project is registered (TASK-211)
                 if (ReadBool(input, "lifecycle_layer") is { } lifecycle)
@@ -313,6 +317,10 @@ namespace DraCode.KoboldLair.Agents.Tools
                 SendMessage("success", $"Specification created: {name}");
                 return $"✅ Specification '{name}' created successfully at: {fullPath}";
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error creating specification: {ex.Message}";
@@ -329,7 +337,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 _ => null
             } : null;
 
-        private async Task<string> UpdateSpecificationAsync(Dictionary<string, object> input)
+        private async Task<string> UpdateSpecificationAsync(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("name", out var nameObj) || !input.TryGetValue("content", out var contentObj))
             {
@@ -391,7 +399,11 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 // Alone on the project, and only over the text this session loaded (TASK-244)
                 return await SpecificationService.UnderGateAsync(folder ?? Path.GetDirectoryName(fullPath) ?? "",
-                    () => SaveUpdateAsync(name, content, fullPath, folder));
+                    () => SaveUpdateAsync(name, content, fullPath, folder, cancellationToken));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -404,7 +416,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         /// definition written from an answer, a REST edit, another session) is not overwritten: the update is refused, the
         /// session's copy is read again, and the reply carries the current text to redo the change on.
         /// </summary>
-        private async Task<string> SaveUpdateAsync(string name, string content, string fullPath, string? folder)
+        private async Task<string> SaveUpdateAsync(string name, string content, string fullPath, string? folder, CancellationToken cancellationToken)
         {
             Specification? held;
             lock (_specificationsLock)
@@ -413,7 +425,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
             if (held != null && !string.IsNullOrEmpty(held.Content))
             {
-                var onDisk = await File.ReadAllTextAsync(fullPath);
+                var onDisk = await File.ReadAllTextAsync(fullPath, cancellationToken);
                 if (!string.Equals(onDisk, held.Content, StringComparison.Ordinal))
                 {
                     await SpecificationService.RefreshAsync(held, held.ProjectFolder ?? folder ?? Path.GetDirectoryName(fullPath) ?? "");
@@ -423,7 +435,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
 
             // Write file (outside lock)
-            await File.WriteAllTextAsync(fullPath, content);
+            await File.WriteAllTextAsync(fullPath, content); // not cancelled: a half-written specification is worse than a late stop
 
             // A specification this session has not loaded is read first, so its version and id carry on (TASK-226)
             Specification? loaded = null;

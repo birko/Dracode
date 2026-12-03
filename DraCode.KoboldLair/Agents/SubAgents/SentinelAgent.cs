@@ -117,13 +117,13 @@ Your role is to protect code integrity through git operations. You manage branch
         /// <summary>
         /// Process a task from Dragon coordinator with latency tracking
         /// </summary>
-        public async Task<string> ProcessTaskAsync(string task, List<Message>? context = null)
+        public async Task<string> ProcessTaskAsync(string task, List<Message>? context = null, CancellationToken cancellationToken = default)
         {
             var startTime = DateTime.UtcNow;
             SendMessage("debug", "[Sentinel] START | Task: " + (task.Length > 80 ? task.Substring(0, 80) + "..." : task));
 
             var messages = context ?? new List<Message>();
-            var result = await ContinueAsync(messages, task, maxIterations: 10);
+            var result = await ContinueAsync(messages, task, maxIterations: 10, cancellationToken: cancellationToken);
 
             var duration = DateTime.UtcNow - startTime;
             SendMessage("debug", $"[Sentinel] COMPLETE | Duration: {duration.TotalMilliseconds:F0}ms");

@@ -77,11 +77,15 @@ Examples:
 
                 return action switch
                 {
-                    "list" => ListFailedTasks(),
-                    "retry" => await RetryTaskAsync(arguments),
-                    "retry_all" => RetryAllProjectTasks(arguments),
+                    "list" => ListFailedTasks(cancellationToken),
+                    "retry" => await RetryTaskAsync(arguments, cancellationToken),
+                    "retry_all" => RetryAllProjectTasks(arguments, cancellationToken),
                     _ => $"Error: Unknown action '{action}'. Use 'list', 'retry', or 'retry_all'"
                 };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -89,7 +93,7 @@ Examples:
             }
         }
 
-        private string ListFailedTasks()
+        private string ListFailedTasks(CancellationToken cancellationToken)
         {
             var allProjects = _projectService.GetAllProjects();
             var failedTasks = new List<(string ProjectName, string ProjectId, string TaskId, string Description, string? ErrorMessage)>();
@@ -125,6 +129,7 @@ Examples:
                 {
                     foreach (var (area, filePath) in project.Paths.TaskFiles)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var tracker = new TaskTracker();
                         tracker.LoadFromFile(filePath);
 
@@ -179,7 +184,7 @@ Examples:
         }
 
         /// <summary>One failed task back to Unassigned, the same way the REST retry does it (TASK-153).</summary>
-        private async Task<string> RetryTaskAsync(Dictionary<string, object> arguments)
+        private async Task<string> RetryTaskAsync(Dictionary<string, object> arguments, CancellationToken cancellationToken)
         {
             if (!arguments.TryGetValue("task_id", out var taskIdObj))
             {
@@ -195,6 +200,7 @@ Examples:
             var shortId = taskId[..Math.Min(8, taskId.Length)];
             foreach (var project in _projectService.GetAllProjects())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var retry = await _drakeFactory.RetryFailedTaskAsync(project, taskId);
                 var (outcome, status) = retry;
                 switch (outcome)
@@ -210,7 +216,7 @@ Examples:
             return $"❌ Task {shortId} not found in any project";
         }
 
-        private string RetryAllProjectTasks(Dictionary<string, object> arguments)
+        private string RetryAllProjectTasks(Dictionary<string, object> arguments, CancellationToken cancellationToken)
         {
             if (!arguments.TryGetValue("project_id", out var projectIdObj))
             {
@@ -263,6 +269,7 @@ Examples:
                 // Fall back to file access (e.g., after server restart)
                 foreach (var (area, filePath) in project.Paths.TaskFiles)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var tracker = new TaskTracker();
                     tracker.LoadFromFile(filePath);
 

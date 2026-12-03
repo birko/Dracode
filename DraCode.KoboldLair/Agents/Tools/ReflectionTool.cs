@@ -300,6 +300,10 @@ Continue working on your current step. Call `update_plan_step` when complete.";
                     _semaphore.Release();
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error recording reflection: {ex.Message}";

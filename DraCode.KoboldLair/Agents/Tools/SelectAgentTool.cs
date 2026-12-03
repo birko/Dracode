@@ -51,6 +51,7 @@ Returns: Information about the selected agent and confirmation that it will hand
 
         public override Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> arguments, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: validates the agent type and records the selection
             try
             {
                 if (!arguments.TryGetValue("agent_type", out var agentTypeObj) || agentTypeObj == null)

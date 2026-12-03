@@ -54,7 +54,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (project == null || !_visibleProjects().Any(v => v.Id == project.Id))
                 return $"Project '{name}' not found.";
 
-            var matches = TasksOf(project).Where(task => Matches(task, reference)).ToList();
+            var matches = TasksOf(project, cancellationToken).Where(task => Matches(task, reference)).ToList();
             if (matches.Count == 0)
                 return $"No task '{reference}' in '{project.Name}'.";
             if (matches.Count > 1)
@@ -72,11 +72,12 @@ namespace DraCode.KoboldLair.Agents.Tools
         }
 
         /// <summary>The project's tasks: from its Drakes where one holds an area, else from the area's task file.</summary>
-        private List<TaskRecord> TasksOf(Models.Projects.Project project)
+        private List<TaskRecord> TasksOf(Models.Projects.Project project, CancellationToken cancellationToken)
         {
             var tasks = _drakes.GetDrakesByProject(project.Id).SelectMany(d => d.GetAllTasks()).ToList();
             foreach (var file in project.Paths.TaskFiles.Values)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var tracker = new TaskTracker();
                 tracker.LoadFromFile(file);
                 tasks.AddRange(tracker.GetAllTasks().Where(f => tasks.All(known => known.Id != f.Id)));

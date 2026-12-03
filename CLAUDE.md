@@ -1233,6 +1233,18 @@ Every `DateTime` an entity stores is a UTC moment, declared `[UtcField]` (Birko.
 `DateTimeKind.Utc`; a plain one is a wall clock to Birko, read back `Unspecified`, and `ToUniversalTime` then shifts it
 (TASK-235). `StoredTimesStayUtcTests` fails on a new one without it.
 
+### Tools honour their cancellation token (TASK-079)
+Every agent tool's `ExecuteAsync` takes a `CancellationToken`.
+- Pass it to every awaited call that accepts one, and check it at the top of a loop that does real work.
+- Never let a broad `catch` turn a cancellation into an "Error: …" reply: rethrow `OperationCanceledException` when the
+  token is cancelled.
+- A tool with nothing cancellable says so in a one-line comment at the top of `ExecuteAsync`.
+- Two deliberate exceptions:
+  - A person's file being written (`specification.md`) is written whole, not cancelled halfway.
+  - Bookkeeping after a state change is recorded is not cut short.
+- The council delegation carries the run's token to the member's run (`delegate_to_council` → `DelegateToCouncilAsync` →
+  `ProcessTaskAsync`). A Dragon reply itself is started without one (TASK-187).
+
 ### Stored enums keep their numbers
 An enum stored as a number (`TaskStatus` in the tasks table and the tracker JSON, the `PendingDecision` enums, the
 framework's plan and escalation enums) has explicit values. Append new members with the next number; never renumber

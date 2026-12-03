@@ -56,13 +56,13 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             return Task.FromResult(action switch
             {
-                "overview" => ExecuteOverview(input),
-                "all" => ExecuteAll(),
+                "overview" => ExecuteOverview(input, cancellationToken),
+                "all" => ExecuteAll(cancellationToken),
                 _ => $"Unknown action: {action}. Use 'overview' or 'all'."
             });
         }
 
-        private string ExecuteOverview(Dictionary<string, object> input)
+        private string ExecuteOverview(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("project", out var projectVal) || string.IsNullOrEmpty(projectVal?.ToString()))
             {
@@ -76,7 +76,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 if (project == null)
                     return $"Project '{projectIdOrName}' not found.";
 
-                var tasks = GetTasksForProject(project);
+                var tasks = GetTasksForProject(project, cancellationToken);
                 if (tasks.Count == 0)
                 {
                     if (project.Status == ProjectStatus.Prototype)
@@ -185,6 +185,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                     foreach (var kvp in project.Paths.TaskFiles)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var areaTasks = LoadAreaTasks(kvp.Value);
                         if (areaTasks.Count == 0) continue;
                         var areaDone = areaTasks.Count(t => t.Status == TaskStatus.Done);
@@ -205,13 +206,17 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 return sb.ToString();
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error getting project progress: {ex.Message}";
             }
         }
 
-        private string ExecuteAll()
+        private string ExecuteAll(CancellationToken cancellationToken)
         {
             try
             {
@@ -230,7 +235,8 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 foreach (var project in projects.OrderByDescending(p => p.Timestamps.UpdatedAt))
                 {
-                    var tasks = GetTasksForProject(project);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var tasks = GetTasksForProject(project, cancellationToken);
                     var done = tasks.Count(t => t.Status == TaskStatus.Done);
                     var failed = tasks.Count(t => t.Status == TaskStatus.Failed);
                     var percent = tasks.Count > 0 ? (done * 100.0 / tasks.Count) : 0;
@@ -267,13 +273,17 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 return sb.ToString();
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error getting project summary: {ex.Message}";
             }
         }
 
-        private List<TaskRecord> GetTasksForProject(Models.Projects.Project project)
+        private List<TaskRecord> GetTasksForProject(Models.Projects.Project project, CancellationToken cancellationToken)
         {
             var allTasks = new List<TaskRecord>();
 
@@ -293,6 +303,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             {
                 foreach (var taskFile in project.Paths.TaskFiles.Values)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     allTasks.AddRange(LoadAreaTasks(taskFile));
                 }
             }

@@ -141,7 +141,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             switch (action)
             {
                 case "scan":
-                    return await ScanDirectoryAsync(path, input);
+                    return await ScanDirectoryAsync(path, input, cancellationToken);
                 case "register":
                     return RegisterProject(path, input);
                 default:
@@ -149,7 +149,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
-        private async Task<string> ScanDirectoryAsync(string path, Dictionary<string, object> input)
+        private async Task<string> ScanDirectoryAsync(string path, Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!Directory.Exists(path))
             {
@@ -162,7 +162,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 : Path.GetFileName(path);
 
             // Analyze the project
-            var analysis = await AnalyzeDirectoryAsync(path);
+            var analysis = await AnalyzeDirectoryAsync(path, cancellationToken);
 
             // Header with summary
             result.AppendLine($"**{projectName}** at `{path}`");
@@ -291,15 +291,15 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
-        private async Task<ProjectAnalysis> AnalyzeDirectoryAsync(string path)
+        private async Task<ProjectAnalysis> AnalyzeDirectoryAsync(string path, CancellationToken cancellationToken)
         {
             var analysis = new ProjectAnalysis();
-            AnalyzeDirectoryRecursive(path, analysis, 0);
-            await DetectProjectIndicatorsAsync(path, analysis);
+            AnalyzeDirectoryRecursive(path, analysis, 0, cancellationToken);
+            await DetectProjectIndicatorsAsync(path, analysis, cancellationToken);
             return analysis;
         }
 
-        private void AnalyzeDirectoryRecursive(string path, ProjectAnalysis analysis, int depth)
+        private void AnalyzeDirectoryRecursive(string path, ProjectAnalysis analysis, int depth, CancellationToken cancellationToken)
         {
             // Limit recursion depth
             if (depth > 10) return;
@@ -312,6 +312,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 // Process files in this directory
                 foreach (var file in Directory.GetFiles(path))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
                         var fileInfo = new FileInfo(file);
@@ -347,12 +348,17 @@ namespace DraCode.KoboldLair.Agents.Tools
                 // Recurse into subdirectories
                 foreach (var dir in Directory.GetDirectories(path))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var dirName = Path.GetFileName(dir);
                     if (!SkipDirectories.Contains(dirName))
                     {
-                        AnalyzeDirectoryRecursive(dir, analysis, depth + 1);
+                        AnalyzeDirectoryRecursive(dir, analysis, depth + 1, cancellationToken);
                     }
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch
             {
@@ -400,7 +406,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             return false;
         }
 
-        private async Task DetectProjectIndicatorsAsync(string path, ProjectAnalysis analysis)
+        private async Task DetectProjectIndicatorsAsync(string path, ProjectAnalysis analysis, CancellationToken cancellationToken)
         {
             // Check for specific project types
             if (File.Exists(Path.Combine(path, "package.json")))
@@ -410,7 +416,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 // Try to read package.json for more info
                 try
                 {
-                    var packageJson = await File.ReadAllTextAsync(Path.Combine(path, "package.json"));
+                    var packageJson = await File.ReadAllTextAsync(Path.Combine(path, "package.json"), cancellationToken);
                     if (packageJson.Contains("\"react\""))
                         analysis.ProjectIndicators.Add("React framework detected");
                     if (packageJson.Contains("\"vue\""))
@@ -421,6 +427,10 @@ namespace DraCode.KoboldLair.Agents.Tools
                         analysis.ProjectIndicators.Add("Next.js framework detected");
                     if (packageJson.Contains("\"express\""))
                         analysis.ProjectIndicators.Add("Express.js backend detected");
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch { }
             }

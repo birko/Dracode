@@ -59,6 +59,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: the external path callbacks take no token
             var action = input.TryGetValue("action", out var actionObj) ? actionObj?.ToString()?.ToLowerInvariant() : null;
             var project = input.TryGetValue("project", out var projObj) ? projObj?.ToString() : null;
             var path = input.TryGetValue("path", out var pathObj) ? pathObj?.ToString() : null;

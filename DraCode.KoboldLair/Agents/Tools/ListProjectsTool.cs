@@ -30,6 +30,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: the project listing callback takes no token
             if (_getProjects == null)
             {
                 return "No projects found. You can create a new project by gathering requirements.";

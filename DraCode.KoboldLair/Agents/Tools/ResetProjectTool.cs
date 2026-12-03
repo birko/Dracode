@@ -51,6 +51,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: the reset callback takes no token
             if (_resetProject == null)
                 return "Error: Reset functionality not available.";
 

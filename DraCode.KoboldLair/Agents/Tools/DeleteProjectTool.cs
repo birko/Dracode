@@ -58,6 +58,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: the deletion callback takes no token
             if (_getProject == null || _deleteProject == null)
                 return "Delete project functionality is not available.";
 

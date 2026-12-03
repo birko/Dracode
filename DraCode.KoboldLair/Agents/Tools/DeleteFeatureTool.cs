@@ -53,6 +53,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: SpecificationService and the event service take no token
             if (!input.TryGetValue("specification_name", out var specNameObj))
                 return "Error: specification_name is required";
 
