@@ -1,3 +1,5 @@
+using DraCode.KoboldLair.Services;
+using DraCode.KoboldLair.Data.Repositories.Sql;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -27,9 +29,9 @@ public class ProvidersEndpointsTests
     private const string Secret = "test-secret-key-at-least-32-characters-long-xyz";
     private static readonly string User = "11111111-1111-1111-1111-111111111111";
 
-    private static WebApplicationFactory<Program> CreateFactory()
+    private static WebApplicationFactory<Program> CreateFactory(string? id = null, Dictionary<string, string?>? overrides = null)
     {
-        var id = Guid.NewGuid().ToString("N");
+        id ??= Guid.NewGuid().ToString("N");
         var config = new Dictionary<string, string?>
         {
             ["Authentication:Jwt:Enabled"] = "true",
@@ -42,6 +44,7 @@ public class ProvidersEndpointsTests
             // Presence of a master key flips ProviderConfigurationService to DB mode + maps the admin routes.
             ["KoboldLair:ProviderConfig:MasterKey"] = "test-provider-master-key",
         };
+        foreach (var (key, value) in overrides ?? new()) config[key] = value;
 
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -106,6 +109,38 @@ public class ProvidersEndpointsTests
         body.Should().Contain("\"hasKey\":true");
         body.Should().NotContain("sk-ant-SUPERSECRET", "the API key must never be returned");
         body.Should().NotContain("ApiKeyCiphertext", "the ciphertext must never be returned either");
+    }
+
+    [Fact]
+    public async Task Rotating_the_master_in_configuration_re_encrypts_the_stored_keys_at_the_next_start()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var newMaster = Birko.Security.Encryption.FieldCipher.GenerateMasterSecret();
+        using (var first = CreateFactory(id))
+        {
+            var client = first.CreateClient();
+            var admin = MintToken(first, KoboldLairPermissionChecker.ManageConfig);
+            (await client.SendAsync(Req(HttpMethod.Post, "/api/v1/providers", admin, new
+            {
+                name = "claude", type = "claude", displayName = "Claude", enabled = true,
+                requiresApiKey = true, defaultModel = "claude-sonnet-4-6", compatibleAgents = new[] { "all" }
+            }))).EnsureSuccessStatusCode();
+            (await client.SendAsync(Req(HttpMethod.Patch, "/api/v1/providers/claude/key", admin, new { apiKey = "sk-ant-rotated" }))).EnsureSuccessStatusCode();
+            var row = await first.Services.GetRequiredService<SqlProviderConfigRepository>().GetProviderAsync("claude");
+            row!.ApiKeyCiphertext.Should().StartWith("bfc1:k1:");
+        }
+
+        using var second = CreateFactory(id, new()
+        {
+            ["KoboldLair:ProviderConfig:MasterKeyId"] = "k2",
+            ["KoboldLair:ProviderConfig:MasterKey"] = newMaster,
+            ["KoboldLair:ProviderConfig:PreviousMasterKeys:k1"] = "test-provider-master-key",
+        });
+        var svc = second.Services.GetRequiredService<ProviderConfigurationService>();
+        var stored = await second.Services.GetRequiredService<SqlProviderConfigRepository>().GetProviderAsync("claude");
+        stored!.ApiKeyCiphertext.Should().StartWith("bfc1:k2:", "the start re-encrypted the key under the new master");
+        svc.SetDefaultProvider("claude");
+        svc.GetProviderSettingsForAgent("dragon").Item2["apiKey"].Should().Be("sk-ant-rotated");
     }
 
     [Fact]

@@ -24,8 +24,7 @@ public class MissingProviderSettingTests : IAsyncLifetime
         _dbPath = Path.Combine(Path.GetTempPath(), $"dracode_missingprov_{Guid.NewGuid():N}.db");
         _repo = new SqlProviderConfigRepository(_dbPath);
         await _repo.InitializeAsync();
-        var cipher = new ProviderKeyCipher(new ConfigSecretProvider(
-            new Dictionary<string, string> { [ProviderKeyCipher.MasterKeySecretName] = "unit-test-master-key" }));
+        var cipher = ProviderKeyProtection.FromMasters("k1", new Dictionary<string, string> { ["k1"] = "unit-test-master-key" });
 
         var config = new KoboldLairConfiguration
         {

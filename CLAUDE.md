@@ -1051,6 +1051,33 @@ OAuth client acting as `service:<name>` (names unique across every OAuth client,
 creator's; its secret is returned once. Owners live in the `service_keys` table (`ServiceKeyRegistry`), as the OAuth
 client store cannot be listed; `/register` records its admin as owner.
 
+### Provider keys at rest (TASK-130)
+
+`ProviderKeyProtection` encrypts each stored provider API key with Birko's `FieldCipher`.
+- **Format.** A versioned envelope, `bfc1:<key id>:…`, bound to the provider's name (case-insensitive) as associated
+  data, so a key copied to another provider's row does not read.
+- **Where the masters come from.** Birko's `ISecretProvider`, seeded from configuration:
+
+```json
+{ "KoboldLair": { "ProviderConfig": {
+    "MasterKeyId": "k2", "MasterKey": "<base64, 32+ random bytes>",
+    "PreviousMasterKeys": { "k1": "<the old master>" } } } }
+```
+
+- **Defaults.** `MasterKeyId` is `k1`. `MasterKey` falls back to `KOBOLDLAIR_MASTER_KEY`.
+- **What a master can be.** A base64 string of 32 random bytes or more (`FieldCipher.GenerateMasterSecret`). Anything
+  else is a passphrase: it is hashed with SHA-256 as before, and the server warns at startup.
+- **At every start** the service re-encrypts every stored key not under the current key id:
+  - keys in TASK-073's format (AES-GCM under SHA-256 of the master, no envelope), which still read meanwhile;
+  - keys under a previous master.
+  A key no configured master reads is logged and left as it is.
+
+**Rotating the master:**
+1. Generate a new master.
+2. Set it as `MasterKey` under a new `MasterKeyId`, and move the old master under `PreviousMasterKeys` with its id.
+3. Restart. The log says how many keys were re-encrypted.
+4. Remove the previous master, and restart.
+
 ### Graceful Shutdown (TASK-121)
 
 ```json

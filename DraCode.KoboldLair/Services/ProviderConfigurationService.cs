@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Birko.AI;
 using DraCode.KoboldLair.Data.Entities;
@@ -13,7 +14,7 @@ namespace DraCode.KoboldLair.Services
     ///
     /// Two backing modes (chosen by the constructor):
     /// <list type="bullet">
-    ///   <item><b>DB-backed</b> (TASK-073) — when a <see cref="SqlProviderConfigRepository"/> + <see cref="ProviderKeyCipher"/>
+    ///   <item><b>DB-backed</b> (TASK-073) — when a <see cref="SqlProviderConfigRepository"/> + <see cref="ProviderKeyProtection"/>
     ///   are supplied: providers, their switchable models, and agent→provider/model assignments live in the
     ///   database (API keys encrypted at rest). <see cref="InitializeAsync"/> imports the legacy
     ///   appsettings/user-settings/env config once into an empty DB, then the DB is the source of truth and
@@ -29,7 +30,7 @@ namespace DraCode.KoboldLair.Services
         private readonly KoboldLairConfiguration _config;
         private readonly string _userSettingsPath;
         private readonly SqlProviderConfigRepository? _repo;
-        private readonly ProviderKeyCipher? _cipher;
+        private readonly ProviderKeyProtection? _cipher;
         private readonly bool _dbMode;
 
         private List<ProviderConfig> _providers;
@@ -52,7 +53,7 @@ namespace DraCode.KoboldLair.Services
             IOptions<KoboldLairConfiguration> config,
             string userSettingsPath = "./user-settings.json",
             SqlProviderConfigRepository? repo = null,
-            ProviderKeyCipher? cipher = null)
+            ProviderKeyProtection? cipher = null)
         {
             _logger = logger;
             _config = config.Value;
@@ -84,12 +85,16 @@ namespace DraCode.KoboldLair.Services
             if (!_dbMode) return;
 
             await _cipher!.InitializeAsync(ct);
+            if (_cipher.UsesPassphrase)
+                _logger.LogWarning("The provider-config master key is a passphrase. Use a base64 string of 32 random bytes or more (a new key id under KoboldLair:ProviderConfig:MasterKeyId, the old one kept under PreviousMasterKeys until the next start)");
 
             if (await _repo!.IsEmptyAsync())
             {
                 _logger.LogInformation("Provider config DB is empty — importing appsettings + user-settings + env keys (one-time)");
                 await ImportLegacyConfigAsync();
             }
+
+            await MigrateStoredKeysAsync();
 
             await ReloadCacheAsync();
             LogConfiguration();
@@ -562,7 +567,7 @@ namespace DraCode.KoboldLair.Services
         private string? ResolveApiKey(ProviderConfig provider)
         {
             if (_dbMode)
-                return _cipher!.Decrypt(_apiKeyCiphertext.GetValueOrDefault(provider.Name));
+                return _cipher!.Decrypt(provider.Name, _apiKeyCiphertext.GetValueOrDefault(provider.Name));
 
             var envKey = Environment.GetEnvironmentVariable(GetApiKeyEnvironmentVariable(provider.Type));
             if (!string.IsNullOrWhiteSpace(envKey)) return envKey;
@@ -587,6 +592,30 @@ namespace DraCode.KoboldLair.Services
                 _userSettings = settings;
                 _defaultProviderDb = dbDefault;
             }
+        }
+
+        /// <summary>
+        /// Re-encrypts every stored key not under the current master key id (TASK-130): a key in TASK-073's format, or
+        /// one under a previous master. A key that does not read is logged and left as it is.
+        /// </summary>
+        private async Task MigrateStoredKeysAsync()
+        {
+            var migrated = 0;
+            foreach (var entity in await _repo!.GetAllProvidersAsync())
+            {
+                if (!_cipher!.NeedsMigration(entity.ApiKeyCiphertext)) continue;
+                try
+                {
+                    await _repo.SetApiKeyCiphertextAsync(entity.Name, _cipher.Migrate(entity.Name, entity.ApiKeyCiphertext));
+                    migrated++;
+                }
+                catch (CryptographicException)
+                {
+                    _logger.LogError("The stored API key of provider {Provider} does not read under any configured master key; left as it is. Set it again, or add the master it was stored under to KoboldLair:ProviderConfig:PreviousMasterKeys", entity.Name);
+                }
+            }
+            if (migrated > 0)
+                _logger.LogInformation("Re-encrypted {Count} stored provider API key(s) under master key id {KeyId}", migrated, _cipher!.CurrentKeyId);
         }
 
         private async Task ImportLegacyConfigAsync()
@@ -626,7 +655,7 @@ namespace DraCode.KoboldLair.Services
                 DefaultModel = cfg.DefaultModel,
                 CompatibleAgentsJson = JsonSerializer.Serialize(cfg.CompatibleAgents, JsonOpts),
                 ConfigurationJson = JsonSerializer.Serialize(config, JsonOpts),
-                ApiKeyCiphertext = plainKey != null ? _cipher!.Encrypt(plainKey) : null
+                ApiKeyCiphertext = plainKey != null ? _cipher!.Encrypt(cfg.Name, plainKey) : null
             };
         }
 
