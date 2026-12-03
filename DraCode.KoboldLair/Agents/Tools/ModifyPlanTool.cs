@@ -112,6 +112,7 @@ The modification will be logged and may require approval depending on configurat
 
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> parameters, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: edits the plan in memory; KoboldPlanService.SavePlanAsync takes no token
             var plan = _currentPlan;
             var planService = _planService;
 

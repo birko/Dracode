@@ -776,7 +776,7 @@ namespace DraCode.KoboldLair.Server.Services
                 llmProvider,
                 options,
                 getProjects: () => GetProjectInfoListAsync(session),
-                delegateToCouncil: (member, task) => DelegateToCouncilAsync(session, member, task));
+                delegateToCouncil: (member, task, ct) => DelegateToCouncilAsync(session, member, task, ct));
 
             // Every tool they run is recorded, so each reply says what it changed (TASK-234)
             session.Dragon.Hooks = session.Ledger.Hooks("Dragon");
@@ -1339,7 +1339,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Delegates a task to a council member (sub-agent) with detailed latency tracking
         /// </summary>
-        private async Task<string> DelegateToCouncilAsync(DragonSession session, string councilMember, string task)
+        private async Task<string> DelegateToCouncilAsync(DragonSession session, string councilMember, string task, CancellationToken ct = default)
         {
             var delegationStart = DateTime.UtcNow;
             var memberName = char.ToUpper(councilMember[0]) + councilMember.Substring(1).ToLowerInvariant();
@@ -1383,10 +1383,10 @@ namespace DraCode.KoboldLair.Server.Services
 
                 result = councilMember.ToLowerInvariant() switch
                 {
-                    "sage" => await session.Sage!.ProcessTaskAsync(enhancedTask),
-                    "seeker" => await session.Seeker!.ProcessTaskAsync(enhancedTask),
-                    "sentinel" => await session.Sentinel!.ProcessTaskAsync(enhancedTask),
-                    "warden" => await session.Warden!.ProcessTaskAsync(enhancedTask),
+                    "sage" => await session.Sage!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
+                    "seeker" => await session.Seeker!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
+                    "sentinel" => await session.Sentinel!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
+                    "warden" => await session.Warden!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
                     _ => $"Unknown council member: {councilMember}"
                 };
 
@@ -1397,6 +1397,10 @@ namespace DraCode.KoboldLair.Server.Services
                     memberName, agentDuration.TotalMilliseconds.ToString("F0"), totalDuration.TotalMilliseconds.ToString("F0"));
 
                 return result;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw; // a cancelled run is not a council member's error
             }
             catch (Exception ex)
             {

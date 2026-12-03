@@ -50,6 +50,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input,
             CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: PreviewService takes no token
             var action = input.TryGetValue("action", out var a) ? a?.ToString()?.Trim().ToLowerInvariant() : null;
             var name = input.TryGetValue("project", out var p) ? p?.ToString()?.Trim() : null;
             var folder = input.TryGetValue("folder", out var f) ? f?.ToString() : null;

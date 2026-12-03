@@ -52,6 +52,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input,
             CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: the lifecycle switch callbacks take no token
             var action = input.TryGetValue("action", out var a) ? a?.ToString()?.Trim().ToLowerInvariant() : null;
             var name = input.TryGetValue("project", out var p) ? p?.ToString()?.Trim() : null;
             if (string.IsNullOrEmpty(name))

@@ -3,7 +3,7 @@ id: TASK-079
 parent: STORY-044
 feature: null
 # status: todo | in-progress | review (code done, sign-off pending) | blocked | done | cancelled
-status: todo
+status: done
 priority: P2
 assignee: ai
 created: 2026-09-23
@@ -36,15 +36,15 @@ worth something if someone actually fixes it.
 
 ## Acceptance criteria
 
-- [ ] Every awaited call inside a tool body that accepts a `CancellationToken` is passed the one the
+- [x] Every awaited call inside a tool body that accepts a `CancellationToken` is passed the one the
       method received
-- [ ] Long-running loops inside tool bodies check `cancellationToken.ThrowIfCancellationRequested()`
+- [x] Long-running loops inside tool bodies check `cancellationToken.ThrowIfCancellationRequested()`
       at a sensible interval
-- [ ] A tool that genuinely has nothing cancellable says so in a one-line comment, so "unused" is a
+- [x] A tool that genuinely has nothing cancellable says so in a one-line comment, so "unused" is a
       recorded decision rather than an oversight — the distinction TASK-078 could not make in bulk
-- [ ] **Proven, not assumed:** at least one long-running tool is shown to actually stop when its
+- [x] **Proven, not assumed:** at least one long-running tool is shown to actually stop when its
       token is cancelled. A signature that accepts a token proves nothing
-- [ ] `DraCode.slnx` builds and `DraCode.KoboldLair.Tests` stays green
+- [x] `DraCode.slnx` builds and `DraCode.KoboldLair.Tests` stays green
 
 ## Out of scope
 
@@ -53,5 +53,39 @@ worth something if someone actually fixes it.
 
 ## Human test plan
 
-- [ ] Start a long-running tool through the agent loop, cancel it, and confirm it stops rather than
+- [x] Start a long-running tool through the agent loop, cancel it, and confirm it stops rather than
       running to completion. Expected before this task: it runs to completion.
+
+## Implementation plan
+
+- **Sweep (delegated, then reviewed):** each of the 43 tools under `Agents/Tools` either passes its token to every
+  awaited call that accepts one, checks it in loops that do real work, and rethrows `OperationCanceledException` before
+  a broad `catch`; or says in one comment line that nothing in it takes a token.
+- **Review undid two spots:**
+  - `specification.md` writes take no token: a half-written specification is worse than a late stop.
+  - `UpdatePlanStepTool`'s bookkeeping loops don't check it: they run after the step is recorded, and a throw there
+    would report a failure for a change already made.
+- **The long-running tool, made cancellable end to end:** `delegate_to_council`'s delegate takes the token
+  (`Func<string, string, CancellationToken, Task<string>>`). The chain runs through `DragonAgent` and
+  `DragonService.DelegateToCouncilAsync` (which rethrows a cancellation instead of answering "Error from …") to each
+  council member's `ProcessTaskAsync`, then to `ContinueAsync`.
+
+## Notes
+
+- **Done 2026-12-03.** 42 tool files changed, plus `DragonAgent`, `DragonService` and the four council members.
+- **Calls that still take no token:** a number of awaited callees take none: SpecificationService's static helpers,
+  KoboldPlanService saves, DrakeFactory's task operations, DecisionDesk, PreviewService, and the tools' constructor
+  callbacks. Those tools say so in their comment. Giving the services tokens is beyond this task.
+- **Where a cancellation comes from:**
+  - Kobold runs are cancelled by parking and shutdown, and their tools now honour it.
+  - A Dragon reply is started without a token, by design (TASK-187: a running reply cannot be stopped). So the council
+    chain carries cancellation wherever a caller supplies a token, and today Dragon does not.
+- **Proof:** `ToolCancellationTests` runs a real agent loop.
+  - Dragon's model calls `delegate_to_council`; a real Sentinel's model call waits on its token.
+  - Cancelling Dragon's run ends it in milliseconds with `OperationCanceledException`, and the member's model saw the
+    cancellation.
+  - Mutations: Sentinel not passing the token, or the tool dropping it, leaves the run hanging until the test's 10 s
+    guard. Both fail.
+- **Tests:** full suite 1009/1009, and the solution builds.
+- **Human test:** run as the automated end-to-end test above, through the agent loop. Before the change, the same test
+  hangs, which is the "runs to completion" the plan expected.

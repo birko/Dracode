@@ -7,14 +7,14 @@ namespace DraCode.KoboldLair.Agents.Tools
     /// </summary>
     public class DelegateToCouncilTool : Tool
     {
-        private readonly Func<string, string, Task<string>>? _delegateToSubAgent;
+        private readonly Func<string, string, CancellationToken, Task<string>>? _delegateToSubAgent;
         private Action<string, string>? _statusCallback;
 
         /// <summary>
         /// Creates a new DelegateToCouncilTool
         /// </summary>
         /// <param name="delegateToSubAgent">Function to delegate (subAgentName, task) => result</param>
-        public DelegateToCouncilTool(Func<string, string, Task<string>>? delegateToSubAgent)
+        public DelegateToCouncilTool(Func<string, string, CancellationToken, Task<string>>? delegateToSubAgent)
         {
             _delegateToSubAgent = delegateToSubAgent;
         }
@@ -98,12 +98,16 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             try
             {
-                var result = await _delegateToSubAgent(councilMember, task);
+                var result = await _delegateToSubAgent(councilMember, task, cancellationToken);
 
                 // Send status update after completion
                 SendStatus(councilMember!, "complete");
 
                 return result;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw; // the run was cancelled: the council member's run stopped with it
             }
             catch (Exception ex)
             {

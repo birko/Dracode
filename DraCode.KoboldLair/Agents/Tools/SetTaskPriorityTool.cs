@@ -104,6 +104,7 @@ complete, regardless of priority.";
                 // Through DrakeFactory, the same way the REST priority call does it (TASK-154)
                 foreach (var project in _projectService.GetAllProjects())
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var change = await _drakeFactory.SetTaskPriorityAsync(project, taskId, priority.Value);
                     switch (change.Outcome)
                     {
@@ -115,6 +116,10 @@ complete, regardless of priority.";
                 }
 
                 return $"❌ Task {taskId[..Math.Min(8, taskId.Length)]} not found in any project";
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

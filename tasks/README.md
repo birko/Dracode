@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-02 20:50. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-03 15:01. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 9                  | 26                 | —                   |
-| todo         | —                  | —                  | 48                  |
+| planned      | 9                  | 25                 | —                   |
+| todo         | —                  | —                  | 49                  |
 | in-progress  | 6                  | 6                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 3                  | 23                 | 190                 |
+| done         | 3                  | 24                 | 191                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 28× P2 · 11× P3.
+`todo` by priority: 9× P1 · 28× P2 · 12× P3.
 
 ## In progress now
 
@@ -166,7 +166,7 @@ _None_
   - STORY-035 Reusable ConsensusService abstraction — planned (0/0 done)
   - STORY-036 Diverse-panel consensus (heterogeneous agents) — planned (0/0 done)
   - STORY-037 Retrofit EPIC-010 voting integrations onto the shared mechanism — planned (0/0 done)
-- **EPIC-018 Adopt Birko framework upstreams** — in-progress (23/30 tasks done)
+- **EPIC-018 Adopt Birko framework upstreams** — in-progress (24/30 tasks done)
   - STORY-038 Adopt the Birko security / OAuth upstreams — in-progress (3/4 done)
     - [x] [TASK-108](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-108-move-github-refresh-onto-birko-oauth-server.md) GitHub sign-in sessions are lost on every server restart — move refresh onto the Birko OAuth server · FEATURE-019
     - [x] [TASK-109](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-109-use-birko-oauth-server-stores.md) Use the framework OAuth server stores; delete SqliteOAuthStores and InMemoryOAuthStores · FEATURE-019
@@ -201,8 +201,8 @@ _None_
     - [x] [TASK-138](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-138-use-birko-sse-result.md) Stream run events with the Birko SSE result
     - [x] [TASK-139](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-139-use-birko-ownership-check.md) Use the Birko owner-or-admin check; delete ApiOwnership
     - [ ] [TASK-140](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-140-use-birko-websocket-proxy.md) Proxy /dragon and /wyvern in the client host with the Birko WebSocket proxy
-  - STORY-044 Follow Birko framework contract changes — planned (0/1 done)
-    - [ ] [TASK-079](EPIC-018-adopt-birko-upstreams/STORY-044-follow-birko-contract-changes/TASK-079-thread-the-cancellation-token-through-tool-bodies.md) Thread the cancellation token through the tool bodies
+  - STORY-044 Follow Birko framework contract changes — done (1/1 done)
+    - [x] [TASK-079](EPIC-018-adopt-birko-upstreams/STORY-044-follow-birko-contract-changes/TASK-079-thread-the-cancellation-token-through-tool-bodies.md) Thread the cancellation token through the tool bodies
     - ~~[TASK-080](EPIC-018-adopt-birko-upstreams/STORY-044-follow-birko-contract-changes/TASK-080-rename-domainevententity-aggregateid.md) Rename DomainEventEntity.AggregateId to follow Birko's Guid naming rule~~
 - **EPIC-020 Project lifecycle in KoboldLair** — in-progress (29/31 tasks done)
   - STORY-051 Questions climb the agent hierarchy — done (10/10 done)
@@ -266,12 +266,14 @@ _None_
 - [x] [TASK-104](_loose/TASK-104-test-host-loads-developer-appsettings-local.md) The API test host loads the developer's appsettings.local.json, so tests depend on the machine they run on (P2, ai)
 - [x] [TASK-105](_loose/TASK-105-only-kobold-llm-calls-are-cost-tracked.md) Only Kobold LLM calls are cost-tracked — Dragon, the council, Wyrm, Wyvern and the planner are never recorded (P2, ai)
 - [x] [TASK-106](_loose/TASK-106-planless-runs-emit-no-tool-call-events.md) A run without the enhanced plan path publishes no tool-call events — `/kobold` ad-hoc clients see no progress (P2, ai)
+- [ ] [TASK-249](_loose/TASK-249-cancel-a-dragon-reply-on-shutdown-session-end-and-time-budget.md) Cancel a Dragon reply when the server stops, its session ends, or it runs past a time budget (P2, agent)
 - [x] [TASK-081](_loose/TASK-081-decide-koboldlair-sqlite-reference.md) Decide whether DraCode.KoboldLair needs its own Microsoft.Data.Sqlite reference (P3, ai)
 - [x] [TASK-083](_loose/TASK-083-run-status-stays-pending-without-plan.md) A run without a plan reports "pending" until it finishes — it never shows "running" (P3, ai)
 - [x] [TASK-085](_loose/TASK-085-dragon-sends-specification-created-after-failed-request.md) Dragon sends specification_created after a request that failed (P3, ai)
 - [x] [TASK-087](_loose/TASK-087-use-birko-ensurecolumns-in-usage-repository.md) Replace SqlUsageRepository's local add-missing-columns helper with Birko's EnsureColumns (P3, ai)
 - [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
 - [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
+- [ ] [TASK-250](_loose/TASK-250-a-stop-button-for-a-running-dragon-reply.md) A Stop button for a running Dragon reply — grill first ⏳ waits on TASK-249 (P3, agent)
 
 <details><summary>Completed (3 epics)</summary>
 

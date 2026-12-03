@@ -104,6 +104,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: the agent config callbacks take no token
             var action = input.TryGetValue("action", out var actionObj) ? actionObj?.ToString()?.ToLowerInvariant() : null;
             var project = input.TryGetValue("project", out var projObj) ? projObj?.ToString() : null;
             var agentType = input.TryGetValue("agent_type", out var agentObj) ? agentObj?.ToString()?.ToLowerInvariant() : null;

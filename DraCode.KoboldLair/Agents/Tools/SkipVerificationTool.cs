@@ -38,6 +38,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: marks verification skipped through a synchronous callback
             var project = input.TryGetValue("project", out var projObj) ? projObj?.ToString() : null;
 
             if (string.IsNullOrEmpty(project))

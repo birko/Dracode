@@ -44,6 +44,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: approves the project through a synchronous callback
             if (_approveProject == null)
             {
                 return Task.FromResult("Error: Project approval is not configured.");

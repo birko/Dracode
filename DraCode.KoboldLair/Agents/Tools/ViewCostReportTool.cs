@@ -52,19 +52,19 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             return action.ToLowerInvariant() switch
             {
-                "summary" => await ExecuteSummaryAsync(),
-                "daily" => await ExecuteDailyAsync(),
-                "project" => await ExecuteProjectAsync(input),
-                "budget" => await ExecuteBudgetAsync(),
+                "summary" => await ExecuteSummaryAsync(cancellationToken),
+                "daily" => await ExecuteDailyAsync(cancellationToken),
+                "project" => await ExecuteProjectAsync(input, cancellationToken),
+                "budget" => await ExecuteBudgetAsync(cancellationToken),
                 "rate_limits" => ExecuteRateLimits(),
                 _ => $"Unknown action: {action}. Use: summary, daily, project, budget, rate_limits"
             };
         }
 
-        private async Task<string> ExecuteSummaryAsync()
+        private async Task<string> ExecuteSummaryAsync(CancellationToken cancellationToken)
         {
             var today = DateTime.UtcNow.Date;
-            var summary = await _costTracker.GetUsageSummaryAsync(today, today.AddDays(1));
+            var summary = await _costTracker.GetUsageSummaryAsync(today, today.AddDays(1), cancellationToken);
 
             if (summary.Count == 0)
                 return "No usage recorded today.";
@@ -87,7 +87,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             return sb.ToString();
         }
 
-        private async Task<string> ExecuteDailyAsync()
+        private async Task<string> ExecuteDailyAsync(CancellationToken cancellationToken)
         {
             var sb = new StringBuilder();
             sb.AppendLine("# Last 7 Days Usage\n");
@@ -97,8 +97,9 @@ namespace DraCode.KoboldLair.Agents.Tools
             var totalCost = 0.0;
             for (int i = 0; i < 7; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var date = DateTime.UtcNow.Date.AddDays(-i);
-                var daySummary = await _costTracker.GetUsageSummaryAsync(date, date.AddDays(1));
+                var daySummary = await _costTracker.GetUsageSummaryAsync(date, date.AddDays(1), cancellationToken);
                 var dayRequests = daySummary.Sum(s => s.TotalRequests);
                 var dayTokens = daySummary.Sum(s => s.TotalTokens);
                 var dayCost = daySummary.Sum(s => s.TotalCostUsd);
@@ -114,13 +115,13 @@ namespace DraCode.KoboldLair.Agents.Tools
             return sb.ToString();
         }
 
-        private async Task<string> ExecuteProjectAsync(Dictionary<string, object> input)
+        private async Task<string> ExecuteProjectAsync(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("project", out var proj) || string.IsNullOrEmpty(proj?.ToString()))
                 return "Error: 'project' is required for the 'project' action.";
 
             var projectId = proj.ToString()!;
-            var usage = await _costTracker.GetProjectUsageAsync(projectId, DateTime.MinValue, DateTime.UtcNow);
+            var usage = await _costTracker.GetProjectUsageAsync(projectId, DateTime.MinValue, DateTime.UtcNow, cancellationToken);
             if (usage == null || usage.TotalRequests == 0)
                 return $"No usage recorded for project '{projectId}'.";
 
@@ -133,9 +134,9 @@ namespace DraCode.KoboldLair.Agents.Tools
             return sb.ToString();
         }
 
-        private async Task<string> ExecuteBudgetAsync()
+        private async Task<string> ExecuteBudgetAsync(CancellationToken cancellationToken)
         {
-            var status = await _costTracker.CheckBudgetAsync();
+            var status = await _costTracker.CheckBudgetAsync(ct: cancellationToken);
             var sb = new StringBuilder();
             sb.AppendLine("# Budget Status\n");
 

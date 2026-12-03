@@ -83,18 +83,18 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             return action switch
             {
-                "list" => ExecuteList(projectIdOrName, input),
-                "detail" => ExecuteDetail(projectIdOrName, input),
-                "plan" => await ExecutePlanAsync(projectIdOrName, input),
+                "list" => ExecuteList(projectIdOrName, input, cancellationToken),
+                "detail" => ExecuteDetail(projectIdOrName, input, cancellationToken),
+                "plan" => await ExecutePlanAsync(projectIdOrName, input, cancellationToken),
                 _ => $"Unknown action: {action}. Use 'list', 'detail', or 'plan'."
             };
         }
 
-        private string ExecuteList(string projectIdOrName, Dictionary<string, object> input)
+        private string ExecuteList(string projectIdOrName, Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             try
             {
-                var tasks = GetTasksForProject(projectIdOrName);
+                var tasks = GetTasksForProject(projectIdOrName, cancellationToken);
                 if (tasks == null || tasks.Count == 0)
                 {
                     return $"No tasks found for project '{projectIdOrName}'.";
@@ -181,13 +181,17 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 return sb.ToString();
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error listing tasks: {ex.Message}";
             }
         }
 
-        private string ExecuteDetail(string projectIdOrName, Dictionary<string, object> input)
+        private string ExecuteDetail(string projectIdOrName, Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("task_id", out var taskIdVal) || string.IsNullOrEmpty(taskIdVal?.ToString()))
             {
@@ -197,7 +201,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             try
             {
                 var taskId = taskIdVal.ToString()!;
-                var tasks = GetTasksForProject(projectIdOrName);
+                var tasks = GetTasksForProject(projectIdOrName, cancellationToken);
                 var task = tasks?.FirstOrDefault(t => t.Id == taskId || t.Id.StartsWith(taskId));
 
                 if (task == null)
@@ -277,13 +281,17 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 return sb.ToString();
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error getting task details: {ex.Message}";
             }
         }
 
-        private async Task<string> ExecutePlanAsync(string projectIdOrName, Dictionary<string, object> input)
+        private async Task<string> ExecutePlanAsync(string projectIdOrName, Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("task_id", out var taskIdVal) || string.IsNullOrEmpty(taskIdVal?.ToString()))
             {
@@ -303,7 +311,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                     return $"Project '{projectIdOrName}' not found.";
 
                 // Find full task ID if partial
-                var tasks = GetTasksForProject(projectIdOrName);
+                var tasks = GetTasksForProject(projectIdOrName, cancellationToken);
                 var task = tasks?.FirstOrDefault(t => t.Id == taskId || t.Id.StartsWith(taskId));
                 if (task != null) taskId = task.Id;
 
@@ -378,13 +386,17 @@ namespace DraCode.KoboldLair.Agents.Tools
 
                 return sb.ToString();
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return $"Error loading plan: {ex.Message}";
             }
         }
 
-        private List<TaskRecord>? GetTasksForProject(string projectIdOrName)
+        private List<TaskRecord>? GetTasksForProject(string projectIdOrName, CancellationToken cancellationToken)
         {
             if (_drakeFactory == null) return null;
 
@@ -406,6 +418,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 {
                     foreach (var taskFile in project.Paths.TaskFiles.Values)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var tracker = new TaskTracker();
                         var resolved = Path.IsPathRooted(taskFile)
                             ? taskFile

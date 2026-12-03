@@ -16,7 +16,7 @@ namespace DraCode.KoboldLair.Agents
     {
         private List<Message> _conversationHistory = new();
         private readonly Func<Task<List<ProjectInfo>>>? _getProjects;
-        private readonly Func<string, string, Task<string>>? _delegateToCouncil;
+        private readonly Func<string, string, CancellationToken, Task<string>>? _delegateToCouncil;
         private Action<string, string>? _statusCallback;
 
         protected override string SystemPrompt => GetDragonSystemPrompt();
@@ -27,7 +27,7 @@ namespace DraCode.KoboldLair.Agents
         /// <param name="provider">LLM provider to use</param>
         /// <param name="options">Agent options</param>
         /// <param name="getProjects">Function to get list of all projects for listing</param>
-        /// <param name="delegateToCouncil">Function to delegate tasks to council members (memberName, task) => result</param>
+        /// <param name="delegateToCouncil">Delegates a task to a council member (memberName, task, the run's token) => its result</param>
         /// <summary>The working directory Dragon was created with: where it works with no project selected.</summary>
         private readonly string _homeWorkingDirectory;
 
@@ -35,7 +35,7 @@ namespace DraCode.KoboldLair.Agents
             ILlmProvider provider,
             AgentOptions? options = null,
             Func<Task<List<ProjectInfo>>>? getProjects = null,
-            Func<string, string, Task<string>>? delegateToCouncil = null)
+            Func<string, string, CancellationToken, Task<string>>? delegateToCouncil = null)
             : base(provider, options)
         {
             _getProjects = getProjects;

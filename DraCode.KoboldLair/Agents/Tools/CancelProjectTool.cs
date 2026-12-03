@@ -44,6 +44,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
+            // Nothing here takes a cancellation token: sets the project's execution state through a synchronous callback
             if (_setExecutionState == null)
             {
                 return Task.FromResult("Error: Execution state control is not configured.");
