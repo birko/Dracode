@@ -10,6 +10,7 @@ using Birko.Security.AspNetCore;
 using Birko.Security.Authorization;
 using Birko.Security.Jwt;
 using Birko.Security.OAuth.Server;
+using Birko.Security.OAuth.Server.AspNetCore;
 using Birko.Security.OAuth.Server.Stores;
 using System.Security.Claims;
 using System.Text;
@@ -237,7 +238,7 @@ builder.Services.AddSingleton<OAuthServer>(sp =>
         ExpirationMinutes = jwt.ExpirationMinutes,
         RefreshExpirationDays = jwt.RefreshExpirationDays
     };
-    return new OAuthServer(
+    var server = new OAuthServer(
         settings,
         sp.GetRequiredService<ITokenProvider>(),
         tokenOptions,
@@ -248,14 +249,10 @@ builder.Services.AddSingleton<OAuthServer>(sp =>
         sp.GetRequiredService<IConsentStore>(),
         oauth.DeviceVerificationUri,
         new Birko.Time.SystemDateTimeProvider());
+    // A client_credentials token names its service account (TASK-035, FEATURE-019 D14; on Birko's hook since TASK-110)
+    server.Token.ShapeClientCredentialsToken = ServiceAccounts.ShapeToken;
+    return server;
 });
-
-// Service-account client_credentials token issuer (TASK-035 / FEATURE-019 D14). Mints
-// sub="service:<name>" + comma-joined permission scopes via the shared ITokenProvider; the
-// /token endpoint routes client_credentials here. Inert unless OAuth is enabled + mapped.
-builder.Services.AddSingleton<ServiceAccountTokenIssuer>(sp => new ServiceAccountTokenIssuer(
-    sp.GetRequiredService<IOAuthClientStore>(),
-    sp.GetRequiredService<ITokenProvider>()));
 
 // Register Birko.Validation validators
 builder.Services.AddSingleton<IValidator<Specification>, SpecificationValidator>();
@@ -1180,7 +1177,13 @@ app.MapScalarApiReference("/api/v1/docs", o => o.WithOpenApiRoutePattern("/api/v
                 "issues JWTs validated by the JWT bearer middleware, and its /device/approve and " +
                 "/register routes require the authorization pipeline (TASK-032).");
 
-        app.MapOAuthEndpoints(oauthConfig.AllowDynamicRegistration);
+        // Birko's routes (TASK-110). Registration is admin-only, and the admin who registers a client owns it (TASK-162)
+        app.MapOAuthServer(o =>
+        {
+            o.AllowDynamicRegistration = oauthConfig.AllowDynamicRegistration;
+            o.ConfigureRegistration = b => b.RequirePermission(KoboldLairPermissionChecker.ManageUsers);
+            o.OnClientRegistered = ServiceAccounts.RecordOwnerAsync;
+        });
     }
 }
 

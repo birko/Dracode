@@ -21,7 +21,7 @@ generated: 2026-10-03
 
 ## Build progress
 
-7 / 8 tasks done.
+8 / 9 tasks done.
 
 | Task | Status |
 |------|--------|
@@ -32,6 +32,7 @@ generated: 2026-10-03
 | Give every user a record and every project an owner (TASK-034) | ✅ done |
 | Issue scoped credentials for bots and CI runners (TASK-035) | ✅ done |
 | Use the framework's GitHub sign-in and local-machine bypass pieces; sign-in now tied to the browser that started it (TASK-111) | ✅ done |
+| Use the framework's sign-in server routes and bot-credential shaping; a wrong bot secret sent in the standard header is now refused as the standard says (TASK-110) | ✅ done |
 | Retire the old shared-token login (TASK-036) | ⬜ todo |
 
 ## What can be tested now

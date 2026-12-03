@@ -162,6 +162,87 @@ public class ServiceAccountTests
     }
 
     [Fact]
+    public async Task A_token_granting_two_permissions_grants_both_and_names_the_service()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var (clientId, clientSecret) = await RegisterAsync(client, AdminToken(factory), "ops-bot",
+            KoboldLairPermissionChecker.ViewOwn, KoboldLairPermissionChecker.ManageUsers);
+
+        var response = await RequestClientCredentialsAsync(client, clientId, clientSecret);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var token = doc.RootElement.GetProperty("access_token").GetString()!;
+        var claims = new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.ToList();
+        claims.Should().Contain(c => c.Type == "name" && c.Value == "ops-bot");
+        SubOf(token).Should().Be("service:ops-bot");
+
+        // each permission is enforced on its own: whoami needs view_own, /register needs manage_users
+        var whoami = new HttpRequestMessage(HttpMethod.Get, "/api/v1/whoami");
+        whoami.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        (await client.SendAsync(whoami)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var register = new HttpRequestMessage(HttpMethod.Post, "/register")
+        {
+            Content = JsonContent.Create(new { name = "child", allowedGrantTypes = new[] { "client_credentials" }, allowedScopes = new[] { KoboldLairPermissionChecker.ViewOwn } })
+        };
+        register.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        (await client.SendAsync(register)).StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task A_token_response_is_never_cached()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var (clientId, clientSecret) = await RegisterAsync(client, AdminToken(factory), "discord-bot", KoboldLairPermissionChecker.ViewOwn);
+
+        var response = await RequestClientCredentialsAsync(client, clientId, clientSecret);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.CacheControl?.NoStore.Should().BeTrue("RFC 6749 §5.1: a response carrying a token must not be cached");
+    }
+
+    [Fact]
+    public async Task A_wrong_secret_sent_with_HTTP_Basic_is_a_401_with_a_challenge()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var (clientId, _) = await RegisterAsync(client, AdminToken(factory), "discord-bot", KoboldLairPermissionChecker.ViewOwn);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/token")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{clientId}:not-the-secret")));
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "RFC 6749 §5.2: invalid_client after HTTP Basic");
+        response.Headers.WwwAuthenticate.Should().Contain(h => h.Scheme == "Basic");
+    }
+
+    [Fact]
+    public async Task The_right_secret_sent_with_HTTP_Basic_gets_a_token()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var (clientId, clientSecret) = await RegisterAsync(client, AdminToken(factory), "discord-bot", KoboldLairPermissionChecker.ViewOwn);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/token")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{Uri.EscapeDataString(clientId)}:{Uri.EscapeDataString(clientSecret)}")));
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        SubOf(doc.RootElement.GetProperty("access_token").GetString()!).Should().Be("service:discord-bot");
+    }
+
+    [Fact]
     public async Task Wrong_secret_is_rejected()
     {
         using var factory = CreateFactory();
