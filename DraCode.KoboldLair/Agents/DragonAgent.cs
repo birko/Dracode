@@ -154,7 +154,8 @@ Prototype (Sage) → New (queued for Wyrm/Wyvern) → Analyzed (tasks ready) →
         /// <summary>
         /// Continues the conversation with user input with latency tracking
         /// </summary>
-        public async Task<string> ContinueSessionAsync(string userMessage, Action<string, string>? statusCallback = null)
+        public async Task<string> ContinueSessionAsync(string userMessage, Action<string, string>? statusCallback = null,
+            CancellationToken cancellationToken = default)
         {
             // Set temporary status callback for this request
             if (statusCallback != null)
@@ -169,7 +170,8 @@ Prototype (Sage) → New (queued for Wyrm/Wyvern) → Analyzed (tasks ready) →
             {
                 SendStatus("debug", "[Dragon] LLM call starting");
 
-                var messages = await ContinueAsync(_conversationHistory, userMessage, maxIterations: 25);
+                // The reply stops when its request is cancelled (TASK-249): its tools and council members stop with it (TASK-079)
+                var messages = await ContinueAsync(_conversationHistory, userMessage, maxIterations: 25, cancellationToken: cancellationToken);
                 _conversationHistory = messages;
 
                 var dragonDuration = DateTime.UtcNow - dragonStart;

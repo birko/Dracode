@@ -53,6 +53,12 @@ namespace DraCode.KoboldLair.Server.Models.Dragon
         /// </summary>
         public bool IsCancelled => CancellationTokenSource.IsCancellationRequested;
 
+        /// <summary>Cancelled for running past the queue's time budget (TASK-249): the person is told so.</summary>
+        internal bool TimedOut { get; set; }
+
+        /// <summary>Cancelled because its session ended (TASK-249): nobody is listening, so nothing is sent.</summary>
+        internal bool SessionEnded { get; set; }
+
         /// <summary>
         /// Completes when the queue is done with this request — answered, failed, timed out or skipped as cancelled. The
         /// session's next request starts after it (TASK-187).

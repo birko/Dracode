@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-03 15:01. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-03 16:25. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 49                  |
+| todo         | —                  | —                  | 48                  |
 | in-progress  | 6                  | 6                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 3                  | 24                 | 191                 |
+| done         | 3                  | 24                 | 192                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 28× P2 · 12× P3.
+`todo` by priority: 9× P1 · 27× P2 · 12× P3.
 
 ## In progress now
 
@@ -266,14 +266,14 @@ _None_
 - [x] [TASK-104](_loose/TASK-104-test-host-loads-developer-appsettings-local.md) The API test host loads the developer's appsettings.local.json, so tests depend on the machine they run on (P2, ai)
 - [x] [TASK-105](_loose/TASK-105-only-kobold-llm-calls-are-cost-tracked.md) Only Kobold LLM calls are cost-tracked — Dragon, the council, Wyrm, Wyvern and the planner are never recorded (P2, ai)
 - [x] [TASK-106](_loose/TASK-106-planless-runs-emit-no-tool-call-events.md) A run without the enhanced plan path publishes no tool-call events — `/kobold` ad-hoc clients see no progress (P2, ai)
-- [ ] [TASK-249](_loose/TASK-249-cancel-a-dragon-reply-on-shutdown-session-end-and-time-budget.md) Cancel a Dragon reply when the server stops, its session ends, or it runs past a time budget (P2, agent)
+- [x] [TASK-249](_loose/TASK-249-cancel-a-dragon-reply-on-shutdown-session-end-and-time-budget.md) Cancel a Dragon reply when the server stops, its session ends, or it runs past a time budget (P2, agent)
 - [x] [TASK-081](_loose/TASK-081-decide-koboldlair-sqlite-reference.md) Decide whether DraCode.KoboldLair needs its own Microsoft.Data.Sqlite reference (P3, ai)
 - [x] [TASK-083](_loose/TASK-083-run-status-stays-pending-without-plan.md) A run without a plan reports "pending" until it finishes — it never shows "running" (P3, ai)
 - [x] [TASK-085](_loose/TASK-085-dragon-sends-specification-created-after-failed-request.md) Dragon sends specification_created after a request that failed (P3, ai)
 - [x] [TASK-087](_loose/TASK-087-use-birko-ensurecolumns-in-usage-repository.md) Replace SqlUsageRepository's local add-missing-columns helper with Birko's EnsureColumns (P3, ai)
 - [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
 - [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
-- [ ] [TASK-250](_loose/TASK-250-a-stop-button-for-a-running-dragon-reply.md) A Stop button for a running Dragon reply — grill first ⏳ waits on TASK-249 (P3, agent)
+- [ ] [TASK-250](_loose/TASK-250-a-stop-button-for-a-running-dragon-reply.md) A Stop button for a running Dragon reply — grill first (P3, agent)
 
 <details><summary>Completed (3 epics)</summary>
 

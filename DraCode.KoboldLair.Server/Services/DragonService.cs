@@ -256,7 +256,8 @@ namespace DraCode.KoboldLair.Server.Services
             _projectsPath = config.ProjectsPath ?? "./projects";
 
             // Initialize the request queue for non-blocking execution
-            _requestQueue = new DragonRequestQueue(logger, maxConcurrentDragonRequests);
+            _requestQueue = new DragonRequestQueue(logger, maxConcurrentDragonRequests,
+                config.Limits?.DragonRequestTimeoutSeconds ?? 600);
 
             // Subscribe to real-time notification events for push to active sessions
             if (_notificationService != null)
@@ -301,6 +302,8 @@ namespace DraCode.KoboldLair.Server.Services
                 {
                     _logger.LogInformation("Cleaned up expired session: {SessionId}", sessionId);
                 }
+                // A reply still running for it stops: nobody is listening any more (TASK-249)
+                _ = _requestQueue.EndSessionAsync(sessionId);
                 _sessionWebSockets.TryRemove(sessionId, out _);
             }
         }
