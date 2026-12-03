@@ -766,7 +766,7 @@ builder.Services.AddSingleton<DragonRequestQueue>(sp =>
     var logger = sp.GetRequiredService<ILogger<DragonRequestQueue>>();
     var config = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value;
     var maxConcurrent = config.Limits?.MaxConcurrentDragonRequests ?? 5;
-    var timeout = config.Limits?.DragonRequestTimeoutSeconds ?? 300;
+    var timeout = config.Limits?.DragonRequestTimeoutSeconds ?? 600;
     return new DragonRequestQueue(logger, maxConcurrent, timeout);
 });
 

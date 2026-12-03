@@ -104,9 +104,10 @@ namespace DraCode.KoboldLair.Models.Configuration
         public int MaxConcurrentDragonRequests { get; set; } = 5;
 
         /// <summary>
-        /// Timeout in seconds for Dragon request processing (default: 300 = 5 minutes)
+        /// How long a Dragon reply may run before it is stopped and the person told so (TASK-249). Default 600 (10
+        /// minutes), long enough for a council delegation on a slow local model; 0 means no limit.
         /// </summary>
-        public int DragonRequestTimeoutSeconds { get; set; } = 300;
+        public int DragonRequestTimeoutSeconds { get; set; } = 600;
     }
 
     /// <summary>

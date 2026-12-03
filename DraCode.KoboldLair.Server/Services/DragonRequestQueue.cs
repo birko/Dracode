@@ -45,11 +45,12 @@ namespace DraCode.KoboldLair.Server.Services
         public DragonRequestQueue(
             ILogger logger,
             int maxConcurrentRequests = 5,
-            int requestTimeoutSeconds = 300)
+            int requestTimeoutSeconds = 600)
         {
             _logger = logger;
             _maxConcurrentRequests = maxConcurrentRequests;
-            _requestTimeout = TimeSpan.FromSeconds(requestTimeoutSeconds);
+            // A reply running past it is stopped and the person told so (TASK-249); 0 means no limit
+            _requestTimeout = requestTimeoutSeconds > 0 ? TimeSpan.FromSeconds(requestTimeoutSeconds) : Timeout.InfiniteTimeSpan;
             _concurrencyLimiter = new SemaphoreSlim(maxConcurrentRequests, maxConcurrentRequests);
             _shutdownCts = new CancellationTokenSource();
 
@@ -106,7 +107,7 @@ namespace DraCode.KoboldLair.Server.Services
 
         /// <summary>
         /// Cancels a session's requests that have not started (the explicit cancel command). A request already running
-        /// cannot be stopped — Dragon's call takes no cancellation — and finishes on its own.
+        /// is left to finish: a person's cancel never stops a running reply (TASK-187). <see cref="EndSessionAsync"/> does.
         /// </summary>
         public Task<bool> CancelSessionRequestAsync(string sessionId)
         {
@@ -127,6 +128,28 @@ namespace DraCode.KoboldLair.Server.Services
             if (cancelled)
                 _logger.LogDebug("Cancelled waiting requests for session: {SessionId}", sessionId);
             return Task.FromResult(cancelled);
+        }
+
+        /// <summary>
+        /// The session ended (cleaned up after its inactivity, TASK-249): its waiting requests are dropped and its running
+        /// reply is stopped, its model call and tools with it. Nothing more is sent to it.
+        /// </summary>
+        public Task EndSessionAsync(string sessionId)
+        {
+            foreach (var request in _pending.Values.Where(r => r.SessionId == sessionId))
+            {
+                request.SessionEnded = true;
+                try
+                {
+                    request.CancellationTokenSource.Cancel();
+                    Interlocked.Increment(ref _totalRequestsCancelled);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Finished meanwhile
+                }
+            }
+            return Task.CompletedTask;
         }
 
         /// <summary>
@@ -246,21 +269,23 @@ namespace DraCode.KoboldLair.Server.Services
 
                     // Process with timeout
                     var processingTask = ProcessRequestAsync(request);
-                    var timeoutTask = Task.Delay(_requestTimeout, shutdownToken);
+                    var timeoutTask = Task.Delay(_requestTimeout, shutdownToken); // InfiniteTimeSpan: no budget
                     var completedTask = await Task.WhenAny(processingTask, timeoutTask);
 
                     if (completedTask == timeoutTask && shutdownToken.IsCancellationRequested)
                     {
-                        // The queue is being disposed. A running answer cannot be stopped, so it finishes on its own
-                        // and sends nothing (_stopping); the worker does not wait it out.
+                        // The queue is being disposed: Dispose cancelled the request, so the reply stops (TASK-249) and
+                        // sends nothing (_stopping); the worker does not wait for it.
                         _ = processingTask.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
                     }
                     else if (completedTask == timeoutTask)
                     {
                         _logger.LogWarning("Request timeout: {RequestId} after {Timeout}s",
                             request.RequestId, _requestTimeout.TotalSeconds);
+                        // The reply is stopped, its model call and tools with it (TASK-249), and the person told so
+                        request.TimedOut = true;
                         request.CancellationTokenSource.Cancel();
-                        await processingTask.ContinueWith(_ => { }); // Ensure cleanup
+                        await processingTask.ContinueWith(_ => { }); // it ends promptly now that it is cancelled
                     }
                     else
                     {
@@ -386,7 +411,8 @@ namespace DraCode.KoboldLair.Server.Services
 
                 // Process the Dragon request
                 var dragonStart = DateTime.UtcNow;
-                response = await request.Dragon.ContinueSessionAsync(request.Message);
+                response = await request.Dragon.ContinueSessionAsync(request.Message,
+                    cancellationToken: request.CancellationTokenSource.Token);
                 var dragonDuration = DateTime.UtcNow - dragonStart;
                 latencyTracker.TrackOperation("DragonProcessing", dragonDuration);
 
@@ -418,6 +444,13 @@ namespace DraCode.KoboldLair.Server.Services
                 errorMessage = $"Failed to connect to LLM provider: {ex.Message}";
                 _logger.LogError(ex, "LLM connection error for request: {RequestId}", request.RequestId);
             }
+            catch (OperationCanceledException) when (request.TimedOut)
+            {
+                errorType = "timeout";
+                errorMessage = $"Dragon's reply ran past its time limit ({Describe(_requestTimeout)}) and was stopped. " +
+                               "Ask again, or ask for a smaller step.";
+                _logger.LogWarning("Request stopped at its time limit: {RequestId}", request.RequestId);
+            }
             catch (OperationCanceledException)
             {
                 errorType = "cancelled";
@@ -434,7 +467,11 @@ namespace DraCode.KoboldLair.Server.Services
             {
                 var duration = DateTime.UtcNow - startTime;
 
-                if (success)
+                if (request.SessionEnded)
+                {
+                    // Its session is gone: nobody is listening
+                }
+                else if (success)
                 {
                     if (request.OnResponse != null)
                     {
@@ -461,6 +498,9 @@ namespace DraCode.KoboldLair.Server.Services
                 request.IsProcessed = true;
             }
         }
+
+        private static string Describe(TimeSpan budget) =>
+            budget.TotalMinutes >= 1 ? $"{budget.TotalMinutes:0.#} min" : $"{budget.TotalSeconds:0} s";
 
         /// <summary>
         /// Sends a status update to the client
