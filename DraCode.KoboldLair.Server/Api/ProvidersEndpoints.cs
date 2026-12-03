@@ -67,10 +67,11 @@ public static class ProvidersEndpoints
             .RequirePermission(KoboldLairPermissionChecker.ManageConfig);
 
         // Write-only API key. Empty/null clears it. Never returned by any GET.
-        api.MapPatch("/providers/{name}/key", async (string name, SetKeyDto dto, SqlProviderConfigRepository repo, ProviderKeyCipher cipher, ProviderConfigurationService svc) =>
+        api.MapPatch("/providers/{name}/key", async (string name, SetKeyDto dto, SqlProviderConfigRepository repo, ProviderKeyProtection cipher, ProviderConfigurationService svc) =>
             {
-                if (await repo.GetProviderAsync(name) is null) return Results.NotFound();
-                await repo.SetApiKeyCiphertextAsync(name, string.IsNullOrEmpty(dto.ApiKey) ? null : cipher.Encrypt(dto.ApiKey));
+                var provider = await repo.GetProviderAsync(name);
+                if (provider is null) return Results.NotFound();
+                await repo.SetApiKeyCiphertextAsync(provider.Name, cipher.Encrypt(provider.Name, dto.ApiKey));
                 await svc.ReloadAsync();
                 return Results.NoContent();
             })

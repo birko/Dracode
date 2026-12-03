@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using Birko.Security.Encryption;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Security;
@@ -52,12 +55,13 @@ public class ProviderConfigurationServiceDbTests : IAsyncLifetime
         }
     };
 
-    private async Task<ProviderConfigurationService> NewServiceAsync(KoboldLairConfiguration cfg)
+    private Task<ProviderConfigurationService> NewServiceAsync(KoboldLairConfiguration cfg) =>
+        NewServiceAsync(cfg, ProviderKeyProtection.FromMasters("k1", new Dictionary<string, string> { ["k1"] = "unit-test-master-key" }));
+
+    private async Task<ProviderConfigurationService> NewServiceAsync(KoboldLairConfiguration cfg, ProviderKeyProtection cipher)
     {
         var repo = new SqlProviderConfigRepository(_dbPath);
         await repo.InitializeAsync();
-        var cipher = new ProviderKeyCipher(new ConfigSecretProvider(
-            new Dictionary<string, string> { [ProviderKeyCipher.MasterKeySecretName] = "unit-test-master-key" }));
         var svc = new ProviderConfigurationService(
             NullLogger<ProviderConfigurationService>.Instance,
             Options.Create(cfg),
@@ -84,6 +88,64 @@ public class ProviderConfigurationServiceDbTests : IAsyncLifetime
         var row = await repo.GetProviderAsync("claude");
         row!.ApiKeyCiphertext.Should().NotBeNullOrEmpty();
         row.ApiKeyCiphertext.Should().NotBe("cfg-claude-key");
+    }
+
+    [Fact]
+    public async Task A_key_stored_in_the_old_format_is_re_encrypted_at_startup()
+    {
+        await NewServiceAsync(Config());
+        var repo = new SqlProviderConfigRepository(_dbPath);
+        await repo.InitializeAsync();
+        // as TASK-073's ProviderKeyCipher stored it: AES-GCM under SHA-256 of the master
+        var legacy = new AesEncryptionProvider().EncryptString("sk-legacy",
+            SHA256.HashData(Encoding.UTF8.GetBytes("unit-test-master-key")));
+        await repo.SetApiKeyCiphertextAsync("claude", legacy);
+
+        var svc = await NewServiceAsync(Config());
+
+        var row = await repo.GetProviderAsync("claude");
+        row!.ApiKeyCiphertext.Should().StartWith("bfc1:k1:", "the stored key was migrated to the versioned format");
+        svc.SetDefaultProvider("claude");
+        svc.GetProviderSettingsForAgent("dragon").Item2["apiKey"].Should().Be("sk-legacy");
+    }
+
+    [Fact]
+    public async Task Rotating_the_master_re_encrypts_every_stored_key_under_the_new_id()
+    {
+        var oldMaster = FieldCipher.GenerateMasterSecret();
+        var newMaster = FieldCipher.GenerateMasterSecret();
+        await NewServiceAsync(Config(), ProviderKeyProtection.FromMasters("k1", new Dictionary<string, string> { ["k1"] = oldMaster }));
+        var repo = new SqlProviderConfigRepository(_dbPath);
+        await repo.InitializeAsync();
+        (await repo.GetProviderAsync("claude"))!.ApiKeyCiphertext.Should().StartWith("bfc1:k1:");
+
+        var svc = await NewServiceAsync(Config(),
+            ProviderKeyProtection.FromMasters("k2", new Dictionary<string, string> { ["k2"] = newMaster, ["k1"] = oldMaster }));
+
+        (await repo.GetProviderAsync("claude"))!.ApiKeyCiphertext.Should().StartWith("bfc1:k2:");
+        // the previous master is no longer needed
+        var withoutK1 = await NewServiceAsync(Config(),
+            ProviderKeyProtection.FromMasters("k2", new Dictionary<string, string> { ["k2"] = newMaster }));
+        withoutK1.SetDefaultProvider("claude");
+        withoutK1.GetProviderSettingsForAgent("dragon").Item2["apiKey"].Should().Be("cfg-claude-key");
+    }
+
+    [Fact]
+    public async Task A_key_no_master_reads_is_left_as_it_is_and_startup_goes_on()
+    {
+        await NewServiceAsync(Config(), ProviderKeyProtection.FromMasters("k1", new Dictionary<string, string> { ["k1"] = "lost passphrase" }));
+        var repo = new SqlProviderConfigRepository(_dbPath);
+        await repo.InitializeAsync();
+        var before = (await repo.GetProviderAsync("claude"))!.ApiKeyCiphertext;
+        var legacy = new AesEncryptionProvider().EncryptString("x", SHA256.HashData(Encoding.UTF8.GetBytes("lost passphrase")));
+        await repo.SetApiKeyCiphertextAsync("testprov", legacy);
+
+        var act = async () => await NewServiceAsync(Config(),
+            ProviderKeyProtection.FromMasters("k2", new Dictionary<string, string> { ["k2"] = FieldCipher.GenerateMasterSecret() }));
+
+        await act.Should().NotThrowAsync("one unreadable key must not stop the server; it is logged");
+        (await repo.GetProviderAsync("claude"))!.ApiKeyCiphertext.Should().Be(before);
+        (await repo.GetProviderAsync("testprov"))!.ApiKeyCiphertext.Should().Be(legacy);
     }
 
     [Fact]

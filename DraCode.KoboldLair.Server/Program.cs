@@ -287,13 +287,19 @@ builder.Services.AddSingleton<SqlProviderConfigRepository>(sp =>
     return repo;
 });
 
-// ISecretProvider is constructed inline (not container-registered) to avoid colliding with other
-// ISecretProvider registrations (e.g. OAuth/Vault). Phase 2 swaps this one line for a Vault provider.
-builder.Services.AddSingleton<ProviderKeyCipher>(sp => new ProviderKeyCipher(
-    new ConfigSecretProvider(new Dictionary<string, string>
-    {
-        [ProviderKeyCipher.MasterKeySecretName] = ResolveProviderMasterKey(sp.GetRequiredService<IConfiguration>()) ?? ""
-    })));
+// The master keys by id (TASK-130): the current one (MasterKeyId, default k1) and PreviousMasterKeys { id: master },
+// read through Birko's ISecretProvider (constructed here, not registered, so it never collides with another
+// ISecretProvider; a Vault provider replaces this one line).
+builder.Services.AddSingleton<ProviderKeyProtection>(sp =>
+{
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    var currentId = cfg["KoboldLair:ProviderConfig:MasterKeyId"] is { Length: > 0 } id ? id : ProviderKeyProtection.DefaultKeyId;
+    var masters = cfg.GetSection("KoboldLair:ProviderConfig:PreviousMasterKeys").GetChildren()
+        .Where(c => !string.IsNullOrEmpty(c.Value))
+        .ToDictionary(c => c.Key, c => c.Value!, StringComparer.Ordinal);
+    masters[currentId] = ResolveProviderMasterKey(cfg) ?? "";
+    return ProviderKeyProtection.FromMasters(currentId, masters);
+});
 
 builder.Services.AddSingleton<ProviderConfigurationService>(sp =>
 {
@@ -306,7 +312,7 @@ builder.Services.AddSingleton<ProviderConfigurationService>(sp =>
     var svc = new ProviderConfigurationService(
         logger, options, userSettingsPath,
         sp.GetRequiredService<SqlProviderConfigRepository>(),
-        sp.GetRequiredService<ProviderKeyCipher>());
+        sp.GetRequiredService<ProviderKeyProtection>());
     svc.InitializeAsync().GetAwaiter().GetResult();
     return svc;
 });

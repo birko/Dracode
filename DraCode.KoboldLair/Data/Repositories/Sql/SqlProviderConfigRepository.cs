@@ -8,7 +8,7 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
     /// Store for LLM provider configuration (TASK-073): providers, their switchable models, and agent→provider/model
     /// assignments, one repository per entity on the configured backend (TASK-200). API keys
     /// are persisted only as ciphertext — encryption/decryption is the caller's concern
-    /// (<c>ProviderConfigurationService</c> via <c>ProviderKeyCipher</c>); this layer never sees plaintext.
+    /// (<c>ProviderConfigurationService</c> via <c>ProviderKeyProtection</c>); this layer never sees plaintext.
     /// </summary>
     public class SqlProviderConfigRepository
     {
