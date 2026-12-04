@@ -1,7 +1,7 @@
 ---
 id: STORY-040
 parent: EPIC-018
-status: in-progress
+status: done
 created: 2026-10-08
 ---
 
@@ -25,3 +25,10 @@ needed — TASK-122 (PathValidator) and TASK-124 (telemetry) — are filed here 
 ## Done when
 
 Every task below has deleted its local copy, with the test suite green.
+
+## Outcome (2026-12-04)
+
+Done: all 21 tasks are closed, the last being TASK-124 (Birko's store and LLM telemetry in the Aspire dashboard). Along the way
+Birko gained what DraCode needed instead of DraCode keeping copies: the WebSocket proxy's forwarded query parameters
+(TASK-1061), Birko.AI tracing (TASK-1063), a Birko.Telemetry free of ASP.NET Core (TASK-1062) and readable store span names
+(TASK-1064).

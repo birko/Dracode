@@ -1087,6 +1087,23 @@ client store cannot be listed; `/register` records its admin as owner.
 3. Restart. The log says how many keys were re-encrypted.
 4. Remove the previous master, and restart.
 
+### Telemetry (TASK-124)
+
+`DraCode.ServiceDefaults` traces and measures every Birko and DraCode source and meter by name (`Birko.*`,
+`DraCode.*`), so their spans reach the Aspire dashboard with ServiceDefaults needing no Birko reference:
+- **Stores.** Every store call is a `Birko.Data.Store` span named `{Entity}.{Operation}` (e.g.
+  `DragonHistoryEntity.Read`, Birko TASK-1064), with duration, count and error metrics: `StoreRepository` wraps the
+  factory's store with Birko.Telemetry's `WithAsyncBulkInstrumentation`.
+- **LLM calls.** Every provider call is one `chat <model>` span of `Birko.AI` (Birko TASK-1063), carrying the GenAI
+  tags (provider, model, input/output tokens, `error.type` and status Error on a failure). No prompt or response text
+  is recorded.
+- **Dragon replies.** Each reply is a `dragon reply` span (`DragonRequestQueue.Telemetry`, source
+  `DraCode.KoboldLair.Dragon`) under the trace its request was made in (`DragonRequest.TraceParent`, taken when the
+  request is created). The queue starts its workers with the execution context's flow suppressed, so no worker carries
+  the trace of the connection that created the queue.
+
+DraCode.Birko imports only Birko.Telemetry, the part with no ASP.NET Core (Birko TASK-1062), because the CLI shares it.
+
 ### Graceful Shutdown (TASK-121)
 
 ```json
