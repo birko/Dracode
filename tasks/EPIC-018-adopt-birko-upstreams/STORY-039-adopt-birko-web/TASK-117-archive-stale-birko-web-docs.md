@@ -2,7 +2,7 @@
 id: TASK-117
 parent: STORY-039
 feature: null
-status: todo
+status: done
 priority: P3
 assignee: ai
 created: 2026-10-07
@@ -24,8 +24,8 @@ proposes framework changes that were mostly never made and that the 2026-10-07 r
 
 ## Acceptance criteria
 
-- [ ] Both files move under an archive folder (or are deleted) with a one-line pointer to EPIC-018 / Birko EPIC-019
-- [ ] `docs/README.md` and `CLAUDE.md` no longer present them as current
+- [x] Both files move under an archive folder (or are deleted) with a one-line pointer to EPIC-018 / Birko EPIC-019
+- [x] `docs/README.md` and `CLAUDE.md` no longer present them as current
 
 ## Out of scope
 
@@ -36,3 +36,20 @@ proposes framework changes that were mostly never made and that the 2026-10-07 r
 N/A — documentation move.
 
 ## Implementation plan
+
+Decided with the user 2026-12-04: delete both files rather than archive them. Git history keeps them, and the commit
+message and these notes point to what replaced them, so no archive folder is left to look current.
+
+## Notes
+
+- **Done 2026-12-04.** Both files are deleted:
+  - `docs/Birko.Web.Investigation-Report.md`
+  - `docs/Birko.Web.Shell-Fixes.md`
+- **Where their subject lives now:**
+  - this repository's EPIC-018 (adopting Birko's upstreams; STORY-039 for Birko.Web);
+  - Birko's EPIC-019 (the backports from DraCode);
+  - TASK-072 (the shell that never mounted), the one finding still true when this task was filed.
+- **Links.** Nothing linked to either file: `docs/README.md`, CLAUDE.md and the code named neither, so no index needed
+  changing.
+- **Tests.** No code changed.
+- **Human test.** N/A, as planned.

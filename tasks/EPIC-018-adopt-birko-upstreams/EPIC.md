@@ -1,6 +1,6 @@
 ---
 id: EPIC-018
-status: in-progress
+status: done
 created: 2026-10-07
 owner: ai
 affects: [DraCode.KoboldLair, DraCode.KoboldLair.Server, DraCode.KoboldLair.Client, DraCode.ServiceDefaults]
@@ -24,3 +24,10 @@ Each task here is **blocked on its Birko task** until that one is done; the `blo
 - [[STORY-039]] Adopt Birko.Web upstreams (web client)
 - [[STORY-040]] Adopt the Birko KoboldLair upstreams (agent runtime, data, server plumbing) — from the 2026-10-08 review, framework STORY-060 / STORY-061
 - [[STORY-044]] Follow Birko framework contract changes (TASK-079 cancellation tokens, TASK-080 Guid naming)
+
+## Outcome (2026-12-04)
+
+Done: all four stories are closed (STORY-038 security and OAuth, STORY-039 web, STORY-040 KoboldLair internals, STORY-044
+Birko contract changes). DraCode keeps only its own policy; where Birko lacked what DraCode needed, Birko gained it
+rather than DraCode keeping a copy (among the last: TASK-1059 registration hook, TASK-1061 forwarded query parameters,
+TASK-1062 to TASK-1064 telemetry).
