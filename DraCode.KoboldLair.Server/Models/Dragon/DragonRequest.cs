@@ -18,6 +18,12 @@ namespace DraCode.KoboldLair.Server.Models.Dragon
         public required DragonAgent Dragon { get; init; }
 
         /// <summary>
+        /// The trace the request was made in (the /dragon connection's), which its reply runs under (TASK-124). Taken
+        /// when the request is created.
+        /// </summary>
+        public System.Diagnostics.ActivityContext TraceParent { get; init; } = System.Diagnostics.Activity.Current?.Context ?? default;
+
+        /// <summary>
         /// Optional callback for status updates during processing
         /// </summary>
         public Action<string, string>? StatusCallback { get; set; }

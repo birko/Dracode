@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-04 10:16. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-04 18:23. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 44                  |
-| in-progress  | 6                  | 5                  | 0                   |
+| todo         | —                  | —                  | 45                  |
+| in-progress  | 6                  | 4                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 3                  | 25                 | 196                 |
+| done         | 3                  | 26                 | 197                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 25× P2 · 10× P3.
+`todo` by priority: 9× P1 · 25× P2 · 11× P3.
 
 ## In progress now
 
@@ -54,7 +54,7 @@ _None_
   - STORY-011 Design EvaluatorAgent — planned (0/0 done)
   - STORY-012 Integrate EvaluatorAgent into the Kobold tool loop — planned (0/0 done)
   - STORY-013 Measure: does external evaluator catch failures the reflect tool misses? — planned (0/0 done)
-- **EPIC-013 Multi-platform clients on the unified backend** — in-progress (32/51 tasks done)
+- **EPIC-013 Multi-platform clients on the unified backend** — in-progress (32/52 tasks done)
   - STORY-019 DraCode.KoboldLair.Cli — single-file binary CLI client — planned (0/6 done)
     - [ ] [TASK-050](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-050-rename-scaffold-publish.md) Rename DraCode → DraCode.KoboldLair.Cli + single-file publish ⏳ waits on TASK-008 · FEATURE-022
     - [ ] [TASK-051](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-051-daemon-interaction.md) CLI daemon interaction + discovery ⏳ waits on TASK-050 ⚠ blocked: waiting on TASK-050, TASK-049 · FEATURE-022
@@ -76,7 +76,7 @@ _None_
     - [ ] [TASK-064](EPIC-013-multi-platform-clients/STORY-022-python-sdk/TASK-064-sync-async-client.md) Python SDK sync + async client ⏳ waits on TASK-063 ⚠ blocked: waiting on TASK-063 · FEATURE-025
     - [ ] [TASK-065](EPIC-013-multi-platform-clients/STORY-022-python-sdk/TASK-065-sse-streaming.md) Python SDK run streaming (SSE + polling fallback) ⏳ waits on TASK-064 ⚠ blocked: waiting on TASK-064 · FEATURE-025
     - [ ] [TASK-066](EPIC-013-multi-platform-clients/STORY-022-python-sdk/TASK-066-pypi-publish-drift-guard.md) Python SDK PyPI publish + schema-drift guard ⏳ waits on TASK-063 ⚠ blocked: waiting on TASK-063 · FEATURE-025
-  - STORY-023 Web UI: app frame, sign-in and project picker — in-progress (9/11 done)
+  - STORY-023 Web UI: app frame, sign-in and project picker — in-progress (9/12 done)
     - [x] [TASK-056](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-056-github-sign-in.md) Sign in with GitHub in the web UI · FEATURE-026
     - [x] [TASK-072](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-072-mount-ts-shell-in-served-page.md) Mount the TypeScript shell in the served page · FEATURE-026
     - ~~[TASK-142](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-142-wire-views-to-the-server.md) Wire the web client's views to the server; they show mock data~~ · FEATURE-026
@@ -90,6 +90,7 @@ _None_
     - [x] [TASK-198](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-198-use-split-panel-column-minimums.md) The workspace divider stops at the tabs' and Dragon's minimums while it is dragged · FEATURE-026
     - [x] [TASK-199](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-199-phone-tab-focus-ring-inside-the-tab.md) The phone tab bar's focus ring sits inside the tab again · FEATURE-026
     - [ ] [TASK-248](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-248-switch-on-previews-on-godzilla.md) Switch on public previews at the godzilla release ⏳ waits on TASK-008 · FEATURE-026
+    - [ ] [TASK-252](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-252-dragon-chat-without-sign-in-when-auth-is-off.md) The web client chats with Dragon when the server's sign-in is off
   - STORY-045 Web UI: projects homepage overview — done (3/3 done)
     - [x] [TASK-147](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-147-needs-you.md) What needs you: homepage list and header pill · FEATURE-026
     - [x] [TASK-148](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-148-cross-project-charts.md) Cross-project charts and numbers on the homepage · FEATURE-026
@@ -149,24 +150,25 @@ _None_
     - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor · FEATURE-033
   - STORY-031 Cross-step coherence re-plan check — planned (0/1 done)
     - [ ] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed · FEATURE-034
-- **EPIC-016 Database-backed agent working state** — in-progress (7/8 tasks done)
+- **EPIC-016 Database-backed agent working state** — in-progress (7/9 tasks done)
   - STORY-032 Migrate remaining file-based working artifacts to the database — done (2/2 done)
     - [x] [TASK-094](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-094-remove-project-configs-json.md) Remove project-configs.json — the database is the only store for per-project agent settings
     - [x] [TASK-096](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-096-remove-dead-project-config-client.md) Remove the dead project-config-client.js (calls /api/project-configs routes nothing serves)
   - STORY-033 Persist structured decision & reasoning records — planned (0/0 done)
   - STORY-034 Codify and enforce the deliverable-vs-working-state boundary — planned (0/0 done)
-  - (epic level) — 5/6 done
+  - (epic level) — 5/7 done
     - [x] [TASK-200](EPIC-016-db-backed-agent-state/TASK-200-stores-work-on-any-database.md) Stores work on any database (1/4): one database setting, every repository built from Birko's store factory
     - [x] [TASK-227](EPIC-016-db-backed-agent-state/TASK-227-drop-the-json-backend-and-the-null-stores.md) Stores work on any database (2/4): drop the JSON backend and the `null!` stores
     - [x] [TASK-228](EPIC-016-db-backed-agent-state/TASK-228-oauth-service-keys-and-events-on-the-store-factory.md) Stores work on any database (3/4): OAuth stores, service keys and the event store on the store factory
     - [x] [TASK-229](EPIC-016-db-backed-agent-state/TASK-229-live-tests-on-postgresql-and-mongodb.md) Stores work on any database (4/4): live tests on PostgreSQL and MongoDB, and the human test
     - [x] [TASK-230](EPIC-016-db-backed-agent-state/TASK-230-oauth-stores-on-the-store-factory.md) The OAuth stores and client names on the store factory
     - [ ] [TASK-247](EPIC-016-db-backed-agent-state/TASK-247-mongodb-collection-names-match-sql-tables.md) MongoDB collection names match the SQL table names
+    - [ ] [TASK-251](EPIC-016-db-backed-agent-state/TASK-251-inmemory-provider-starts-without-a-connection-string.md) The InMemory database provider starts without a connection string
 - **EPIC-017 Generalized agent consensus** — planned (0/0 tasks done)
   - STORY-035 Reusable ConsensusService abstraction — planned (0/0 done)
   - STORY-036 Diverse-panel consensus (heterogeneous agents) — planned (0/0 done)
   - STORY-037 Retrofit EPIC-010 voting integrations onto the shared mechanism — planned (0/0 done)
-- **EPIC-018 Adopt Birko framework upstreams** — in-progress (28/30 tasks done)
+- **EPIC-018 Adopt Birko framework upstreams** — in-progress (29/30 tasks done)
   - STORY-038 Adopt the Birko security / OAuth upstreams — done (4/4 done)
     - [x] [TASK-108](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-108-move-github-refresh-onto-birko-oauth-server.md) GitHub sign-in sessions are lost on every server restart — move refresh onto the Birko OAuth server · FEATURE-019
     - [x] [TASK-109](EPIC-018-adopt-birko-upstreams/STORY-038-adopt-birko-security-oauth/TASK-109-use-birko-oauth-server-stores.md) Use the framework OAuth server stores; delete SqliteOAuthStores and InMemoryOAuthStores · FEATURE-019
@@ -179,7 +181,7 @@ _None_
     - ~~[TASK-115](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-115-replace-hand-rolled-widgets-with-birko-web.md) Replace hand-rolled widgets and helpers with Birko.Web ones~~ · FEATURE-026
     - ~~[TASK-116](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-116-adopt-birko-web-core-upstreams.md) Adopt WsClient.request and the runtime-config loader from Birko.Web.Core; delete the local copies~~ · FEATURE-026
     - [ ] [TASK-117](EPIC-018-adopt-birko-upstreams/STORY-039-adopt-birko-web/TASK-117-archive-stale-birko-web-docs.md) Archive the two stale Birko.Web docs (investigation report, shell fixes)
-  - STORY-040 Adopt the Birko KoboldLair upstreams (agent runtime, data, server plumbing) — in-progress (20/21 done)
+  - STORY-040 Adopt the Birko KoboldLair upstreams (agent runtime, data, server plumbing) — done (21/21 done)
     - [x] [TASK-125](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-125-rebuild-kobold-loop-on-birko-agent-hooks.md) Rebuild Kobold step detection on Birko Agent hooks; delete the loop fork and the tool-wrapping
     - [x] [TASK-126](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-126-use-birko-orchestration-plan-model.md) Use Birko.AI.Orchestration's plan model, analyzer and dispatcher; migrate stored plan statuses
     - [x] [TASK-127](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-127-use-birko-sql-event-store.md) Use the framework SQL event store; delete SqlEventStoreRepository and DomainEventEntity
@@ -197,7 +199,7 @@ _None_
     - [x] [TASK-136](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-136-use-birko-background-jobs-hosting.md) Use Birko.BackgroundJobs hosting and registration; delete the two hosted-service bridges
     - [x] [TASK-137](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-137-use-birko-websocket-command-router.md) Use the Birko command router for Dragon commands; keep the handlers
     - [x] [TASK-232](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-232-stale-handle-test-follows-birko-task-942.md) The stale-handle test follows Birko TASK-942: a read waits for the table instead of answering empty
-    - [ ] [TASK-124](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-124-export-birko-telemetry.md) ServiceDefaults does not export Birko's traces and metrics
+    - [x] [TASK-124](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-124-export-birko-telemetry.md) ServiceDefaults does not export Birko's traces and metrics
     - [x] [TASK-138](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-138-use-birko-sse-result.md) Stream run events with the Birko SSE result
     - [x] [TASK-139](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-139-use-birko-ownership-check.md) Use the Birko owner-or-admin check; delete ApiOwnership
     - [x] [TASK-140](EPIC-018-adopt-birko-upstreams/STORY-040-adopt-birko-koboldlair-upstreams/TASK-140-use-birko-websocket-proxy.md) Proxy /dragon and /wyvern in the client host with the Birko WebSocket proxy

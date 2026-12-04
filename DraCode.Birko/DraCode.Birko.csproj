@@ -49,6 +49,7 @@
   <Import Project="$(BirkoSrc)\Birko.Models\Birko.Models.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Data.Core\Birko.Data.Core.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Data.Stores\Birko.Data.Stores.projitems" Label="Shared" />
+  <Import Project="$(BirkoSrc)\Birko.Telemetry\Birko.Telemetry.projitems" Label="Shared" />  <!-- store spans and metrics (TASK-124) -->
   <Import Project="$(BirkoSrc)\Birko.Data.Repositories\Birko.Data.Repositories.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Rules\Birko.Rules.projitems" Label="Shared" />
   <Import Project="$(BirkoSrc)\Birko.Data.Patterns\Birko.Data.Patterns.projitems" Label="Shared" />

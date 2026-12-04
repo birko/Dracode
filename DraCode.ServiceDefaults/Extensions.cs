@@ -15,6 +15,13 @@ namespace Microsoft.Extensions.Hosting;
 // To learn more about using this project, see https://aka.ms/dotnet/aspire/service-defaults
 public static class Extensions
 {
+    // Every Birko.Framework ActivitySource and Meter (the stores', Birko.AI's), by name so this project needs no
+    // Birko reference (TASK-124)
+    private const string BirkoTelemetry = "Birko.*";
+
+    // DraCode's own sources (a Dragon reply's span, TASK-124)
+    private const string DraCodeTelemetry = "DraCode.*";
+
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
 
@@ -57,11 +64,14 @@ public static class Extensions
             {
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
-                    .AddRuntimeInstrumentation();
+                    .AddRuntimeInstrumentation()
+                    .AddMeter(BirkoTelemetry);
             })
             .WithTracing(tracing =>
             {
                 tracing.AddSource(builder.Environment.ApplicationName)
+                    .AddSource(BirkoTelemetry)
+                    .AddSource(DraCodeTelemetry)
                     .AddAspNetCoreInstrumentation(tracing =>
                         // Exclude health check requests from tracing
                         tracing.Filter = context =>

@@ -1,3 +1,4 @@
+using Birko.Telemetry;
 using Birko.Data.EventSourcing.Events;
 using Birko.Data.EventSourcing.MongoDB;
 using Birko.Data.EventSourcing.SQL;
@@ -70,13 +71,15 @@ namespace DraCode.KoboldLair.Data
     /// <summary>
     /// A repository over the configured backend's store for <typeparamref name="T"/> (TASK-200), with what DraCode's
     /// repositories used from the SQLite one: creating the schema, the SQL connector for column repair (null off SQL),
-    /// and the store itself (for aggregation, where the store can).
+    /// and the store itself (for aggregation, where the store can), instrumented.
     /// </summary>
     public sealed class StoreRepository<T> : AsyncStoreRepository<T> where T : AbstractModel
     {
         private readonly IStoreFactory _factory;
 
-        public StoreRepository(IStoreFactory factory) : this(factory, factory.GetAsyncStore<T>())
+        // Every store call is a span and a metric of Birko's "Birko.Data.Store" source (TASK-124)
+        public StoreRepository(IStoreFactory factory)
+            : this(factory, factory.GetAsyncStore<T>().WithAsyncBulkInstrumentation<IAsyncBulkStore<T>, T>())
         {
         }
 

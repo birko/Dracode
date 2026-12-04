@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -19,6 +20,9 @@ namespace DraCode.KoboldLair.Server.Services
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             WriteIndented = false
         };
+
+        /// <summary>Dragon's replies, one span each (TASK-124); ServiceDefaults exports every "DraCode.*" source.</summary>
+        public static readonly ActivitySource Telemetry = new("DraCode.KoboldLair.Dragon");
 
         private readonly ILogger _logger;
         private readonly Channel<DragonRequest> _requestChannel;
@@ -64,7 +68,10 @@ namespace DraCode.KoboldLair.Server.Services
             _activeRequests = new ConcurrentDictionary<string, DragonRequest>();
 
             // Start processing tasks
-            _processingTask = StartProcessingAsync(_shutdownCts.Token);
+            // Started outside whatever request created the queue: workers that inherited its trace filed every later
+            // reply under that first connection (TASK-124). Each reply runs under its own request's trace instead.
+            using (ExecutionContext.SuppressFlow())
+                _processingTask = Task.Run(() => StartProcessingAsync(_shutdownCts.Token));
 
             _logger.LogInformation("DragonRequestQueue initialized: MaxConcurrent={Max}, Timeout={Timeout}s",
                 maxConcurrentRequests, requestTimeoutSeconds);
@@ -350,6 +357,8 @@ namespace DraCode.KoboldLair.Server.Services
         /// </summary>
         private async Task ProcessRequestAsync(DragonRequest request)
         {
+            using var activity = Telemetry.StartActivity("dragon reply", ActivityKind.Internal, request.TraceParent);
+            activity?.SetTag("dracode.dragon.session", request.SessionId);
             var startTime = DateTime.UtcNow;
             string? response = null;
             bool isStreamed = false;
