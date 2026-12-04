@@ -644,6 +644,9 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   - when the server stops;
   - when its session is cleaned up after its inactivity. Nothing is sent to a session that ended.
 - **No Client localStorage**: Client has no persistent storage for sessions; server is source of truth
+- **Without sign-in** (TASK-252): the web dock connects without a token when `/api/config`'s `authRequired` is false (the
+  server's `Authentication:Jwt:Enabled` off, a local run's default), as the screens do (TASK-113); with it on, a
+  signed-out browser is sent to sign in
 - **Cleanup**: Automatic cleanup timer runs every 60 seconds
 - **Reconnection**: Sessions persist across disconnects; message history replayed on reconnect (`?sessionId=`, which the
   client host's proxy forwards since TASK-151 — Birko's `MapWebSocketProxy` with `ForwardQueryParameters` since TASK-140, `ServerSocketProxies`; a session the server no longer has gets `session_not_found`)

@@ -34,6 +34,7 @@
 import type { ChatMessage } from 'birko-web-components/layout';
 import { WsClient, type WsClientOptions } from 'birko-web-core/http';
 import { authStore, getToken } from '../auth-store.js';
+import { configService } from './config.js';
 import { renderMarkdown } from './markdown.js';
 import { escapeHtml } from 'birko-web-core';
 import { notificationStore } from '../stores/notification-store.js';
@@ -170,7 +171,8 @@ export class DragonConnection {
   }
 
   private follow(projectId: string | null, home: boolean): void {
-    if (!getToken()) {
+    // Without a token, Dragon is talked to only when the server needs no sign-in (TASK-252), as the screens are (TASK-113)
+    if (!getToken() && configService.getConfig().authRequired) {
       this.set({ projectId, home, phase: 'signed-out', messages: [], typing: false, status: null });
       return;
     }
