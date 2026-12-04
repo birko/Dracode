@@ -646,7 +646,7 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
 - **No Client localStorage**: Client has no persistent storage for sessions; server is source of truth
 - **Cleanup**: Automatic cleanup timer runs every 60 seconds
 - **Reconnection**: Sessions persist across disconnects; message history replayed on reconnect (`?sessionId=`, which the
-  client host's proxy forwards since TASK-151; a session the server no longer has gets `session_not_found`)
+  client host's proxy forwards since TASK-151 — Birko's `MapWebSocketProxy` with `ForwardQueryParameters` since TASK-140, `ServerSocketProxies`; a session the server no longer has gets `session_not_found`)
 - **Message Types**: `session_resumed`, `dragon_message`, `dragon_thinking`, `dragon_typing`, `specification_created`, `error`, `dragon_reloaded`, `project_notification`, `decision_answer_result`, `project_selected`, `home_selected`, `project_switch_offered`; the client sends `select_project` to follow a project, `select_home` for the home conversation, and `answer_decision`
   to answer a decision card
 

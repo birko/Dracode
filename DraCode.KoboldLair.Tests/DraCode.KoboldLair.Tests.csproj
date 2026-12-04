@@ -25,10 +25,11 @@
     <ProjectReference Include="..\DraCode.KoboldLair.Server\DraCode.KoboldLair.Server.csproj" />
   </ItemGroup>
 
-  <!-- The client host's WebSocket proxy (TASK-119), compiled in as source. Referencing the client project would
-       bring a second top-level Program and copy its appsettings.json over the server's in the test output. -->
+  <!-- The client host's server sockets (TASK-119, TASK-140), compiled in as source over the Server's copy of Birko's
+       WebSocket proxy. Referencing the client project would bring a second top-level Program and copy its
+       appsettings.json over the server's in the test output. -->
   <ItemGroup>
-    <Compile Include="..\DraCode.KoboldLair.Client\ServerWebSocketProxy.cs" Link="Client\ServerWebSocketProxy.cs" />
+    <Compile Include="..\DraCode.KoboldLair.Client\ServerSocketProxies.cs" Link="Client\ServerSocketProxies.cs" />
   </ItemGroup>
 
   <!-- Framework types (OAuth server, models, stores, security) come compiled via DraCode.KoboldLair
