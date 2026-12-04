@@ -10,6 +10,11 @@
     <ProjectReference Include="..\DraCode.ServiceDefaults\DraCode.ServiceDefaults.csproj" />
   </ItemGroup>
 
+  <!-- Birko's WebSocket proxy (TASK-140) and the two small projects it uses; nothing else of the framework -->
+  <Import Project="$(BirkoSrc)\Birko.Communication\Birko.Communication.projitems" Label="Shared" />
+  <Import Project="$(BirkoSrc)\Birko.Security\Birko.Security.projitems" Label="Shared" />
+  <Import Project="$(BirkoSrc)\Birko.Communication.WebSocket\Birko.Communication.WebSocket.projitems" Label="Shared" />
+
   <!-- TypeScript Build Integration -->
   <Target Name="NpmInstall" BeforeTargets="Build" Condition="!Exists('node_modules')">
     <Exec Command="npm install" WorkingDirectory="$(ProjectDir)" />
