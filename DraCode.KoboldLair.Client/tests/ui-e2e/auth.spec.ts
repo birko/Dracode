@@ -28,7 +28,8 @@ async function serve(page: Page, options: { authRequired?: boolean; projects?: (
   });
   await page.route(`${SERVER}/auth/github/login`, (route) => route.fulfill({
     status: 302,
-    headers: { location: `http://localhost:57088/#access_token=${jwt()}&refresh_token=r1&expires_at=2026-11-22T12%3A00%3A00Z` },
+    // back to the host the test runs against (KOBOLDLAIR_BASE_URL), not a fixed port another host may hold
+    headers: { location: `${new URL(page.url()).origin}/#access_token=${jwt()}&refresh_token=r1&expires_at=2026-11-22T12%3A00%3A00Z` },
   }));
   await page.route(`${SERVER}/auth/refresh`, (route) => {
     server.refreshes.push((route.request().postDataJSON() as { refreshToken: string }).refreshToken);
