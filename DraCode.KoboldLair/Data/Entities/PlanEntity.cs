@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -7,7 +9,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// Database entity for KoboldImplementationPlan.
     /// Core fields as columns, complex data (steps, reflections, escalations) as JSON.
     /// </summary>
-    [Table("plans")]
+    [Schema.Table("plans")]
     public class PlanEntity : AbstractDatabaseLogModel
     {
         [RequiredField]

@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -7,7 +9,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// A Kobold run's record (TASK-185), as <see cref="Services.RunRegistry"/> folds it, so the run list and a run's status
     /// survive a server restart. Written when the record changes; one row per run, found by <see cref="RunId"/>.
     /// </summary>
-    [Table("runs")]
+    [Schema.Table("runs")]
     public class RunEntity : AbstractDatabaseLogModel
     {
         [MaxLengthField(36)]

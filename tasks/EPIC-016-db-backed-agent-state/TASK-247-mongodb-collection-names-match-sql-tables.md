@@ -3,7 +3,7 @@ id: TASK-247
 parent: EPIC-016
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 159
 github-issue: null
 jira-key: null
 ---
@@ -42,10 +42,10 @@ change is needed.
 ## Acceptance criteria
 
 - [x] Find out how Birko's MongoDB store names a collection: from the .NET `[Table]` only (see above)
-- [ ] Every DraCode entity on Birko's SQL `[Table]` moves to the .NET `[System.ComponentModel.DataAnnotations.Schema.Table]`, same name
-- [ ] Every DraCode entity's MongoDB collection has the same name as its SQL table
-- [ ] A test fails when an entity's MongoDB collection name differs from its table name
-- [ ] CLAUDE.md's database section says what a MongoDB database's collections are called
+- [x] Every DraCode entity on Birko's SQL `[Table]` moves to the .NET `[System.ComponentModel.DataAnnotations.Schema.Table]`, same name
+- [x] Every DraCode entity's MongoDB collection has the same name as its SQL table
+- [x] A test fails when an entity's MongoDB collection name differs from its table name
+- [x] CLAUDE.md's database section says what a MongoDB database's collections are called
 
 ## Out of scope
 
@@ -53,8 +53,32 @@ change is needed.
 
 ## Human test plan
 
-- [ ] On a scratch MongoDB database, issue an API key and create a project: `db.getCollectionNames()` shows `service_keys` and `projects`
+- [x] On a scratch MongoDB database, issue an API key and create a project: `db.getCollectionNames()` shows `service_keys` and `projects`
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-247` — leave empty until then._
+The answer recorded above held: every entity moves to .NET's `[Table]`, with the same name. Birko's SQL loader
+(`DataBase_Table.ComputeTable`) reads both attributes, so every SQL table keeps its name and an existing database is
+read as it is. `StorageName.Of` (MongoDB, Cosmos, Elasticsearch) reads only .NET's. No design question was open.
+
+## Notes
+
+- **Done 2026-12-05.**
+  - All 13 entities in `DraCode.KoboldLair/Data/Entities` carry `[Schema.Table("…")]`, through
+    `using Schema = System.ComponentModel.DataAnnotations.Schema;`. The alias is needed because they still use Birko's
+    `[MaxLengthField]`, `[RequiredField]` and `[IndexedField]`, and a bare `[Table]` would be ambiguous with Birko's
+    `Table`.
+  - CLAUDE.md's MongoDB line says a collection has its SQL table's name.
+- **Tests.** `StoredNamesTests` (5), red before:
+  - every entity's `StorageName.Of` equals its SQL table name;
+  - no entity carries Birko's SQL `[Table]`;
+  - `service_keys`, `projects` and `tasks` keep their names on both sides.
+- **Found on the way.** `WyvernCommandTests`' log capture enumerated its list without the lock it adds under. That's
+  mine from TASK-137, and it failed once under full-suite load, when background services logged mid-assertion. It now
+  reads a snapshot taken under the lock.
+- **Full suite** 1058/1058; the solution builds.
+- **Human test.** Run on a throwaway MongoDB container (port 27117, removed afterwards).
+  - A project and a service key were written through `SqlProjectRepository` and `ServiceKeyRegistry` on a factory for
+    `mongodb://localhost:27117/kl247`. `db.getCollectionNames()` showed `projects` and `service_keys`.
+  - Planned through REST on a throwaway server instead, but a hand-signed token was refused ("signature key was not
+    found"), so the same repositories the server uses wrote the records.

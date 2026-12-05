@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -8,7 +10,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// every load) or one they saved by name. The layout itself is the client's JSON (tab order, Dragon's width, the pin),
     /// kept as sent.
     /// </summary>
-    [Table("user_layouts")]
+    [Schema.Table("user_layouts")]
     public class UserLayoutEntity : AbstractDatabaseLogModel
     {
         /// <summary>The owner: the caller's subject (<c>sub</c>), as projects store their owner.</summary>

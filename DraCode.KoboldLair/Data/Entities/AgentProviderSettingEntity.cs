@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -9,7 +11,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// or a per-Kobold-type override keyed <c>kobold:&lt;agentType&gt;</c> (e.g. <c>kobold:csharp</c>). A null
     /// <see cref="Provider"/>/<see cref="Model"/> means "fall back to the system default".
     /// </summary>
-    [Table("agent_provider_settings")]
+    [Schema.Table("agent_provider_settings")]
     public class AgentProviderSettingEntity : AbstractDatabaseLogModel
     {
         [RequiredField]

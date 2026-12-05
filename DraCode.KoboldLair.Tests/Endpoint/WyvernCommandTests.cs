@@ -96,7 +96,7 @@ public class WyvernCommandTests : IDisposable
         var error = reply.GetProperty("error").GetString()!;
         error.Should().MatchRegex(@"^Command 'get_project_config' failed unexpectedly \(error ref [0-9A-F]{8}\); the server log has the details\.$");
         var reference = System.Text.RegularExpressions.Regex.Match(error, "ref ([0-9A-F]{8})").Groups[1].Value;
-        _log.Entries.Should().Contain(e => e.Level == LogLevel.Error && e.Message.Contains(reference) && e.Exception != null,
+        _log.Snapshot().Should().Contain(e => e.Level == LogLevel.Error && e.Message.Contains(reference) && e.Exception != null,
             "the full exception is in the server log under the same reference");
     }
 
@@ -169,6 +169,12 @@ public class WyvernCommandTests : IDisposable
     {
         public readonly List<LogEntry> Entries = new();
         public ILogger CreateLogger(string categoryName) => new Logger(this);
+
+        /// <summary>A copy taken under the lock: the host's background services log while a test reads.</summary>
+        public List<LogEntry> Snapshot()
+        {
+            lock (Entries) return Entries.ToList();
+        }
         public void Dispose() { }
 
         private sealed class Logger(CapturingLoggerProvider owner) : ILogger
