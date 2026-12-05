@@ -1,0 +1,6 @@
+# Files read inside Linux containers keep LF line endings on every checkout (TASK-008): a Dockerfile's "\" line
+# continuations and shell scripts break under CRLF.
+Dockerfile.*    text eol=lf
+.dockerignore   text eol=lf
+.env.example    text eol=lf
+*.sh            text eol=lf
