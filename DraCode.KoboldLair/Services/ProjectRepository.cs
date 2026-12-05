@@ -567,10 +567,11 @@ namespace DraCode.KoboldLair.Services
         {
             lock (_lock)
             {
-                // Resolve the input path for comparison
-                var normalizedPath = ResolvePath(specPath);
+                // Resolve the input path for comparison; a backslash is a separator on every system here, as on
+                // Windows, so a path written on Windows (or with mixed separators) is found on Linux too (TASK-008)
+                var normalizedPath = ResolvePath(specPath.Replace('\\', '/'));
                 return _projects.FirstOrDefault(p =>
-                    string.Equals(string.IsNullOrWhiteSpace(p.Paths.Specification) ? string.Empty : ResolvePath(p.Paths.Specification), normalizedPath, StringComparison.OrdinalIgnoreCase));
+                    string.Equals(string.IsNullOrWhiteSpace(p.Paths.Specification) ? string.Empty : ResolvePath(p.Paths.Specification.Replace('\\', '/')), normalizedPath, StringComparison.OrdinalIgnoreCase));
             }
         }
 

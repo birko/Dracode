@@ -1,6 +1,6 @@
 # Tasks — DraCode
 
-_Generated 2026-12-05 07:08. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-05 16:28. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
@@ -9,18 +9,24 @@ _Generated 2026-12-05 07:08. Run `/tasks triage` to refresh. **Do not hand-edit*
 | planned      | 9                  | 25                 | —                   |
 | todo         | —                  | —                  | 42                  |
 | in-progress  | 5                  | 3                  | 0                   |
-| verify       | —                  | —                  | 0                   |
+| verify       | —                  | —                  | 1                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
 | done         | 4                  | 27                 | 200                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 9× P1 · 25× P2 · 8× P3.
+`todo` by priority: 8× P1 · 26× P2 · 8× P3.
 
 ## In progress now
 
 _None_
 
+## Awaiting verification
+
+- [TASK-008](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-008-ci-cd-integration.md) — CI/CD integration (GitHub Actions + Docker) (P1, ai)
+
 ## Tree
+
+> Parents out of step (1): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -29,11 +35,12 @@ _None_
 - **EPIC-002 Plugin & extensibility** — planned (0/1 tasks done)
   - (epic level) — 0/1 done
     - [ ] [TASK-003](EPIC-002-plugin-extensibility/TASK-003-plugin-system.md) Plugin system for custom tools · FEATURE-002
-- **EPIC-004 Team & compliance** — planned (0/3 tasks done)
-  - STORY-001 Enterprise features — planned (0/3 done)
+- **EPIC-004 Team & compliance** — planned (0/4 tasks done)
+  - STORY-001 Enterprise features — planned (0/4 done)
     - [ ] [TASK-006](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-006-team-collaboration.md) Team collaboration (RBAC + shared workspaces) · FEATURE-003
     - [ ] [TASK-007](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-007-audit-logging.md) Audit logging · FEATURE-003
-    - [ ] [TASK-008](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-008-ci-cd-integration.md) CI/CD integration (GitHub Actions + Docker) · FEATURE-003
+    - [ ] [TASK-008](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-008-ci-cd-integration.md) CI/CD integration (GitHub Actions + Docker) 🔍 verify · FEATURE-003
+    - [ ] [TASK-253](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-253-run-koboldlair-on-godzilla.md) Run KoboldLair on godzilla ⏳ waits on TASK-008 · FEATURE-003
 - **EPIC-005 Observability — Metrics + Health Dashboard** — planned (0/2 tasks done)
   - STORY-002 Monitoring infrastructure — planned (0/2 done)
     - [ ] [TASK-009](EPIC-005-observability/STORY-002-monitoring-infra/TASK-009-prometheus-metrics.md) Prometheus /metrics endpoint · FEATURE-004
@@ -89,7 +96,7 @@ _None_
     - [ ] [TASK-144](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-144-phone-push-notifications.md) Phone push notifications when a project needs you · FEATURE-026
     - [x] [TASK-198](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-198-use-split-panel-column-minimums.md) The workspace divider stops at the tabs' and Dragon's minimums while it is dragged · FEATURE-026
     - [x] [TASK-199](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-199-phone-tab-focus-ring-inside-the-tab.md) The phone tab bar's focus ring sits inside the tab again · FEATURE-026
-    - [ ] [TASK-248](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-248-switch-on-previews-on-godzilla.md) Switch on public previews at the godzilla release ⏳ waits on TASK-008 · FEATURE-026
+    - [ ] [TASK-248](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-248-switch-on-previews-on-godzilla.md) Switch on public previews at the godzilla release ⏳ waits on TASK-008, TASK-253 · FEATURE-026
     - [x] [TASK-252](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-252-dragon-chat-without-sign-in-when-auth-is-off.md) The web client chats with Dragon when the server's sign-in is off
   - STORY-045 Web UI: projects homepage overview — done (3/3 done)
     - [x] [TASK-147](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-147-needs-you.md) What needs you: homepage list and header pill · FEATURE-026

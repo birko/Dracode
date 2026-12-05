@@ -1,0 +1,67 @@
+# KoboldLair in containers, for local and dev runs (TASK-008).
+#
+#   cp .env.example .env      # then fill it in
+#   docker compose up --build
+#
+# Open http://localhost:57088 (the web client). The server answers on http://localhost:57087: the browser calls it
+# directly for the REST API and /wyvern, and through the client host for /dragon.
+#
+# Images are built from this checkout, with Birko.Framework and Birko.Web taken from their sibling checkouts
+# (../../Framework, ../../Web), as on a developer machine. To run the published images instead, set
+# KOBOLDLAIR_SERVER_IMAGE / KOBOLDLAIR_CLIENT_IMAGE in .env (e.g. ghcr.io/birko/koboldlair-server:main) and use
+# `docker compose up --no-build`.
+
+services:
+  server:
+    image: ${KOBOLDLAIR_SERVER_IMAGE:-koboldlair-server:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.koboldlair-server
+      additional_contexts:
+        framework: ../../Framework
+      args:
+        EXTRA_APT_PACKAGES: ${EXTRA_APT_PACKAGES:-}
+    ports:
+      - "57087:8080"
+    volumes:
+      - koboldlair-data:/data
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Sign-in on: the JWT secret signs every token; the web client signs in with GitHub
+      Authentication__Jwt__Enabled: "true"
+      Authentication__Jwt__Secret: ${KOBOLDLAIR_JWT_SECRET:?set KOBOLDLAIR_JWT_SECRET in .env}
+      Authentication__GitHub__Enabled: "true"
+      Authentication__GitHub__ClientId: ${KOBOLDLAIR_GITHUB_CLIENT_ID:?set KOBOLDLAIR_GITHUB_CLIENT_ID in .env}
+      Authentication__GitHub__ClientSecret: ${KOBOLDLAIR_GITHUB_CLIENT_SECRET:?set KOBOLDLAIR_GITHUB_CLIENT_SECRET in .env}
+      Authentication__GitHub__RedirectUri: http://localhost:57087/auth/github/callback
+      Authentication__GitHub__PostLoginRedirectUri: http://localhost:57088/
+      # Only listed GitHub ids may sign in (an empty list denies everyone)
+      Authentication__GitHub__AllowedGitHubIds__0: ${KOBOLDLAIR_GITHUB_ALLOWED_ID:?set KOBOLDLAIR_GITHUB_ALLOWED_ID in .env}
+      # Providers live in the database, their API keys encrypted under this master key (TASK-130)
+      KoboldLair__ProviderConfig__MasterKey: ${KOBOLDLAIR_MASTER_KEY:?set KOBOLDLAIR_MASTER_KEY in .env}
+      # Read once, when the provider database is empty; afterwards set keys in Settings → Providers
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+
+  client:
+    image: ${KOBOLDLAIR_CLIENT_IMAGE:-koboldlair-client:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.koboldlair-client
+      additional_contexts:
+        framework: ../../Framework
+        birko-web: ../../Web
+    ports:
+      - "57088:8080"
+    depends_on:
+      - server
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      KoboldLair__ServerUrl: http://localhost:57087
+      KoboldLair__ProxyServerUrl: http://server:8080
+      KoboldLair__AuthRequired: "true"
+
+volumes:
+  # The projects folder and the SQLite database (koboldlair.db with its -wal and -shm: back up all three)
+  koboldlair-data:

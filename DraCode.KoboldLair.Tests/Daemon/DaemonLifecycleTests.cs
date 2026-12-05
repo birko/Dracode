@@ -104,9 +104,13 @@ public class DaemonLifecycleTests : IDisposable
     [Fact]
     public void A_daemon_resolves_a_relative_projects_path_against_its_content_root()
     {
-        DaemonHost.AbsoluteProjectsPath("./projects", @"C:\src\server").Should().Be(Path.GetFullPath(@"C:\src\server\projects"));
-        DaemonHost.AbsoluteProjectsPath(null, @"C:\src\server").Should().Be(Path.GetFullPath(@"C:\src\server\projects"));
-        DaemonHost.AbsoluteProjectsPath(@"D:\data\projects", @"C:\src\server").Should().Be(@"D:\data\projects");
+        // rooted on whatever system runs the tests (TASK-008: the suite runs on Linux too)
+        var contentRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "src", "server"));
+        var elsewhere = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "data", "projects"));
+
+        DaemonHost.AbsoluteProjectsPath("./projects", contentRoot).Should().Be(Path.Combine(contentRoot, "projects"));
+        DaemonHost.AbsoluteProjectsPath(null, contentRoot).Should().Be(Path.Combine(contentRoot, "projects"));
+        DaemonHost.AbsoluteProjectsPath(elsewhere, contentRoot).Should().Be(elsewhere);
     }
 
     [Theory]

@@ -1,0 +1,86 @@
+# TASK-008 — builds the solution and runs every test, on Windows and Linux.
+#
+# Run ON DEMAND only (Actions → CI → Run workflow, on the branch you pick), never by a push: decided with the user
+# 2026-12-05, as in their other projects.
+#
+# Birko.Framework and Birko.Web (public) are checked out next to DraCode at `main`, the layout a developer machine has
+# (C:\Source\Birko\{Framework,Web,Consumers\DraCode}), so Directory.Build.props' default $(BirkoSrc) and the client's
+# build.js find them unchanged. DraCode is developed against the framework's main: PUSH THE FRAMEWORK (and Birko.Web)
+# BEFORE a DraCode commit that needs their new code, or this run fails on it.
+
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: Consumers/DraCode
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Consumers/DraCode
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Birko-Framework/Birko.Framework
+          ref: main
+          path: Framework
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Birko-Framework/Birko.Web
+          ref: main
+          path: Web
+          persist-credentials: false
+
+      - name: Record the framework and Birko.Web revisions
+        shell: bash
+        working-directory: .
+        run: |
+          echo "Birko.Framework $(git -C Framework rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Birko.Web $(git -C Web rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The tests commit into scratch repositories, as KoboldLair does
+      - name: Git identity for the tests
+        shell: bash
+        run: |
+          git config --global user.name "KoboldLair CI"
+          git config --global user.email "ci@koboldlair.invalid"
+
+      - name: Build
+        run: dotnet build DraCode.slnx -c Release
+
+      - name: Test
+        run: dotnet test DraCode.KoboldLair.Tests -c Release --no-build --logger "trx;LogFileName=results.trx"
+
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: Consumers/DraCode/DraCode.KoboldLair.Tests/TestResults/
