@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -8,7 +10,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// in the OAuth client store), but that store cannot be queried, so the owner and name are kept here to list a
     /// person's keys.
     /// </summary>
-    [Table("service_keys")]
+    [Schema.Table("service_keys")]
     public class ServiceKeyEntity : AbstractDatabaseLogModel
     {
         [RequiredField]

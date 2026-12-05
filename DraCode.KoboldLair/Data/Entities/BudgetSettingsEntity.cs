@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -7,7 +9,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// The LLM spending budgets an admin set in Settings → Budgets (TASK-163): one row, which wins over
     /// <c>KoboldLair:CostTracking:Budget</c> in appsettings. A value of 0 means no budget of that kind.
     /// </summary>
-    [Table("budget_settings")]
+    [Schema.Table("budget_settings")]
     public class BudgetSettingsEntity : AbstractDatabaseLogModel
     {
         public double DailyBudgetUsd { get; set; }

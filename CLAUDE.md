@@ -727,7 +727,9 @@ refuses to start (`DataStorageConfig.EnsureSupported`, checked on start and by `
   Stored moments are `timestamptz` (TASK-235); on a server whose TimeZone is not UTC, an older database's `timestamp`
   columns must be changed first (the statements `connector.PlanRepair(typeof(X))` lists), before this build writes.
 - **MongoDB**: the database and its collections are created on first use; specification history uses Birko's MongoDB
-  event store.
+  event store. A collection has its SQL table's name (`projects`, `service_keys`, …): every entity carries .NET's
+  `[Table]` (`System.ComponentModel.DataAnnotations.Schema`, written `[Schema.Table(...)]`), which every Birko store
+  reads, never Birko's SQL `[Table]`, on which MongoDB fell back to the class name (TASK-247, `StoredNamesTests`).
 - On either, the OAuth stores live in that database too (TASK-230); no SQLite file is made.
 
 `EveryStoreOnEveryDatabaseTests` writes every store (OAuth clients included) through one factory and reads it back through a second (as a restart

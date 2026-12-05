@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -9,7 +11,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// <see cref="ProviderName"/>. The provider's <see cref="ProviderConfigEntity.DefaultModel"/> names which
     /// of these is the default; <see cref="Enabled"/> lets an individual model be turned off without deleting it.
     /// </summary>
-    [Table("provider_models")]
+    [Schema.Table("provider_models")]
     public class ProviderModelEntity : AbstractDatabaseLogModel
     {
         [RequiredField]

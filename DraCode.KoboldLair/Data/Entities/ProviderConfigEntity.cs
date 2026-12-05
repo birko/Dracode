@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -10,7 +12,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// switchable models live in separate <see cref="ProviderModelEntity"/> rows; agent→provider
     /// selections live in <see cref="AgentProviderSettingEntity"/> rows.
     /// </summary>
-    [Table("provider_configs")]
+    [Schema.Table("provider_configs")]
     public class ProviderConfigEntity : AbstractDatabaseLogModel
     {
         /// <summary>Unique provider id (e.g. "openai", "claude", "ollama").</summary>

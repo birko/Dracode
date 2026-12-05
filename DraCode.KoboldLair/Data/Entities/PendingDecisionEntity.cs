@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -7,7 +9,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// Database entity for <see cref="Models.Tasks.PendingDecision"/>. <c>TimeoutAt</c> is stored absolute so the
     /// timeout sweep is one predicate and survives a restart.
     /// </summary>
-    [Table("pending_decisions")]
+    [Schema.Table("pending_decisions")]
     public class PendingDecisionEntity : AbstractDatabaseLogModel
     {
         [RequiredField]

@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 
 namespace DraCode.KoboldLair.Data.Entities
 {
@@ -8,7 +10,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// Stores the full message history as a JSON array for each project.
     /// Replaces fire-and-forget file I/O with atomic database writes.
     /// </summary>
-    [Table("dragon_history")]
+    [Schema.Table("dragon_history")]
     public class DragonHistoryEntity : AbstractDatabaseLogModel
     {
         [RequiredField]

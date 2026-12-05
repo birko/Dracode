@@ -1,5 +1,7 @@
 using Birko.Data.Models;
 using Birko.Data.SQL.Attributes;
+// .NET's [Table], which every Birko store reads; Birko's SQL one names nothing on MongoDB (TASK-247)
+using Schema = System.ComponentModel.DataAnnotations.Schema;
 using Birko.Data.ViewModels;
 
 namespace DraCode.KoboldLair.Data.Entities
@@ -8,7 +10,7 @@ namespace DraCode.KoboldLair.Data.Entities
     /// Database entity for TaskRecord. Flat structure suitable for SQL storage.
     /// List fields (Dependencies, OutputFiles) stored as JSON text columns.
     /// </summary>
-    [Table("tasks")]
+    [Schema.Table("tasks")]
     public class TaskEntity : AbstractDatabaseLogModel
     {
         [RequiredField]
