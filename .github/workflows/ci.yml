@@ -3,10 +3,11 @@
 # Run ON DEMAND only (Actions → CI → Run workflow, on the branch you pick), never by a push: decided with the user
 # 2026-12-05, as in their other projects.
 #
-# Birko.Framework and Birko.Web (public) are checked out next to DraCode at `main`, the layout a developer machine has
-# (C:\Source\Birko\{Framework,Web,Consumers\DraCode}), so Directory.Build.props' default $(BirkoSrc) and the client's
-# build.js find them unchanged. DraCode is developed against the framework's main: PUSH THE FRAMEWORK (and Birko.Web)
-# BEFORE a DraCode commit that needs their new code, or this run fails on it.
+# Birko.Framework and Birko.Web (public) are checked out next to DraCode at `main`, under a `Birko` folder: the layout a
+# developer machine has (C:\Source\Birko\{Framework,Web,Consumers\DraCode}). Directory.Build.props' default $(BirkoSrc)
+# (..\..\Framework) needs the siblings, and the client's build.js looks for a `Birko/Web` folder above it.
+# DraCode is developed against the framework's main: PUSH THE FRAMEWORK (and Birko.Web) BEFORE a DraCode commit that
+# needs their new code, or this run fails on it.
 
 name: CI
 
@@ -29,33 +30,33 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: Consumers/DraCode
+        working-directory: Birko/Consumers/DraCode
     steps:
       - uses: actions/checkout@v4
         with:
-          path: Consumers/DraCode
+          path: Birko/Consumers/DraCode
           persist-credentials: false
 
       - uses: actions/checkout@v4
         with:
           repository: Birko-Framework/Birko.Framework
           ref: main
-          path: Framework
+          path: Birko/Framework
           persist-credentials: false
 
       - uses: actions/checkout@v4
         with:
           repository: Birko-Framework/Birko.Web
           ref: main
-          path: Web
+          path: Birko/Web
           persist-credentials: false
 
       - name: Record the framework and Birko.Web revisions
         shell: bash
         working-directory: .
         run: |
-          echo "Birko.Framework $(git -C Framework rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          echo "Birko.Web $(git -C Web rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Birko.Framework $(git -C Birko/Framework rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Birko.Web $(git -C Birko/Web rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -83,4 +84,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.os }}
-          path: Consumers/DraCode/DraCode.KoboldLair.Tests/TestResults/
+          path: Birko/Consumers/DraCode/DraCode.KoboldLair.Tests/TestResults/
