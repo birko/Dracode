@@ -1,7 +1,7 @@
 ---
 id: TASK-008
 parent: STORY-001
-status: verify
+status: done
 priority: P1
 assignee: ai
 created: 2026-05-28
@@ -22,10 +22,10 @@ Build + test + publish pipelines so DraCode can be deployed as a containerized s
 ## Acceptance criteria
 
 - [x] `.github/workflows/ci.yml` — build + run all tests, on demand (decided 2026-12-05)
-- [ ] `.github/workflows/image.yml` — on demand: build the KoboldLair.Server and KoboldLair.Client images, push them to GHCR from main (decided 2026-12-05: on demand, no AppHost image)
+- [x] `.github/workflows/image.yml` — on demand: build the KoboldLair.Server and KoboldLair.Client images, push them to GHCR from main (decided 2026-12-05: on demand, no AppHost image)
 - [x] `Dockerfile.koboldlair-server` + `Dockerfile.koboldlair-client`
 - [x] `docker-compose.yml` for local + dev environment
-- [ ] CI matrix: Windows + Linux build (cross-platform validation)
+- [x] CI matrix: Windows + Linux build (cross-platform validation)
 - [x] CI badge added to README
 
 ## Out of scope
@@ -86,4 +86,9 @@ Grilled with the user 2026-12-05.
   - After the fixes: Linux 1053/1053, Windows 1053/1053; the solution builds.
 - **Filed.** TASK-253 (the godzilla stack), which TASK-248 now also waits on.
 - **To verify after the merge.** Run Actions → CI (both legs green) and Actions → Image on main (both images pushed to
-  GHCR). Then set the GHCR packages' visibility (they start private).
+  GHCR). The GHCR packages turned out public: they inherit the public repository's visibility.
+- **Verified on GitHub 2026-12-05.**
+  - **Image** run 47560226977 on main: both images built and pushed to GHCR (`:main`, `:<sha>`), and the cleanup ran.
+  - **CI** run 47560223624 failed on both legs at the client build: `build.js` looks for a `Birko/Web` folder above
+    the client, and the checkouts had no `Birko` folder. PR 157 checks them out under `Birko/`.
+  - **CI** run 47565416439: windows-latest and ubuntu-latest green, build and every test.
