@@ -693,7 +693,7 @@ Every repository gets its store from one Birko `IStoreFactory` (TASK-990's unifi
 `RepositoryFactory.StoreFactoryFor(DataStorageConfig)` — one per database for the process — from
 `KoboldLair:Data:Provider` (`SqLite`, the default; `PostgreSQL`; `MongoDB`; `InMemory` for tests) and
 `KoboldLair:Data:ConnectionString` (an Npgsql string, `mongodb://host:port/db`, or a SQLite file; for SQLite without one,
-`SqLitePath` under `ProjectsPath` as before). Repositories hold a `StoreRepository<T>` (`Data/DataStores.cs`); what only SQL
+`SqLitePath` under `ProjectsPath` as before; none for `InMemory`, which refuses one, TASK-251). Repositories hold a `StoreRepository<T>` (`Data/DataStores.cs`); what only SQL
 has runs behind a check: column repair only where there is a SQL connector, aggregation through `IAsyncAggregatableStore`
 (else in memory). Each `Sql*Repository` keeps a `dbPath` constructor for SQLite. Run records (TASK-185, `runs`,
 `SqlRunRepository`) are written by `RunRegistry` when a record changes and loaded at startup, the newest up to its cap;
