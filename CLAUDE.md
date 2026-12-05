@@ -1107,6 +1107,34 @@ client store cannot be listed; `/register` records its admin as owner.
 
 DraCode.Birko imports only Birko.Telemetry, the part with no ASP.NET Core (Birko TASK-1062), because the CLI shares it.
 
+### Containers and CI (TASK-008)
+
+- **Images.** `Dockerfile.koboldlair-server` and `Dockerfile.koboldlair-client`, each built from the DraCode checkout
+  with Birko.Framework (and, for the client, Birko.Web) as named build contexts (`--build-context
+  framework=../../Framework --build-context birko-web=../../Web`). The image rebuilds the developer layout under
+  `/src/Birko`, so `$(BirkoSrc)` and the client's `build.js` resolve unchanged.
+  - `.dockerignore` is an allowlist; `appsettings.local.json`, `.env` and build output never reach the builder.
+  - **Server.** On the .NET SDK image, not the slim runtime, with Node 22 and Python 3: Kobolds and the verification
+    step run `dotnet build`, `tsc` and `pytest` in the projects they generate. `EXTRA_APT_PACKAGES` adds more tools.
+    It runs as `app`, with `/data` as its volume: the projects, `koboldlair.db` and `HOME` (data-protection keys and
+    the tool caches) all live there.
+  - **Client.** On the ASP.NET runtime. `KoboldLair:ServerUrl` is the server as the *browser* reaches it (REST and
+    `/wyvern` go there directly). `KoboldLair:ProxyServerUrl` (defaults to `ServerUrl`) is the server as the client
+    host reaches it for its `/dragon` proxy (`http://server:8080` in compose).
+- **Compose.** `docker-compose.yml` runs both: client on 57088, server on 57087, sign-in on, secrets from `.env`
+  (`.env.example` lists them; compose refuses to start without the JWT secret, the master key and GitHub sign-in).
+  `KOBOLDLAIR_SERVER_IMAGE` / `KOBOLDLAIR_CLIENT_IMAGE` run the published images instead.
+- **Workflows, on demand only** (Actions → Run workflow; the user's rule, as in their other projects; no push or PR
+  triggers). Both check out Birko.Framework and Birko.Web at `main` beside DraCode, so push the framework first.
+  - `ci.yml`: build and all tests on windows-latest and ubuntu-latest.
+  - `image.yml`: builds `ghcr.io/birko/koboldlair-server` / `-client` (choice: both, server, client), pushed as
+    `:main` and `:<sha>` only from main, with the Birko revisions as labels; keeps the newest 40 versions.
+- **Linux.** The suite passes on Linux. A specification path is matched with `\` as a separator everywhere
+  (`SqlProjectRepository.NormalizeSpecPath`, `ProjectRepository.GetBySpecificationPath`). Since Birko TASK-1067, the
+  file tools read a `/`-path as absolute when it lands in the workspace or an allowed path (or starts at a root folder
+  the workspace lacks), else as workspace-relative.
+- **godzilla.** Not yet: TASK-253 adds the stack.
+
 ### Graceful Shutdown (TASK-121)
 
 ```json

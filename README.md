@@ -1,5 +1,12 @@
 # DraCode
 
+[![CI](https://github.com/birko/Dracode/actions/workflows/ci.yml/badge.svg)](https://github.com/birko/Dracode/actions/workflows/ci.yml)
+[![Image](https://github.com/birko/Dracode/actions/workflows/image.yml/badge.svg)](https://github.com/birko/Dracode/actions/workflows/image.yml)
+
+Both workflows run on demand (Actions → Run workflow); the badges show the last run. Run KoboldLair in containers with
+`docker compose up` (see `docker-compose.yml` and `.env.example`); published images are
+`ghcr.io/birko/koboldlair-server` and `ghcr.io/birko/koboldlair-client`.
+
 **DraCode** is an AI-powered coding agent CLI that leverages Large Language Models (LLMs) to autonomously perform coding tasks within a sandboxed workspace. It supports multiple LLM providers and provides tools for file manipulation, code search, and command execution.
 
 ## 🏰 KoboldLair - Autonomous Multi-Agent Coding System

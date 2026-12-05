@@ -1,0 +1,58 @@
+# syntax=docker/dockerfile:1.7-labs
+# (labs: `COPY --exclude`, to take the framework's sources without its test build output)
+
+# ─── Usage (TASK-008) ────────────────────────────────────────────────────────
+# The build context is the DraCode checkout. Birko.Framework and Birko.Web come in as NAMED build contexts, exactly as
+# they sit next to DraCode in a checkout (C:\Source\Birko\{Framework,Web,Consumers\DraCode}):
+#
+#     docker build -f Dockerfile.koboldlair-client \
+#       --build-context framework=../../Framework --build-context birko-web=../../Web -t koboldlair-client:local .
+#
+# Inside the image the same layout is rebuilt under /src/Birko:
+#   • Directory.Build.props' default $(BirkoSrc) = ..\..\Framework  → /src/Birko/Framework
+#   • build.js walks up from the client to find Birko/Web            → /src/Birko/Web
+#
+# Runtime (environment only; see docker-compose.yml):
+#   ASPNETCORE_HTTP_PORTS           default 8080
+#   KoboldLair__ServerUrl           the server as the BROWSER reaches it (REST, /wyvern), e.g. http://localhost:57087
+#   KoboldLair__ProxyServerUrl      the server as THIS HOST reaches it for its /dragon proxy, e.g. http://server:8080
+#   KoboldLair__AuthRequired        true when the server's sign-in is on
+
+# ─── Frontend: the web client bundle ─────────────────────────────────────────
+FROM node:22-alpine AS frontend
+WORKDIR /src/Birko/Web
+# Sources only: esbuild bundles these TypeScript sources by alias.
+COPY --from=birko-web Birko.Web.Core/       Birko.Web.Core/
+COPY --from=birko-web Birko.Web.Components/ Birko.Web.Components/
+COPY --from=birko-web Birko.Web.Shell/      Birko.Web.Shell/
+
+WORKDIR /src/Birko/Consumers/DraCode/DraCode.KoboldLair.Client
+COPY DraCode.KoboldLair.Client/package.json DraCode.KoboldLair.Client/package-lock.json ./
+RUN npm ci
+COPY DraCode.KoboldLair.Client/ ./
+RUN node build.js
+
+# ─── Build: dotnet publish (the bundle is already built) ─────────────────────
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+COPY --from=framework --exclude=tests --exclude=ci --exclude=.git --exclude=**/bin --exclude=**/obj \
+     . /src/Birko/Framework/
+
+WORKDIR /src/Birko/Consumers/DraCode
+COPY Directory.Build.props ./
+COPY --parents DraCode.ServiceDefaults/*.csproj DraCode.KoboldLair.Client/*.csproj ./
+RUN dotnet restore DraCode.KoboldLair.Client/DraCode.KoboldLair.Client.csproj
+
+COPY DraCode.ServiceDefaults/ DraCode.ServiceDefaults/
+# The client with its built bundle and node_modules, so the csproj's npm targets have nothing to do
+COPY --from=frontend /src/Birko/Consumers/DraCode/DraCode.KoboldLair.Client/ DraCode.KoboldLair.Client/
+RUN dotnet publish DraCode.KoboldLair.Client/DraCode.KoboldLair.Client.csproj -c Release --no-restore \
+      -p:SkipTypeScriptCompile=true -o /app
+
+# ─── Runtime ─────────────────────────────────────────────────────────────────
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+COPY --from=build /app ./
+ENV ASPNETCORE_HTTP_PORTS=8080
+USER app
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "DraCode.KoboldLair.Client.dll"]

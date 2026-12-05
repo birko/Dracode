@@ -1,0 +1,113 @@
+# TASK-008 — builds the KoboldLair server and client images and, from main, publishes them as
+# ghcr.io/birko/koboldlair-server and ghcr.io/birko/koboldlair-client, tagged :main and :<sha>.
+#
+# Run ON DEMAND only (Actions → Image → Run workflow), never by a push: decided with the user 2026-12-05, as in their
+# other projects. A run on another branch builds the images without pushing them.
+#
+# Birko.Framework and Birko.Web (public) are checked out next to DraCode at `main` and passed as named build contexts,
+# the layout the Dockerfiles expect (see their headers). PUSH THE FRAMEWORK (and Birko.Web) BEFORE a DraCode commit
+# that needs their new code. The revisions used are recorded as image labels.
+
+name: Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Which images to build
+        type: choice
+        options: [both, server, client]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.image == 'server' && '[{"name":"server"}]' || inputs.image == 'client' && '[{"name":"client"}]' || '[{"name":"server"},{"name":"client"}]') }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Consumers/DraCode
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Birko-Framework/Birko.Framework
+          ref: main
+          path: Framework
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Birko-Framework/Birko.Web
+          ref: main
+          path: Web
+          persist-credentials: false
+
+      - name: Record the framework and Birko.Web revisions
+        id: deps
+        run: |
+          echo "framework=$(git -C Framework rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "web=$(git -C Web rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: Consumers/DraCode
+          file: Consumers/DraCode/Dockerfile.koboldlair-${{ matrix.name }}
+          build-contexts: |
+            framework=Framework
+            birko-web=Web
+          push: ${{ github.ref == 'refs/heads/main' }}
+          tags: |
+            ghcr.io/birko/koboldlair-${{ matrix.name }}:main
+            ghcr.io/birko/koboldlair-${{ matrix.name }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            eu.birko.framework.revision=${{ steps.deps.outputs.framework }}
+            eu.birko.web.revision=${{ steps.deps.outputs.web }}
+          # One plain manifest per push, so the cleanup below never deletes an attestation a tagged image needs
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  # Every run from main leaves its :<sha> versions behind; keep the newest 40 of each image to roll back to.
+  cleanup:
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    strategy:
+      matrix:
+        name: [server, client]
+    steps:
+      # A package not built yet (a first server-only run) has nothing to trim: that is not a failed run
+      - uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: koboldlair-${{ matrix.name }}
+          package-type: container
+          min-versions-to-keep: 40

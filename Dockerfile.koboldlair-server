@@ -1,0 +1,66 @@
+# syntax=docker/dockerfile:1.7-labs
+# (labs: `COPY --exclude`, to take the framework's sources without its test build output)
+
+# ─── Usage (TASK-008) ────────────────────────────────────────────────────────
+# The build context is the DraCode checkout. Birko.Framework comes in as a NAMED build context, exactly as it sits
+# next to DraCode in a checkout (C:\Source\Birko\{Framework,Consumers\DraCode}):
+#
+#     docker build -f Dockerfile.koboldlair-server --build-context framework=../../Framework -t koboldlair-server:local .
+#
+# Inside the image the same layout is rebuilt under /src/Birko, so Directory.Build.props' default
+# $(BirkoSrc) = ..\..\Framework resolves to /src/Birko/Framework. CI does the same (.github/workflows/image.yml).
+#
+# Build args:
+#   EXTRA_APT_PACKAGES  More tools for the commands Kobolds run in the projects they build (e.g. "php-cli g++").
+#
+# Runtime (environment only; see docker-compose.yml and .env.example):
+#   ASPNETCORE_HTTP_PORTS                default 8080
+#   KoboldLair__ProjectsPath             default /data/projects  (/data is the volume; the SQLite database lives here)
+#   Authentication__Jwt__Enabled / __Secret, KoboldLair__ProviderConfig__MasterKey, provider API keys, GitHub sign-in
+
+# ─── Build: dotnet publish ───────────────────────────────────────────────────
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+
+# The framework's shared projects, imported through $(BirkoSrc)\Birko.X\*.projitems.
+COPY --from=framework --exclude=tests --exclude=ci --exclude=.git --exclude=**/bin --exclude=**/obj \
+     . /src/Birko/Framework/
+
+WORKDIR /src/Birko/Consumers/DraCode
+# Restore first, from the project files only, so a source edit does not invalidate the package layer.
+COPY Directory.Build.props ./
+COPY --parents DraCode.Birko/*.csproj DraCode.KoboldLair/*.csproj DraCode.KoboldLair.Discovery/*.csproj \
+     DraCode.ServiceDefaults/*.csproj DraCode.KoboldLair.Server/*.csproj ./
+RUN dotnet restore DraCode.KoboldLair.Server/DraCode.KoboldLair.Server.csproj
+
+COPY DraCode.Birko/ DraCode.Birko/
+COPY DraCode.KoboldLair/ DraCode.KoboldLair/
+COPY DraCode.KoboldLair.Discovery/ DraCode.KoboldLair.Discovery/
+COPY DraCode.ServiceDefaults/ DraCode.ServiceDefaults/
+COPY DraCode.KoboldLair.Server/ DraCode.KoboldLair.Server/
+RUN dotnet publish DraCode.KoboldLair.Server/DraCode.KoboldLair.Server.csproj -c Release --no-restore -o /app
+
+# ─── Runtime: the .NET SDK image, with Node and Python ───────────────────────
+# Not the slim ASP.NET runtime: Kobolds and the verification step run commands in the projects they generate
+# (dotnet build, tsc, pytest), so those toolchains must exist here. The SDK image brings dotnet, git and bash.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS runtime
+ARG EXTRA_APT_PACKAGES=""
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg python3 python3-pip python3-venv ${EXTRA_APT_PACKAGES} \
+ && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+ && apt-get install -y --no-install-recommends nodejs \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=build /app ./
+
+# /data is owned by the app user, so a new named volume mounted there is too. HOME lives there as well, so ASP.NET's
+# data-protection keys (the sign-in cookie) and the caches of the builds Kobolds run outlive a recreated container.
+RUN mkdir -p /data/projects /data/home && chown -R app:app /data
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    HOME=/data/home \
+    KoboldLair__ProjectsPath=/data/projects \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1
+USER app
+VOLUME /data
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "DraCode.KoboldLair.Server.dll"]

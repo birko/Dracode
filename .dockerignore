@@ -1,0 +1,20 @@
+# Allowlist (TASK-008): only what the two images are built from. Everything else, above all appsettings.local.json (a
+# developer's real paths and keys), .env and build output, never reaches the builder.
+*
+!Directory.Build.props
+!DraCode.Birko/
+!DraCode.KoboldLair/
+!DraCode.KoboldLair.Discovery/
+!DraCode.KoboldLair.Server/
+!DraCode.KoboldLair.Client/
+!DraCode.ServiceDefaults/
+
+**/bin/
+**/obj/
+**/node_modules/
+**/appsettings.local.json
+**/appsettings.*.local.json
+**/user-settings.json
+DraCode.KoboldLair.Client/wwwroot/dist/
+DraCode.KoboldLair.Client/tests/
+DraCode.KoboldLair.Client/test-results/

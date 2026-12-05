@@ -435,8 +435,10 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
         /// Full path with the platform separator, so a path stored with mixed separators (a forward-slash ProjectsPath
         /// combined with Path.Combine) matches its normalised form. Empty stays empty.
         /// </summary>
+        // A backslash is a separator on every system here, as on Windows: a path written on Windows (or with mixed
+        // separators) is found on Linux too (TASK-008)
         private static string NormalizeSpecPath(string? path) =>
-            string.IsNullOrWhiteSpace(path) ? string.Empty : Path.GetFullPath(path);
+            string.IsNullOrWhiteSpace(path) ? string.Empty : Path.GetFullPath(path.Replace('\\', '/'));
 
         private static string SanitizeProjectName(string projectName)
         {
