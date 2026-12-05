@@ -122,12 +122,24 @@ namespace DraCode.KoboldLair.Data
         {
             config.EnsureSupported();
             var backend = string.IsNullOrWhiteSpace(config.Provider) ? DataStores.DefaultBackend : config.Provider.Trim();
-            var connection = !string.IsNullOrWhiteSpace(config.ConnectionString)
-                ? config.ConnectionString
-                : backend.Equals(DataStores.DefaultBackend, StringComparison.OrdinalIgnoreCase)
-                    ? Path.GetFullPath(ResolveSqLitePath(config))
-                    : throw new InvalidOperationException(
-                        $"KoboldLair:Data:ConnectionString is required for the {backend} database.");
+            string connection;
+            if (backend.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
+            {
+                // The process is the database: Birko's InMemory factory takes no connection string (TASK-251)
+                if (!string.IsNullOrWhiteSpace(config.ConnectionString))
+                    throw new InvalidOperationException(
+                        $"KoboldLair:Data:ConnectionString must be empty for the {backend} database, which has nothing to connect to.");
+                connection = "";
+            }
+            else
+            {
+                connection = !string.IsNullOrWhiteSpace(config.ConnectionString)
+                    ? config.ConnectionString
+                    : backend.Equals(DataStores.DefaultBackend, StringComparison.OrdinalIgnoreCase)
+                        ? Path.GetFullPath(ResolveSqLitePath(config))
+                        : throw new InvalidOperationException(
+                            $"KoboldLair:Data:ConnectionString is required for the {backend} database.");
+            }
             return Factories.GetOrAdd($"{backend.ToLowerInvariant()}|{connection}", _ => DataStores.Create(backend, connection));
         }
 

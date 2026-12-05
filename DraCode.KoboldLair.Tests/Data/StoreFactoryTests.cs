@@ -50,6 +50,30 @@ public class StoreFactoryTests : IDisposable
     }
 
     [Fact]
+    public async Task The_InMemory_provider_starts_with_no_connection_string_and_shares_one_factory()
+    {
+        // TASK-251: StoreFactoryFor demanded a connection string, and Birko's InMemory factory refuses any
+        var factory = RepositoryFactory.StoreFactoryFor(new DataStorageConfig { ProjectsPath = _dir, Provider = "InMemory" });
+
+        factory.Backend.Should().BeEquivalentTo("InMemory");
+        RepositoryFactory.StoreFactoryFor(new DataStorageConfig { ProjectsPath = _dir, Provider = "inmemory" })
+            .Should().BeSameAs(factory, "the process is the in-memory database, shared like any other");
+        var layouts = new SqlLayoutRepository(factory);
+        await layouts.InitializeAsync();
+        var owner = Guid.NewGuid().ToString("N");
+        await layouts.SaveCurrentAsync(owner, "{}");
+        (await layouts.GetCurrentAsync(owner)).Should().Be("{}");
+    }
+
+    [Fact]
+    public void A_connection_string_given_for_InMemory_is_refused_naming_the_setting()
+    {
+        var act = () => RepositoryFactory.StoreFactoryFor(new DataStorageConfig { ProjectsPath = _dir, Provider = "InMemory", ConnectionString = "x" });
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*KoboldLair:Data:ConnectionString*InMemory*");
+    }
+
+    [Fact]
     public async Task Off_SQL_the_repositories_create_no_schema_repair_no_columns_and_still_read_and_write()
     {
         var factory = DataStores.Create("InMemory", "");
