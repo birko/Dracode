@@ -83,6 +83,12 @@ namespace DraCode.KoboldLair.Models.Projects
         public ProjectPreview? Preview { get; set; }
 
         /// <summary>
+        /// The project's decision-gate overrides (TASK-023): each set knob wins over the server default
+        /// (<c>KoboldLair:DecisionGate</c>); null, or a knob left unset, inherits it.
+        /// </summary>
+        public DecisionGatePolicy? DecisionGate { get; set; }
+
+        /// <summary>
         /// When verification was started
         /// </summary>
         public DateTime? VerificationStartedAt { get; set; }

@@ -75,6 +75,7 @@ namespace DraCode.KoboldLair.Services
             ["manage_agents"] = ["status", "get"],
             ["git_status"] = ["branches", "status", "check_merge"],
             ["lifecycle_layer"] = ["status"],
+            ["decision_gate"] = ["status"],
             ["preview"] = ["status"],
             ["batch_task_operations"] = ["list_blocked"],
             ["view_notifications"] = ["list", "project"],

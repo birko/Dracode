@@ -192,6 +192,9 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly ConcurrentDictionary<string, DragonSession> _sessions;
 
         /// <summary>A live session by id (read by tests).</summary>
+        /// <summary>The server-wide decision-gate default (TASK-023), for Warden's <c>decision_gate</c> status.</summary>
+        private DraCode.KoboldLair.Models.Projects.DecisionGatePolicy _decisionGateDefault = new();
+
         internal DragonSession? GetSession(string sessionId) => _sessions.TryGetValue(sessionId, out var s) ? s : null;
 
         /// <summary>Adds a session as a connection would (tests of the session's commands).</summary>
@@ -272,6 +275,7 @@ namespace DraCode.KoboldLair.Server.Services
             // Initialize the request queue for non-blocking execution
             _requestQueue = new DragonRequestQueue(logger, maxConcurrentDragonRequests,
                 config.Limits?.DragonRequestTimeoutSeconds ?? 600);
+            _decisionGateDefault = config.DecisionGate ?? new();
 
             // Subscribe to real-time notification events for push to active sessions
             if (_notificationService != null)
@@ -778,6 +782,11 @@ namespace DraCode.KoboldLair.Server.Services
                     (id, on) => _projectService.SetLifecycleEnabledAsync(id, on),
                     () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
                     (id, commits) => _projectService.SetLifecycleCommitsAsync(id, commits)),
+                decisionGateTool: new DecisionGateTool(
+                    nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
+                    () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
+                    () => _decisionGateDefault,
+                    (id, policy) => _projectService.SetDecisionGateAsync(id, policy)),
                 cancelTaskTool: _drakeFactory != null
                     ? new CancelTaskTool(_drakeFactory, _projectService, () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList())
                     : null,

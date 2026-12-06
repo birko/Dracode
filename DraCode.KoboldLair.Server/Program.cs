@@ -537,6 +537,13 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
         notificationService.NotifyFeatureBranchReady(projectName, featureName, branchName);
     };
 
+    // The decision gate (TASK-023): each escalation and question reads its project's policy over the server default,
+    // so a change applies to the next one
+    var decisionGate = new DraCode.KoboldLair.Services.DecisionGate(projectId =>
+        DraCode.KoboldLair.Models.Projects.DecisionGatePolicy.Effective(projectRepository.GetById(projectId)?.DecisionGate, config.DecisionGate));
+    factory.DispositionPolicy = decisionGate;
+    factory.AskHumanPolicy = decisionGate;
+
     // A task parked on a decision raises an answerable card; its answer or timeout retires it (TASK-020, TASK-160)
     factory.OnDecisionRequired = (projectName, decision) => DecisionNotifications.Required(notificationService, projectName, decision);
     factory.OnDecisionResolved = (projectName, decision) => DecisionNotifications.Resolved(notificationService, projectName, decision);
@@ -1141,6 +1148,7 @@ if (jwtRuntimeEnabled)
     var apiV1 = app.MapApiV1();
     apiV1.MapRunEndpoints(); // POST/GET /api/v1/runs (TASK-044)
     apiV1.MapResourceEndpoints(); // projects/spec/features/tasks/plans (TASK-043)
+    DraCode.KoboldLair.Server.Api.DecisionGateEndpoints.Map(apiV1); // a project's decision gate (TASK-023)
     apiV1.MapNotificationEndpoints(); // the bell and project badges (TASK-159)
     apiV1.MapNeedsYouEndpoints(); // the homepage's Needs you list and the header pill (TASK-147)
     apiV1.MapGitEndpoints(); // the workspace's Git tab: branches and their diffs (TASK-156)

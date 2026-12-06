@@ -75,6 +75,9 @@ namespace DraCode.KoboldLair.Data.Entities
 
         /// <summary>The public preview (TASK-143) as JSON, null while unpublished; an older table gains the column.</summary>
         public string? PreviewJson { get; set; }
+
+        /// <summary>The decision-gate overrides (TASK-023) as JSON, null when none; an older table gains the column.</summary>
+        public string? DecisionGateJson { get; set; }
         public string VerificationReport { get; set; } = "";
         public string VerificationChecksJson { get; set; } = "[]";
         public string ExternalReferencesJson { get; set; } = "[]";
@@ -107,6 +110,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.AgentsJson = AgentsJson;
             target.SecurityJson = SecurityJson;
             target.PreviewJson = PreviewJson;
+            target.DecisionGateJson = DecisionGateJson;
             target.VerificationReport = VerificationReport;
             target.VerificationChecksJson = VerificationChecksJson;
             target.ExternalReferencesJson = ExternalReferencesJson;

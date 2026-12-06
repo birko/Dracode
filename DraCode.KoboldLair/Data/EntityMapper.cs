@@ -51,6 +51,7 @@ namespace DraCode.KoboldLair.Data
                 AgentsJson = JsonSerializer.Serialize(project.Agents, JsonOptions),
                 SecurityJson = JsonSerializer.Serialize(project.Security, JsonOptions),
                 PreviewJson = project.Preview == null ? null : JsonSerializer.Serialize(project.Preview, JsonOptions),
+                DecisionGateJson = DecisionGateJson(project.DecisionGate),
                 VerificationReport = project.VerificationReport ?? "",
                 VerificationChecksJson = JsonSerializer.Serialize(project.VerificationChecks, JsonOptions),
                 ExternalReferencesJson = JsonSerializer.Serialize(project.ExternalProjectReferences, JsonOptions),
@@ -93,6 +94,7 @@ namespace DraCode.KoboldLair.Data
                 Agents = DeserializeOrDefault(entity.AgentsJson, new AgentsConfig()),
                 Security = DeserializeOrDefault(entity.SecurityJson, new SecurityConfig()),
                 Preview = string.IsNullOrEmpty(entity.PreviewJson) ? null : DeserializeOrDefault<ProjectPreview>(entity.PreviewJson, null!),
+                DecisionGate = string.IsNullOrEmpty(entity.DecisionGateJson) ? null : DeserializeOrDefault<DecisionGatePolicy>(entity.DecisionGateJson, null!),
                 VerificationReport = string.IsNullOrEmpty(entity.VerificationReport) ? null : entity.VerificationReport,
                 VerificationChecks = DeserializeOrDefault(entity.VerificationChecksJson, new List<VerificationCheck>()),
                 ExternalProjectReferences = DeserializeOrDefault(entity.ExternalReferencesJson, new List<ExternalProjectReference>()),
@@ -128,6 +130,7 @@ namespace DraCode.KoboldLair.Data
             entity.AgentsJson = JsonSerializer.Serialize(project.Agents, JsonOptions);
             entity.SecurityJson = JsonSerializer.Serialize(project.Security, JsonOptions);
             entity.PreviewJson = project.Preview == null ? null : JsonSerializer.Serialize(project.Preview, JsonOptions);
+            entity.DecisionGateJson = DecisionGateJson(project.DecisionGate);
             entity.VerificationReport = project.VerificationReport ?? "";
             entity.VerificationChecksJson = JsonSerializer.Serialize(project.VerificationChecks, JsonOptions);
             entity.ExternalReferencesJson = JsonSerializer.Serialize(project.ExternalProjectReferences, JsonOptions);
@@ -298,5 +301,9 @@ namespace DraCode.KoboldLair.Data
         }
 
         #endregion
+
+        /// <summary>A policy with no knob set is stored as none (TASK-023).</summary>
+        private static string? DecisionGateJson(DecisionGatePolicy? policy) =>
+            policy == null || policy.IsEmpty ? null : JsonSerializer.Serialize(policy, JsonOptions);
     }
 }

@@ -7,32 +7,37 @@ generated: 2026-05-31
 
 > Auto-generated rollup. PM/stocktaker audience, no code jargon.
 
-**Phase:** idea
+**Phase:** building
 
 ## Decisions at a glance
 
 | State | Count |
 |-------|-------|
-| ✅ approved | 0 |
-| ✏️ changed | 0 |
+| ✅ approved | 3 |
+| ✏️ changed | 2 |
 | ⏸️ deferred | 0 |
 | ❌ removed | 0 |
-| 💭 proposed (undecided) | 5 |
+| 💭 proposed (undecided) | 0 |
 
 ## Build progress
 
-0 / 1 tasks done.
+1 / 2 tasks done.
 
-- TASK-023 — DecisionGatePolicy config + enforcement in escalation routing (todo)
+| Task | Status |
+|------|--------|
+| Each project can choose when a person decides instead of the agents: by task priority, by the agent's confidence, how many questions agents may ask, and how long a waiting decision lasts (TASK-023) | ✅ done |
+| A person approves a revised plan or a refined task before it is applied (TASK-255) | ⬜ todo |
 
 ## What can be tested now
 
-Nothing yet — decisions still proposed.
+In a project's Settings tab, "When you decide" shows each choice and whether it follows the server's default. Change
+one, reload, and it stays; set it back to the default and the server's value applies again. The same choices are
+available through the API and by asking Dragon's Warden.
 
 ## Prototype
 
-Pending — backlog item; prototype decision deferred to /feature decide.
+Pending — backlog item; prototype decision deferred (the work is being built directly from the decisions).
 
 ## Next step
 
-Run /feature decide to approve or defer the proposed decisions; this feature builds on the parking and routing from FEATURE-027.
+TASK-255: approval cards for plan revisions and task refinements.

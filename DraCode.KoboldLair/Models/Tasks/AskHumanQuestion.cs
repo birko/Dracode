@@ -129,7 +129,8 @@ namespace DraCode.KoboldLair.Models.Tasks
 
     /// <param name="Allow">Whether Kobolds may ask at all.</param>
     /// <param name="MaxQuestionsPerTask">How many questions one task may ever ask; null for no cap.</param>
-    public sealed record AskHumanLimits(bool Allow = true, int? MaxQuestionsPerTask = null);
+    /// <param name="Timeout">How long a question waits before it times out ("no answer, timed out"); null waits until answered (TASK-023).</param>
+    public sealed record AskHumanLimits(bool Allow = true, int? MaxQuestionsPerTask = null, TimeSpan? Timeout = null);
 
     public sealed class UnrestrictedAskHumanPolicy : IAskHumanPolicy
     {
