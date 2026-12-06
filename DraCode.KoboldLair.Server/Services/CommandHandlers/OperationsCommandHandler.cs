@@ -10,14 +10,18 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
         private readonly ProjectService _projectService;
         private readonly DragonRequestQueue _dragonRequestQueue;
 
+        private readonly Func<string, KoboldCaller?, bool> _mayControlSession;
+
         public OperationsCommandHandler(
             ILogger logger,
             ProjectService projectService,
-            DragonRequestQueue dragonRequestQueue)
+            DragonRequestQueue dragonRequestQueue,
+            Func<string, KoboldCaller?, bool> mayControlSession)
         {
             _logger = logger;
             _projectService = projectService;
             _dragonRequestQueue = dragonRequestQueue;
+            _mayControlSession = mayControlSession;
         }
 
         public Task<object> RetryAnalysisAsync(JsonElement? data)
@@ -37,7 +41,11 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
             return Task.FromResult<object>(new { success = true, message = "Analysis retry initiated. Project will be reprocessed shortly." });
         }
 
-        public async Task<object> CancelDragonRequestAsync(JsonElement? data)
+        /// <summary>
+        /// Drops the session's waiting messages and stops its running reply (TASK-250), for the session's owner or an admin
+        /// only. Anyone else is told nothing was found, so a session's existence is not given away.
+        /// </summary>
+        public async Task<object> CancelDragonRequestAsync(JsonElement? data, KoboldCaller? caller)
         {
             if (data == null) throw new WebSocketCommandException("This command needs data.");
 
@@ -48,7 +56,13 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
             if (string.IsNullOrEmpty(sessionId))
                 throw new WebSocketCommandException("sessionId is required for cancel_dragon_request");
 
-            var cancelled = await _dragonRequestQueue.CancelSessionRequestAsync(sessionId!);
+            var cancelled = false;
+            if (_mayControlSession(sessionId!, caller))
+            {
+                var dropped = await _dragonRequestQueue.CancelSessionRequestAsync(sessionId!);
+                var stopped = await _dragonRequestQueue.StopSessionReplyAsync(sessionId!);
+                cancelled = dropped || stopped;
+            }
 
             return new
             {

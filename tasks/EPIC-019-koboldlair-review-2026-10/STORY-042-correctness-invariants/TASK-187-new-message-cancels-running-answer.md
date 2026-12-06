@@ -82,3 +82,11 @@ sending a follow-up before the reply ends; a streamed preamble ("I'll hand this 
   AMBERFOX, and have Sage load waver" then, 0.7 s later, "what is the codeword?". The second showed "Sending..." while
   Sage worked; the server logged it WAITING; both were answered in order and the second said "AMBERFOX"; the mark and
   typing cleared. No console errors.
+
+## Changed since (2026-12-06)
+
+TASK-250 reverses one part of this decision: a person can now stop a running reply. The dock's chat button reads Stop
+while Dragon answers (with the input empty), and `cancel_dragon_request` stops the running reply as well as dropping
+waiting ones, for the session's owner or an admin. Why: TASK-079 and TASK-249 made stopping a reply safe (its tools
+and council members honour the token, and a write in progress finishes first), and a long delegation that went the wrong
+way could otherwise only be waited out. The rest stands: sending never cancels, and messages are answered in order.

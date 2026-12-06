@@ -52,7 +52,7 @@ namespace DraCode.KoboldLair.Server.Services
 
         public TaskTracker TaskTracker => _taskTracker;
 
-        public async Task HandleWebSocketAsync(WebSocket webSocket, int maxMessageBytes)
+        public async Task HandleWebSocketAsync(WebSocket webSocket, int maxMessageBytes, KoboldCaller? caller = null)
         {
             try
             {
@@ -71,7 +71,7 @@ namespace DraCode.KoboldLair.Server.Services
                     var message = received.GetText();
                     _logger.LogDebug("Wyrm received message ({Count} bytes): {Message}", received.Data.Length, message);
 
-                    await ProcessMessageAsync(webSocket, message);
+                    await ProcessMessageAsync(webSocket, message, caller);
                 }
             }
             catch (Exception ex)
@@ -84,7 +84,7 @@ namespace DraCode.KoboldLair.Server.Services
             }
         }
 
-        private async Task ProcessMessageAsync(WebSocket webSocket, string message)
+        private async Task ProcessMessageAsync(WebSocket webSocket, string message, KoboldCaller? caller)
         {
             try
             {
@@ -124,7 +124,7 @@ namespace DraCode.KoboldLair.Server.Services
                         // Try to handle as API command if command handler is available
                         if (_commandHandler != null && actionOrCommand != null)
                         {
-                            await _commandHandler.HandleCommandAsync(webSocket, message);
+                            await _commandHandler.HandleCommandAsync(webSocket, message, caller);
                         }
                         else
                         {

@@ -636,11 +636,17 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   council tool to `TurnReceipt`'s tables (a test fails until it is)
 - **One reply at a time** (TASK-187): `DragonRequestQueue` runs a session's messages in the order they came; one sent
   while Dragon is still answering is taken up when that answer ends (each request ends with `dragon_status`
-  `complete` or `error`), and the dock shows it waiting. Sending never cancels; the cancel command drops only requests
-  not yet started (a person cannot stop a running one, TASK-250). A running reply is stopped (TASK-249), its model call,
-  tools and council members with it (TASK-079):
+  `complete` or `error`), and the dock shows it waiting. Sending never cancels. A running reply is stopped, its model
+  call, tools and council members with it (TASK-079; a write in progress finishes first):
+  - when the person stops it (TASK-250, reversing TASK-187's "a running one cannot be stopped"): the dock's chat button
+    reads Stop while Dragon answers and the input is empty (Birko's `b-chat` busy mode, TASK-1071) and sends
+    `stop_reply`; `/wyvern`'s `cancel_dragon_request` drops the waiting messages and stops the running reply too, for the
+    session's owner or an admin only (`DragonService.MayControlSession`; anyone else is told nothing was found). The turn
+    is kept as the person's message and Dragon's "Stopped by you before answering." (`DragonRequestQueue.StoppedNote`)
+    in Dragon's context and the saved history, sent as `dragon_message` with `stopped: true` and the receipt of what ran;
+    the messages behind it are answered next;
   - when it runs past `KoboldLair:Limits:DragonRequestTimeoutSeconds` (600; 0 means no limit), and the person is told
-    so (`error` of type `timeout`);
+    so (`error` of type `timeout`, with the receipt of what ran, `DragonRequest.BuildReceipt`);
   - when the server stops;
   - when its session is cleaned up after its inactivity. Nothing is sent to a session that ended.
 - **No Client localStorage**: Client has no persistent storage for sessions; server is source of truth
@@ -650,8 +656,8 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
 - **Cleanup**: Automatic cleanup timer runs every 60 seconds
 - **Reconnection**: Sessions persist across disconnects; message history replayed on reconnect (`?sessionId=`, which the
   client host's proxy forwards since TASK-151 — Birko's `MapWebSocketProxy` with `ForwardQueryParameters` since TASK-140, `ServerSocketProxies`; a session the server no longer has gets `session_not_found`)
-- **Message Types**: `session_resumed`, `dragon_message`, `dragon_thinking`, `dragon_typing`, `specification_created`, `error`, `dragon_reloaded`, `project_notification`, `decision_answer_result`, `project_selected`, `home_selected`, `project_switch_offered`; the client sends `select_project` to follow a project, `select_home` for the home conversation, and `answer_decision`
-  to answer a decision card
+- **Message Types**: `session_resumed`, `dragon_message`, `dragon_thinking`, `dragon_typing`, `specification_created`, `error`, `dragon_reloaded`, `project_notification`, `decision_answer_result`, `project_selected`, `home_selected`, `project_switch_offered`; the client sends `select_project` to follow a project, `select_home` for the home conversation, `answer_decision`
+  to answer a decision card, and `stop_reply` to stop the running reply
 
 ### Data Storage Locations (Consolidated Per-Project Folders)
 

@@ -50,6 +50,8 @@ export interface DockState {
   connected: boolean;
   messages: ChatMessage[];
   typing: boolean;
+  /** A reply of this conversation is running or waiting (TASK-250: the chat offers Stop meanwhile). */
+  running: boolean;
   /** What Dragon (or a council member) is doing right now, while it works on a reply. */
   status: string | null;
   /** The followed project's name, as the server confirmed it (decision cards carry the name). */
@@ -95,7 +97,7 @@ const HOME = '#home';
 
 export class DragonConnection {
   private _state: DockState = {
-    projectId: null, home: false, phase: 'idle', connected: false, messages: [], typing: false, status: null, projectName: null, decisions: [],
+    projectId: null, home: false, phase: 'idle', connected: false, messages: [], typing: false, running: false, status: null, projectName: null, decisions: [],
     offer: null,
   };
   private readonly _listeners = new Set<Listener>();
@@ -203,6 +205,16 @@ export class DragonConnection {
       ...(waits ? { status: 'Your message waits until Dragon finishes this reply' } : {}),
     });
     this._client.send(JSON.stringify({ type: 'message', message: text }));
+    return true;
+  }
+
+  /**
+   * Stop the reply Dragon is giving now (TASK-250); messages waiting behind it are answered next. False when no reply is
+   * running or the connection is down.
+   */
+  stop(): boolean {
+    if (this._inFlight === 0 || !this._client?.connected) return false;
+    this._client.send(JSON.stringify({ type: 'stop_reply' }));
     return true;
   }
 
@@ -437,11 +449,12 @@ export class DragonConnection {
       case 'user_message':
         return { id, role: 'user', content: str(msg.content) || str(msg.message), timestamp };
       case 'dragon_message':
-        return { id, role: 'assistant', content: renderMarkdown(str(msg.message)) + receiptHtml(msg), timestamp };
+        return { id, role: 'assistant', content: replyHtml(str(msg.message), msg), timestamp };
       case 'specification_created':
         return { id, role: 'system', content: 'Specification saved.', timestamp };
       case 'error':
-        return { id, role: 'system', content: str(msg.message) || 'Something went wrong.', status: 'error', timestamp };
+        // A timed-out turn says what its tools changed before it ended (TASK-250); a system line is plain text
+        return { id, role: 'system', content: [str(msg.message) || 'Something went wrong.', receiptSummary(msg)].filter(Boolean).join(' '), status: 'error', timestamp };
       default:
         return null;
     }
@@ -465,7 +478,7 @@ export class DragonConnection {
 
   /** The final reply: it replaces the streamed text (it is the whole answer), or arrives alone when nothing streamed. */
   private finishReply(text: string, msg: Msg): void {
-    const content = renderMarkdown(text) + receiptHtml(msg);
+    const content = replyHtml(text, msg);
     const id = this._streamId;
     this.endStream();
     const messages = id
@@ -506,7 +519,7 @@ export class DragonConnection {
   }
 
   private set(patch: Partial<DockState>): void {
-    this._state = { ...this._state, ...patch };
+    this._state = { ...this._state, ...patch, running: this._inFlight > 0 };
     for (const listener of this._listeners) listener(this._state);
   }
 }
@@ -519,6 +532,18 @@ export const dragonConnection = new DragonConnection();
  * ("Nothing was changed." or what was changed and what failed) and each read tool's output, folded, so the person can
  * check what the reply rests on. Empty for a message without them (one saved before this).
  */
+/** A reply's HTML: a stopped turn's note (TASK-250) reads as a note, not as Dragon's answer; the receipt follows either. */
+function replyHtml(text: string, msg: Record<string, unknown>): string {
+  const body = msg.stopped === true ? `<p class="stopped"><em>${escapeHtml(text)}</em></p>` : renderMarkdown(text);
+  return body + receiptHtml(msg);
+}
+
+/** The receipt's one line, or empty. */
+function receiptSummary(msg: Record<string, unknown>): string {
+  const receipt = msg.receipt && typeof msg.receipt === 'object' ? (msg.receipt as Record<string, unknown>) : null;
+  return receipt && typeof receipt.summary === 'string' ? receipt.summary : '';
+}
+
 export function receiptHtml(msg: Record<string, unknown>): string {
   const receipt = msg.receipt && typeof msg.receipt === 'object' ? (msg.receipt as Record<string, unknown>) : null;
   const sources = Array.isArray(msg.sources) ? (msg.sources as Record<string, unknown>[]) : [];

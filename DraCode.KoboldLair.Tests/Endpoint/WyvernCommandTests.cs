@@ -50,11 +50,12 @@ public class WyvernCommandTests : IDisposable
     });
 
     /// <summary>Sends one command the way the web client's ApiClient does, and returns the reply.</summary>
-    private static async Task<JsonElement> CommandAsync(WebApplicationFactory<Program> host, string command, object? data = null)
+    private static async Task<JsonElement> CommandAsync(WebApplicationFactory<Program> host, string command, object? data = null,
+        KoboldCaller? caller = null)
     {
         var socket = new RecordingSocket();
         var message = JsonSerializer.Serialize(new { type = "command", id = "req-42", command, data });
-        await host.Services.GetRequiredService<WebSocketCommandHandler>().HandleCommandAsync(socket, message);
+        await host.Services.GetRequiredService<WebSocketCommandHandler>().HandleCommandAsync(socket, message, caller);
         return socket.Sent.Should().ContainSingle().Subject;
     }
 
@@ -100,11 +101,17 @@ public class WyvernCommandTests : IDisposable
             "the full exception is in the server log under the same reference");
     }
 
+    private static readonly KoboldCaller Owner = new("user-a", false, null, null);
+    private static readonly KoboldCaller Other = new("user-b", false, null, null);
+    private static readonly KoboldCaller Admin = new("admin-1", true, null, null);
+
     [Fact]
     public async Task Cancel_dragon_request_drops_a_waiting_request_in_the_queue_Dragon_actually_uses()
     {
         using var host = Host();
-        var queue = host.Services.GetRequiredService<DragonService>().RequestQueue;
+        var dragonService = host.Services.GetRequiredService<DragonService>();
+        dragonService.AddSession(new DragonSession { SessionId = "s-1", OwnerSub = "user-a" });
+        var queue = dragonService.RequestQueue;
         var provider = new HangProvider();
         var dragon = new DragonAgent(provider, new AgentOptions { Verbose = false });
         var socket = new RecordingSocket();
@@ -113,10 +120,40 @@ public class WyvernCommandTests : IDisposable
         var until = DateTime.UtcNow.AddSeconds(10);
         while (provider.Started == 0 && DateTime.UtcNow < until) await Task.Delay(20);
 
-        var reply = await CommandAsync(host, "cancel_dragon_request", new { sessionId = "s-1" });
+        var reply = await CommandAsync(host, "cancel_dragon_request", new { sessionId = "s-1" }, Owner);
 
         reply.GetProperty("data").GetProperty("success").GetBoolean().Should().BeTrue("the waiting request was in this queue");
         await queue.EndSessionAsync("s-1");
+    }
+
+    [Fact]
+    public async Task Cancel_dragon_request_stops_the_running_reply_for_its_owner_or_an_admin_and_nobody_else()
+    {
+        using var host = Host();
+        var dragonService = host.Services.GetRequiredService<DragonService>();
+        dragonService.AddSession(new DragonSession { SessionId = "s-2", OwnerSub = "user-a" });
+        var queue = dragonService.RequestQueue;
+        var provider = new HangProvider();
+        var dragon = new DragonAgent(provider, new AgentOptions { Verbose = false });
+        var socket = new RecordingSocket();
+        await queue.EnqueueAsync(Request("s-2", "please hang", dragon, socket));
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (provider.Started == 0 && DateTime.UtcNow < until) await Task.Delay(20);
+
+        // Another user, and a command with no caller, are told nothing was found, and the reply runs on
+        var refused = await CommandAsync(host, "cancel_dragon_request", new { sessionId = "s-2" }, Other);
+        refused.GetProperty("data").GetProperty("success").GetBoolean().Should().BeFalse("only the session's owner or an admin may stop it");
+        (await CommandAsync(host, "cancel_dragon_request", new { sessionId = "s-2" })).GetProperty("data").GetProperty("success").GetBoolean()
+            .Should().BeFalse();
+        await Task.Delay(200);
+        socket.Snapshot().Should().NotContain(m => m.GetProperty("type").GetString() == "dragon_message", "the reply was not stopped");
+
+        var stopped = await CommandAsync(host, "cancel_dragon_request", new { sessionId = "s-2" }, Admin);
+        stopped.GetProperty("data").GetProperty("success").GetBoolean().Should().BeTrue("an admin may stop it");
+        until = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < until && !socket.Snapshot().Any(m => m.GetProperty("type").GetString() == "dragon_message")) await Task.Delay(20);
+        socket.Snapshot().Should().Contain(m => m.GetProperty("type").GetString() == "dragon_message"
+            && m.GetProperty("message").GetString() == DragonRequestQueue.StoppedNote);
     }
 
     private static DragonRequest Request(string sessionId, string message, DragonAgent dragon, WebSocket socket) => new()
@@ -146,6 +183,12 @@ public class WyvernCommandTests : IDisposable
     private sealed class RecordingSocket : WebSocket
     {
         public readonly List<JsonElement> Sent = new();
+
+        /// <summary>A copy taken under the lock the queue's worker sends under.</summary>
+        public List<JsonElement> Snapshot()
+        {
+            lock (Sent) return Sent.ToList();
+        }
         public override WebSocketCloseStatus? CloseStatus => null;
         public override string? CloseStatusDescription => null;
         public override WebSocketState State => WebSocketState.Open;
