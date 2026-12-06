@@ -188,8 +188,27 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     alone; its area keeps a Drake. A decision's timeout is optional: `DrakeMonitoringService` expires overdue ones
     through the automatic escalation path, and one with no timeout waits until answered.
   - **Escalation to a person** (TASK-020): `HandleEscalationAsync(alert, disposition?)` asks an
-    `IEscalationDispositionPolicy` (`DrakeFactory.DispositionPolicy`; the default keeps every escalation automatic until
-    TASK-023's policy) and parks the task when it answers `HumanDecisionRequired`. A parked task absorbs further
+    `IEscalationDispositionPolicy` (`DrakeFactory.DispositionPolicy`, set at startup to the decision gate below) and
+    parks the task when it answers `HumanDecisionRequired`.
+  - **Decision gate** (TASK-023, FEATURE-029): `DecisionGate` (`Services/DecisionGate.cs`) is both Drake hooks
+    (`DispositionPolicy`, `AskHumanPolicy`). At each escalation and question it reads the project's
+    `DecisionGatePolicy` (`Project.DecisionGate`, `DecisionGateJson` column) over the server default
+    (`KoboldLair:DecisionGate`), knob by knob: an unset knob inherits, and unset everywhere is the behaviour before
+    (everything automatic, questions unlimited, nothing times out).
+    - **Knobs:**
+      - `PersonDecidesFromPriority`: escalations on tasks at this priority or above go to the person; `Off` turns a
+        server default off.
+      - `PersonDecidesBelowConfidence`: so does an escalation whose latest reflection is below this; 0 is off.
+      - Either suffices, for every escalation kind.
+      - `AllowAskHuman` and `MaxQuestionsPerTask` (0 is no cap) limit questions.
+      - `DecisionTimeoutMinutes` (0 waits): a parked escalation then takes its automatic route, and a question is
+        answered "timed out". Approval and review cards never time out.
+    - **Where it changes:** `GET`/`PATCH /api/v1/projects/{id}/decision-gate` (owner-scoped; PATCH: a knob absent
+      stays, `null` inherits again, a value sets it; GET carries the overrides, the server default and the policy in
+      force), Warden's `decision_gate` (status / set / clear), and the Settings tab's "When you decide"
+      (`kobold-decision-gate-panel`).
+    - A change applies to the next escalation; waiting tasks stay as they are.
+    - Plan-revision and task-refinement approval are TASK-255. A parked task absorbs further
     escalations unless a disposition is passed explicitly. Parking cancels the task's current run (each run in
     `ExecuteTaskAsync` registers its own cancellation) and keeps its worktree. An answer goes through
     `Drake.ResolvePendingDecisionAsync` / `DrakeFactory.ResolvePendingDecisionAsync`: "Handle it automatically" runs the

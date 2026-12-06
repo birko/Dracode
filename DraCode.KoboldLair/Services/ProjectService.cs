@@ -263,6 +263,22 @@ namespace DraCode.KoboldLair.Services
             return true;
         }
 
+        /// <summary>
+        /// Stores the project's decision-gate overrides (TASK-023): each set knob wins over the server default, an unset one
+        /// inherits it. It applies to the next escalation or question; tasks already waiting stay as they are (FEATURE-029
+        /// D5). False when no project has that id.
+        /// </summary>
+        public async Task<bool> SetDecisionGateAsync(string projectId, DecisionGatePolicy overrides)
+        {
+            var project = _repository.GetById(projectId);
+            if (project == null)
+                return false;
+            project.DecisionGate = overrides.IsEmpty ? null : overrides;
+            await _repository.UpdateAsync(project);
+            _logger.LogInformation("Decision gate of project {Name} ({Id}) changed", project.Name, project.Id);
+            return true;
+        }
+
         /// <summary>Whether KoboldLair commits the project's lifecycle files (TASK-213). False when no project has that id.</summary>
         public async Task<bool> SetLifecycleCommitsAsync(string projectId, bool commits)
         {

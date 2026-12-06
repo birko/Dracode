@@ -1,5 +1,6 @@
 /**
- * The workspace's Settings tab (TASK-211): the project's own settings. For now its lifecycle layer (FEATURE-078 D5) and,
+ * The workspace's Settings tab (TASK-211): the project's own settings: its decision gate (TASK-023, `kobold-decision-gate-panel`),
+ * its lifecycle layer (FEATURE-078 D5) and,
  * while that is on, whether KoboldLair commits the lifecycle files it writes (TASK-213), read from
  * `GET /api/v1/projects/{id}` and switched through `PATCH /api/v1/projects/{id}/lifecycle` ({ enabled } or { commit }). A
  * refused change puts the switch back and says why. Not offered on a phone, whose workspace is read only.
@@ -8,6 +9,7 @@
 import { define, escapeHtml } from 'birko-web-core';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
+import './decision-gate-panel.js';
 
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'loaded'; enabled: boolean; commits: boolean };
 
@@ -107,7 +109,8 @@ export class SettingsTab extends KoboldComponent {
             for you to review and commit; on by default for a project KoboldLair created, off for an imported one.</p>
         </div>` : ''}
         ${this._error ? `<p class="error" role="alert">${escapeHtml(this._error)}</p>` : ''}
-      </section>`;
+      </section>
+      <kobold-decision-gate-panel project-id="${escapeHtml(this.projectId)}" data-morph="skip"></kobold-decision-gate-panel>`;
   }
 
   protected onUpdated() {

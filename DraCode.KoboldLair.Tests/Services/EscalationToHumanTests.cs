@@ -2,6 +2,7 @@ using Birko.AI.Orchestration.Models;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Configuration;
+using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Models.Tasks;
 using DraCode.KoboldLair.Orchestrators;
 using DraCode.KoboldLair.Services;
@@ -342,6 +343,55 @@ public class EscalationToHumanTests : IAsyncLifetime
 
     private static AskHumanQuestion Question(params string[] options) =>
         new("Which database?", options, AllowFreeText: options.Length == 0, Context: "the spec names neither");
+
+    [Fact]
+    public async Task A_question_waits_for_the_decision_gates_timeout()
+    {
+        var gate = new DecisionGate(_ => new DecisionGatePolicy { DecisionTimeoutMinutes = 45 });
+        var (drake, tracker) = NewDrake(askPolicy: gate);
+        var task = Working(tracker);
+
+        var outcome = await drake.AskHumanAsync(task, Question("SQLite", "Postgres"));
+
+        outcome.Parked.Should().BeTrue();
+        (await _decisions.GetByIdAsync(outcome.DecisionId!))!.Timeout.Should().Be(TimeSpan.FromMinutes(45),
+            "TASK-023: a question times out after the project's minutes");
+    }
+
+    [Fact]
+    public async Task The_decision_gate_parks_a_critical_tasks_escalation_and_leaves_a_normal_ones_automatic()
+    {
+        var gate = new DecisionGate(_ => new DecisionGatePolicy { PersonDecidesFromPriority = GatePriority.Critical, DecisionTimeoutMinutes = 30 });
+        var (drake, tracker) = NewDrake(gate);
+        var critical = Working(tracker, "[core-1] Set up the database");
+        critical.Priority = TaskPriority.Critical;
+        var normal = Working(tracker, "[ui-1] Draw the list");
+
+        await drake.HandleEscalationAsync(Alert(critical));
+        await drake.HandleEscalationAsync(Alert(normal));
+
+        critical.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        (await _decisions.GetUnresolvedForTaskAsync(critical.Id))!.Timeout.Should().Be(TimeSpan.FromMinutes(30));
+        normal.Status.Should().NotBe(TaskStatus.AwaitingHumanDecision, "a Normal task's escalation keeps its automatic route");
+        (await _decisions.GetUnresolvedForTaskAsync(normal.Id)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task An_empty_decision_gate_keeps_every_escalation_automatic_as_before()
+    {
+        var gate = new DecisionGate(_ => DecisionGatePolicy.Effective(null, null));
+        var (drake, tracker) = NewDrake(gate, askPolicy: gate);
+        var task = Working(tracker);
+        task.Priority = TaskPriority.Critical;
+
+        await drake.HandleEscalationAsync(Alert(task));
+
+        task.Status.Should().NotBe(TaskStatus.AwaitingHumanDecision, "FEATURE-029 D4: no policy means today's behaviour");
+        (await _decisions.GetUnresolvedForTaskAsync(task.Id)).Should().BeNull();
+        _raised.Should().BeEmpty();
+        var asked = await drake.AskHumanAsync(task, Question());
+        (await _decisions.GetByIdAsync(asked.DecisionId!))!.Timeout.Should().BeNull("questions wait until answered, as before");
+    }
 
     [Fact]
     public async Task Asking_parks_the_task_on_a_question_without_cancelling_the_run()

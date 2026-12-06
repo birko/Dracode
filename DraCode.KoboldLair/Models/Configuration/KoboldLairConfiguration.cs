@@ -63,6 +63,12 @@ namespace DraCode.KoboldLair.Models.Configuration
         /// Configuration for LLM cost tracking and budgeting
         /// </summary>
         public CostTrackingConfiguration CostTracking { get; set; } = new();
+
+        /// <summary>
+        /// The server-wide decision-gate default (TASK-023): each knob a project leaves unset is taken from here; unset
+        /// here too is the behaviour before TASK-023.
+        /// </summary>
+        public DraCode.KoboldLair.Models.Projects.DecisionGatePolicy DecisionGate { get; set; } = new();
     }
 
     /// <summary>

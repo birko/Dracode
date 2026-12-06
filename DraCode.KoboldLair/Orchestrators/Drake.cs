@@ -3007,6 +3007,8 @@ namespace DraCode.KoboldLair.Orchestrators
                 return new AskHumanOutcome(false, decision.Id, null, decision.Resolution, outcome.AnsweredBy);
             }
 
+            // The project's decision gate may give a question a timeout (TASK-023): unanswered, the Kobold hears "timed out"
+            decision.Timeout = limits.Timeout;
             return await ParkTaskAsync(task, decision, cancelRun: false)
                 ? new AskHumanOutcome(true, decision.Id, null)
                 : new AskHumanOutcome(false, null, "the task is already waiting on a person");
