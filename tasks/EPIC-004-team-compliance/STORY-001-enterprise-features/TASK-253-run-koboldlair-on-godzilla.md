@@ -9,7 +9,7 @@ priority: P2
 assignee: agent
 created: 2026-12-05
 # depends-on: task or story ids this task waits for — see the tasks skill's slicing.md § Where the edges live
-depends-on: [TASK-008]
+depends-on: [TASK-008, TASK-023, TASK-026, TASK-027, TASK-028, TASK-165, TASK-167, TASK-245, TASK-246]
 blocks: [TASK-248]
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
@@ -29,6 +29,11 @@ godzilla (the TrueNAS homelab server, its stacks kept in `C:/Source/godzilla`) i
 TASK-008 publishes `ghcr.io/birko/koboldlair-server` and `ghcr.io/birko/koboldlair-client`, tagged `:main` and
 `:<sha>`. They are built on demand by the `Image` workflow. godzilla's `stacks.tsv` maps each stack to the workflow
 that builds its image, and its deployer prepares a release that the user runs on the server.
+
+**Order (decided with the user 2026-12-06):** the stack goes up after the plan's section 5, "Make the pipeline
+trustworthy" (EPIC-014, EPIC-015): the decision-gate policy, escalation feedback, real spend in reflect, the re-plan
+check, the LLM judge, the `pending_decisions` index, and the `run_command` and sandbox-mode boundaries. Those are the
+dependencies above.
 
 ## Acceptance criteria
 
