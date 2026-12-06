@@ -1213,7 +1213,9 @@ var maxMessageBytes = app.Services.GetRequiredService<Microsoft.Extensions.Optio
 IEndpointConventionBuilder[] webSocketEndpoints =
 [
     app.MapWebSocketEndpoint("/wyvern", (webSocket, context) =>
-        context.RequestServices.GetRequiredService<WyrmService>().HandleWebSocketAsync(webSocket, maxMessageBytes),
+        // The caller, for the commands that act on a person's own Dragon session (TASK-250)
+        context.RequestServices.GetRequiredService<WyrmService>().HandleWebSocketAsync(webSocket, maxMessageBytes,
+            WebSocketCaller.From(context.RequestServices.GetRequiredService<ICurrentUser>())),
         requireAuthentication: false),
 
     app.MapWebSocketEndpoint("/dragon", (webSocket, context) =>

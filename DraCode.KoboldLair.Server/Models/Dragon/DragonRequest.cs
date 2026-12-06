@@ -50,6 +50,12 @@ namespace DraCode.KoboldLair.Server.Models.Dragon
         public DraCode.KoboldLair.Services.TurnReceipt? Receipt { get; set; }
 
         /// <summary>
+        /// Builds the receipt of what the turn's tools did so far (TASK-250), for a turn that ends without Dragon's reply: a
+        /// stopped one, whose receipt goes with the "stopped" note, and a timed-out one, whose receipt goes with the error.
+        /// </summary>
+        public Func<DraCode.KoboldLair.Services.TurnReceipt?>? BuildReceipt { get; set; }
+
+        /// <summary>
         /// Whether this request has been processed
         /// </summary>
         public bool IsProcessed { get; set; }
@@ -61,6 +67,9 @@ namespace DraCode.KoboldLair.Server.Models.Dragon
 
         /// <summary>Cancelled for running past the queue's time budget (TASK-249): the person is told so.</summary>
         internal bool TimedOut { get; set; }
+
+        /// <summary>The person stopped this reply while it ran (TASK-250).</summary>
+        internal bool StoppedByPerson { get; set; }
 
         /// <summary>Cancelled because its session ended (TASK-249): nobody is listening, so nothing is sent.</summary>
         internal bool SessionEnded { get; set; }

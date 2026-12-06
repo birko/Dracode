@@ -193,6 +193,17 @@ namespace DraCode.KoboldLair.Server.Services
 
         /// <summary>A live session by id (read by tests).</summary>
         internal DragonSession? GetSession(string sessionId) => _sessions.TryGetValue(sessionId, out var s) ? s : null;
+
+        /// <summary>Adds a session as a connection would (tests of the session's commands).</summary>
+        internal void AddSession(DragonSession session) => _sessions[session.SessionId] = session;
+
+        /// <summary>
+        /// Whether <paramref name="caller"/> may control the session (TASK-250): an admin, or its owner (the local single-user
+        /// owner when there is no per-user identity). False for a session that does not exist, and for no caller.
+        /// </summary>
+        public bool MayControlSession(string sessionId, KoboldCaller? caller) =>
+            caller != null && _sessions.TryGetValue(sessionId, out var session)
+            && (caller.IsAdmin || session.OwnerSub == (caller.Sub ?? LoopbackOwnerSub));
         private readonly ConcurrentDictionary<string, WebSocket> _sessionWebSockets;
         private readonly ProviderConfigurationService _providerConfigService;
         private readonly ProjectService _projectService;
@@ -1445,6 +1456,13 @@ namespace DraCode.KoboldLair.Server.Services
                     return;
                 }
 
+                // The dock's Stop (TASK-250): only this connection's own session, so only its owner can stop it
+                if (messageType == "stop_reply")
+                {
+                    await _requestQueue.StopSessionReplyAsync(session.SessionId);
+                    return;
+                }
+
                 if (messageType == "answer_decision")
                 {
                     await AnswerDecisionAsync(webSocket, session, message.DecisionId, message.Answer);
@@ -1535,6 +1553,8 @@ namespace DraCode.KoboldLair.Server.Services
                 // message did. A project switch waits for this request (SelectProjectAsync), so the reply stays with
                 // the project it answers.
                 dragonRequest.OnStarted = session.Ledger.Start;
+                // A turn that ends without Dragon's reply (stopped, timed out) still reports what its tools did (TASK-250)
+                dragonRequest.BuildReceipt = () => DraCode.KoboldLair.Services.TurnReceipt.Build(session.Ledger.Entries);
                 dragonRequest.OnResponse = (reply, isStreamed) =>
                 {
                     // What the reply did, from the tools that ran, not from its text (TASK-234)
@@ -1547,6 +1567,8 @@ namespace DraCode.KoboldLair.Server.Services
                         ["isStreamed"] = isStreamed,
                         ["timestamp"] = DateTime.UtcNow
                     };
+                    if (reply == DragonRequestQueue.StoppedNote)
+                        tracked["stopped"] = true;
                     if (DragonReceiptPayload.Receipt(dragonRequest.Receipt) is { } receipt)
                         tracked["receipt"] = receipt;
                     if (DragonReceiptPayload.Sources(dragonRequest.Receipt) is { } sources)

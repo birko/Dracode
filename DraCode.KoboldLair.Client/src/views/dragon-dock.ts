@@ -172,12 +172,14 @@ export class DragonDock extends KoboldComponent {
   protected onUpdated() {
     const chat = this.chat();
     if (!chat) return;
-    chat.setConfig({ renderHtml: true, showTimestamps: false, sendLabel: 'Send' });
+    chat.setConfig({ renderHtml: true, showTimestamps: false, sendLabel: 'Send', stopLabel: 'Stop' });
     this._shown = [];
     this.sync(chat);
     this.listen<CustomEvent<{ text: string }>>(chat, 'send', (e) => {
       if (!dragonConnection.send(e.detail.text)) chat.focusInput();
     });
+    // While Dragon answers, the empty chat's button is Stop (TASK-250, b-chat's busy mode): the reply ends, the queue goes on
+    this.listen(chat, 'stop', () => dragonConnection.stop());
     const pin = this.$('.pin');
     if (pin) this.listen(pin, 'click', () => this.togglePin());
     const decisions = this.$('.decisions');
@@ -391,6 +393,7 @@ export class DragonDock extends KoboldComponent {
     }
     this._shown = next;
     chat.setTyping(this._state.typing);
+    chat.setBusy(this._state.running);
   }
 }
 

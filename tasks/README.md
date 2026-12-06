@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-05 22:15. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-06 15:04. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 41                  |
+| todo         | —                  | —                  | 40                  |
 | in-progress  | 5                  | 3                  | 0                   |
 | verify       | —                  | —                  | 0                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 4                  | 27                 | 202                 |
+| done         | 4                  | 27                 | 203                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 26× P2 · 7× P3.
+`todo` by priority: 8× P1 · 26× P2 · 6× P3.
 
 ## In progress now
 
@@ -240,7 +240,7 @@ _None_
 - [x] [TASK-087](_loose/TASK-087-use-birko-ensurecolumns-in-usage-repository.md) Replace SqlUsageRepository's local add-missing-columns helper with Birko's EnsureColumns (P3, ai)
 - [x] [TASK-101](_loose/TASK-101-diagnose-next-unusable-wyvern-reply.md) Find the root cause of empty Wyvern replies once the new log captures one (P3, ai)
 - [ ] [TASK-236](_loose/TASK-236-set-up-the-spec-layer-for-koboldlair.md) Set up the spec layer for KoboldLair (P3, agent)
-- [ ] [TASK-250](_loose/TASK-250-a-stop-button-for-a-running-dragon-reply.md) A Stop button for a running Dragon reply — grill first (P3, agent)
+- [x] [TASK-250](_loose/TASK-250-a-stop-button-for-a-running-dragon-reply.md) A Stop button for a running Dragon reply — grill first (P3, agent)
 
 <details><summary>Completed (4 epics)</summary>
 

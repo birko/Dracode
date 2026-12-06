@@ -24,6 +24,9 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>Dragon's replies, one span each (TASK-124); ServiceDefaults exports every "DraCode.*" source.</summary>
         public static readonly ActivitySource Telemetry = new("DraCode.KoboldLair.Dragon");
 
+        /// <summary>Dragon's line for a reply the person stopped (TASK-250), kept in the conversation and the saved history.</summary>
+        public const string StoppedNote = "Stopped by you before answering.";
+
         private readonly ILogger _logger;
         private readonly Channel<DragonRequest> _requestChannel;
         private readonly ConcurrentDictionary<string, DragonRequest> _activeRequests;
@@ -135,6 +138,32 @@ namespace DraCode.KoboldLair.Server.Services
             if (cancelled)
                 _logger.LogDebug("Cancelled waiting requests for session: {SessionId}", sessionId);
             return Task.FromResult(cancelled);
+        }
+
+        /// <summary>
+        /// The person stops the session's running reply (TASK-250): its model call, tools and council members stop (TASK-079;
+        /// a write in progress finishes first), the turn is kept as their message and <see cref="StoppedNote"/> with the
+        /// receipt of what ran, and the messages queued behind it are answered as usual. False when no reply is running.
+        /// </summary>
+        public Task<bool> StopSessionReplyAsync(string sessionId)
+        {
+            var stopped = false;
+            foreach (var request in _activeRequests.Values.Where(r => r.SessionId == sessionId && !r.IsProcessed))
+            {
+                request.StoppedByPerson = true;
+                try
+                {
+                    request.CancellationTokenSource.Cancel();
+                    stopped = true;
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Finished meanwhile
+                }
+            }
+            if (stopped)
+                _logger.LogInformation("The person stopped the running reply of session {SessionId}", sessionId);
+            return Task.FromResult(stopped);
         }
 
         /// <summary>
@@ -363,6 +392,7 @@ namespace DraCode.KoboldLair.Server.Services
             string? response = null;
             bool isStreamed = false;
             bool success = false;
+            bool stopped = false;
             string? errorType = null;
             string? errorMessage = null;
 
@@ -453,8 +483,14 @@ namespace DraCode.KoboldLair.Server.Services
                 errorMessage = $"Failed to connect to LLM provider: {ex.Message}";
                 _logger.LogError(ex, "LLM connection error for request: {RequestId}", request.RequestId);
             }
+            catch (OperationCanceledException) when (request.StoppedByPerson && !request.TimedOut && !request.SessionEnded)
+            {
+                stopped = true;
+                _logger.LogInformation("Request stopped by the person: {RequestId}", request.RequestId);
+            }
             catch (OperationCanceledException) when (request.TimedOut)
             {
+                request.Receipt ??= request.BuildReceipt?.Invoke();
                 errorType = "timeout";
                 errorMessage = $"Dragon's reply ran past its time limit ({Describe(_requestTimeout)}) and was stopped. " +
                                "Ask again, or ask for a smaller step.";
@@ -479,6 +515,26 @@ namespace DraCode.KoboldLair.Server.Services
                 if (request.SessionEnded)
                 {
                     // Its session is gone: nobody is listening
+                }
+                else if (stopped)
+                {
+                    // The turn is kept as the person's message and the note, with the receipt of what ran before the stop
+                    request.Receipt ??= request.BuildReceipt?.Invoke();
+                    request.Dragon.RecordStoppedTurn(request.Message, StoppedNote);
+                    if (request.OnResponse != null)
+                    {
+                        try
+                        {
+                            await request.OnResponse(StoppedNote, false);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, "Error in OnResponse for stopped request: {RequestId}", request.RequestId);
+                        }
+                    }
+                    await SendResponseAsync(request, StoppedNote, false, stopped: true);
+                    await SendStatusAsync(request, DragonStatusUpdate.STATUS_COMPLETE, "Stopped");
+                    Interlocked.Increment(ref _totalRequestsCancelled);
                 }
                 else if (success)
                 {
@@ -550,7 +606,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Sends a response to the client
         /// </summary>
-        private async Task SendResponseAsync(DragonRequest request, string response, bool isStreamed)
+        private async Task SendResponseAsync(DragonRequest request, string response, bool isStreamed, bool stopped = false)
         {
             if (_stopping) return;
             try
@@ -565,6 +621,7 @@ namespace DraCode.KoboldLair.Server.Services
                     sessionId = request.SessionId,
                     message = response,
                     isStreamed,
+                    stopped = stopped ? true : (bool?)null,
                     receipt = DragonReceiptPayload.Receipt(request.Receipt),
                     sources = DragonReceiptPayload.Sources(request.Receipt),
                     timestamp = DateTime.UtcNow
@@ -612,6 +669,8 @@ namespace DraCode.KoboldLair.Server.Services
                     sessionId = request.SessionId,
                     errorType,
                     message = errorMessage,
+                    // What the turn's tools changed before it ended (TASK-250: a timed-out turn reported nothing)
+                    receipt = DragonReceiptPayload.Receipt(request.Receipt),
                     timestamp = DateTime.UtcNow
                 }, s_writeOptions);
                 await request.WebSocket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger);

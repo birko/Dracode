@@ -204,6 +204,16 @@ Prototype (Sage) → New (queued for Wyrm/Wyvern) → Analyzed (tasks ready) →
         internal IReadOnlyList<Message> Conversation => _conversationHistory;
 
         /// <summary>
+        /// Records a turn the person stopped before Dragon answered (TASK-250): their message and the note saying so, so the
+        /// model knows what it was asked and that it was stopped. A cancelled run leaves the conversation as it was.
+        /// </summary>
+        public void RecordStoppedTurn(string userMessage, string note)
+        {
+            _conversationHistory.Add(new Message { Role = "user", Content = userMessage });
+            _conversationHistory.Add(new Message { Role = "assistant", Content = note });
+        }
+
+        /// <summary>
         /// Clears the conversation history
         /// </summary>
         public void ClearConversationHistory()

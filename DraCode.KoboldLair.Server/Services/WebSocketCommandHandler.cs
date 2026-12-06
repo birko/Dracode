@@ -39,7 +39,7 @@ namespace DraCode.KoboldLair.Server.Services
             var providers = new ProviderCommandHandler(providerConfigService);
             var projectConfig = new ProjectConfigCommandHandler(projectService, providerConfigService, projectRepository);
             // The queue Dragon's requests are actually in: cancel_dragon_request used to look in a second one, always empty
-            var operations = new OperationsCommandHandler(logger, projectService, dragonService.RequestQueue);
+            var operations = new OperationsCommandHandler(logger, projectService, dragonService.RequestQueue, dragonService.MayControlSession);
             var metrics = new MetricsCommandHandler(projectService, costTracker, rateLimiter, drakeFactory, planService);
 
             _router = new WebSocketCommandRouter(new WebSocketCommandRouterOptions { CommandField = "command" }, logger);
@@ -72,7 +72,7 @@ namespace DraCode.KoboldLair.Server.Services
 
             // Operations
             Map("retry_analysis", async d => await operations.RetryAnalysisAsync(d));
-            Map("cancel_dragon_request", async d => await operations.CancelDragonRequestAsync(d));
+            Map("cancel_dragon_request", async d => await operations.CancelDragonRequestAsync(d, s_caller.Value));
             Map("get_implementation_summary", async d => await operations.GetImplementationSummaryAsync(d));
 
             // Metrics & cost tracking
@@ -80,8 +80,22 @@ namespace DraCode.KoboldLair.Server.Services
             Map("get_comparison", async d => await metrics.GetComparisonAsync(d));
         }
 
-        /// <summary>Handles one command message and sends its reply on <paramref name="webSocket"/>.</summary>
-        public Task HandleCommandAsync(WebSocket webSocket, string messageText) => _router.HandleAsync(webSocket, messageText);
+        /// <summary>Who sent the command being handled (TASK-250), for the commands that act on a person's own things.</summary>
+        private static readonly AsyncLocal<KoboldCaller?> s_caller = new();
+
+        /// <summary>Handles one command message from <paramref name="caller"/> and sends its reply on <paramref name="webSocket"/>.</summary>
+        public async Task HandleCommandAsync(WebSocket webSocket, string messageText, KoboldCaller? caller = null)
+        {
+            s_caller.Value = caller;
+            try
+            {
+                await _router.HandleAsync(webSocket, messageText);
+            }
+            finally
+            {
+                s_caller.Value = null;
+            }
+        }
 
         /// <summary>
         /// Maps a command. An exception other than <see cref="WebSocketCommandException"/> is unexpected: it is logged with
