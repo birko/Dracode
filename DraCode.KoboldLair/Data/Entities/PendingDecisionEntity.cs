@@ -49,6 +49,9 @@ namespace DraCode.KoboldLair.Data.Entities
 
         /// <summary>The chain path as a JSON array of <see cref="Models.Tasks.QuestionLevel"/> numbers; null off the chain.</summary>
         public string? PathJson { get; set; }
+
+        /// <summary>A proposal's change (TASK-255), as JSON.</summary>
+        public string? ProposalJson { get; set; }
         /// <summary>The agent level that answered (a <see cref="Models.Tasks.QuestionLevel"/> number); null for a person (TASK-208).</summary>
         public int? AnsweredBy { get; set; }
         public string? AnswerReason { get; set; }
@@ -76,6 +79,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.ResolutionKind = ResolutionKind;
             target.ResolvedAt = ResolvedAt;
             target.PathJson = PathJson;
+            target.ProposalJson = ProposalJson;
             target.AnsweredBy = AnsweredBy;
             target.AnswerReason = AnswerReason;
             target.AgentAnswer = AgentAnswer;

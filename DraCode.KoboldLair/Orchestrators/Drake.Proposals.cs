@@ -1,0 +1,199 @@
+using Birko.AI.Orchestration.Models;
+using DraCode.KoboldLair.Models.Agents;
+using DraCode.KoboldLair.Models.Tasks;
+using Microsoft.Extensions.Logging;
+
+namespace DraCode.KoboldLair.Orchestrators
+{
+    /// <summary>
+    /// A change answering an escalation waits for a person when the project's gate says so (TASK-255, FEATURE-029): a
+    /// plan revision (<c>PlanRevisionApproval</c>) or a task refinement (<c>TaskRefinementApproval</c>). The task is
+    /// parked on a <see cref="PendingDecisionSource.Proposal"/> card showing the change, and the old plan or task stays in
+    /// force until the person answers:
+    /// <list type="bullet">
+    /// <item><b>Apply</b> applies the change.</item>
+    /// <item><b>Reject</b> keeps everything as it was, and the task resumes hearing the person's words.</item>
+    /// <item><b>Ask for another proposal</b> (or free text) asks the planner or Wyvern again with the person's words, on a
+    /// new card.</item>
+    /// </list>
+    /// A timeout applies the change. Only escalations reach a card: a change made for an explicit disposition (the
+    /// acceptance check's reopen, an overturn, a person's "Handle it automatically", a timeout) is applied at once.
+    /// </summary>
+    public partial class Drake
+    {
+        /// <summary>Which changes wait for a person, per project (TASK-255); the factory sets it. Unset, none do.</summary>
+        public IProposalApprovalPolicy? ProposalPolicy { get; set; }
+
+        private ProposalApproval ApprovalFor(TaskRecord task)
+        {
+            try
+            {
+                return ProposalPolicy?.ApprovalFor(task.ProjectId ?? _projectId ?? "") ?? new ProposalApproval();
+            }
+            catch (Exception ex)
+            {
+                // Today's behaviour rather than a stuck escalation
+                _logger?.LogWarning(ex, "Could not read the proposal approval policy; applying changes at once");
+                return new ProposalApproval();
+            }
+        }
+
+        /// <summary>Parks the task on a card holding <paramref name="proposal"/>; false when it could not be parked.</summary>
+        private async Task<bool> ProposeAsync(TaskRecord task, EscalationAlert alert, ChangeProposal proposal)
+        {
+            alert.Status = EscalationStatus.InProgress;
+            var decision = ProposalDecision(task, alert, proposal);
+            if (await ParkTaskAsync(task, decision))
+            {
+                _logger?.LogInformation("Task {TaskId}: {Kind} waits for a person's approval", task.Id[..Math.Min(8, task.Id.Length)], proposal.Kind);
+                return true;
+            }
+            alert.Status = EscalationStatus.Pending;
+            return false;
+        }
+
+        private PendingDecision ProposalDecision(TaskRecord task, EscalationAlert alert, ChangeProposal proposal) => new()
+        {
+            Disposition = EscalationDisposition.HumanDecisionRequired,
+            Source = PendingDecisionSource.Proposal,
+            Question = $"Apply this {(proposal.Kind == ChangeProposal.PlanRevision ? "plan revision" : "task refinement")}? " +
+                       $"It answers an escalation ({alert.Type}: {alert.Summary}).\n{proposal.Description}\nWhy: {proposal.Reason}",
+            Escalation = alert,
+            ProposalJson = proposal.ToJson(),
+            Timeout = ApprovalFor(task).Timeout
+        };
+
+        private static ChangeProposal RevisionProposal(EscalationAlert alert, KoboldImplementationPlan revised) => new()
+        {
+            Kind = ChangeProposal.PlanRevision,
+            Description = EscalationResolutionNote.DescribeSteps(revised, "The remaining steps would be:").TrimEnd(),
+            Reason = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers ?? alert.Summary,
+            RevisedPlan = revised
+        };
+
+        private ChangeProposal RefinementProposal(TaskRecord task, WyvernRefinementResult refinement)
+        {
+            var tag = TaskToken(task.Task) ?? "this task";
+            var description = refinement.Action switch
+            {
+                RefinementAction.Split =>
+                    $"Split {tag}: {string.Join("; ", refinement.Subtasks.Select((p, i) => $"part {i + 1}: {p.Title}"))} run first, " +
+                    $"in order; then {tag} only does: {refinement.Remaining}",
+                RefinementAction.AddDependency when refinement.DependsOn != null => $"{tag} would wait on {refinement.DependsOn}",
+                RefinementAction.AddDependency =>
+                    $"A new task would be added for {tag} to wait on: {refinement.NewDependency!.Title}. {refinement.NewDependency.Description}",
+                RefinementAction.ReviseComplexity => $"{tag} would read: {refinement.Revised}",
+                RefinementAction.Remove => $"{tag} would be cancelled",
+                _ => "No change"
+            };
+            return new ChangeProposal
+            {
+                Kind = ChangeProposal.TaskRefinement,
+                Description = description,
+                Reason = refinement.Reason,
+                Refinement = refinement
+            };
+        }
+
+        /// <summary>A person's answer to a proposal card (the decision is already resolved in the store).</summary>
+        private async Task AnswerProposalAsync(TaskRecord task, PendingDecision decision, string answer)
+        {
+            var proposal = ChangeProposal.Of(decision);
+            var alert = decision.Escalation;
+            var (verb, words) = ChangeProposal.Read(answer);
+            if (proposal == null || alert == null)
+            {
+                await UnparkAsync(task);
+                return;
+            }
+
+            switch (verb)
+            {
+                case ChangeProposal.Apply:
+                    await UnparkAsync(task);
+                    await ApplyProposalAsync(task, alert, proposal);
+                    break;
+
+                case ChangeProposal.Reject:
+                    alert.Status = EscalationStatus.Resolved;
+                    alert.Resolution = $"A person rejected the {proposal.Kind.Replace('_', ' ')}" + (words.Length > 0 ? $": {words}" : "");
+                    alert.ResolvedAt = DateTime.UtcNow;
+                    await UnparkAsync(task);
+                    break;
+
+                default:
+                    await ProposeAgainAsync(task, alert, proposal, words);
+                    break;
+            }
+        }
+
+        /// <summary>Applies a proposal the person approved, or whose card timed out.</summary>
+        private async Task ApplyProposalAsync(TaskRecord task, EscalationAlert alert, ChangeProposal proposal)
+        {
+            string resolution;
+            if (proposal.Kind == ChangeProposal.TaskRefinement && proposal.Refinement != null)
+            {
+                resolution = await ApplyRefinementAsync(task, alert, proposal.Refinement);
+            }
+            else if (proposal.RevisedPlan != null && _planService != null && !string.IsNullOrEmpty(_projectId)
+                     && await _planService.LoadPlanAsync(_projectId, task.Id) is { } plan)
+            {
+                ApplyRevision(plan, proposal.RevisedPlan);
+                if (ResolutionFeedback)
+                    plan.ResolutionNotes.Add(EscalationResolutionNote.ForRevision(alert, plan));
+                await _planService.SavePlanAsync(plan);
+                resolution = $"Plan revised with {plan.Steps.Count(s => s.Status == StepStatus.Pending)} new/revised steps (approved)";
+            }
+            else
+            {
+                resolution = "The approved revision found no plan to revise";
+            }
+            alert.Status = EscalationStatus.Resolved;
+            alert.Resolution = resolution;
+            alert.ResolvedAt = DateTime.UtcNow;
+            _logger?.LogInformation("Task {TaskId}: approved change applied: {Resolution}", task.Id[..Math.Min(8, task.Id.Length)], resolution);
+        }
+
+        /// <summary>
+        /// The person asked for another proposal: the planner or Wyvern is asked again with their words, and the task
+        /// stays parked on a new card. With nothing new to propose, the task resumes as it was.
+        /// </summary>
+        private async Task ProposeAgainAsync(TaskRecord task, EscalationAlert alert, ChangeProposal previous, string words)
+        {
+            if (words.Length > 0)
+                alert.Summary += $" A person asked for another proposal: {words}";
+
+            ChangeProposal? next = null;
+            if (previous.Kind == ChangeProposal.TaskRefinement && _wyvern != null)
+            {
+                var refinement = await ProposeRefinementAsync(task, alert);
+                if (refinement.Action != RefinementAction.NoChange)
+                    next = RefinementProposal(task, refinement);
+            }
+            else if (previous.Kind == ChangeProposal.PlanRevision && _plannerAgent != null && _planService != null
+                     && !string.IsNullOrEmpty(_projectId) && await _planService.LoadPlanAsync(_projectId, task.Id) is { } plan)
+            {
+                if (await _plannerAgent.RevisePlanAsync(CopyOfPlan(plan), alert.ReflectionHistory, alert) is { } revised)
+                    next = RevisionProposal(alert, revised);
+            }
+
+            if (next == null || _pendingDecisions == null)
+            {
+                alert.Status = EscalationStatus.Resolved;
+                alert.Resolution = "A person asked for another proposal; none came, so the task resumes as it was";
+                alert.ResolvedAt = DateTime.UtcNow;
+                await UnparkAsync(task);
+                return;
+            }
+
+            // Still parked: the new card replaces the answered one
+            var decision = ProposalDecision(task, alert, next);
+            decision.TaskId = task.Id;
+            decision.ProjectId = _projectId ?? task.ProjectId ?? "";
+            await _pendingDecisions.CreateAsync(decision);
+            RaiseDecisionCallback(_onDecisionRequired, decision);
+            _logger?.LogInformation("Task {TaskId}: another {Kind} proposed on decision {DecisionId}",
+                task.Id[..Math.Min(8, task.Id.Length)], next.Kind, decision.Id[..8]);
+        }
+    }
+}

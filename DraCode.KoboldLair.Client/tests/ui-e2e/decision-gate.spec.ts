@@ -6,7 +6,8 @@ import type { Page, Route } from '@playwright/test';
 // select back and says why. REST stubbed; the docked Dragon's socket held open.
 
 type Knobs = Record<string, string | number | boolean | null>;
-const EMPTY: Knobs = { personDecidesFromPriority: null, personDecidesBelowConfidence: null, allowAskHuman: null, maxQuestionsPerTask: null, decisionTimeoutMinutes: null };
+const EMPTY: Knobs = { personDecidesFromPriority: null, personDecidesBelowConfidence: null, allowAskHuman: null, maxQuestionsPerTask: null, decisionTimeoutMinutes: null,
+  planRevisionApproval: null, taskRefinementApproval: null };
 const SERVER: Knobs = { ...EMPTY, personDecidesFromPriority: 'High', decisionTimeoutMinutes: 60 };
 
 async function serve(page: Page, patchStatus = 200): Promise<{ patches: Knobs[] }> {
@@ -57,6 +58,18 @@ test('each knob follows the server default until the project sets it, and can fo
   await expect.poll(() => served.patches.at(-1)).toEqual({ personDecidesFromPriority: null });
   await expect(priority.locator('option:checked')).toHaveText('Server default (High and above)');
   await expect(select(page, 'maxQuestionsPerTask').locator('option:checked')).toHaveText('3', 'the other knob stays');
+});
+
+test('the approval knobs (TASK-255) are set like any other', async ({ page }) => {
+  const served = await serve(page);
+  await page.goto('/#/projects/p-1/settings');
+
+  const revisions = select(page, 'planRevisionApproval');
+  await expect(revisions.locator('option:checked')).toHaveText('Server default (No)');
+  await revisions.selectOption({ label: 'Yes' });
+  await expect.poll(() => served.patches.at(-1)).toEqual({ planRevisionApproval: true });
+  await expect(revisions.locator('option:checked')).toHaveText('Yes');
+  await expect(select(page, 'taskRefinementApproval').locator('option:checked')).toHaveText('Server default (No)');
 });
 
 test('a refused change puts the select back and says so', async ({ page }) => {

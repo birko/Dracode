@@ -221,14 +221,23 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       - `PersonDecidesBelowConfidence`: so does an escalation whose latest reflection is below this; 0 is off.
       - Either suffices, for every escalation kind.
       - `AllowAskHuman` and `MaxQuestionsPerTask` (0 is no cap) limit questions.
-      - `DecisionTimeoutMinutes` (0 waits): a parked escalation then takes its automatic route, and a question is
-        answered "timed out". Approval and review cards never time out.
+      - `DecisionTimeoutMinutes` (0 waits): a parked escalation then takes its automatic route, a question is answered
+        "timed out", and a proposed change is applied. Acceptance approval and review cards never time out.
+      - `PlanRevisionApproval`, `TaskRefinementApproval` (off by default): see "Approving a change" below.
     - **Where it changes:** `GET`/`PATCH /api/v1/projects/{id}/decision-gate` (owner-scoped; PATCH: a knob absent
       stays, `null` inherits again, a value sets it; GET carries the overrides, the server default and the policy in
       force), Warden's `decision_gate` (status / set / clear), and the Settings tab's "When you decide"
       (`kobold-decision-gate-panel`).
     - A change applies to the next escalation; waiting tasks stay as they are.
-    - Plan-revision and task-refinement approval are TASK-255. A parked task absorbs further
+    - **Approving a change** (TASK-255):
+      - with `PlanRevisionApproval` / `TaskRefinementApproval` on, a plan revision or task refinement answering an
+        escalation parks the task on a `Proposal` card (`ChangeProposal` in `ProposalJson`, `Drake.Proposals.cs`)
+        showing the change;
+      - **Apply** applies it; **Reject** keeps the old plan or task, and the Kobold hears the person's words;
+        **Ask for another proposal** (or free text) asks the planner or Wyvern again with those words, on a new card;
+      - the gate's timeout applies it;
+      - a change made for an explicit disposition (the acceptance reopen, an overturn, "Handle it automatically", a
+        timeout) never waits. A parked task absorbs further
     escalations unless a disposition is passed explicitly. Parking cancels the task's current run (each run in
     `ExecuteTaskAsync` registers its own cancellation) and keeps its worktree. An answer goes through
     `Drake.ResolvePendingDecisionAsync` / `DrakeFactory.ResolvePendingDecisionAsync`: "Handle it automatically" runs the

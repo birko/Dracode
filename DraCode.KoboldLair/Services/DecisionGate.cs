@@ -10,8 +10,18 @@ namespace DraCode.KoboldLair.Services
     /// escalation, of any kind, when its task is at or above the priority knob or its latest reflection is below the
     /// confidence knob. A policy that cannot be read keeps the automatic behaviour.
     /// </summary>
-    public sealed class DecisionGate(Func<string, DecisionGatePolicy> policyFor) : IEscalationDispositionPolicy, IAskHumanPolicy
+    public sealed class DecisionGate(Func<string, DecisionGatePolicy> policyFor)
+        : IEscalationDispositionPolicy, IAskHumanPolicy, IProposalApprovalPolicy
     {
+        /// <summary>Which changes answering an escalation wait for a person (TASK-255); none when the policy cannot be read.</summary>
+        public ProposalApproval ApprovalFor(string projectId)
+        {
+            var policy = Read(projectId);
+            return policy == null
+                ? new ProposalApproval()
+                : new ProposalApproval(policy.PlanRevisionApproval ?? false, policy.TaskRefinementApproval ?? false, policy.Timeout);
+        }
+
         public EscalationRoute Choose(EscalationAlert alert, TaskRecord? task)
         {
             var policy = Read(task?.ProjectId ?? alert.ProjectId);

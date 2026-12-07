@@ -33,14 +33,24 @@ namespace DraCode.KoboldLair.Models.Projects
         public int? MaxQuestionsPerTask { get; set; }
 
         /// <summary>
-        /// Minutes a parked escalation (then its automatic route) or a question (then "no answer, timed out") waits; 0 waits
-        /// until answered. Approval and review cards never time out.
+        /// Minutes a parked escalation (then its automatic route), a question (then "no answer, timed out") or a proposed
+        /// change (then it is applied) waits; 0 waits until answered. Acceptance review cards never time out.
         /// </summary>
         public int? DecisionTimeoutMinutes { get; set; }
 
+        /// <summary>
+        /// A plan revision answering an escalation waits for a person's approval before it is applied (TASK-255); a
+        /// timeout applies it.
+        /// </summary>
+        public bool? PlanRevisionApproval { get; set; }
+
+        /// <summary>A task refinement answering an escalation waits for a person's approval, as a plan revision does (TASK-255).</summary>
+        public bool? TaskRefinementApproval { get; set; }
+
         /// <summary>True when no knob is set.</summary>
         public bool IsEmpty => PersonDecidesFromPriority == null && PersonDecidesBelowConfidence == null && AllowAskHuman == null
-                               && MaxQuestionsPerTask == null && DecisionTimeoutMinutes == null;
+                               && MaxQuestionsPerTask == null && DecisionTimeoutMinutes == null
+                               && PlanRevisionApproval == null && TaskRefinementApproval == null;
 
         /// <summary>The policy in force: each knob from <paramref name="project"/> when set, else from <paramref name="serverDefault"/>.</summary>
         public static DecisionGatePolicy Effective(DecisionGatePolicy? project, DecisionGatePolicy? serverDefault) => new()
@@ -50,6 +60,8 @@ namespace DraCode.KoboldLair.Models.Projects
             AllowAskHuman = project?.AllowAskHuman ?? serverDefault?.AllowAskHuman,
             MaxQuestionsPerTask = project?.MaxQuestionsPerTask ?? serverDefault?.MaxQuestionsPerTask,
             DecisionTimeoutMinutes = project?.DecisionTimeoutMinutes ?? serverDefault?.DecisionTimeoutMinutes,
+            PlanRevisionApproval = project?.PlanRevisionApproval ?? serverDefault?.PlanRevisionApproval,
+            TaskRefinementApproval = project?.TaskRefinementApproval ?? serverDefault?.TaskRefinementApproval,
         };
 
         /// <summary>The wait before a parked escalation or a question times out; null to wait until answered.</summary>

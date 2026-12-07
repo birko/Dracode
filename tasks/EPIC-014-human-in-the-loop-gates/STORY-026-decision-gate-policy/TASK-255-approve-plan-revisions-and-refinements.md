@@ -3,7 +3,7 @@ id: TASK-255
 parent: STORY-026
 feature: FEATURE-029
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -45,18 +45,29 @@ which makes a refinement change the tasks at all. Since TASK-257 (2026-12-07), W
 (`WyvernRefinementResult`) and Drake applies it (`Drake.RefineEscalatedTaskAsync`), so a card can hold the proposal and
 apply it on approval.
 
+**Grilled 2026-12-07.**
+
+- **The card.** It shows the change: the kept and new steps, or the split parts, dependency, rewrite or removal. It also
+  gives the planner's or Wyvern's reason. Its options are **Apply** (recommended: the automatic route chose it),
+  **Reject**, **Ask for another proposal**, and free text.
+- **Reject.** Nothing is applied. The task resumes on its old plan or text, and the Kobold hears the rejection and the
+  person's words.
+- **Ask for another proposal** (the user's addition). The planner or Wyvern is asked again with the person's words, and
+  the task stays parked on a new card. Free text naming no option asks for another proposal with those words.
+- **Timeout.** The gate's `DecisionTimeoutMinutes` applies the change; with none set, the card waits.
+- **Which changes wait.** Only changes answering an escalation, not those made for an explicit disposition: the
+  acceptance check's reopen, an overturn, a person's "Handle it automatically", a timeout.
+
 ## Acceptance criteria
 
-- [ ] Grill first:
-  - what the card shows;
-  - what a rejection does;
-  - whether a timeout applies (TASK-023's timeout never covers approval cards);
-  - how a refinement is proposed without being applied.
-- [ ] `planRevisionApproval` and `taskRefinementApproval` knobs on TASK-023's `DecisionGate` (project overrides and the
-      server default), off by default
-- [ ] With a knob on, the proposal is stored and a card raised; the old plan or task stays in force until a person
-      approves
-- [ ] Acceptance-check approvals behave exactly as before (a regression test)
+- [x] Grill first (above)
+- [x] `planRevisionApproval` and `taskRefinementApproval` knobs on TASK-023's `DecisionGate`, as project overrides and
+      the server default, off by default. They are changed through REST, Warden's `decision_gate`
+      (`plan_revision_approval`, `task_refinement_approval`) and the Settings tab
+- [x] With a knob on, the proposal is stored (`PendingDecisionSource.Proposal`, `ProposalJson`) and a card raised. The
+      task is parked (its run stops), and the old plan or task stays in force until a person approves
+- [x] Acceptance-check approvals behave exactly as before: the existing acceptance and review suites pass unchanged, and
+      the acceptance reopen's revision never waits (a test)
 
 ## Out of scope
 
@@ -65,8 +76,36 @@ apply it on approval.
 ## Human test plan
 
 - [ ] Turn on `planRevisionApproval`, make a task escalate WrongApproach, see the revision card, approve it, and see
-      the new plan run
+      the new plan run. **Not run:** it needs a configured LLM provider. The Settings knobs were checked by Playwright.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-255` — leave empty until then._
+1. **The proposal and the policy:**
+   - `ChangeProposal` (Models/Tasks): kind, description, reason, and the revised plan or Wyvern's refinement. It is
+     stored as JSON on the decision (`PendingDecision.ProposalJson`, column added at startup), and `Read(answer)` gives
+     the verb and the words after it;
+   - `PendingDecisionSource.Proposal = 3` is appended;
+   - `IProposalApprovalPolicy` / `ProposalApproval` is implemented by `DecisionGate.ApprovalFor` and set through
+     `DrakeFactory.ProposalPolicy` → `Drake.ProposalPolicy`.
+2. **Drake:**
+   - before `ApplyRevision` on the WrongApproach route, and before `ApplyRefinementAsync` (split out of TASK-257's
+     `RefineEscalatedTaskAsync`), `ProposeAsync` parks the task on the card when there is no disposition and the knob
+     is on;
+   - `AnswerProposalAsync` handles Apply, Reject and Ask again (`ProposeAgainAsync` makes a new decision while the task
+     stays parked);
+   - `ExpirePendingDecisionsAsync` applies a timed-out proposal instead of re-running the route.
+3. **The card and the Kobold:**
+   - `PendingDecisionNotification`: the choice schema and the Apply recommendation;
+   - `HumanAnswer`: what the Kobold hears for each answer and for a timeout. A proposal answer carries words to
+     dependent tasks only when the person wrote some.
+4. **Where the knobs are changed:** REST knobs and validation, Warden's tool, and the panel's two selects.
+
+## Notes
+
+- 2026-12-07:
+  - .NET suite 1180/1180 (Release);
+  - Playwright 214/214 on a throwaway client host (Testing, no launch profile), `decision-gate.spec.ts` +1.
+- 20 mutations, all killed (among them: Reject applying, Ask again unparking, a timeout re-running the route, free text read as Apply, the proposal not stored).
+- A proposal answered while no Drake holds the task (`DrakeFactory`'s store fallback) is recorded. The next Drake then
+  finds the parked task with no open decision and resumes it unchanged, as a rejection would.
+- Status `verify`: the human test needs a model.

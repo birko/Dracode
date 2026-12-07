@@ -50,7 +50,22 @@ public class DecisionGateToolTests
         _stored[^1].Policy.PersonDecidesFromPriority.Should().Be(GatePriority.Critical);
     }
 
+    [Fact]
+    public async Task The_approval_knobs_are_set_shown_and_cleared()
+    {
+        (await Run(("action", "set"), ("project", "Shop"), ("knob", "plan_revision_approval"), ("value", "true"))).Should().StartWith("Changed.");
+        _stored[^1].Policy.PlanRevisionApproval.Should().BeTrue();
+        _mine.DecisionGate = _stored[^1].Policy;
+
+        (await Run(("action", "status"), ("project", "Shop"))).Should().Contain("- plan_revision_approval: True")
+            .And.Contain("- task_refinement_approval: False (server default)");
+
+        (await Run(("action", "clear"), ("project", "Shop"), ("knob", "plan_revision_approval"))).Should().StartWith("Changed.");
+        _stored[^1].Policy.PlanRevisionApproval.Should().BeNull();
+    }
+
     [Theory]
+    [InlineData("task_refinement_approval", "maybe")]
     [InlineData("priority", "urgent")]
     [InlineData("confidence", "150")]
     [InlineData("ask", "maybe")]

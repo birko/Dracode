@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-07 19:03. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-07 19:43. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 42                  |
+| todo         | —                  | —                  | 41                  |
 | in-progress  | 5                  | 3                  | 0                   |
-| verify       | —                  | —                  | 3                   |
+| verify       | —                  | —                  | 4                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
 | done         | 4                  | 27                 | 204                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 25× P2 · 9× P3.
+`todo` by priority: 8× P1 · 24× P2 · 9× P3.
 
 ## In progress now
 
@@ -22,13 +22,14 @@ _None_
 
 ## Awaiting verification
 
+- [TASK-255](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-255-approve-plan-revisions-and-refinements.md) — A person approves a plan revision or task refinement before it is applied (P2, agent)
 - [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) — Feed escalation resolution back into Kobold context (P2, agent)
 - [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) — A task refinement changes the task it was asked for (P2, agent)
 - [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) — A WrongAgentType escalation hands the task to a different agent type (P2, agent)
 
 ## Tree
 
-> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 1 of 2 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks.
+> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 2 of 2 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -145,7 +146,7 @@ _None_
     - [x] [TASK-176](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-176-forgiving-choice-answer-match.md) A typed answer that names an option is refused unless it repeats the option's whole text · FEATURE-028
   - STORY-026 Policy-driven decision gates (per-project) — planned (1/2 done)
     - [x] [TASK-023](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-023-decision-gate-policy-config.md) DecisionGatePolicy config + enforcement in escalation routing · FEATURE-029
-    - [ ] [TASK-255](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-255-approve-plan-revisions-and-refinements.md) A person approves a plan revision or task refinement before it is applied ⏳ waits on TASK-257 · FEATURE-029
+    - [ ] [TASK-255](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-255-approve-plan-revisions-and-refinements.md) A person approves a plan revision or task refinement before it is applied 🔍 verify · FEATURE-029
   - STORY-027 Answerable decisions surfaced in Dragon — done (1/1 done)
     - [x] [TASK-024](EPIC-014-human-in-the-loop-gates/STORY-027-answerable-notifications/TASK-024-answerable-notifications-dragon.md) Answerable notifications + Dragon actionable prompt round-trip · FEATURE-030
   - STORY-057 An agent's reach ends where its sandbox says — planned (0/2 done)

@@ -15,6 +15,8 @@ type Knobs = {
   allowAskHuman: boolean | null;
   maxQuestionsPerTask: number | null;
   decisionTimeoutMinutes: number | null;
+  planRevisionApproval: boolean | null;
+  taskRefinementApproval: boolean | null;
 };
 type Gate = { overrides: Knobs; serverDefault: Knobs; effective: Knobs };
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'loaded'; gate: Gate };
@@ -44,8 +46,18 @@ const KNOBS: Array<{ name: KnobName; label: string; what: string; values: Array<
   },
   {
     name: 'decisionTimeoutMinutes', label: 'A waiting escalation or question times out after', none: 'Never',
-    what: 'Then an escalation takes its automatic route and a question is answered “no answer”. Approvals never time out.',
+    what: 'Then an escalation takes its automatic route, a question is answered “no answer”, and a proposed change is applied. Reviews of finished work never time out.',
     values: [[0, 'Never'], [15, '15 minutes'], [60, '1 hour'], [240, '4 hours'], [1440, '1 day']],
+  },
+  {
+    name: 'planRevisionApproval', label: 'You approve plan revisions', none: 'No',
+    what: 'When an escalation makes the planner revise a task’s plan, the revision waits for you to apply it, reject it or ask for another.',
+    values: [[true, 'Yes'], [false, 'No']],
+  },
+  {
+    name: 'taskRefinementApproval', label: 'You approve task refinements', none: 'No',
+    what: 'When an escalation makes Wyvern split, rewrite, extend or drop a task, the change waits for you to apply it, reject it or ask for another.',
+    values: [[true, 'Yes'], [false, 'No']],
   },
 ];
 

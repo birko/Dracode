@@ -35,7 +35,11 @@ namespace DraCode.KoboldLair.Orchestrators
             _taskToKoboldMap.TryRemove(task.Id, out _);
         }
 
-        private async Task<string> RefineEscalatedTaskAsync(EscalationAlert alert)
+        /// <summary>
+        /// The automatic route of a refinement escalation. Null when the proposal went to a person for approval
+        /// (TASK-255), whose decision now holds the task; otherwise the resolution.
+        /// </summary>
+        private async Task<string?> RefineEscalatedTaskAsync(EscalationAlert alert, EscalationDisposition? disposition)
         {
             if (_wyvern == null || string.IsNullOrEmpty(alert.TaskId))
                 return "Wyvern not available for task refinement";
@@ -43,12 +47,7 @@ namespace DraCode.KoboldLair.Orchestrators
             if (task == null)
                 return $"Task {alert.TaskId} not found in tracker";
 
-            // Extract area from task file path (e.g., "frontend-tasks.md" → "frontend")
-            var area = Path.GetFileNameWithoutExtension(_outputMarkdownPath)
-                .Replace("-tasks", "", StringComparison.OrdinalIgnoreCase);
-            var areaTasks = _taskTracker.GetAllTasks().Where(t => t.Id != task.Id)
-                .Select(t => $"{FirstLine(t.Task)} — {TaskLifecycle.State(t.Status)}").ToList();
-            var proposal = await _wyvern.RefineTaskAsync(task.Id, area, alert, alert.ReflectionHistory, task.Task, areaTasks);
+            var proposal = await ProposeRefinementAsync(task, alert);
 
             // The run went on meanwhile: a finished, cancelled or parked task is not changed under it
             if (task.Status is TaskStatus.Done or TaskStatus.Cancelled || TaskLifecycle.IsParked(task.Status))
@@ -57,6 +56,28 @@ namespace DraCode.KoboldLair.Orchestrators
             if (proposal.Action == RefinementAction.NoChange)
                 return $"Wyvern refinement: no change — {proposal.Problem ?? proposal.Reason}";
 
+            // Escalations only: a change made for a person's own answer or a timeout is not sent back to them (TASK-255)
+            if (disposition == null && ApprovalFor(task).TaskRefinements
+                && await ProposeAsync(task, alert, RefinementProposal(task, proposal)))
+                return null;
+
+            return await ApplyRefinementAsync(task, alert, proposal);
+        }
+
+        /// <summary>Asks Wyvern how to refine the task, with the task's text and its area's tasks; changes nothing.</summary>
+        private Task<WyvernRefinementResult> ProposeRefinementAsync(TaskRecord task, EscalationAlert alert)
+        {
+            // Extract area from task file path (e.g., "frontend-tasks.md" → "frontend")
+            var area = Path.GetFileNameWithoutExtension(_outputMarkdownPath)
+                .Replace("-tasks", "", StringComparison.OrdinalIgnoreCase);
+            var areaTasks = _taskTracker.GetAllTasks().Where(t => t.Id != task.Id)
+                .Select(t => $"{FirstLine(t.Task)} — {TaskLifecycle.State(t.Status)}").ToList();
+            return _wyvern!.RefineTaskAsync(task.Id, area, alert, alert.ReflectionHistory, task.Task, areaTasks);
+        }
+
+        /// <summary>Applies Wyvern's proposal to the task; returns the resolution.</summary>
+        private async Task<string> ApplyRefinementAsync(TaskRecord task, EscalationAlert alert, WyvernRefinementResult proposal)
+        {
             if (proposal.Action == RefinementAction.Remove)
             {
                 var cancel = await CancelTaskAsync(task.Id, $"removed by Wyvern: {proposal.Reason}");
