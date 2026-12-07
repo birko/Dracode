@@ -24,7 +24,7 @@ namespace DraCode.KoboldLair.Orchestrators
     /// It monitors tasks, creates Kobolds for execution, and updates task status based on Kobold progress.
     /// Supports implementation plans for task resumability and visibility.
     /// </summary>
-    public class Drake
+    public partial class Drake
     {
         private readonly KoboldFactory _koboldFactory;
         private readonly TaskTracker _taskTracker;
@@ -950,47 +950,8 @@ namespace DraCode.KoboldLair.Orchestrators
                     case EscalationType.TaskInfeasible:
                     case EscalationType.NeedsSplit:
                     case EscalationType.MissingDependency:
-                        // Route to Wyvern for task refinement
-                        if (_wyvern != null && !string.IsNullOrEmpty(alert.TaskId))
-                        {
-                            var task = _taskTracker.GetTaskById(alert.TaskId);
-                            if (task != null)
-                            {
-                                // Extract area from task file path (e.g., "frontend-tasks.md" → "frontend")
-                                var area = Path.GetFileNameWithoutExtension(_outputMarkdownPath)
-                                    .Replace("-tasks", "", StringComparison.OrdinalIgnoreCase);
-                                var result = await _wyvern.RefineTaskAsync(
-                                    alert.TaskId,
-                                    area,
-                                    alert,
-                                    alert.ReflectionHistory);
-
-                                if (result != null)
-                                {
-                                    resolution = $"Wyvern refinement: {result.Action} - {result.Summary}";
-
-                                    // Mark current task as failed so it doesn't keep running
-                                    if (result.Action != RefinementAction.NoChange)
-                                    {
-                                        _taskTracker.UpdateTask(task, TaskStatus.Failed, task.AssignedAgent);
-                                        task.ErrorMessage = $"Escalated: {alert.Type} - {alert.Summary}";
-                                        SaveTasksToFile();
-                                    }
-                                }
-                                else
-                                {
-                                    resolution = "Wyvern refinement returned no result";
-                                }
-                            }
-                            else
-                            {
-                                resolution = $"Task {alert.TaskId} not found in tracker";
-                            }
-                        }
-                        else
-                        {
-                            resolution = "Wyvern not available for task refinement";
-                        }
+                        // Wyvern proposes, Drake applies (TASK-257)
+                        resolution = await RefineEscalatedTaskAsync(alert);
                         break;
 
                     case EscalationType.WrongAgentType:
@@ -1270,6 +1231,10 @@ namespace DraCode.KoboldLair.Orchestrators
 
             // A parked task leaves its state only through its pending decision, never from a Kobold's status
             if (TaskLifecycle.IsParked(task.Status))
+                return;
+
+            // Drake took the task from this Kobold (a refinement or a cancel): its run's end writes nothing (TASK-257)
+            if (_settledKobolds.ContainsKey(kobold.Id))
                 return;
 
             // Store previous status to detect transitions
@@ -2757,10 +2722,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
             var previous = task.Status;
             var message = string.IsNullOrWhiteSpace(reason) ? "Cancelled" : $"Cancelled: {reason.Trim()}";
-            CancelRun(task.Id);
-            if (GetKoboldForTask(task.Id) is { } kobold)
-                UnsummonKobold(kobold.Id);
-            _taskToKoboldMap.TryRemove(task.Id, out _);
+            TakeTaskFromItsKobolds(task);
             await UpdateTaskWithWalAsync(task, TaskStatus.Cancelled, task.AssignedAgent, message);
             await SaveTasksToFileAsync();
             PublishStatusChange(task, previous, message);

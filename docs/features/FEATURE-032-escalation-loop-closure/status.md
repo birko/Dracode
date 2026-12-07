@@ -21,10 +21,10 @@ generated: 2026-05-31
 
 ## Build progress
 
-0 / 3 tasks done (TASK-026 built, waiting on its live test).
+0 / 3 tasks done (TASK-026 and TASK-257 built, waiting on their live tests).
 
 - TASK-026 — Feed escalation resolution back into Kobold context — verify (needs a run with a model)
-- TASK-257 — A task refinement changes the task it was asked for — todo
+- TASK-257 — A task refinement changes the task it was asked for — verify (needs a run with a model)
 - TASK-258 — A WrongAgentType escalation hands the task to a different agent type — todo
 
 ## What can be tested now
@@ -32,8 +32,12 @@ When a plan is revised because a worker said its approach was wrong, the worker 
 are now and what not to try again, at once if it is still running, otherwise when it next starts. Seeing it needs a
 run with a model.
 
+When a worker says its task is too big, needs something else first, or cannot be done as written, the planner now
+splits it, adds what it waits on, rewrites it or drops it, and the worker is told why. Seeing it also needs a run with
+a model.
+
 ## Prototype
 Pending — backlog item; prototype decision deferred to /feature decide.
 
 ## Next step
-Run TASK-026's live test with a model; then TASK-257 (refinement) and TASK-258 (reassignment).
+Run TASK-026's and TASK-257's live tests with a model; then TASK-258 (reassignment).

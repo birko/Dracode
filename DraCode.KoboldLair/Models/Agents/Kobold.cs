@@ -760,6 +760,8 @@ You are working on a task that is part of a larger project. Below is the project
                 ImplementationPlan = existing;
                 return existing;
             }
+            // A plan replaced (a refined task, TASK-257) hands what the task was told to the new one
+            var earlierNotes = existing?.ResolutionNotes ?? new List<ResolutionNote>();
 
             // Gather workspace state for planning
             List<string>? workspaceFiles = null;
@@ -913,6 +915,8 @@ You are working on a task that is part of a larger project. Below is the project
             {
                 SetModuleApis(moduleApis);
             }
+
+            plan.ResolutionNotes.InsertRange(0, earlierNotes);
 
             // Save the plan
             await planService.SavePlanAsync(plan);
