@@ -1,0 +1,47 @@
+using System.Text;
+using Birko.AI.Orchestration.Models;
+
+namespace DraCode.KoboldLair.Models.Agents
+{
+    /// <summary>
+    /// Writes what a Kobold hears when Drake resolved its escalation by revising its plan (TASK-026, FEATURE-032 D1): the
+    /// escalation, the steps kept as done, the steps now remaining, and what not to retry. The text opens with the
+    /// escalation's tag, by which a resumed conversation is checked for it.
+    /// </summary>
+    public static class EscalationResolutionNote
+    {
+        private const int MaxStepsListed = 12;
+
+        public static string TagFor(string escalationId) => $"[Escalation resolved — {escalationId}]";
+
+        public static ResolutionNote ForRevision(EscalationAlert alert, ImplementationPlan revised)
+        {
+            var text = new StringBuilder();
+            text.Append(TagFor(alert.Id))
+                .Append($" Drake handled your escalation ({alert.Type}: {alert.Summary}) by revising your plan.\n");
+
+            var steps = revised.Steps.Select((step, i) => (Number: i + 1, Step: step)).ToList();
+            var kept = steps.Where(s => s.Step.Status is StepStatus.Completed or StepStatus.Skipped).ToList();
+            text.Append(kept.Count == 0
+                ? "No step was kept as done.\n"
+                : "Kept as done: " + string.Join(", ", kept.Select(s => $"step {s.Number} ({s.Step.Title})")) + ".\n");
+
+            var remaining = steps.Except(kept).ToList();
+            if (remaining.Count > 0)
+            {
+                text.Append("Your remaining steps are now:\n");
+                foreach (var (number, step) in remaining.Take(MaxStepsListed))
+                    text.Append($"{number}. {step.Title}\n");
+                if (remaining.Count > MaxStepsListed)
+                    text.Append($"… and {remaining.Count - MaxStepsListed} more.\n");
+            }
+
+            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
+            text.Append($"Do not retry the approach you escalated about ({blocker ?? alert.Summary}): follow the revised steps.");
+            return new ResolutionNote { EscalationId = alert.Id, Text = text.ToString() };
+        }
+
+        /// <summary>The notes as one block for a prompt, oldest first.</summary>
+        public static string Compose(IEnumerable<ResolutionNote> notes) => string.Join("\n\n", notes.Select(n => n.Text));
+    }
+}

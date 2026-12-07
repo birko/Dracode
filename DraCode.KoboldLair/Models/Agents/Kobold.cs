@@ -233,6 +233,28 @@ namespace DraCode.KoboldLair.Models.Agents
         /// </summary>
         public IReadOnlyList<HumanAnswer> HumanAnswers { get; set; } = Array.Empty<HumanAnswer>();
 
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _resolutionNotes = new();
+        private int _planRevised;
+
+        /// <summary>
+        /// Called by Drake after it revised this Kobold's live plan in place (TASK-026): the run's step tracking follows
+        /// the revised plan at its next iteration, and <paramref name="note"/>, when given, is heard before its next model
+        /// call. A note queued after the run ended is never sent; the next run hears it from the plan.
+        /// </summary>
+        internal void PlanRevised(string? note)
+        {
+            if (!string.IsNullOrEmpty(note))
+                _resolutionNotes.Enqueue(note);
+            Interlocked.Exchange(ref _planRevised, 1);
+        }
+
+        /// <summary>The notes queued for the running conversation and not yet heard.</summary>
+        internal IReadOnlyCollection<string> QueuedResolutionNotes => _resolutionNotes.ToArray();
+
+        internal bool TakePlanRevised() => Interlocked.Exchange(ref _planRevised, 0) == 1;
+
+        internal bool TryTakeResolutionNote(out string note) => _resolutionNotes.TryDequeue(out note!);
+
         /// <summary>A question parked the task: stop the run when the next model call would start.</summary>
         internal bool StopAfterToolTurn { get; set; }
 
@@ -1384,6 +1406,8 @@ You are working on a task that is part of a larger project. Below is the project
                 {
                     var restored = KoboldPlanService.RestoreConversation(checkpoint);
                     var undelivered = HumanAnswers.Where(a => !HoldsAnswer(restored, a)).ToList();
+                    var unheardNotes = plan.ResolutionNotes
+                        .Where(n => !HoldsTag(restored, EscalationResolutionNote.TagFor(n.EscalationId))).ToList();
                     var continueFrom = resumeStepIndex >= plan.Steps.Count
                         ? $"Every step of the plan is done. If the answer changes anything you did, change it; then finish. Do NOT redo completed steps."
                         : $"Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. Do NOT redo already-completed steps.";
@@ -1393,6 +1417,8 @@ You are working on a task that is part of a larger project. Below is the project
                         : $"You were previously working on this task and completed steps up to step {checkpoint.StepIndex + 1}. " +
                           $"The server was restarted. Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. " +
                           "Do NOT redo already-completed steps.";
+                    if (unheardNotes.Count > 0)
+                        resumeMessage = EscalationResolutionNote.Compose(unheardNotes) + "\n\n" + resumeMessage;
                     _logger?.LogInformation(
                         "Kobold {KoboldId} resumed with conversation checkpoint ({MessageCount} messages, step {StepIndex}, {Answers} new answer(s))",
                         Id.ToString()[..8], checkpoint.MessageCount, checkpoint.StepIndex, undelivered.Count);
@@ -1443,7 +1469,18 @@ You are working on a task that is part of a larger project. Below is the project
         /// <summary>
         /// A fresh prompt has no memory: every answer the task has had goes in ahead of it (TASK-022).
         /// </summary>
-        private string WithHumanAnswers(string prompt) => HumanAnswers.Count == 0
+        private string WithHumanAnswers(string prompt) => WithAnswersOnly(WithResolutionNotes(prompt));
+
+        /// <summary>Every escalation Drake resolved by revising the plan, ahead of a fresh prompt (TASK-026).</summary>
+        private string WithResolutionNotes(string prompt)
+        {
+            var notes = ImplementationPlan?.ResolutionNotes;
+            return notes is not { Count: > 0 }
+                ? prompt
+                : $"# Escalations resolved for this task\n\n{EscalationResolutionNote.Compose(notes)}\n\n{prompt}";
+        }
+
+        private string WithAnswersOnly(string prompt) => HumanAnswers.Count == 0
             ? prompt
             : (HumanAnswers.Any(a => a.FromTask != null)
                   ? "# Decisions made by a person for this task and the tasks it depends on"
@@ -1451,8 +1488,10 @@ You are working on a task that is part of a larger project. Below is the project
               $"\n\n{HumanAnswer.Compose(HumanAnswers)}\n\n{prompt}";
 
         /// <summary>Whether a user text message of <paramref name="conversation"/> already carries the answer's tag.</summary>
-        private static bool HoldsAnswer(List<Message> conversation, HumanAnswer answer) =>
-            conversation.Any(m => m.Role == "user" && UserText(m.Content)?.Contains(answer.Tag, StringComparison.Ordinal) == true);
+        private static bool HoldsAnswer(List<Message> conversation, HumanAnswer answer) => HoldsTag(conversation, answer.Tag);
+
+        private static bool HoldsTag(List<Message> conversation, string tag) =>
+            conversation.Any(m => m.Role == "user" && UserText(m.Content)?.Contains(tag, StringComparison.Ordinal) == true);
 
         private static string? UserText(object? content) => content switch
         {

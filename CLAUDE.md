@@ -145,9 +145,14 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `monitor-stalled`, `monitor-repeated-blocker`, `monitor-budget`; TASK-223)
   - **Escalation routing** (`HandleEscalationAsync`): Routes Kobold escalations to upstream agents:
     - `WrongApproach` → KoboldPlannerAgent.RevisePlanAsync (preserves completed steps, revises remaining): a live
-      Kobold's plan, else the task's saved plan (a parked task, orphan recovery, a run already ended; TASK-173)
-    - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern.RefineTaskAsync (LLM-driven task refinement)
-    - `WrongAgentType` → task reset for reassignment with different agent
+      Kobold's plan, else the task's saved plan (a parked task, orphan recovery, a run already ended; TASK-173). The task
+      is told what changed (TASK-026, `Planning:ResolutionFeedback`, on by default): `EscalationResolutionNote` (tagged
+      `[Escalation resolved — <id>]`: the steps kept, the steps now, the latest blocker not to retry) is stored on the plan
+      (`ResolutionNotes`) and handed to a live Kobold (`Kobold.PlanRevised`), which hears it before its next model call,
+      its step tracking following the revised plan; a later run hears it in its first prompt, or once on resume
+    - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern.RefineTaskAsync, which applies nothing yet (it
+      returns an action fixed by the escalation type and a summary; Drake fails the task; TASK-257)
+    - `WrongAgentType` → task reset to Unassigned with no agent, which picks no new type and reuses the old plan (TASK-258)
   - **The lifecycle layer at the repository root** (TASK-213, FEATURE-078 D4; layer on): `ProjectLayer` keeps it as the
     lifecycle skills do, at `ProjectService.ResolveProjectFolder` (the project folder for a new project, `SourcePath` for
     an imported one). `README.md`, `AGENTS.md` and `CHANGELOG.md` are seeded once when missing and then belong to the
@@ -949,7 +954,8 @@ Kobold Planner creates implementation plans before execution:
       "PlannerModel": null,
       "MaxPlanningIterations": 5,
       "SavePlanProgress": true,
-      "ResumeFromPlan": true
+      "ResumeFromPlan": true,
+      "ResolutionFeedback": true
     }
   }
 }
@@ -993,6 +999,9 @@ Controls Kobold self-reflection and escalation behavior:
   }
 }
 ```
+
+`Enabled`, `EscalationConfidenceThreshold` and `StallDetectionCount` do not reach the `reflect` tool yet: Kobold builds it
+with no configuration, so it runs on the defaults (TASK-259). The monitor's settings are read.
 
 - **EscalationConfidenceThreshold**: Confidence % below which `reflect` tool auto-escalates (default: 30)
 - **StallDetectionCount**: Consecutive flat-progress reflections before auto-escalation (default: 3)

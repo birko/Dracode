@@ -9,7 +9,7 @@ priority: P2
 assignee: agent
 created: 2026-12-06
 # depends-on: task or story ids this task waits for — see the tasks skill's slicing.md § Where the edges live
-depends-on: [TASK-023]
+depends-on: [TASK-023, TASK-257]
 blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
@@ -38,6 +38,10 @@ handled automatically, its result waits for a person before it is applied.
 discriminator), its own answer semantics (approve applies the proposal; reject keeps the old plan and does what?), and
 its own rendering of the proposal. Refinement also has to be split into "propose" and "apply", since Wyvern applies
 inside its call.
+
+**Correction (2026-12-06, TASK-026's grill).** `Wyvern.RefineTaskAsync` applies nothing: it returns an action fixed by
+the escalation type and a summary of the model's reply (TASK-257). The refinement half of this task waits for TASK-257,
+which makes a refinement change the tasks at all.
 
 ## Acceptance criteria
 
