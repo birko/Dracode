@@ -569,7 +569,7 @@ public class EscalationToHumanTests : IAsyncLifetime
 
         answer.TimedOut.Should().BeTrue();
         answer.Answer.Should().BeNull();
-        answer.AutomaticOutcome.Should().Contain("reassignment", "the automatic route's own result is stored for the agent");
+        answer.AutomaticOutcome.Should().Contain("Reassigned from csharp to coding", "the automatic route's own result is stored for the agent (TASK-258: a new agent type)");
         answer.ToMessage().Should().Contain("no answer, timed out").And.Contain("handled automatically")
             .And.NotContain("Their");
     }

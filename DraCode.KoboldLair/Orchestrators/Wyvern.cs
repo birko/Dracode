@@ -1360,5 +1360,54 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 return WyvernRefinementResult.Unusable($"the refinement failed: {ex.Message}");
             }
         }
+
+        /// <summary>
+        /// Picks the agent type that should take a task whose agent escalated that it was the wrong type (TASK-258), from
+        /// the valid types other than <paramref name="tried"/>. Null when the model fails or names no such type.
+        /// </summary>
+        public async Task<(string AgentType, string Reason)?> ChooseAgentTypeAsync(string taskText, string blocker,
+            IReadOnlyCollection<string> tried)
+        {
+            try
+            {
+                var prompt = new System.Text.StringBuilder();
+                prompt.AppendLine("# Choose an agent type");
+                prompt.AppendLine();
+                prompt.AppendLine($"An agent of type {string.Join(", then ", tried)} worked on this task and escalated that it is "
+                    + "the wrong type of agent for it.");
+                prompt.AppendLine($"Its reason: {blocker}");
+                prompt.AppendLine();
+                prompt.AppendLine("## The task");
+                prompt.AppendLine(taskText);
+                prompt.AppendLine();
+                prompt.AppendLine($"Valid agent types: {AgentTypeValidator.GetValidTypesString()}");
+                prompt.AppendLine($"Already tried, never choose: {string.Join(", ", tried)}");
+                prompt.AppendLine();
+                prompt.AppendLine("Return ONLY this JSON object: { \"agentType\": \"one valid type\", \"reason\": \"one sentence\" }");
+
+                var messages = await _analyzerAgent.RunAsync(prompt.ToString(), maxIterations: 1);
+                var reply = OrchestratorAgent.ExtractTextFromContent(messages.LastOrDefault(m => m.Role == "assistant")?.Content);
+                using var doc = JsonDocument.Parse(OrchestratorAgent.ExtractJson(reply ?? ""));
+                var type = doc.RootElement.TryGetProperty("agentType", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                var reason = doc.RootElement.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+                if (!AgentTypeValidator.IsValid(type))
+                {
+                    _logger?.LogWarning("Wyvern named no valid agent type for a reassignment: {Reply}", reply);
+                    return null;
+                }
+                var normalized = AgentTypeValidator.Normalize(type);
+                if (tried.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                {
+                    _logger?.LogWarning("Wyvern chose {Type} for a reassignment, which was already tried", normalized);
+                    return null;
+                }
+                return (normalized, reason ?? "chosen by Wyvern");
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Wyvern could not choose an agent type for a reassignment");
+                return null;
+            }
+        }
     }
 }

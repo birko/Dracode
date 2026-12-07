@@ -54,6 +54,36 @@ namespace DraCode.KoboldLair.Models.Agents
             return new ResolutionNote { EscalationId = alert.Id, Text = text };
         }
 
+        /// <summary>
+        /// The briefing for the agent that takes a task over after another escalated that it was the wrong type of agent
+        /// (TASK-258, FEATURE-032 D4): who tried, the steps it finished, the files those steps touched, and its blocker.
+        /// </summary>
+        public static ResolutionNote ForReassignment(EscalationAlert alert, string previousType, string nextType,
+            string why, ImplementationPlan? previousPlan)
+        {
+            var text = new StringBuilder();
+            text.Append(TagFor(alert.Id))
+                .Append($" This task was handed to you, a {nextType} agent ({why}), after a {previousType} agent escalated that ")
+                .Append($"it was the wrong type of agent for it: {alert.Summary}\n");
+
+            var finished = previousPlan?.Steps.Where(s => s.Status == StepStatus.Completed).ToList() ?? [];
+            if (finished.Count == 0)
+                text.Append("It finished no step.\n");
+            else
+            {
+                text.Append("It finished: " + string.Join("; ", finished.Take(MaxStepsListed).Select(s => s.Title)) + ".\n");
+                var files = finished.SelectMany(s => s.FilesToCreate.Concat(s.FilesToModify))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
+                if (files.Count > 0)
+                    text.Append($"Files it wrote: {string.Join(", ", files)}. They are in the workspace: read them, and keep "
+                                + "what is right rather than starting over.\n");
+            }
+
+            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
+            text.Append($"Where it got stuck: {blocker ?? alert.Summary}");
+            return new ResolutionNote { EscalationId = alert.Id, Text = text.ToString() };
+        }
+
         /// <summary>The notes as one block for a prompt, oldest first.</summary>
         public static string Compose(IEnumerable<ResolutionNote> notes) => string.Join("\n\n", notes.Select(n => n.Text));
     }
