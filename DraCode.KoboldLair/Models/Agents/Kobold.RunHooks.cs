@@ -62,6 +62,13 @@ namespace DraCode.KoboldLair.Models.Agents
             {
                 _conversation = context.Conversation;
 
+                // Drake revised the live plan in place (TASK-026): count the revised plan's current step afresh
+                if (_kobold.TakePlanRevised() && _detectSteps)
+                {
+                    CurrentStepIndex = Plan.CurrentStepIndex;
+                    _stepIterationCount = 0;
+                }
+
                 var planDone = _detectSteps && await FinishToolTurnAsync(context.Conversation);
 
                 // Recorded before this iteration adds anything; Agent throws on cancellation right after this hook.
@@ -81,6 +88,10 @@ namespace DraCode.KoboldLair.Models.Agents
                     context.Stop("all plan steps complete");
                     return;
                 }
+
+                // After the consistent length: a run stopped now resumes with the note from the plan instead
+                while (_kobold.TryTakeResolutionNote(out var note))
+                    context.AppendUserMessage(note);
 
                 if (!_detectSteps) return;
 

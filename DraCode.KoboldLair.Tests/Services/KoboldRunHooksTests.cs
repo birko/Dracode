@@ -651,4 +651,80 @@ public class KoboldRunHooksTests : IDisposable
         await again.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
         Json(askersBatch.Requests[0]).Should().Contain("ask-1", "the asking batch resumes the conversation that asked");
     }
+
+    // --- a resolved escalation's note (TASK-026, FEATURE-032 D2) ----------------------------------
+
+    private static ResolutionNote Note(string id, string text = "your plan was revised") =>
+        new() { EscalationId = id, Text = $"{EscalationResolutionNote.TagFor(id)} {text}" };
+
+    [Fact]
+    public async Task A_note_queued_during_a_run_is_heard_before_the_next_model_call_and_the_step_count_follows_the_revised_plan()
+    {
+        Kobold kobold = null!;
+        var note = Note("esc-live", "Drake revised your plan; do not retry fetch()");
+        var provider = new ScriptedProvider((call, _) =>
+        {
+            if (call == 1)
+            {
+                // What Drake does on WrongApproach while the run goes on: the live plan is revised in place, then the note
+                var plan = kobold.ImplementationPlan!;
+                plan.Steps = [new ImplementationStep { Index = 1, Title = "step 1", Status = StepStatus.Completed },
+                              new ImplementationStep { Index = 2, Title = "use the proxy", FilesToCreate = ["never-2.txt"] }];
+                plan.CurrentStepIndex = 1;
+                kobold.PlanRevised(note.Text);
+            }
+            return Task.FromResult(call < 4 ? Touch() : EndTurn);
+        });
+        (kobold, _, _) = CreateKobold(provider, Step(1, "never-1.txt"), Step(2, "never-2.txt"));
+        kobold.CheckpointInterval = 2;
+
+        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+
+        ((string)provider.Requests[1][^1].Content!).Should().Be(note.Text, "the note is the last thing before the next call");
+        Count(Json(provider.Requests[^1]), "esc-live]").Should().Be(1, "it is heard once");
+        kobold.QueuedResolutionNotes.Should().BeEmpty();
+        var reminders = provider.Requests.Select(r => r[^1].Content as string ?? "").Where(t => t.Contains("REFLECTION REQUIRED")).ToList();
+        reminders.Should().NotBeEmpty().And.OnlyContain(t => t.Contains("on step 2: 'use the proxy'"),
+            "the hooks follow the revised plan's step, counting its iterations afresh");
+    }
+
+    [Fact]
+    public async Task A_fresh_run_hears_every_note_stored_on_its_plan_in_its_first_prompt()
+    {
+        var provider = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
+        var (kobold, _, _) = CreateKobold(provider, Step(1, "never-1.txt"));
+        kobold.ImplementationPlan!.ResolutionNotes = [Note("esc-a"), Note("esc-b")];
+
+        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 1);
+
+        var sent = Json(provider.Requests[0]);
+        Count(sent, "esc-a]").Should().Be(1);
+        Count(sent, "esc-b]").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task On_resume_a_note_the_restored_conversation_lacks_is_heard_and_one_it_holds_is_not_repeated()
+    {
+        var plans = PlanService();
+        var (plan, taskId) = await SavedPlan(plans);
+        plan.ResolutionNotes = [Note("esc-old")];
+
+        // Run 1 hears esc-old in its first prompt, then asks and stops: its checkpoint holds esc-old
+        var asking = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? Ask("ask-1", "Which database?", "sqlite", "postgres") : EndTurn));
+        var (first, _) = PlannedKobold(asking, plan, taskId);
+        await first.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        Json(asking.Requests[0]).Should().Contain("esc-old]");
+
+        // Meanwhile Drake revised the saved plan again
+        plan.ResolutionNotes.Add(Note("esc-new", "the second revision"));
+
+        var resumed = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
+        var (second, _) = PlannedKobold(resumed, plan, taskId, Answered("dec-1", "Which database?", "postgres"));
+        await second.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+
+        var sent = Json(resumed.Requests[0]);
+        Count(sent, "esc-old]").Should().Be(1, "the restored conversation already holds it");
+        var last = (string)resumed.Requests[0][^1].Content!;
+        last.Should().Contain("esc-new]").And.Contain("the second revision").And.Contain(HumanAnswer.TagFor("dec-1"));
+    }
 }

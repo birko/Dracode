@@ -31,11 +31,25 @@ namespace DraCode.KoboldLair.Models.Agents
         public string? SpecificationContext { get; set; }
 
         /// <summary>
+        /// What Drake told the task about each escalation it resolved by revising this plan (TASK-026, FEATURE-032), oldest
+        /// first. A fresh run hears them all in its first prompt; a resumed run hears those its restored conversation lacks.
+        /// </summary>
+        public List<ResolutionNote> ResolutionNotes { get; set; } = new();
+
+        /// <summary>
         /// Set on a parallel batch Kobold's copy of the plan (0-based step positions): the steps this copy owns. Saving
         /// such a copy merges those steps and its new log entries into the stored plan rather than writing the copy over
         /// it (TASK-171, FEATURE-028 D10). Never stored.
         /// </summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public IReadOnlyList<int>? BatchSteps { get; set; }
+    }
+
+    /// <summary>One resolved escalation's note to the task (TASK-026): its text opens with the escalation's tag.</summary>
+    public class ResolutionNote
+    {
+        public string EscalationId { get; set; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

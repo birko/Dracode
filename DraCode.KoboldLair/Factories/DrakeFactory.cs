@@ -304,7 +304,8 @@ namespace DraCode.KoboldLair.Factories
             )
             {
                 QuestionChain = Chain,
-                TaskChecks = TaskChecks
+                TaskChecks = TaskChecks,
+                ResolutionFeedback = _koboldLairConfig.Planning?.ResolutionFeedback ?? true
             };
 
             // The project's lifecycle layer switch, read live so turning it on or off reaches a running Drake (TASK-211)

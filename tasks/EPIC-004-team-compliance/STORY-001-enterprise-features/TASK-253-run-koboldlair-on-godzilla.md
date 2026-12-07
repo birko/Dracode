@@ -9,7 +9,7 @@ priority: P2
 assignee: agent
 created: 2026-12-05
 # depends-on: task or story ids this task waits for — see the tasks skill's slicing.md § Where the edges live
-depends-on: [TASK-008, TASK-023, TASK-026, TASK-027, TASK-028, TASK-165, TASK-167, TASK-245, TASK-246]
+depends-on: [TASK-008, TASK-023, TASK-026, TASK-027, TASK-028, TASK-165, TASK-167, TASK-245, TASK-246, TASK-255]
 blocks: [TASK-248]
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake

@@ -153,6 +153,12 @@ namespace DraCode.KoboldLair.Models.Configuration
         public bool ResumeFromPlan { get; set; } = true;
 
         /// <summary>
+        /// When Drake revises a plan on a WrongApproach escalation, the task is told what was kept, the steps now and what
+        /// not to retry: before the running Kobold's next model call, or in the next run's prompt (TASK-026).
+        /// </summary>
+        public bool ResolutionFeedback { get; set; } = true;
+
+        /// <summary>
         /// Whether to use enhanced execution with automatic step completion detection and auto-advancement (Phase 2).
         /// When enabled, Kobolds automatically detect completed steps even if agent doesn't explicitly mark them.
         /// (default: true)

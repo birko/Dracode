@@ -919,8 +919,15 @@ namespace DraCode.KoboldLair.Orchestrators
                                 {
                                     // In place: a running Kobold's plan tools hold the live plan object
                                     ApplyRevision(currentPlan, revisedPlan);
+                                    // The task hears what changed and what not to retry (TASK-026)
+                                    var note = ResolutionFeedback ? EscalationResolutionNote.ForRevision(alert, currentPlan) : null;
+                                    if (note != null)
+                                        currentPlan.ResolutionNotes.Add(note);
                                     if (kobold != null)
+                                    {
                                         kobold.ImplementationPlan = currentPlan;
+                                        kobold.PlanRevised(note?.Text);
+                                    }
                                     await _planService.SavePlanDebouncedAsync(currentPlan);
                                     resolution = $"Plan revised with {revisedPlan.Steps.Count(s => s.Status == StepStatus.Pending)} new/revised steps";
                                 }
@@ -2941,6 +2948,12 @@ namespace DraCode.KoboldLair.Orchestrators
         /// a fix task instead of a person's card, and failures and monitor alerts file no fix task. Unset, it is on.
         /// </summary>
         public Func<bool>? LifecycleEnabled { get; set; }
+
+        /// <summary>
+        /// Whether a plan revised on a WrongApproach escalation tells its task what changed (TASK-026, FEATURE-032 D6;
+        /// <c>KoboldLair:Planning:ResolutionFeedback</c>): a note stored on the plan and queued for a Kobold still running.
+        /// </summary>
+        public bool ResolutionFeedback { get; set; } = true;
 
         private bool LifecycleOn => LifecycleEnabled?.Invoke() ?? true;
 
