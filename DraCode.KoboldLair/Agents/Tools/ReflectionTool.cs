@@ -66,6 +66,7 @@ Parameters:
 - decision (required): ""continue"" (keep going), ""pivot"" (change approach), or ""escalate"" (need help from upstream)
 - escalation_type (optional, required if decision is ""escalate""): ""task_infeasible"", ""missing_dependency"", ""needs_split"", ""wrong_approach"", or ""wrong_agent_type""
 - adjustment (optional): Description of what you're changing if pivoting
+- suggested_agent_type (optional, with ""wrong_agent_type""): the agent type that should take the task instead, e.g. ""python""
 
 Returns: Guidance on remaining budget, escalation status, and next steps.";
 
@@ -105,6 +106,11 @@ Returns: Guidance on remaining budget, escalation status, and next steps.";
                 {
                     type = "string",
                     description = "What you're changing if pivoting"
+                },
+                suggested_agent_type = new
+                {
+                    type = "string",
+                    description = "With wrong_agent_type: the agent type that should take the task instead (e.g. python, react)"
                 }
             },
             required = new[] { "progress_percent", "confidence_percent", "decision" }
@@ -120,6 +126,7 @@ Returns: Guidance on remaining budget, escalation status, and next steps.";
                 var blockers = ParseString(arguments, "blockers");
                 var escalationTypeStr = ParseString(arguments, "escalation_type");
                 var adjustment = ParseString(arguments, "adjustment");
+                var suggestedAgentType = ParseString(arguments, "suggested_agent_type");
 
                 var decision = decisionStr.ToLowerInvariant() switch
                 {
@@ -216,6 +223,8 @@ Returns: Guidance on remaining budget, escalation status, and next steps.";
                             Source = EscalationSource.ReflectionTool,
                             Type = autoEscalationType,
                             Summary = escalationReason,
+                            // Who should take the task instead (TASK-258)
+                            SuggestedAgentType = autoEscalationType == EscalationType.WrongAgentType ? suggestedAgentType : null,
                             ReflectionHistory = _currentPlan.Reflections
                                 .Where(r => r.StepIndex == currentStepIndex)
                                 .ToList()

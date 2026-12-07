@@ -955,22 +955,10 @@ namespace DraCode.KoboldLair.Orchestrators
                         break;
 
                     case EscalationType.WrongAgentType:
-                        // Mark task for reassignment with different agent type
-                        if (!string.IsNullOrEmpty(alert.TaskId))
-                        {
-                            var task = _taskTracker.GetTaskById(alert.TaskId);
-                            if (task != null)
-                            {
-                                _taskTracker.UpdateTask(task, TaskStatus.Unassigned, null);
-                                task.ErrorMessage = null;
-                                SaveTasksToFile();
-                                resolution = $"Task reset to Unassigned for reassignment with different agent type";
-                            }
-                            else
-                            {
-                                resolution = $"Task {alert.TaskId} not found";
-                            }
-                        }
+                        // Another agent type takes the task, or a person decides (TASK-258)
+                        if (await ReassignEscalatedTaskAsync(alert, disposition) is not { } reassigned)
+                            return;
+                        resolution = reassigned;
                         break;
                 }
 
@@ -2880,6 +2868,9 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             await UnparkAsync(task);
+            // A wrong-type escalation answered with an agent type runs as that type (TASK-258)
+            if (answer != PendingDecisionNotification.HandleAutomatically)
+                await ApplyChosenAgentTypeAsync(task, decision, answer);
             RaiseDecisionCallback(_onDecisionResolved, decision);
             _logger?.LogInformation("Decision {DecisionId} for task {TaskId} answered",
                 decision.Id[..8], decision.TaskId[..Math.Min(8, decision.TaskId.Length)]);

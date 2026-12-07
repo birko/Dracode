@@ -68,6 +68,12 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// </summary>
         public string? FixesTaskId { get; set; }
 
+        /// <summary>
+        /// The agent types that ran this task and escalated it as the wrong type (TASK-258, FEATURE-032 D4), oldest first:
+        /// never picked for it again, and two of them send a third such escalation to a person.
+        /// </summary>
+        public List<string> TriedAgentTypes { get; set; } = new();
+
         /// <summary>On a fix task: what failed — <c>failure</c> (recovery gave up) or <c>monitor-&lt;alert&gt;</c> (a repeated alert).</summary>
         public string? FixKind { get; set; }
         

@@ -73,6 +73,7 @@ namespace DraCode.KoboldLair.Data.Entities
 
         // List fields stored as JSON
         public string DependenciesJson { get; set; } = "[]";
+        public string TriedAgentTypesJson { get; set; } = "[]";
         public string OutputFilesJson { get; set; } = "[]";
 
         public override AbstractModel CopyTo(AbstractModel? clone = null)
@@ -103,6 +104,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.Provider = Provider;
             target.CommitFailed = CommitFailed;
             target.DependenciesJson = DependenciesJson;
+            target.TriedAgentTypesJson = TriedAgentTypesJson;
             target.OutputFilesJson = OutputFilesJson;
             return target;
         }

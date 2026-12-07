@@ -161,7 +161,12 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       the cancel). The task goes back to Unassigned on a fresh plan (split, revise) or its own plan (a dependency), and
       hears TASK-026's note (`ForRefinement`), which a replaced plan hands to the next. No change, or an answer that
       cannot be applied, changes nothing, and the resolution says why
-    - `WrongAgentType` → task reset to Unassigned with no agent, which picks no new type and reuses the old plan (TASK-258)
+    - `WrongAgentType` → another agent type takes the task (TASK-258, `Drake.Reassignment.cs`): the Kobold's
+      `reflect` `suggested_agent_type` (Birko's `EscalationAlert.SuggestedAgentType`), else `Wyvern.ChooseAgentTypeAsync`,
+      else `coding`, never one in `TaskRecord.TriedAgentTypes`. The run is stopped, the plan replaced and the checkpoint
+      deleted, and the new agent is briefed (`EscalationResolutionNote.ForReassignment`: the earlier type, its finished
+      steps and their files, its blocker). After `MaxReassignments` (2), the next goes to a person, whose answer naming
+      an agent type runs the task as that type ("Handle it automatically" picks one); with no type left it fails
   - **The lifecycle layer at the repository root** (TASK-213, FEATURE-078 D4; layer on): `ProjectLayer` keeps it as the
     lifecycle skills do, at `ProjectService.ResolveProjectFolder` (the project folder for a new project, `SourcePath` for
     an imported one). `README.md`, `AGENTS.md` and `CHANGELOG.md` are seeded once when missing and then belong to the

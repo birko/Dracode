@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-07 14:17. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-07 19:03. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 43                  |
+| todo         | —                  | —                  | 42                  |
 | in-progress  | 5                  | 3                  | 0                   |
-| verify       | —                  | —                  | 2                   |
+| verify       | —                  | —                  | 3                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
 | done         | 4                  | 27                 | 204                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 26× P2 · 9× P3.
+`todo` by priority: 8× P1 · 25× P2 · 9× P3.
 
 ## In progress now
 
@@ -24,10 +24,11 @@ _None_
 
 - [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) — Feed escalation resolution back into Kobold context (P2, agent)
 - [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) — A task refinement changes the task it was asked for (P2, agent)
+- [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) — A WrongAgentType escalation hands the task to a different agent type (P2, agent)
 
 ## Tree
 
-> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 1 of 2 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 2 of 4 children started → `/tasks pick` of one of its open tasks.
+> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 1 of 2 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -158,7 +159,7 @@ _None_
   - STORY-029 Escalation loop closure — feed resolution back to the Kobold — planned (0/4 done)
     - [ ] [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) Feed escalation resolution back into Kobold context 🔍 verify · FEATURE-032
     - [ ] [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) A task refinement changes the task it was asked for 🔍 verify · FEATURE-032
-    - [ ] [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) A WrongAgentType escalation hands the task to a different agent type · FEATURE-032
+    - [ ] [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) A WrongAgentType escalation hands the task to a different agent type 🔍 verify · FEATURE-032
     - [ ] [TASK-259](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-259-reflection-settings-never-reach-the-tool.md) The `reflect` tool follows `KoboldLair:Reflection`
   - STORY-030 Budget- and cost-aware reflection — planned (0/1 done)
     - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor · FEATURE-033
