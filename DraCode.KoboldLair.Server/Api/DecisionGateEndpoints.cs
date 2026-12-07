@@ -16,7 +16,8 @@ namespace DraCode.KoboldLair.Server.Api;
 public static class DecisionGateEndpoints
 {
     private static readonly string[] Knobs =
-        ["personDecidesFromPriority", "personDecidesBelowConfidence", "allowAskHuman", "maxQuestionsPerTask", "decisionTimeoutMinutes"];
+        ["personDecidesFromPriority", "personDecidesBelowConfidence", "allowAskHuman", "maxQuestionsPerTask", "decisionTimeoutMinutes",
+         "planRevisionApproval", "taskRefinementApproval"];
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -73,6 +74,8 @@ public static class DecisionGateEndpoints
         allowAskHuman = p.AllowAskHuman,
         maxQuestionsPerTask = p.MaxQuestionsPerTask,
         decisionTimeoutMinutes = p.DecisionTimeoutMinutes,
+        planRevisionApproval = p.PlanRevisionApproval,
+        taskRefinementApproval = p.TaskRefinementApproval,
     };
 
     private static DecisionGatePolicy Copy(DecisionGatePolicy? p) => new()
@@ -131,6 +134,18 @@ public static class DecisionGateEndpoints
                     if (!value.TryGetInt32(out var minutes) || minutes < 0)
                         return "decisionTimeoutMinutes is a whole number of minutes, 0 to wait until answered";
                     policy.DecisionTimeoutMinutes = minutes;
+                    break;
+                case "planRevisionApproval":
+                    if (clear) { policy.PlanRevisionApproval = null; break; }
+                    if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        return "planRevisionApproval is true or false";
+                    policy.PlanRevisionApproval = value.GetBoolean();
+                    break;
+                case "taskRefinementApproval":
+                    if (clear) { policy.TaskRefinementApproval = null; break; }
+                    if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        return "taskRefinementApproval is true or false";
+                    policy.TaskRefinementApproval = value.GetBoolean();
                     break;
             }
         }

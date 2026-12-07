@@ -34,7 +34,9 @@ namespace DraCode.KoboldLair.Agents.Tools
             "at this priority or above go to the person: off, low, normal, high, critical), confidence (an escalation whose " +
             "latest reflection is below this percentage goes to the person; 0 is off), ask (whether Kobolds may ask the person: " +
             "true/false), max_questions (per task; 0 is no cap), timeout_minutes (how long a parked escalation or question " +
-            "waits before the automatic route or 'no answer'; 0 waits until answered). An unset knob follows the server " +
+            "waits before the automatic route or 'no answer'; 0 waits until answered), plan_revision_approval and " +
+            "task_refinement_approval (true/false: a plan revision or task refinement answering an escalation waits for the person " +
+            "to Apply, Reject or ask for another proposal; a timeout applies it). An unset knob follows the server " +
             "default. 'clear' makes a knob follow the default again. A change applies to the next escalation; waiting tasks " +
             "stay as they are.";
 
@@ -45,7 +47,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             {
                 action = new { type = "string", @enum = new[] { "status", "set", "clear" }, description = "status, set or clear" },
                 project = new { type = "string", description = "Name or ID of the project" },
-                knob = new { type = "string", @enum = new[] { "priority", "confidence", "ask", "max_questions", "timeout_minutes" },
+                knob = new { type = "string", @enum = new[] { "priority", "confidence", "ask", "max_questions", "timeout_minutes", "plan_revision_approval", "task_refinement_approval" },
                     description = "The knob to set or clear" },
                 value = new { type = "string", description = "The value for set" }
             },
@@ -92,7 +94,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                    + Line("confidence", overrides.PersonDecidesBelowConfidence, effective.PersonDecidesBelowConfidence ?? 0) + "\n"
                    + Line("ask", overrides.AllowAskHuman, effective.AllowAskHuman ?? true) + "\n"
                    + Line("max_questions", overrides.MaxQuestionsPerTask, effective.MaxQuestionsPerTask ?? 0) + "\n"
-                   + Line("timeout_minutes", overrides.DecisionTimeoutMinutes, effective.DecisionTimeoutMinutes ?? 0);
+                   + Line("timeout_minutes", overrides.DecisionTimeoutMinutes, effective.DecisionTimeoutMinutes ?? 0) + "\n"
+                   + Line("plan_revision_approval", overrides.PlanRevisionApproval, effective.PlanRevisionApproval ?? false) + "\n"
+                   + Line("task_refinement_approval", overrides.TaskRefinementApproval, effective.TaskRefinementApproval ?? false);
         }
 
         private static string? Clear(DecisionGatePolicy policy, string? knob)
@@ -104,7 +108,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                 case "ask": policy.AllowAskHuman = null; return null;
                 case "max_questions": policy.MaxQuestionsPerTask = null; return null;
                 case "timeout_minutes": policy.DecisionTimeoutMinutes = null; return null;
-                default: return "knob must be priority, confidence, ask, max_questions or timeout_minutes";
+                case "plan_revision_approval": policy.PlanRevisionApproval = null; return null;
+                case "task_refinement_approval": policy.TaskRefinementApproval = null; return null;
+                default: return KnobList;
             }
         }
 
@@ -139,8 +145,17 @@ namespace DraCode.KoboldLair.Agents.Tools
                         return "timeout_minutes is a whole number, 0 to wait until answered";
                     policy.DecisionTimeoutMinutes = minutes;
                     return null;
+                case "plan_revision_approval":
+                case "task_refinement_approval":
+                    if (!bool.TryParse(value, out var approve))
+                        return $"{knob} is true or false";
+                    if (knob == "plan_revision_approval")
+                        policy.PlanRevisionApproval = approve;
+                    else
+                        policy.TaskRefinementApproval = approve;
+                    return null;
                 default:
-                    return "knob must be priority, confidence, ask, max_questions or timeout_minutes";
+                    return KnobList;
             }
         }
 
@@ -151,7 +166,12 @@ namespace DraCode.KoboldLair.Agents.Tools
             AllowAskHuman = p?.AllowAskHuman,
             MaxQuestionsPerTask = p?.MaxQuestionsPerTask,
             DecisionTimeoutMinutes = p?.DecisionTimeoutMinutes,
+            PlanRevisionApproval = p?.PlanRevisionApproval,
+            TaskRefinementApproval = p?.TaskRefinementApproval,
         };
+
+        private const string KnobList =
+            "knob must be priority, confidence, ask, max_questions, timeout_minutes, plan_revision_approval or task_refinement_approval";
 
         private static string? Arg(Dictionary<string, object> input, string key) =>
             input.TryGetValue(key, out var v) ? v?.ToString()?.Trim() : null;

@@ -124,7 +124,25 @@ public class DecisionGateEndpointsTests : IDisposable
         gate.For(id).Should().Be(new AskHumanLimits(Allow: false, MaxQuestionsPerTask: 3, Timeout: TimeSpan.FromMinutes(60)));
     }
 
+    [Fact]
+    public async Task Patch_sets_the_approval_knobs_and_the_servers_Drakes_read_them()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = Token(factory, UserA);
+        var id = await CreateProject(client, token);
+
+        var set = await Json(await client.SendAsync(Authed(HttpMethod.Patch, $"/api/v1/projects/{id}/decision-gate", token,
+            """{ "planRevisionApproval": true, "taskRefinementApproval": false }""")));
+
+        set.GetProperty("effective").GetProperty("planRevisionApproval").GetBoolean().Should().BeTrue();
+        set.GetProperty("overrides").GetProperty("taskRefinementApproval").GetBoolean().Should().BeFalse();
+        factory.Services.GetRequiredService<DrakeFactory>().ProposalPolicy!.ApprovalFor(id)
+            .Should().Be(new ProposalApproval(PlanRevisions: true, TaskRefinements: false, Timeout: TimeSpan.FromMinutes(60)));
+    }
+
     [Theory]
+    [InlineData("""{ "planRevisionApproval": "yes" }""")]
     [InlineData("""{ "personDecidesFromPriority": "Urgent" }""")]
     [InlineData("""{ "personDecidesBelowConfidence": 101 }""")]
     [InlineData("""{ "maxQuestionsPerTask": -1 }""")]

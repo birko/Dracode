@@ -61,6 +61,7 @@ namespace DraCode.KoboldLair.Models.Tasks
                     or PendingDecisionNotification.ResumeWithInstructions),
                 PendingDecisionSource.Approval => !AcceptanceReview.IsApproval(decision.Resolution)
                     || AcceptanceReview.Note(decision.Resolution).Length > 0,
+                PendingDecisionSource.Proposal => ChangeProposal.Read(decision.Resolution).Words.Length > 0,
                 _ => true
             };
         }
@@ -99,6 +100,20 @@ namespace DraCode.KoboldLair.Models.Tasks
                            (Answer == PendingDecisionNotification.ResumeWithInstructions
                                ? "Resume; no further instructions given."
                                : Answer);
+
+                case PendingDecisionSource.Proposal:
+                    var proposedFor = string.IsNullOrWhiteSpace(EscalationSummary) ? EscalationType : $"{EscalationType}: {EscalationSummary}";
+                    if (TimedOut)
+                        return $"Nobody answered the change proposed for your escalation ({proposedFor}) — timed out, so it was applied.";
+                    var (verb, words) = ChangeProposal.Read(Answer);
+                    var said = words.Length > 0 ? $" Their words: {words}" : "";
+                    return verb switch
+                    {
+                        ChangeProposal.Apply => $"A person approved the change proposed for your escalation ({proposedFor}).{said}",
+                        ChangeProposal.Reject => $"A person rejected the change proposed for your escalation ({proposedFor}): nothing " +
+                                                 $"was changed, so carry on with your plan as it is, and do not escalate the same thing again.{said}",
+                        _ => $"A person asked for another proposal for your escalation ({proposedFor}).{said}"
+                    };
 
                 case PendingDecisionSource.Approval when !TimedOut && Answer != null:
                     if (AcceptanceReview.IsApproval(Answer))

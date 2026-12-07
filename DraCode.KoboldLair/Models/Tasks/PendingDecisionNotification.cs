@@ -76,6 +76,9 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// </summary>
         public static (string Answer, string Because)? Recommendation(PendingDecision decision)
         {
+            // A proposed change is the automatic route's own choice (TASK-255)
+            if (decision.Source == PendingDecisionSource.Proposal)
+                return (ChangeProposal.Apply, "the automatic route chose this change");
             var asked = decision.AwaitsReview ? AgentAnswerReview.Question(decision) : AskHumanQuestion.TryParse(decision);
             return asked is { Recommended: { Length: > 0 } answer }
                 ? (answer, asked.RecommendationReason ?? "")
@@ -106,6 +109,8 @@ namespace DraCode.KoboldLair.Models.Tasks
             if (AcceptanceReview.IsEscalation(decision))
                 return JsonSerializer.Serialize(
                     new ResponseSchemaShape("choice", new[] { AcceptanceReview.Approve, HandleAutomatically }, true), JsonOptions);
+            if (decision.Source == PendingDecisionSource.Proposal)
+                return JsonSerializer.Serialize(new ResponseSchemaShape("choice", ChangeProposal.Options, true), JsonOptions);
             if (decision.Source == PendingDecisionSource.Approval)
                 return JsonSerializer.Serialize(
                     new ResponseSchemaShape("choice", new[] { AcceptanceReview.Approve, AcceptanceReview.Reject }, true), JsonOptions);

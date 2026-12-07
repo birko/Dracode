@@ -915,6 +915,12 @@ namespace DraCode.KoboldLair.Orchestrators
                                     DropEscalation(alert, "the task finished while its plan was being revised");
                                     return;
                                 }
+                                // Escalations only: a person approves the revision first when the gate says so (TASK-255)
+                                if (revisedPlan != null && disposition == null
+                                    && _taskTracker.GetTaskById(alert.TaskId ?? "") is { } revising
+                                    && ApprovalFor(revising).PlanRevisions
+                                    && await ProposeAsync(revising, alert, RevisionProposal(alert, revisedPlan)))
+                                    return;
                                 if (revisedPlan != null)
                                 {
                                     // In place: a running Kobold's plan tools hold the live plan object
@@ -950,8 +956,10 @@ namespace DraCode.KoboldLair.Orchestrators
                     case EscalationType.TaskInfeasible:
                     case EscalationType.NeedsSplit:
                     case EscalationType.MissingDependency:
-                        // Wyvern proposes, Drake applies (TASK-257)
-                        resolution = await RefineEscalatedTaskAsync(alert);
+                        // Wyvern proposes, Drake applies (TASK-257), or a person approves first (TASK-255)
+                        if (await RefineEscalatedTaskAsync(alert, disposition) is not { } refined)
+                            return;
+                        resolution = refined;
                         break;
 
                     case EscalationType.WrongAgentType:
@@ -2805,8 +2813,18 @@ namespace DraCode.KoboldLair.Orchestrators
                 _logger?.LogInformation("Decision {DecisionId} for task {TaskId} timed out; falling back",
                     decision.Id[..8], decision.TaskId[..Math.Min(8, decision.TaskId.Length)]);
 
-                await RunAutomaticRouteAsync(decision);
-                await UnparkAsync(task);
+                // A proposed change's card times out into the change itself (TASK-255)
+                if (decision.Source == PendingDecisionSource.Proposal
+                    && ChangeProposal.Of(decision) is { } proposal && decision.Escalation is { } proposed)
+                {
+                    await UnparkAsync(task);
+                    await ApplyProposalAsync(task, proposed, proposal);
+                }
+                else
+                {
+                    await RunAutomaticRouteAsync(decision);
+                    await UnparkAsync(task);
+                }
                 decision.ResolutionKind = PendingDecisionResolution.TimedOut;
                 decision.ResolvedAt = now;
                 RaiseDecisionCallback(_onDecisionResolved, decision);
@@ -2848,6 +2866,14 @@ namespace DraCode.KoboldLair.Orchestrators
             if (decision.Source == PendingDecisionSource.Approval)
             {
                 await ApplyReviewAsync(task, decision);
+                RaiseDecisionCallback(_onDecisionResolved, decision);
+                return DecisionAnswerResult.Resolved;
+            }
+
+            // A proposed change: apply it, reject it, or have another proposed (TASK-255)
+            if (decision.Source == PendingDecisionSource.Proposal)
+            {
+                await AnswerProposalAsync(task, decision, answer);
                 RaiseDecisionCallback(_onDecisionResolved, decision);
                 return DecisionAnswerResult.Resolved;
             }

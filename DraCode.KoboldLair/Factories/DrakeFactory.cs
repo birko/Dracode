@@ -64,6 +64,9 @@ namespace DraCode.KoboldLair.Factories
         /// <summary>How much Kobolds may ask a person (TASK-023 provides one); null allows every question, no cap.</summary>
         public IAskHumanPolicy? AskHumanPolicy { get; set; }
 
+        /// <summary>Which changes answering an escalation wait for a person (TASK-255); none when unset.</summary>
+        public IProposalApprovalPolicy? ProposalPolicy { get; set; }
+
         /// <summary>
         /// The question chain the pipeline's questions climb before they reach a person (TASK-201, FEATURE-078 D18, D24).
         /// With no level registered, every question reaches the person, as before the chain.
@@ -305,7 +308,8 @@ namespace DraCode.KoboldLair.Factories
             {
                 QuestionChain = Chain,
                 TaskChecks = TaskChecks,
-                ResolutionFeedback = _koboldLairConfig.Planning?.ResolutionFeedback ?? true
+                ResolutionFeedback = _koboldLairConfig.Planning?.ResolutionFeedback ?? true,
+                ProposalPolicy = ProposalPolicy
             };
 
             // The project's lifecycle layer switch, read live so turning it on or off reaches a running Drake (TASK-211)

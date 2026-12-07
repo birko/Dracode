@@ -55,6 +55,9 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// <summary>When the person kept or overturned the agent's answer; until then it is offered to them.</summary>
         public DateTime? ReviewedAt { get; set; }
 
+        /// <summary>A <see cref="PendingDecisionSource.Proposal"/>'s change, as JSON (<see cref="ChangeProposal"/>, TASK-255).</summary>
+        public string? ProposalJson { get; set; }
+
         /// <summary>When the task's plan was revised after an overturn; null until then (the task's Drake does it).</summary>
         public DateTime? RevisedAt { get; set; }
 
@@ -72,7 +75,7 @@ namespace DraCode.KoboldLair.Models.Tasks
     public enum EscalationDisposition { AutoResolve = 0, HumanDecisionRequired = 1 }
 
     /// <summary>What parked the task.</summary>
-    public enum PendingDecisionSource { Escalation = 0, AskHuman = 1, Approval = 2 }
+    public enum PendingDecisionSource { Escalation = 0, AskHuman = 1, Approval = 2, Proposal = 3 }
 
     public enum PendingDecisionResolution { Answered = 0, TimedOut = 1 }
 

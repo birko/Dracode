@@ -543,6 +543,7 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
         DraCode.KoboldLair.Models.Projects.DecisionGatePolicy.Effective(projectRepository.GetById(projectId)?.DecisionGate, config.DecisionGate));
     factory.DispositionPolicy = decisionGate;
     factory.AskHumanPolicy = decisionGate;
+    factory.ProposalPolicy = decisionGate;
 
     // A task parked on a decision raises an answerable card; its answer or timeout retires it (TASK-020, TASK-160)
     factory.OnDecisionRequired = (projectName, decision) => DecisionNotifications.Required(notificationService, projectName, decision);

@@ -18,8 +18,18 @@ namespace DraCode.KoboldLair.Models.Agents
         {
             var text = new StringBuilder();
             text.Append(TagFor(alert.Id))
-                .Append($" Drake handled your escalation ({alert.Type}: {alert.Summary}) by revising your plan.\n");
+                .Append($" Drake handled your escalation ({alert.Type}: {alert.Summary}) by revising your plan.\n")
+                .Append(DescribeSteps(revised, "Your remaining steps are now:"));
 
+            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
+            text.Append($"Do not retry the approach you escalated about ({blocker ?? alert.Summary}): follow the revised steps.");
+            return new ResolutionNote { EscalationId = alert.Id, Text = text.ToString() };
+        }
+
+        /// <summary>A revised plan's steps: those kept as done, then those left under <paramref name="remainingHeading"/>.</summary>
+        public static string DescribeSteps(ImplementationPlan revised, string remainingHeading)
+        {
+            var text = new StringBuilder();
             var steps = revised.Steps.Select((step, i) => (Number: i + 1, Step: step)).ToList();
             var kept = steps.Where(s => s.Step.Status is StepStatus.Completed or StepStatus.Skipped).ToList();
             text.Append(kept.Count == 0
@@ -29,16 +39,13 @@ namespace DraCode.KoboldLair.Models.Agents
             var remaining = steps.Except(kept).ToList();
             if (remaining.Count > 0)
             {
-                text.Append("Your remaining steps are now:\n");
+                text.Append(remainingHeading).Append('\n');
                 foreach (var (number, step) in remaining.Take(MaxStepsListed))
                     text.Append($"{number}. {step.Title}\n");
                 if (remaining.Count > MaxStepsListed)
                     text.Append($"… and {remaining.Count - MaxStepsListed} more.\n");
             }
-
-            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
-            text.Append($"Do not retry the approach you escalated about ({blocker ?? alert.Summary}): follow the revised steps.");
-            return new ResolutionNote { EscalationId = alert.Id, Text = text.ToString() };
+            return text.ToString();
         }
 
         /// <summary>
