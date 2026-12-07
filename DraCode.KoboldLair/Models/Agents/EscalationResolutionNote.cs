@@ -41,6 +41,19 @@ namespace DraCode.KoboldLair.Models.Agents
             return new ResolutionNote { EscalationId = alert.Id, Text = text.ToString() };
         }
 
+        /// <summary>
+        /// The note for an escalation Wyvern refined (TASK-257): <paramref name="what"/> says what was done to the task,
+        /// ending without a full stop.
+        /// </summary>
+        public static ResolutionNote ForRefinement(EscalationAlert alert, string what, string reason)
+        {
+            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
+            var text = $"{TagFor(alert.Id)} Drake handled your escalation ({alert.Type}: {alert.Summary}) through Wyvern: {what}.\n"
+                       + $"Wyvern's reason: {reason}\n"
+                       + $"Do not retry the approach you escalated about ({blocker ?? alert.Summary}): work the task as it now reads.";
+            return new ResolutionNote { EscalationId = alert.Id, Text = text };
+        }
+
         /// <summary>The notes as one block for a prompt, oldest first.</summary>
         public static string Compose(IEnumerable<ResolutionNote> notes) => string.Join("\n\n", notes.Select(n => n.Text));
     }

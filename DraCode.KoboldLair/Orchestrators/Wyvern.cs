@@ -1269,34 +1269,36 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         public string SpecificationPath => _specificationPath;
 
         /// <summary>
-        /// Performs targeted task refinement in response to an escalation.
-        /// Returns a result describing what action to take (split, add dependency, etc.)
-        /// without modifying task files directly — Drake applies the changes.
+        /// Proposes a refinement of a task that escalated TaskInfeasible, NeedsSplit or MissingDependency (TASK-257): a
+        /// split, a dependency (an existing task of the area or a new one), a revision, a removal, or no change. It changes
+        /// nothing itself; Drake applies the proposal. A model failure or an answer that cannot be applied comes back as
+        /// no change with the reason in <see cref="WyvernRefinementResult.Problem"/>.
         /// </summary>
+        /// <param name="taskText">The task's full text, its tag and dependency clause included.</param>
+        /// <param name="areaTasks">The area's other tasks, one line each ("[tag] text — state").</param>
         public async Task<WyvernRefinementResult> RefineTaskAsync(
             string taskId,
             string area,
             EscalationAlert escalation,
-            List<ReflectionEntry> reflections)
+            List<ReflectionEntry> reflections,
+            string taskText,
+            IReadOnlyList<string> areaTasks)
         {
-            var result = new WyvernRefinementResult();
-
             try
             {
-                // Build a targeted refinement prompt
                 var prompt = new System.Text.StringBuilder();
                 prompt.AppendLine("# Task Refinement Request");
                 prompt.AppendLine();
-                prompt.AppendLine($"## Escalation: {escalation.Type}");
-                prompt.AppendLine($"Task ID: {taskId}");
-                prompt.AppendLine($"Area: {area}");
-                prompt.AppendLine($"Summary: {escalation.Summary}");
-                prompt.AppendLine($"Agent Type: {escalation.AgentType}");
+                prompt.AppendLine($"A Kobold working on a task of area '{area}' escalated: {escalation.Type}.");
+                prompt.AppendLine($"Its summary: {escalation.Summary}");
+                prompt.AppendLine();
+                prompt.AppendLine("## The task");
+                prompt.AppendLine(taskText);
                 prompt.AppendLine();
 
                 if (reflections.Any())
                 {
-                    prompt.AppendLine("## Reflection History");
+                    prompt.AppendLine("## The Kobold's last reflections");
                     foreach (var r in reflections.TakeLast(5))
                     {
                         prompt.AppendLine($"- progress={r.ProgressPercent}%, confidence={r.ConfidencePercent}%, decision={r.Decision}");
@@ -1306,82 +1308,57 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     prompt.AppendLine();
                 }
 
-                // Load specification for context
-                string? specContent = null;
-                if (File.Exists(_specificationPath))
+                if (areaTasks.Count > 0)
                 {
-                    specContent = await File.ReadAllTextAsync(_specificationPath);
-                }
-
-                if (!string.IsNullOrEmpty(specContent))
-                {
-                    prompt.AppendLine("## Specification (excerpt)");
-                    // Truncate to keep prompt manageable
-                    var truncated = specContent.Length > 3000 ? specContent[..3000] + "\n..." : specContent;
-                    prompt.AppendLine(truncated);
+                    prompt.AppendLine("## The area's other tasks");
+                    foreach (var line in areaTasks.Take(60))
+                        prompt.AppendLine($"- {line}");
                     prompt.AppendLine();
                 }
 
-                prompt.AppendLine("## Decision Required");
-                prompt.AppendLine("Based on the escalation type, decide the best action.");
-                prompt.AppendLine("Return ONLY a JSON object with: { \"action\": \"split|add_dependency|revise|no_change\", \"summary\": \"what to do\" }");
-
-                switch (escalation.Type)
+                if (File.Exists(_specificationPath))
                 {
-                    case EscalationType.NeedsSplit:
-                        prompt.AppendLine("- This task is too large. How should it be split into smaller subtasks?");
-                        result.Action = RefinementAction.Split;
-                        break;
-
-                    case EscalationType.MissingDependency:
-                        prompt.AppendLine("- What dependency is missing and needs to be added?");
-                        result.Action = RefinementAction.AddDependency;
-                        break;
-
-                    case EscalationType.TaskInfeasible:
-                        prompt.AppendLine("- Can this task be revised to be feasible, or should it be removed?");
-                        result.Action = RefinementAction.ReviseComplexity;
-                        break;
-
-                    default:
-                        result.Action = RefinementAction.NoChange;
-                        result.Summary = $"No refinement action for escalation type: {escalation.Type}";
-                        _logger?.LogInformation(
-                            "Wyvern refinement skipped for task {TaskId}: {Summary}",
-                            taskId, result.Summary);
-                        return result;
+                    var specContent = await File.ReadAllTextAsync(_specificationPath);
+                    if (!string.IsNullOrEmpty(specContent))
+                    {
+                        prompt.AppendLine("## Specification (excerpt)");
+                        prompt.AppendLine(specContent.Length > 3000 ? specContent[..3000] + "\n..." : specContent);
+                        prompt.AppendLine();
+                    }
                 }
 
-                // Send to LLM for actual analysis
+                prompt.AppendLine("## Decide");
+                prompt.AppendLine("Choose one action:");
+                prompt.AppendLine("- split: the task is too large. The original keeps what is left once its parts are done (`remaining`); "
+                    + $"2 to {WyvernRefinementResult.MaxSubtasks} `subtasks` run first, in order.");
+                prompt.AppendLine("- add_dependency: the task needs work it does not own. Name an existing task above by its tag "
+                    + "(`dependsOn`), or, when none covers it, describe a new task (`newDependency`).");
+                prompt.AppendLine("- revise: the task cannot be done as written; `revised` is its new text, feasible within the specification.");
+                prompt.AppendLine("- remove: the task should not be done at all.");
+                prompt.AppendLine("- no_change: the Kobold can finish it as it is.");
+                prompt.AppendLine("Write every task text like the task above: target files, what to implement, exports. "
+                    + "Leave out tags and \"(depends on: ...)\" clauses; they are added for you.");
+                prompt.AppendLine();
+                prompt.AppendLine("Return ONLY this JSON object (omit the fields your action does not use):");
+                prompt.AppendLine("{ \"action\": \"split|add_dependency|revise|remove|no_change\", \"reason\": \"one sentence for the Kobold\",");
+                prompt.AppendLine("  \"remaining\": \"...\", \"subtasks\": [ { \"title\": \"...\", \"description\": \"...\" } ],");
+                prompt.AppendLine("  \"dependsOn\": \"tag\", \"newDependency\": { \"title\": \"...\", \"description\": \"...\" },");
+                prompt.AppendLine("  \"revised\": \"...\" }");
+
                 var messages = await _analyzerAgent.RunAsync(prompt.ToString(), maxIterations: 1);
                 var lastMessage = messages.LastOrDefault(m => m.Role == "assistant");
-                var responseText = OrchestratorAgent.ExtractTextFromContent(lastMessage?.Content);
-
-                if (!string.IsNullOrEmpty(responseText))
-                {
-                    result.Summary = $"Task {taskId} [{result.Action}]: {responseText.Length switch
-                    {
-                        > 200 => responseText[..200] + "...",
-                        _ => responseText
-                    }}";
-                }
-                else
-                {
-                    result.Summary = $"Task {taskId} [{result.Action}]: LLM returned no refinement guidance";
-                }
+                var result = WyvernRefinementResult.Parse(OrchestratorAgent.ExtractTextFromContent(lastMessage?.Content));
 
                 _logger?.LogInformation(
-                    "Wyvern refinement for task {TaskId}: {Action} - {Summary}",
-                    taskId, result.Action, result.Summary);
+                    "Wyvern refinement for task {TaskId}: {Action} - {Reason}{Problem}",
+                    taskId, result.Action, result.Reason, result.Problem == null ? "" : $" (not usable: {result.Problem})");
+                return result;
             }
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Error during Wyvern refinement for task {TaskId}", taskId);
-                result.Action = RefinementAction.NoChange;
-                result.Summary = $"Refinement failed: {ex.Message}";
+                return WyvernRefinementResult.Unusable($"the refinement failed: {ex.Message}");
             }
-
-            return result;
         }
     }
 }

@@ -150,8 +150,17 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       `[Escalation resolved — <id>]`: the steps kept, the steps now, the latest blocker not to retry) is stored on the plan
       (`ResolutionNotes`) and handed to a live Kobold (`Kobold.PlanRevised`), which hears it before its next model call,
       its step tracking following the revised plan; a later run hears it in its first prompt, or once on resume
-    - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern.RefineTaskAsync, which applies nothing yet (it
-      returns an action fixed by the escalation type and a summary; Drake fails the task; TASK-257)
+    - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern proposes (TASK-257, `Wyvern.RefineTaskAsync`, given
+      the task's text and the area's tasks; `WyvernRefinementResult.Parse`), Drake applies (`Drake.Refinement.cs`).
+      - **split:** the task is narrowed to what is left and waits on new `[tag-sN]` parts, which run in order;
+      - **add_dependency:** an existing tag of the area (refused when unknown, the task itself, already there, or a
+        cycle) or a new `[tag-dN]` task;
+      - **revise:** the text is rewritten, keeping its tag and dependencies;
+      - **remove:** `CancelTaskAsync`.
+      A change stops the task's run at once, and the run's end writes nothing over it (`_settledKobolds`, shared with
+      the cancel). The task goes back to Unassigned on a fresh plan (split, revise) or its own plan (a dependency), and
+      hears TASK-026's note (`ForRefinement`), which a replaced plan hands to the next. No change, or an answer that
+      cannot be applied, changes nothing, and the resolution says why
     - `WrongAgentType` → task reset to Unassigned with no agent, which picks no new type and reuses the old plan (TASK-258)
   - **The lifecycle layer at the repository root** (TASK-213, FEATURE-078 D4; layer on): `ProjectLayer` keeps it as the
     lifecycle skills do, at `ProjectService.ResolveProjectFolder` (the project folder for a new project, `SourcePath` for
@@ -183,7 +192,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     parked before this to `Verify`. A cancelled task is never picked up, counts as finished for its area and project, and
     the tasks waiting on it wait, flagged; cancel through `Drake.CancelTaskAsync` / `DrakeFactory.CancelTaskAsync` (Warden's
     `cancel_task`, `POST /api/v1/tasks/{id}/cancel { reason }`, the Board's Cancel), refused for a done, cancelled or
-    parked task. The task views carry `state` and `blocked`; the task file's status cell reads "🟡 in progress · working"
+    parked task; a running task's run is stopped, and its end writes nothing over the cancel (TASK-257). The task views
+    carry `state` and `blocked`; the task file's status cell reads "🟡 in progress · working"
     (the stored word last, which the reader takes); the Board's columns are To do, In progress, Verify, Done and
     Failed · Cancelled
   - **Parked tasks** (TASK-019, FEATURE-027): `Drake.ParkTaskAsync` moves a task to `AwaitingHumanDecision` (`Verify` for an `Approval`) on a

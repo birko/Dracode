@@ -41,7 +41,9 @@ inside its call.
 
 **Correction (2026-12-06, TASK-026's grill).** `Wyvern.RefineTaskAsync` applies nothing: it returns an action fixed by
 the escalation type and a summary of the model's reply (TASK-257). The refinement half of this task waits for TASK-257,
-which makes a refinement change the tasks at all.
+which makes a refinement change the tasks at all. Since TASK-257 (2026-12-07), Wyvern only proposes
+(`WyvernRefinementResult`) and Drake applies it (`Drake.RefineEscalatedTaskAsync`), so a card can hold the proposal and
+apply it on approval.
 
 ## Acceptance criteria
 

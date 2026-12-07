@@ -3,7 +3,7 @@ id: TASK-257
 parent: STORY-029
 feature: FEATURE-032
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -34,17 +34,30 @@ MissingDependency escalation, and nothing it decides is applied.
 - **Knock-on.** TASK-255's context says Wyvern "applies its own refinement inside the call". It does not; TASK-255's
   "propose without applying" is moot until this task lands.
 
+**Grilled 2026-12-07.**
+
+- **Split.** The original stays, narrowed to what is left (`remaining`), and waits on its new parts. Its dependents
+  need no change, and it starts on a fresh plan.
+- **Missing dependency.** Wyvern names an existing task of the area by its tag, or describes a new task, which is
+  created in the area. The original waits on it and keeps its plan, its finished steps staying done.
+- **Infeasible.** Wyvern revises the task's text (it reruns on a fresh plan) or removes it, which cancels it (TASK-210)
+  with Wyvern's reason. A person approving first is TASK-255.
+- **The running Kobold.** An applied refinement stops the task's run at once, as parking does. No change, or an answer
+  that cannot be applied, changes nothing; the resolution says why, and the run carries on.
+
 ## Acceptance criteria
 
-- [ ] Grill first: what each action does to the task files (split into which tasks and dependencies, which dependency
-      added, what a revision changes) and what happens to the original task
-- [ ] The model's answer is parsed (`action`, plus what it names) rather than the action being fixed by the escalation
-      type
-- [ ] A split, an added dependency and a revision each change the area's tasks through Drake, which saves them, and
-      the original task ends in a state the status sync does not overwrite
-- [ ] The task hears what was refined (TASK-026's resolution note, through the same channel)
-- [ ] A test per action with a scripted Wyvern, and one where the reply cannot be parsed (nothing changes, and the log
-      says why)
+- [x] Grill first: what each action does to the task files and what happens to the original task (above)
+- [x] The model's answer is parsed (`WyvernRefinementResult.Parse`: `action`, `reason` and what the action names)
+      rather than the action being fixed by the escalation type. Wyvern is now asked with the task's text and the
+      area's other tasks (it had only the task's id)
+- [x] A split, an added dependency and a revision each change the area's tasks through Drake, which saves them. The
+      original ends Unassigned (Cancelled for a removal), and the stopped run's end no longer writes over it
+      (`_settledKobolds`, which also fixes the same overwrite of TASK-210's cancel of a running task)
+- [x] The task hears what was refined: `EscalationResolutionNote.ForRefinement`, stored on its plan. A replaced plan
+      hands its notes to the next one (`Kobold.EnsurePlanAsync`)
+- [x] A test per action with a canned Wyvern, and ones where the reply cannot be applied (nothing changes, and the
+      resolution and the log say why)
 
 ## Out of scope
 
@@ -53,8 +66,43 @@ MissingDependency escalation, and nothing it decides is applied.
 ## Human test plan
 
 - [ ] Make a task escalate NeedsSplit on a throwaway server with a model, and see the new tasks on the Board in place of
-      the original
+      the original. **Not run:** it needs a configured LLM provider.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-257` — leave empty until then._
+1. `WyvernRefinementResult` becomes Wyvern's proposal:
+   - fields: `Reason`, `Remaining`, `Subtasks` (2 to 5), `DependsOn` / `NewDependency` (exactly one), `Revised`;
+   - `RefinementAction.Remove` is appended;
+   - `Parse` turns an answer that cannot be applied into NoChange, with `Problem` saying why.
+2. `Wyvern.RefineTaskAsync(…, taskText, areaTasks)` asks with the task, the area's tasks and the specification excerpt.
+   The JSON shape goes in the user message, and nothing is applied.
+3. `Drake.Refinement.cs` (Drake is now partial):
+   - **Split.** New tasks `[tag-sN]` run in order, each inheriting the original's dependencies, the next also waiting
+     on the one before. The original is rewritten to `remaining`, waiting on them.
+   - **Missing dependency.** An existing tag is refused when it is unknown, the task itself, already a dependency, or
+     waits on the task (a cycle). Otherwise the tag is added, or a new task `[tag-dN]` is created.
+   - **Revise.** The text is rewritten with the tag and dependencies kept.
+   - **Remove.** `CancelTaskAsync`.
+   - **Applying.** `TaskTracker.Rewrite` writes the text and its "(depends on: …)" clause together.
+     `ResetRefinedTaskAsync`:
+     - stops the runs (`TakeTaskFromItsKobolds`, shared with the cancel);
+     - sets Unassigned;
+     - saves the tasks;
+     - on the live plan when a Kobold holds it: marks the plan replaced for a fresh plan and deletes the checkpoint, and
+       stores the note.
+4. The run-end sync skips a Kobold Drake took its task from.
+
+## Notes
+
+- 2026-12-07: the full suite passes (Release).
+- 20 mutations, all killed, three of them after tests were added:
+  - no_change falling through to the default branch: the resolution now must carry the reason;
+  - an answer naming both an existing and a new dependency: now refused;
+  - a malformed mutation, rerun.
+- Removing the sync guard also failed the cancel test: TASK-210's cancel of a *running* task was overwritten by its
+  run's end (the run's Kobold still read Working). Fixed here by the same guard.
+- A stopped run saves its own state on shutdown. Changing the Kobold's live plan object keeps the refinement in that
+  save. A checkpoint that save writes after a split or revision is not resumed: the new plan starts at step 1.
+- New tasks are not in `analysis.json`. The acceptance check reads a task's own text, which Wyvern is told to write in
+  the task description format (files, what to implement, exports).
+- Status `verify`: the human test needs a model.

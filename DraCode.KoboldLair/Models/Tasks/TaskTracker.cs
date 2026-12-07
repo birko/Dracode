@@ -133,6 +133,22 @@ namespace DraCode.KoboldLair.Models.Tasks
         }
 
         /// <summary>
+        /// Gives a task new text and dependencies (TASK-257, a refinement). The text carries the same dependencies in its
+        /// "(depends on: …)" clause, which is what a reload reads.
+        /// </summary>
+        public void Rewrite(TaskRecord task, string text, List<string> dependencies)
+        {
+            lock (_lock)
+            {
+                task.Task = text;
+                task.Dependencies = dependencies;
+                task.UpdatedAt = DateTime.UtcNow;
+
+                SyncToRepository(task);
+            }
+        }
+
+        /// <summary>
         /// Set a task's priority (TASK-154)
         /// </summary>
         public void SetPriority(TaskRecord task, TaskPriority priority)
