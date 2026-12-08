@@ -492,6 +492,9 @@ public static class ResourceEndpoints
         executionState = p.ExecutionState.ToString(),
         lifecycleEnabled = p.LifecycleEnabled,
         lifecycleCommits = p.LifecycleCommits,
+        sandboxMode = DraCode.KoboldLair.Models.Configuration.SandboxModes.Normalize(p.Security.SandboxMode),
+        // How this server bounds the project's commands (TASK-245): bubblewrap, or the clean environment only
+        commandSandbox = Birko.AI.Tools.BubblewrapSandbox.IsAvailable() ? "bubblewrap" : "environment",
         createdAt = p.Timestamps.CreatedAt
     };
 

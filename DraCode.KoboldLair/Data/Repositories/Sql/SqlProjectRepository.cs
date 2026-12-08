@@ -365,6 +365,8 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
             {
                 project.Security.AllowedExternalPaths.Add(canonicalPath);
             }
+            // A grant in workspace mode, which grants none, moves the project to relaxed (TASK-246)
+            Models.Configuration.SandboxModes.RelaxForGrantedPaths(project.Security);
             await UpdateAsync(project);
         }
 

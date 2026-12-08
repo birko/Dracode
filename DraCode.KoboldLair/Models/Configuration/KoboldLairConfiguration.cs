@@ -44,6 +44,9 @@ namespace DraCode.KoboldLair.Models.Configuration
         /// </summary>
         public VerificationConfiguration Verification { get; set; } = new();
 
+        /// <summary>How a project's commands are bounded (TASK-245).</summary>
+        public CommandSecurityConfiguration Security { get; set; } = new();
+
         /// <summary>
         /// Configuration for agent iteration limits
         /// </summary>
@@ -329,5 +332,14 @@ namespace DraCode.KoboldLair.Models.Configuration
             get => _maxFileWriteRepetitions;
             set => _maxFileWriteRepetitions = Math.Max(1, value);
         }
+    }
+
+    /// <summary>
+    /// <c>KoboldLair:Security</c> (TASK-245): with <see cref="RequireCommandSandbox"/> on, a project's command is refused
+    /// where bubblewrap cannot bound it, rather than run with the clean environment only.
+    /// </summary>
+    public class CommandSecurityConfiguration
+    {
+        public bool RequireCommandSandbox { get; set; }
     }
 }

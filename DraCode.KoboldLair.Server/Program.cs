@@ -1049,6 +1049,21 @@ using (var scope = app.Services.CreateScope())
         logger.LogInformation("Configuration initialization complete");
     }
 
+    // Sandbox modes are enforced (TASK-246): projects that relied on granted paths in workspace mode keep them
+    await projectService.RelaxProjectsWithGrantedPathsAsync();
+
+    // Commands are bounded by bubblewrap where it runs (TASK-245); say so loudly where it does not
+    if (!Birko.AI.Tools.BubblewrapSandbox.IsAvailable())
+    {
+        if (scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value.Security?.RequireCommandSandbox == true)
+            logger?.LogWarning("Commands cannot be sandboxed on this server (bubblewrap is not available), and " +
+                               "KoboldLair:Security:RequireCommandSandbox is on: Kobolds' commands and verification steps will be refused");
+        else
+            logger?.LogWarning("Commands are NOT sandboxed on this server (bubblewrap is not available): Kobolds' commands and " +
+                               "verification steps run with a clean environment only and can reach the whole file system the server can. " +
+                               "Set KoboldLair:Security:RequireCommandSandbox to refuse them instead");
+    }
+
     // Prune stale git worktrees left by previous crashes
     var gitService = scope.ServiceProvider.GetRequiredService<GitService>();
     foreach (var project in projectService.GetAllProjects())

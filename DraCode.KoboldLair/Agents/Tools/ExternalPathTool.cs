@@ -17,13 +17,18 @@ namespace DraCode.KoboldLair.Agents.Tools
             Func<string, IReadOnlyList<string>>? getExternalPaths,
             Func<string, string, Task>? addExternalPath,
             Func<string, string, Task<bool>>? removeExternalPath,
-            Func<List<(string Id, string Name)>>? getAllProjects)
+            Func<List<(string Id, string Name)>>? getAllProjects,
+            Func<string, string>? getSandboxMode = null)
         {
             _getExternalPaths = getExternalPaths;
             _addExternalPath = addExternalPath;
             _removeExternalPath = removeExternalPath;
             _getAllProjects = getAllProjects;
+            _getSandboxMode = getSandboxMode;
         }
+
+        /// <summary>A project's sandbox mode (TASK-246): a grant in workspace mode moves it to relaxed, which the reply says.</summary>
+        private readonly Func<string, string>? _getSandboxMode;
 
         public override string Name => "manage_external_paths";
 
@@ -152,12 +157,18 @@ namespace DraCode.KoboldLair.Agents.Tools
                            "Are you sure you want to add it? The path will be allowed but agents won't be able to access it until it's created.";
                 }
 
+                var modeBefore = _getSandboxMode?.Invoke(projectId);
                 await _addExternalPath(projectId, path);
+                var modeAfter = _getSandboxMode?.Invoke(projectId);
 
                 var normalizedPath = Path.GetFullPath(path);
+                var modeNote = modeBefore != null && modeAfter != null && modeBefore != modeAfter
+                    ? $"\n\nThe project's sandbox mode was '{modeBefore}', which grants no external paths; it is now '{modeAfter}'."
+                    : "";
                 return $"✅ External path access granted for project '{project}':\n\n" +
                        $"**Path:** `{normalizedPath}`\n\n" +
-                       "Agents (Kobolds) working on this project can now read/write files in this location and its subdirectories.";
+                       "Agents (Kobolds) working on this project can now read/write files in this location and its subdirectories." +
+                       modeNote;
             }
             catch (Exception ex)
             {

@@ -11,7 +11,14 @@ import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
 import './decision-gate-panel.js';
 
-type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'loaded'; enabled: boolean; commits: boolean };
+type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'loaded'; enabled: boolean; commits: boolean; sandboxMode: string; commandSandbox: string };
+
+/** What each sandbox mode lets a project's agents reach (TASK-246). */
+const MODE_TEXT: Record<string, string> = {
+  workspace: 'its own folders only',
+  relaxed: 'its own folders and the granted external paths',
+  strict: 'its own folders only, and no network for commands',
+};
 
 export class SettingsTab extends KoboldComponent {
   private _state: State = { kind: 'loading' };
@@ -29,6 +36,7 @@ export class SettingsTab extends KoboldComponent {
       .state { font-size: var(--b-text-sm, 0.8125rem); color: var(--b-text-secondary); min-width: 2rem; text-align: right; }
       .switch { display: flex; align-items: center; gap: var(--b-space-sm, 0.5rem); }
       p.what { margin: var(--b-space-sm, 0.5rem) 0 0; font-size: var(--b-text-sm, 0.8125rem); color: var(--b-text-secondary); }
+      p.warning { margin: var(--b-space-sm, 0.5rem) 0 0; font-size: var(--b-text-sm, 0.8125rem); color: var(--b-color-warning, var(--b-color-danger)); }
       ul { margin: var(--b-space-xs, 0.25rem) 0 0; padding-left: 1.25rem; font-size: var(--b-text-sm, 0.8125rem); color: var(--b-text-secondary); }
       .error { margin: var(--b-space-sm, 0.5rem) 0 0; font-size: var(--b-text-sm, 0.8125rem); color: var(--b-color-danger); }
       .sub { margin-top: var(--b-space-md, 0.75rem); padding-top: var(--b-space-sm, 0.5rem); border-top: 1px solid var(--b-border); }
@@ -46,9 +54,11 @@ export class SettingsTab extends KoboldComponent {
 
   async load(): Promise<void> {
     try {
-      const response = await createRestClient().get<{ lifecycleEnabled?: boolean; lifecycleCommits?: boolean }>(`/projects/${encodeURIComponent(this.projectId)}`);
+      const response = await createRestClient().get<{ lifecycleEnabled?: boolean; lifecycleCommits?: boolean; sandboxMode?: string;
+        commandSandbox?: string }>(`/projects/${encodeURIComponent(this.projectId)}`);
       this._state = response.ok && response.data
-        ? { kind: 'loaded', enabled: response.data.lifecycleEnabled === true, commits: response.data.lifecycleCommits === true }
+        ? { kind: 'loaded', enabled: response.data.lifecycleEnabled === true, commits: response.data.lifecycleCommits === true,
+            sandboxMode: response.data.sandboxMode ?? 'workspace', commandSandbox: response.data.commandSandbox ?? 'environment' }
         : { kind: 'error', message: `The server answered ${response.status}.` };
     } catch (error) {
       this._state = { kind: 'error', message: error instanceof Error ? error.message : String(error) };
@@ -109,6 +119,14 @@ export class SettingsTab extends KoboldComponent {
             for you to review and commit; on by default for a project KoboldLair created, off for an imported one.</p>
         </div>` : ''}
         ${this._error ? `<p class="error" role="alert">${escapeHtml(this._error)}</p>` : ''}
+      </section>
+      <section class="panel commands">
+        <h3>Commands</h3>
+        <p class="what">Sandbox mode: <strong class="sandbox-mode">${escapeHtml(s.sandboxMode)}</strong>
+          (${escapeHtml(MODE_TEXT[s.sandboxMode] ?? MODE_TEXT.workspace)}).</p>
+        ${s.commandSandbox === 'bubblewrap'
+          ? `<p class="what command-sandbox">Kobolds' commands and verification steps see only this project's folder${s.sandboxMode === 'relaxed' ? ' and its granted paths' : ''}, with none of the server's secrets.</p>`
+          : `<p class="warning command-sandbox" role="status">Commands are not sandboxed on this server: they run without the server's secrets, but can reach any file the server can.</p>`}
       </section>
       <kobold-decision-gate-panel project-id="${escapeHtml(this.projectId)}" data-morph="skip"></kobold-decision-gate-panel>`;
   }

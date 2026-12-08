@@ -20,6 +20,7 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly bool _autoCreateFixTasks;
         private readonly bool _requireAllChecksPassing;
         private readonly VerificationFixLimits _fixLimits;
+        private readonly bool _requireCommandSandbox;
         private readonly ProjectNotificationService? _notifications;
 
         protected override ILogger Logger => _logger;
@@ -43,6 +44,7 @@ namespace DraCode.KoboldLair.Server.Services
             // A check that cannot pass never files fix tasks without end (TASK-263)
             _fixLimits = new VerificationFixLimits(Math.Max(1, verificationConfig.GetValue("MaxFixRounds", 3)));
             _notifications = notifications;
+            _requireCommandSandbox = configuration.GetValue("KoboldLair:Security:RequireCommandSandbox", false);
         }
 
         protected override async Task ExecuteCycleAsync(CancellationToken stoppingToken)
@@ -106,7 +108,7 @@ namespace DraCode.KoboldLair.Server.Services
 
                 foreach (var step in verificationSteps)
                 {
-                    var check = await VerificationCheckRunner.RunAsync(project, step, _defaultTimeout, stoppingToken);
+                    var check = await VerificationCheckRunner.RunAsync(project, step, _defaultTimeout, stoppingToken, _requireCommandSandbox);
                     checks.Add(check);
 
                     reportLines.Add($"### {step.CheckType} - {(check.Passed ? "✅ PASSED" : "❌ FAILED")}");

@@ -824,6 +824,8 @@ namespace DraCode.KoboldLair.Services
                     project.Security.AllowedExternalPaths.Add(canonicalPath);
                     _logger?.LogInformation("Added allowed external path for {Project}: {Path}", projectId, canonicalPath);
                 }
+                // A grant in workspace mode, which grants none, moves the project to relaxed (TASK-246)
+                Models.Configuration.SandboxModes.RelaxForGrantedPaths(project.Security);
             }
             await UpdateAsync(project);
         }

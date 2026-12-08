@@ -1283,6 +1283,25 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
+        /// Once modes are enforced (TASK-246), a project in workspace mode would lose the external paths it was granted while
+        /// the mode did nothing: such a project moves to relaxed, so it keeps what it had. Runs at startup; returns how many
+        /// moved.
+        /// </summary>
+        public async Task<int> RelaxProjectsWithGrantedPathsAsync()
+        {
+            var moved = 0;
+            foreach (var project in _repository.GetAll())
+            {
+                if (!Models.Configuration.SandboxModes.RelaxForGrantedPaths(project.Security))
+                    continue;
+                await _repository.UpdateAsync(project);
+                moved++;
+                _logger.LogInformation("Project {Name} had granted paths in workspace mode; its sandbox mode is now relaxed", project.Name);
+            }
+            return moved;
+        }
+
+        /// <summary>
         /// Gets projects by status
         /// </summary>
         public List<Project> GetProjectsByStatus(ProjectStatus status)

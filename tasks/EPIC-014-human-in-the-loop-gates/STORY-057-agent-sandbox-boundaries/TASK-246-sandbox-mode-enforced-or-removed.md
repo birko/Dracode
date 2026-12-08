@@ -3,7 +3,7 @@ id: TASK-246
 parent: STORY-057
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -34,13 +34,23 @@ Nothing outside the repositories reads it. Every project behaves as `relaxed`: t
 always open to the file tools, whatever the mode says. A person who set `workspace` or `strict` is told something that
 is not so.
 
+**Decided 2026-12-08 (with TASK-245): enforce.**
+- **The modes.**
+  - `workspace`: the workspace only, network on.
+  - `relaxed`: the workspace and the granted paths, network on.
+  - `strict`: the workspace only, no network for commands.
+  These hold for the file tools and `run_command` alike.
+- **Migration.** A project in `workspace` mode that already has granted paths moves to `relaxed` once, at startup,
+  logged, so it keeps what it has today.
+- **Granting a path** to a project in `workspace` mode switches it to `relaxed`, and says so.
+
 ## Acceptance criteria
 
-- [ ] Decided: enforce the modes (and what `strict` allows), or remove the setting
-- [ ] If enforced: Drake gives a Kobold the granted paths only in `relaxed`; `strict` is defined and enforced; tests for
-      each mode
-- [ ] If removed: the setting, its column use and its documentation go; nothing reads a mode
-- [ ] Until either lands, CLAUDE.md says the mode is not enforced
+- [x] Decided: enforce the modes (and what `strict` allows), or remove the setting (above)
+- [x] If enforced: Drake gives a Kobold the granted paths only in `relaxed`; `strict` is defined and enforced; tests for
+      each mode (`SandboxModeTests`)
+- [x] ~~If removed:~~ (not removed) the setting, its column use and its documentation go; nothing reads a mode
+- [x] CLAUDE.md now describes the modes as enforced
 
 ## Out of scope
 
@@ -49,7 +59,25 @@ is not so.
 ## Human test plan
 
 - [ ] A project in `workspace` mode with a granted external path: a Kobold cannot read the granted path (if enforced)
+      **Not run live:** it needs a Kobold run with a model. A grant now moves the project to relaxed, so set the mode
+      back to `workspace` after granting. `SandboxModeTests` checks that no granted path reaches the Kobold's options.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-246` — leave empty until then._
+1. `Models/Configuration/SandboxModes`:
+   - `Normalize`;
+   - `GrantsExternalPaths` (relaxed only);
+   - `AllowsNetwork` (not strict);
+   - `RelaxForGrantedPaths`.
+2. `Drake.GrantedPathsFor` gives a Kobold its granted paths only in relaxed mode; `ProjectCommandSandbox` (TASK-245)
+   uses the same rules for commands.
+3. Both repositories' `AddAllowedExternalPathAsync` move a project in workspace mode to relaxed. Warden's
+   `manage_external_paths` says so (`getSandboxMode`).
+4. At startup, `ProjectService.RelaxProjectsWithGrantedPathsAsync` moves projects already holding grants in workspace mode
+   to relaxed, logged.
+5. The Settings tab shows the mode and what it allows.
+
+## Notes
+
+- 2026-12-08: `SandboxModeTests` (15), with the mutations in TASK-245's notes. Status `verify` until the human test runs.
+- The mode is set as before (`IProjectRepository.SetSandboxModeAsync`); no new place to set it was asked for.

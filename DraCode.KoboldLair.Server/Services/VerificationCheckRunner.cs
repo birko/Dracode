@@ -1,7 +1,8 @@
 using System.Diagnostics;
-using System.Text;
+using Birko.Helpers;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Projects;
+using DraCode.KoboldLair.Services;
 
 namespace DraCode.KoboldLair.Server.Services
 {
@@ -13,7 +14,8 @@ namespace DraCode.KoboldLair.Server.Services
     public static class VerificationCheckRunner
     {
         public static async Task<VerificationCheck> RunAsync(
-            Project project, VerificationStepDefinition step, int defaultTimeoutSeconds, CancellationToken stoppingToken)
+            Project project, VerificationStepDefinition step, int defaultTimeoutSeconds, CancellationToken stoppingToken,
+            bool requireCommandSandbox = false)
         {
             var check = new VerificationCheck
             {
@@ -37,7 +39,7 @@ namespace DraCode.KoboldLair.Server.Services
                     throw new DirectoryNotFoundException($"Working directory not found: {workingDir}");
 
                 var timeout = step.TimeoutSeconds > 0 ? step.TimeoutSeconds : defaultTimeoutSeconds;
-                var (exitCode, output) = await RunCommandAsync(step.Command, workingDir, timeout, stoppingToken);
+                var (exitCode, output) = await RunCommandAsync(project, step.Command, workingDir, timeout, requireCommandSandbox, stoppingToken);
 
                 check.ExitCode = exitCode;
                 check.Output = output;
@@ -59,38 +61,21 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         private static async Task<(int exitCode, string output)> RunCommandAsync(
-            string command, string workingDir, int timeoutSeconds, CancellationToken stoppingToken)
+            Project project, string command, string workingDir, int timeoutSeconds, bool requireCommandSandbox,
+            CancellationToken stoppingToken)
         {
-            using var process = new Process { StartInfo = VerificationShell.CreateStartInfo(command, workingDir) };
-
-            var output = new StringBuilder();
-            process.OutputDataReceived += (_, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
-            process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
-
-            process.Start();
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-            if (timeoutSeconds > 0)
-                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-
-            try
+            // A step is an LLM's command like a Kobold's: it runs in the project's sandbox (TASK-245)
+            var request = VerificationShell.CreateRequest(command, workingDir) with
             {
-                await process.WaitForExitAsync(cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(true);
-                    await process.WaitForExitAsync(CancellationToken.None);
-                    lock (output) output.AppendLine($"\n[TIMEOUT: Process killed after {timeoutSeconds}s]");
-                }
-            }
+                Timeout = timeoutSeconds > 0 ? TimeSpan.FromSeconds(timeoutSeconds) : null,
+            };
+            var result = await ProcessRunner.RunAsync(ProjectCommandSandbox.For(project, requireCommandSandbox).Prepare(request),
+                stoppingToken);
 
-            lock (output)
-                return (process.ExitCode, output.ToString());
+            var output = string.Join("\n", new[] { result.StandardOutput, result.StandardError }.Where(o => o.Length > 0));
+            if (result.TimedOut)
+                output += $"\n[TIMEOUT: Process killed after {timeoutSeconds}s]";
+            return (result.ExitCode, output);
         }
 
         private static bool EvaluateSuccessCriteria(string criteria, int exitCode, string output)

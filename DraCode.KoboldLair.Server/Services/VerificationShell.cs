@@ -40,6 +40,16 @@ namespace DraCode.KoboldLair.Server.Services
             return info;
         }
 
+        /// <summary>
+        /// The step as a process request, for <see cref="Birko.Helpers.ProcessRunner"/> and a project's command sandbox
+        /// (TASK-245): the same shell and arguments as <see cref="CreateStartInfo"/>.
+        /// </summary>
+        public static Birko.Helpers.ProcessRunRequest CreateRequest(string command, string workingDirectory)
+        {
+            var info = CreateStartInfo(command, workingDirectory);
+            return new Birko.Helpers.ProcessRunRequest(info.FileName, info.ArgumentList.ToList()) { WorkingDirectory = workingDirectory };
+        }
+
         /// <summary>The shell a step runs under on this machine, for the report and the log.</summary>
         public static string Describe() =>
             OperatingSystem.IsWindows() ? WindowsBash.Value ?? "powershell.exe (no Git bash found)" : "/bin/bash";

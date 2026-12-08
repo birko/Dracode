@@ -328,6 +328,32 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="agentType">Type of agent to create</param>
         /// <param name="provider">LLM provider (optional, resolves by agent type if not specified)</param>
         /// <returns>The summoned Kobold, or null if resource limit reached</returns>
+        /// <summary>
+        /// The external paths a project's Kobolds may use (TASK-246): its granted paths in relaxed mode, none in workspace
+        /// or strict mode.
+        /// </summary>
+        /// <summary>Whether a command is refused where bubblewrap cannot bound it (TASK-245); the factory sets it.</summary>
+        public bool RequireCommandSandbox { get; set; }
+
+        /// <summary>
+        /// The sandbox a project's commands run in (TASK-245): from the stored project when there is one, else from this
+        /// Drake's project folder (the one holding its task file) with the default mode.
+        /// </summary>
+        internal Services.ProjectCommandSandbox CommandSandboxFor(string? projectId)
+        {
+            if (!string.IsNullOrEmpty(projectId) && _projectRepository?.GetById(projectId) is { } project
+                && !string.IsNullOrEmpty(project.Paths.Output))
+                return Services.ProjectCommandSandbox.For(project, RequireCommandSandbox);
+            var folder = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(_outputMarkdownPath))) ?? Path.GetTempPath();
+            return new Services.ProjectCommandSandbox(folder, [], allowNetwork: true, RequireCommandSandbox);
+        }
+
+        internal IReadOnlyList<string> GrantedPathsFor(string? projectId) =>
+            !string.IsNullOrEmpty(projectId)
+            && Models.Configuration.SandboxModes.GrantsExternalPaths(_projectRepository?.GetSandboxMode(projectId))
+                ? _projectRepository?.GetAllowedExternalPaths(projectId) ?? Array.Empty<string>()
+                : Array.Empty<string>();
+
         public async Task<Kobold?> SummonKoboldAsync(TaskRecord task, string agentType, string? provider = null)
         {
             // Resolve provider: explicit override > agent-type-specific > global default
@@ -364,16 +390,13 @@ namespace DraCode.KoboldLair.Orchestrators
                 _logger?.LogDebug("Kobold workspace set to {WorkspacePath}", resolvedWorkspace);
             }
 
-            // Add external paths if available
-            if (!string.IsNullOrEmpty(projectId))
+            // Granted external paths, only in relaxed mode (TASK-246)
+            var grantedPaths = GrantedPathsFor(projectId);
+            if (grantedPaths.Count > 0)
             {
-                var externalPaths = _projectRepository?.GetAllowedExternalPaths(projectId);
-                if (externalPaths != null && externalPaths.Count > 0)
-                {
-                    effectiveOptions.AllowedExternalPaths = externalPaths.ToList();
-                    _logger?.LogDebug("Kobold for project {ProjectId} has {Count} allowed external paths",
-                        projectId, externalPaths.Count);
-                }
+                effectiveOptions.AllowedExternalPaths = grantedPaths.ToList();
+                _logger?.LogDebug("Kobold for project {ProjectId} has {Count} allowed external paths",
+                    projectId, grantedPaths.Count);
             }
 
             // Resolve the provider *type* + its config (decrypted key, model, baseUrl) — NOT the provider
@@ -408,6 +431,9 @@ namespace DraCode.KoboldLair.Orchestrators
                 configForFactory,
                 projectId
             );
+
+            // Its commands run in the project's sandbox (TASK-245)
+            kobold.Agent.CommandSandbox = CommandSandboxFor(projectId);
 
             // Set shared planning context for workspace awareness
             if (_sharedPlanningContext != null)
