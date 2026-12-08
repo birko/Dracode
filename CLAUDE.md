@@ -276,7 +276,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (TASK-024): on `client_ready` the `/dragon` socket sends one `decision_required` card per open decision of the
     caller's projects, read from the decision store (not the notification list), so a card returns on every connect
     until answered or timed out. A new card, or its `decision_resolved`, goes to every session whose user can see the
-    project. The client answers with `{ type: "answer_decision", decisionId, answer }` and gets
+    project. The client answers with `{ type: "answer_decision", decisionId, answer }`, handled off the session's loop so a
+    slow answer never holds up its other messages (TASK-262), and gets
     `decision_answer_result` (`Resolved`, `AlreadyResolved`, `InvalidAnswer` or `NotFound`, with a message); a decision
     outside the caller's projects reads as `NotFound`. Warden's `pending_decisions` tool lists and answers them from
     the chat. The web dock (TASK-160) sends `client_ready` after each `project_selected` and resumed session; a
@@ -701,6 +702,9 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   - when the server stops;
   - when its session is cleaned up after its inactivity. Nothing is sent to a session that ended.
 - **No Client localStorage**: Client has no persistent storage for sessions; server is source of truth
+- **Dragon cannot start** (TASK-256): the server sends `error` of type `configuration` ("Dragon could not start: …")
+  and closes; the dock stops reconnecting and shows the reason (phase `unavailable`, "not started"); opening a project
+  tries again. The dock never sends on a closed socket
 - **Without sign-in** (TASK-252): the web dock connects without a token when `/api/config`'s `authRequired` is false (the
   server's `Authentication:Jwt:Enabled` off, a local run's default), as the screens do (TASK-113); with it on, a
   signed-out browser is sent to sign in

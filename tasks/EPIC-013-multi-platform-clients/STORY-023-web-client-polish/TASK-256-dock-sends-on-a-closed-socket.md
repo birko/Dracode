@@ -3,7 +3,7 @@ id: TASK-256
 parent: STORY-023
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -34,20 +34,20 @@ Found 2026-12-06 during TASK-023's human test, on a throwaway server with no LLM
   clear `error` message ("Dragon could not start: No provider for agent type 'dragon' …"); here the socket closed
   before the person was told.
 
-**Cause found 2026-12-07** (the live test of TASK-255, throwaway daemon). Dragon's agents could not be created ("No
-provider for agent type 'dragon': 'zai' is not configured, and neither is the default provider ''"). The server logged
-`Could not create the Dragon agents for session …` and closed the socket without sending the `error` message; the
-client reconnected, and the same thing happened again. So the server side is `DragonService.HandleWebSocketAsync`: it
-must tell the person before it closes (the compose run sent the error because its failure came later). The client's
-"WebSocket is not open" exceptions were seen again.
+**Cause (corrected 2026-12-08).** The 2026-12-07 note said the server closed the socket without the `error`. It does
+not: a new session, and a resumed one whose agents were never created, both send `error` (`errorType:
+configuration`, "Dragon could not start: …") and then close. The client was at fault twice over:
+- it reconnected in a loop, showing "reconnecting…" while the reason went unseen;
+- a reconnect's resume timer (1.5 s) settled after the socket had closed again and sent on it ("WebSocket is not
+  open").
 
 ## Acceptance criteria
 
-- [ ] The dock sends nothing while its socket is not open: a resume settling while disconnected waits for the next open
+- [x] The dock sends nothing while its socket is not open: a resume settling while disconnected waits for the next open
       (a Playwright spec with a socket that closes, and no uncaught exception)
-- [ ] When Dragon cannot start for a session (no provider), the person is told why, the way the error message already
+- [x] When Dragon cannot start for a session (no provider), the person is told why, the way the error message already
       says it, rather than only "reconnecting…"
-- [ ] Find out why this server closed the socket while the compose one sent the error (daemon vs. normal start, or the
+- [x] Find out why this server closed the socket while the compose one sent the error (daemon vs. normal start, or the
       session's resume path), and fix the server side if it is the cause
 
 ## Out of scope
@@ -56,9 +56,22 @@ must tell the person before it closes (the compose run sent the error because it
 
 ## Human test plan
 
-- [ ] On a throwaway server with no provider, open the client: the dock says Dragon cannot start and why, and the
+- [x] On a throwaway server with no provider, open the client: the dock says Dragon cannot start and why, and the
       console shows no exception
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-256` — leave empty until then._
+1. `dragon-connection.ts`:
+   - an `error` of type `configuration` calls `unavailable(reason)`, which stops the client (`disconnect`), clears any
+     resume, and sets the new phase `unavailable` with the reason as the dock's status line;
+   - following a project again connects afresh;
+   - the `_close` handler clears a pending resume;
+   - `sendSelect` and `sendReady` send only on an open socket.
+2. `dragon-dock.ts`: the phase reads "not started", with the placeholder "Dragon cannot start".
+3. The server needed no change; see the cause above.
+
+## Notes
+
+- 2026-12-08: `dragon-cannot-start.spec.ts` (2), both failing against the old client. Playwright 217/217.
+- The human test was the live run of 2026-12-07, where the bug was seen. The spec fakes the server's exact messages
+  from that run's log.

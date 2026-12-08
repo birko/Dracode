@@ -34,6 +34,7 @@ const PLACEHOLDER: Record<DockState['phase'], string> = {
   switching: 'Opening this project’s conversation…',
   ready: 'Ask Dragon about this project…',
   'not-found': 'Dragon cannot open this project',
+  unavailable: 'Dragon cannot start',
 };
 
 const HOME_PLACEHOLDER: Partial<Record<DockState['phase'], string>> = {
@@ -153,7 +154,8 @@ export class DragonDock extends KoboldComponent {
 
   render() {
     const s = this._state;
-    const conn = s.phase === 'signed-out' || s.phase === 'idle' ? '' : s.connected ? 'connected' : 'reconnecting…';
+    const conn = s.phase === 'signed-out' || s.phase === 'idle' ? ''
+      : s.phase === 'unavailable' ? 'not started' : s.connected ? 'connected' : 'reconnecting…';
     const home = !this.attr('project-id');
     const placeholder = (home ? HOME_PLACEHOLDER[s.phase] : undefined) ?? PLACEHOLDER[s.phase];
     return `

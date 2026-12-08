@@ -1474,7 +1474,9 @@ namespace DraCode.KoboldLair.Server.Services
 
                 if (messageType == "answer_decision")
                 {
-                    await AnswerDecisionAsync(webSocket, session, message.DecisionId, message.Answer);
+                    // Off the session's loop (TASK-262): an answer can take a model call (another proposal, TASK-255), and
+                    // select_project, stop_reply or a message must not wait behind it. Its reply follows when it is done.
+                    _ = AnswerDecisionInBackgroundAsync(webSocket, session, message.DecisionId, message.Answer);
                     return;
                 }
 
@@ -2257,6 +2259,27 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>A person's answer to a decision card (TASK-024); the reply says what became of it.</summary>
+        private async Task AnswerDecisionInBackgroundAsync(WebSocket webSocket, DragonSession session, string? decisionId, string? answer)
+        {
+            try
+            {
+                await AnswerDecisionAsync(webSocket, session, decisionId, answer);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Answering decision {DecisionId} failed", decisionId);
+                await SendMessageAsync(webSocket, new
+                {
+                    type = "decision_answer_result",
+                    sessionId = session.SessionId,
+                    decisionId = decisionId ?? "",
+                    result = "Failed",
+                    message = "The answer could not be applied; try again.",
+                    timestamp = DateTime.UtcNow
+                });
+            }
+        }
+
         private async Task AnswerDecisionAsync(WebSocket webSocket, DragonSession session, string? decisionId, string? answer)
         {
             DecisionDesk.Reply reply;
