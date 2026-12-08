@@ -657,6 +657,7 @@ builder.Services.AddSingleton<ProjectService>(sp =>
         sp.GetService<ITaskRepository>(), sp.GetService<SqlPlanRepository>())
     {
         Previews = sp.GetRequiredService<PreviewService>(),
+        Decisions = sp.GetService<SqlPendingDecisionRepository>(),
     };
 });
 

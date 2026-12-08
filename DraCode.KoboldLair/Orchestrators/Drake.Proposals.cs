@@ -1,4 +1,5 @@
 using Birko.AI.Orchestration.Models;
+using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Tasks;
 using DraCode.KoboldLair.Services;
@@ -200,7 +201,24 @@ namespace DraCode.KoboldLair.Orchestrators
                     next = RevisionProposal(alert, revised);
             }
 
-            if (next == null || _pendingDecisions == null)
+            // A new proposal too large to store is as none (TASK-167)
+            var decision = next == null || _pendingDecisions == null ? null : ProposalDecision(task, alert, next);
+            if (decision != null)
+            {
+                decision.TaskId = task.Id;
+                decision.ProjectId = _projectId ?? task.ProjectId ?? "";
+                try
+                {
+                    await _pendingDecisions!.CreateAsync(decision);
+                }
+                catch (DecisionTooLargeException ex)
+                {
+                    _logger?.LogError(ex, "Task {TaskId}: the new proposal is too large to store", task.Id[..Math.Min(8, task.Id.Length)]);
+                    decision = null;
+                }
+            }
+
+            if (decision == null)
             {
                 alert.Status = EscalationStatus.Resolved;
                 alert.Resolution = "A person asked for another proposal; none came, so the task resumes as it was";
@@ -210,13 +228,9 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             // Still parked: the new card replaces the answered one
-            var decision = ProposalDecision(task, alert, next);
-            decision.TaskId = task.Id;
-            decision.ProjectId = _projectId ?? task.ProjectId ?? "";
-            await _pendingDecisions.CreateAsync(decision);
             RaiseDecisionCallback(_onDecisionRequired, decision);
             _logger?.LogInformation("Task {TaskId}: another {Kind} proposed on decision {DecisionId}",
-                task.Id[..Math.Min(8, task.Id.Length)], next.Kind, decision.Id[..8]);
+                task.Id[..Math.Min(8, task.Id.Length)], next!.Kind, decision.Id[..8]);
         }
     }
 }

@@ -925,6 +925,9 @@ namespace DraCode.KoboldLair.Services
         /// <summary>Public previews (TASK-143); a deleted project's preview is removed through it. Null in hosts without them.</summary>
         public PreviewService? Previews { get; set; }
 
+        /// <summary>The decision store; a deleted project's decisions go with it (TASK-167). Set by the host.</summary>
+        public Data.Repositories.Sql.SqlPendingDecisionRepository? Decisions { get; set; }
+
         /// <summary>
         /// Permanently deletes a cancelled project: its registry row, its task and plan rows, and — when
         /// <paramref name="deleteFiles"/> — its folder under the projects path. A folder outside the projects path (an
@@ -959,6 +962,20 @@ namespace DraCode.KoboldLair.Services
             var (drakes, wyvern) = ReleaseAgents(project);
             if (drakes > 0 || wyvern)
                 notes.Add($"stopped {drakes} Drake(s){(wyvern ? " and its Wyvern" : "")}");
+            if (Decisions != null)
+            {
+                try
+                {
+                    var removed = await Decisions.DeleteForProjectAsync(project.Id);
+                    if (removed > 0)
+                        notes.Add($"removed its {removed} decision(s)");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not remove the decisions of {Project}", project.Name);
+                    notes.Add("could not remove its decisions");
+                }
+            }
 
             if (deleteFiles)
             {

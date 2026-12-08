@@ -96,5 +96,15 @@ namespace DraCode.KoboldLair.Data
 
         /// <summary>The SQL connector, or null on a non-SQL backend.</summary>
         public AbstractConnector? Connector => _factory.SqlConnector();
+
+        /// <summary>
+        /// Creates each index the storage lacks (Birko TASK-1023), on an existing table too; a backend that cannot index
+        /// (or indexes everything already) does nothing. Returns the indexes that could not be created.
+        /// </summary>
+        public async Task<IReadOnlyList<Birko.Data.Patterns.IndexManagement.IndexEnsureFailure>> EnsureIndexesAsync(
+            IEnumerable<Birko.Data.Patterns.IndexManagement.IndexDefinition> indexes, CancellationToken ct = default) =>
+            _factory is Birko.Data.Patterns.IndexManagement.IIndexingStoreFactory indexing
+                ? await indexing.EnsureIndexesAsync(typeof(T), indexes.ToList(), ct)
+                : Array.Empty<Birko.Data.Patterns.IndexManagement.IndexEnsureFailure>();
     }
 }

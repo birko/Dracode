@@ -2701,7 +2701,16 @@ namespace DraCode.KoboldLair.Orchestrators
             // Stored under this Drake's project, never the caller's: another project's Drakes would expire it
             decision.TaskId = task.Id;
             decision.ProjectId = _projectId ?? task.ProjectId ?? "";
-            await _pendingDecisions!.CreateAsync(decision);
+            try
+            {
+                await _pendingDecisions!.CreateAsync(decision);
+            }
+            catch (DecisionTooLargeException ex)
+            {
+                // As with no store: the caller keeps its automatic path (TASK-167)
+                _logger?.LogError(ex, "Task {TaskId} not parked: its decision is too large to store", task.Id[..Math.Min(8, task.Id.Length)]);
+                return false;
+            }
 
             // A review or approval is verify (TASK-210): the work is done and waits on its sign-off
             await UpdateTaskWithWalAsync(task, TaskLifecycle.ParkedStatus(decision.Source), task.AssignedAgent);

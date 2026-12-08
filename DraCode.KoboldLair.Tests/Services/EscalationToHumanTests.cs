@@ -243,6 +243,27 @@ public class EscalationToHumanTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_decision_too_large_to_store_parks_nothing_and_the_task_keeps_its_state()
+    {
+        // TASK-167: as with no store, the caller keeps its automatic path
+        var (drake, tracker) = NewDrake();
+        var task = Working(tracker);
+        using var run = new CancellationTokenSource();
+        drake.BeginRun(task.Id, run);
+        var huge = new PendingDecision
+        {
+            Source = PendingDecisionSource.AskHuman,
+            Question = new string('x', DraCode.KoboldLair.Data.Repositories.Sql.SqlPendingDecisionRepository.MaxPayloadBytes + 1)
+        };
+
+        (await drake.ParkTaskAsync(task, huge)).Should().BeFalse();
+
+        task.Status.Should().Be(TaskStatus.Working);
+        run.IsCancellationRequested.Should().BeFalse();
+        drake.EndRun(task.Id, run);
+    }
+
+    [Fact]
     public async Task Parking_a_task_cancels_its_running_Kobolds_run()
     {
         var (drake, tracker) = NewDrake();
