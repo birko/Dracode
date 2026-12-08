@@ -59,11 +59,76 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
             {
                 _logger?.LogError(ex, "Could not add missing pending_decisions columns");
             }
+            await EnsureIndexesAsync();
             _logger?.LogInformation("SQLite pending-decision repository initialized");
+        }
+
+        /// <summary>A decision's payloads (question, escalation, proposal) may hold this much in all (TASK-167).</summary>
+        public const int MaxPayloadBytes = 256 * 1024;
+
+        private const string ByDecision = "ix_pending_decisions_decision";
+        private const string ByTask = "ix_pending_decisions_task";
+        private const string ByProjectResolution = "ix_pending_decisions_project_resolution";
+        private const string OpenByTimeout = "ix_pending_decisions_open_timeout";
+
+        /// <summary>The lookups' indexes (TASK-167): by id, by task, by project and state, and open ones by timeout.</summary>
+        public static readonly IReadOnlyList<string> IndexNames = [ByDecision, ByTask, ByProjectResolution, OpenByTimeout];
+
+        private async Task EnsureIndexesAsync()
+        {
+            Birko.Data.Patterns.IndexManagement.IndexDefinition Index(string name, params string[] fields) => new()
+            {
+                Name = name,
+                Fields = fields.Select(Birko.Data.Patterns.IndexManagement.IndexField.Ascending).ToList(),
+            };
+            var timeout = Index(OpenByTimeout, nameof(PendingDecisionEntity.TimeoutAt));
+            timeout.WhereNull = [nameof(PendingDecisionEntity.ResolutionKind)];
+            try
+            {
+                foreach (var failure in await _repository.EnsureIndexesAsync(
+                [
+                    Index(ByDecision, nameof(PendingDecisionEntity.DecisionId)),
+                    Index(ByTask, nameof(PendingDecisionEntity.TaskId)),
+                    Index(ByProjectResolution, nameof(PendingDecisionEntity.ProjectId), nameof(PendingDecisionEntity.ResolutionKind)),
+                    timeout,
+                ]))
+                    _logger?.LogWarning(failure.Error, "Could not create the pending_decisions index {Index}", failure.IndexName);
+            }
+            catch (Exception ex)
+            {
+                // Lookups still work without it, only slower (rule: degrade and report)
+                _logger?.LogWarning(ex, "Could not ensure the pending_decisions indexes");
+            }
+        }
+
+        /// <summary>
+        /// Removes every decision of a project, open or resolved (TASK-167): they are kept for the project's life, since
+        /// Kobolds hear a task's past answers on every run and dependent tasks inherit them, and go with it. Returns how
+        /// many were removed.
+        /// </summary>
+        public async Task<int> DeleteForProjectAsync(string projectId)
+        {
+            var entities = await _repository.ReadAsync(
+                filter: e => e.ProjectId == projectId, orderBy: null, limit: null, offset: null);
+            var removed = 0;
+            foreach (var entity in entities)
+            {
+                await _repository.DeleteAsync(entity);
+                removed++;
+            }
+            return removed;
         }
 
         public async Task CreateAsync(PendingDecision decision)
         {
+            // A payload without limit (a long escalation, a whole proposed plan) is refused, never cut mid-JSON (TASK-167)
+            var escalationJson = decision.Escalation is null ? null : JsonSerializer.Serialize(decision.Escalation, JsonOptions);
+            var size = System.Text.Encoding.UTF8.GetByteCount(decision.Question ?? "")
+                       + System.Text.Encoding.UTF8.GetByteCount(escalationJson ?? "")
+                       + System.Text.Encoding.UTF8.GetByteCount(decision.ProposalJson ?? "");
+            if (size > MaxPayloadBytes)
+                throw new DecisionTooLargeException(decision.Id, size);
+
             var now = DateTime.UtcNow;
             decision.CreatedAt = AsUtc(decision.CreatedAt);
             await _repository.CreateAsync(new PendingDecisionEntity
@@ -74,7 +139,7 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
                 Disposition = (int)decision.Disposition,
                 Source = (int)decision.Source,
                 QuestionJson = decision.Question,
-                EscalationJson = decision.Escalation is null ? null : JsonSerializer.Serialize(decision.Escalation, JsonOptions),
+                EscalationJson = escalationJson,
                 DecisionCreatedAt = decision.CreatedAt,
                 TimeoutSeconds = decision.Timeout is { } t ? (long)t.TotalSeconds : null,
                 TimeoutAt = decision.TimeoutAt,
@@ -342,5 +407,13 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
                 RevisedAt = e.RevisedAt is { } rs ? DateTime.SpecifyKind(rs, DateTimeKind.Utc) : null
             };
         }
+    }
+
+    /// <summary>A decision whose payloads are over <see cref="SqlPendingDecisionRepository.MaxPayloadBytes"/> (TASK-167).</summary>
+    public sealed class DecisionTooLargeException(string decisionId, int bytes)
+        : InvalidOperationException($"Decision {decisionId} holds {bytes / 1024} KB of question, escalation and proposal; " +
+                                    $"the most a decision may hold is {SqlPendingDecisionRepository.MaxPayloadBytes / 1024} KB.")
+    {
+        public int Bytes { get; } = bytes;
     }
 }

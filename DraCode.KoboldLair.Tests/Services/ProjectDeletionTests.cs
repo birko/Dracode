@@ -122,6 +122,33 @@ public class ProjectDeletionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Deleting_a_project_removes_its_decisions_and_no_one_elses()
+    {
+        // TASK-167: decisions are kept for the project's life and go with it
+        var decisions = new SqlPendingDecisionRepository(Path.Combine(_dir, "koboldlair.db"));
+        await decisions.InitializeAsync();
+        _service.Decisions = decisions;
+        var (project, _) = await ProjectWithGitObjectAsync("decided");
+        var (other, _) = await ProjectWithGitObjectAsync("still-here");
+        PendingDecision Ask(string projectId) => new()
+        {
+            ProjectId = projectId, TaskId = "t-1", Source = PendingDecisionSource.AskHuman,
+            Question = new AskHumanQuestion("Which database?", ["SQLite"], false, "ctx").ToJson()
+        };
+        await decisions.CreateAsync(Ask(project.Id));
+        await decisions.CreateAsync(Ask(project.Id));
+        var kept = Ask(other.Id);
+        await decisions.CreateAsync(kept);
+
+        var result = await CancelAndDeleteAsync(project.Id, deleteFiles: false);
+
+        result.Outcome.Should().Be(ProjectDeletionOutcome.Deleted);
+        result.Message.Should().Contain("removed its 2 decision(s)");
+        (await decisions.GetUnresolvedForProjectAsync(project.Id)).Should().BeEmpty();
+        (await decisions.GetByIdAsync(kept.Id)).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Deleting_a_project_unpublishes_its_preview()
     {
         var previews = Path.Combine(_dir, "previews");

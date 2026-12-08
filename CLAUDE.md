@@ -201,6 +201,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     carry `state` and `blocked`; the task file's status cell reads "🟡 in progress · working"
     (the stored word last, which the reader takes); the Board's columns are To do, In progress, Verify, Done and
     Failed · Cancelled
+  - **The decision table** (TASK-167): `pending_decisions` has indexes on its four lookups; a decision over 256 KB
+    (question, escalation, proposal) is refused (`DecisionTooLargeException`), and the caller falls back as with no store.
+    Resolved decisions are kept for the project's life (Kobolds hear past answers, dependent tasks inherit them) and go
+    when the project is deleted.
   - **Parked tasks** (TASK-019, FEATURE-027): `Drake.ParkTaskAsync` moves a task to `AwaitingHumanDecision` (`Verify` for an `Approval`) on a
     `PendingDecision` stored in the `pending_decisions` table (a host built without the store refuses parking and the
     caller keeps the automatic path). The stored decision is the source of truth: Drake reconciles its tasks to it on
