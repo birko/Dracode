@@ -255,6 +255,12 @@ namespace DraCode.KoboldLair.Models.Agents
 
         internal bool TryTakeResolutionNote(out string note) => _resolutionNotes.TryDequeue(out note!);
 
+        /// <summary>
+        /// The server's <c>KoboldLair:Reflection</c> settings for this run's <c>reflect</c> tool (TASK-259); Drake sets it.
+        /// Null runs on the defaults.
+        /// </summary>
+        public Configuration.ReflectionConfiguration? ReflectionConfig { get; set; }
+
         /// <summary>A question parked the task: stop the run when the next model call would start.</summary>
         internal bool StopAfterToolTurn { get; set; }
 
@@ -977,7 +983,7 @@ You are working on a task that is part of a larger project. Below is the project
                 Agent.AddTool(new ReflectionTool(
                     ImplementationPlan, planService, _logger,
                     ProjectId, TaskId?.ToString(), Id, AgentType,
-                    OnEscalation, null,
+                    OnEscalation, ReflectionConfig,
                     _runEventSource, RunId));
 
                 AddAskHumanTool(planService);
@@ -1213,7 +1219,7 @@ You are working on a task that is part of a larger project. Below is the project
             Agent.AddTool(new ReflectionTool(
                 ImplementationPlan, planService, _logger,
                 ProjectId, TaskId?.ToString(), Id, AgentType,
-                OnEscalation, null,
+                OnEscalation, ReflectionConfig,
                 _runEventSource, RunId));
 
             AddAskHumanTool(planService);

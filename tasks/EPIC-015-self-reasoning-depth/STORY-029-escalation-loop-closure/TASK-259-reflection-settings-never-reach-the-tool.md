@@ -3,7 +3,7 @@ id: TASK-259
 parent: STORY-029
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -31,10 +31,10 @@ read by `ReasoningMonitorService` and are not affected.
 
 ## Acceptance criteria
 
-- [ ] The configured `ReflectionConfiguration` reaches every Kobold's `ReflectionTool`, from the server's configuration
+- [x] The configured `ReflectionConfiguration` reaches every Kobold's `ReflectionTool`, from the server's configuration
       through `KoboldFactory` or Drake
-- [ ] A test: a threshold set in configuration changes when `reflect` escalates, and `Enabled: false` raises no escalation
-- [ ] CLAUDE.md's Reflection Configuration section matches what is read
+- [x] A test: a threshold set in configuration changes when `reflect` escalates, and `Enabled: false` raises no escalation
+- [x] CLAUDE.md's Reflection Configuration section matches what is read
 
 ## Out of scope
 
@@ -42,8 +42,17 @@ read by `ReasoningMonitorService` and are not affected.
 
 ## Human test plan
 
-- [ ] None: automated tests cover it
+- [x] None: automated tests cover it
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-259` — leave empty until then._
+1. `Kobold.ReflectionConfig`: both plan paths pass it to `ReflectionTool`, where they passed `null`.
+2. `Drake.ReflectionConfig` is set by `DrakeFactory` from `KoboldLair:Reflection`. Drake hands it to every Kobold it
+   summons.
+
+## Notes
+
+- 2026-12-08: `ReflectionSettingsTests` (9); full suite 1257/1257 (Release). They cover the tool with a configured threshold and with `Enabled: false`,
+  a real Kobold run on each plan path whose `reflect` call escalates only under the configured threshold, and a
+  summoned Kobold getting Drake's settings.
+- 3 mutations, all killed: each plan path passing `null`, and Drake not handing the settings on.
