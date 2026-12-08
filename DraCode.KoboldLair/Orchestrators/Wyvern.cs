@@ -1302,8 +1302,8 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     foreach (var r in reflections.TakeLast(5))
                     {
                         prompt.AppendLine($"- progress={r.ProgressPercent}%, confidence={r.ConfidencePercent}%, decision={r.Decision}");
-                        if (!string.IsNullOrEmpty(r.Blockers))
-                            prompt.AppendLine($"  Blockers: {r.Blockers}");
+                        if (ReflectionBlockers.Meaningful(r.Blockers) is { } wyvernBlocker)
+                            prompt.AppendLine($"  Blockers: {wyvernBlocker}");
                     }
                     prompt.AppendLine();
                 }

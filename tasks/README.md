@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-08 07:46. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-08 08:25. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 43                  |
+| todo         | —                  | —                  | 42                  |
 | in-progress  | 5                  | 3                  | 0                   |
 | verify       | —                  | —                  | 2                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 4                  | 27                 | 208                 |
+| done         | 4                  | 27                 | 209                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 25× P2 · 10× P3.
+`todo` by priority: 8× P1 · 24× P2 · 10× P3.
 
 ## In progress now
 
@@ -27,7 +27,7 @@ _None_
 
 ## Tree
 
-> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 3 of 3 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 3 of 5 children started → `/tasks pick` of one of its open tasks.
+> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 3 of 3 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 4 of 5 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -152,17 +152,17 @@ _None_
   - STORY-057 An agent's reach ends where its sandbox says — planned (0/2 done)
     - [ ] [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) A boundary for `run_command`
     - [ ] [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) Sandbox mode enforced, or removed
-- **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (5/11 tasks done)
+- **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (6/11 tasks done)
   - STORY-028 End-to-end task acceptance verification — in-progress (3/4 done)
     - [x] [TASK-025](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-025-task-acceptance-check.md) Post-plan task-acceptance check against acceptance criteria · FEATURE-031
     - [x] [TASK-263](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-263-verification-fix-loop-is-unbounded.md) A failing project verification files fix tasks without end
     - [ ] [TASK-165](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-165-llm-judge-prose-acceptance-criteria.md) LLM judge for prose acceptance criteria, ahead of the human check ⚠ blocked: FEATURE-031 D6 deferred: until the acceptance check (TASK-025) has run and shown how many tasks wait on a person · FEATURE-031
     - [x] [TASK-173](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-173-acceptance-check-follow-ups.md) Acceptance check follow-ups: recovered reopens, the merge hold, a flaky test · FEATURE-031
-  - STORY-029 Escalation loop closure — feed resolution back to the Kobold — planned (2/5 done)
+  - STORY-029 Escalation loop closure — feed resolution back to the Kobold — planned (3/5 done)
     - [x] [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) Feed escalation resolution back into Kobold context · FEATURE-032
     - [ ] [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) A task refinement changes the task it was asked for 🔍 verify · FEATURE-032
     - [x] [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) A WrongAgentType escalation hands the task to a different agent type · FEATURE-032
-    - [ ] [TASK-261](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-261-none-is-no-blocker.md) A blocker written as "None" is no blocker
+    - [x] [TASK-261](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-261-none-is-no-blocker.md) A blocker written as "None" is no blocker
     - [ ] [TASK-259](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-259-reflection-settings-never-reach-the-tool.md) The `reflect` tool follows `KoboldLair:Reflection`
   - STORY-030 Budget- and cost-aware reflection — planned (0/1 done)
     - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor · FEATURE-033

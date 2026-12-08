@@ -145,17 +145,12 @@ namespace DraCode.KoboldLair.Server.Services
 
             if (recentReflections.Count < stallCount) return;
 
-            // Check if all recent reflections have the same blocker
-            var blockers = recentReflections
-                .Where(r => !string.IsNullOrEmpty(r.Blockers))
-                .Select(r => r.Blockers!)
-                .ToList();
-
-            if (blockers.Count >= stallCount && blockers.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+            // The same real blocker in each recent reflection; "None" is no blocker (TASK-261)
+            if (DraCode.KoboldLair.Services.ReflectionBlockers.Repeated(recentReflections, stallCount) is { } blocker)
             {
                 CreateMonitorEscalation(kobold, plan,
                     EscalationType.WrongApproach,
-                    $"Same blocker reported {stallCount} consecutive times: {blockers.First()}");
+                    $"Same blocker reported {stallCount} consecutive times: {blocker}");
             }
         }
 

@@ -1,6 +1,7 @@
 using Birko.AI.Orchestration.Models;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Tasks;
+using DraCode.KoboldLair.Services;
 using Microsoft.Extensions.Logging;
 
 namespace DraCode.KoboldLair.Orchestrators
@@ -75,7 +76,7 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             Kind = ChangeProposal.PlanRevision,
             Description = EscalationResolutionNote.DescribeSteps(revised, "The remaining steps would be:").TrimEnd(),
-            Reason = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers ?? alert.Summary,
+            Reason = ReflectionBlockers.Latest(alert.ReflectionHistory) ?? alert.Summary,
             RevisedPlan = revised
         };
 
