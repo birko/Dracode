@@ -34,6 +34,13 @@ Found 2026-12-06 during TASK-023's human test, on a throwaway server with no LLM
   clear `error` message ("Dragon could not start: No provider for agent type 'dragon' …"); here the socket closed
   before the person was told.
 
+**Cause found 2026-12-07** (the live test of TASK-255, throwaway daemon). Dragon's agents could not be created ("No
+provider for agent type 'dragon': 'zai' is not configured, and neither is the default provider ''"). The server logged
+`Could not create the Dragon agents for session …` and closed the socket without sending the `error` message; the
+client reconnected, and the same thing happened again. So the server side is `DragonService.HandleWebSocketAsync`: it
+must tell the person before it closes (the compose run sent the error because its failure came later). The client's
+"WebSocket is not open" exceptions were seen again.
+
 ## Acceptance criteria
 
 - [ ] The dock sends nothing while its socket is not open: a resume settling while disconnected waits for the next open

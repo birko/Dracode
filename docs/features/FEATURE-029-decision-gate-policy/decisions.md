@@ -24,3 +24,4 @@ Only `approved` and `changed` generate tasks.
 - 2026-05-31 — feature created from STORY-026; decisions seeded from the story's policy-knob bullets and its single task file (TASK-023 policy model + enforcement).
 - 2026-12-06 — grilled with the user at TASK-023's start: D1 and D2 changed (storage and layering; the knobs' exact meaning; revision/refinement approval split into TASK-255), D3–D5 approved.
 - 2026-12-07 — D2: TASK-255 built (plan-revision and task-refinement approval cards: Apply, Reject, Ask for another proposal; a timeout applies); live test pending a model.
+- 2026-12-07 — live run: TASK-255's cards shown and applied; a race in "Ask for another proposal" found and fixed as TASK-260.

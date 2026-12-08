@@ -21,6 +21,14 @@ namespace DraCode.KoboldLair.Orchestrators
     /// </summary>
     public partial class Drake
     {
+        /// <summary>
+        /// Tasks whose answered proposal card is being replaced by another proposal (TASK-260): their old decision is
+        /// resolved while the planner or Wyvern writes the new one, and a reload meanwhile must not unpark them.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _reproposing = new();
+
+        internal bool IsReproposing(string taskId) => _reproposing.ContainsKey(taskId);
+
         /// <summary>Which changes wait for a person, per project (TASK-255); the factory sets it. Unset, none do.</summary>
         public IProposalApprovalPolicy? ProposalPolicy { get; set; }
 
@@ -122,10 +130,21 @@ namespace DraCode.KoboldLair.Orchestrators
                     break;
 
                 default:
-                    await ProposeAgainAsync(task, alert, proposal, words);
+                    _reproposing[task.Id] = 0;
+                    try
+                    {
+                        await ProposeAgainAsync(task, alert, proposal, words);
+                    }
+                    finally
+                    {
+                        _reproposing.TryRemove(task.Id, out _);
+                    }
                     break;
             }
         }
+
+        private static bool SameSteps(ImplementationPlan a, ImplementationPlan b) =>
+            a.Steps.Select(s => (s.Title, s.Status)).SequenceEqual(b.Steps.Select(s => (s.Title, s.Status)));
 
         /// <summary>Applies a proposal the person approved, or whose card timed out.</summary>
         private async Task ApplyProposalAsync(TaskRecord task, EscalationAlert alert, ChangeProposal proposal)
@@ -173,7 +192,10 @@ namespace DraCode.KoboldLair.Orchestrators
             else if (previous.Kind == ChangeProposal.PlanRevision && _plannerAgent != null && _planService != null
                      && !string.IsNullOrEmpty(_projectId) && await _planService.LoadPlanAsync(_projectId, task.Id) is { } plan)
             {
-                if (await _plannerAgent.RevisePlanAsync(CopyOfPlan(plan), alert.ReflectionHistory, alert) is { } revised)
+                // The planner hands the plan back unchanged when it cannot revise it: that is no new proposal
+                var revised = await _plannerAgent.RevisePlanAsync(CopyOfPlan(plan), alert.ReflectionHistory, alert);
+                if (revised != null && !SameSteps(revised, plan)
+                    && !(previous.RevisedPlan is { } shown && SameSteps(revised, shown)))
                     next = RevisionProposal(alert, revised);
             }
 

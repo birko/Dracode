@@ -3,7 +3,7 @@ id: TASK-258
 parent: STORY-029
 feature: FEATURE-032
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -64,8 +64,8 @@ revision only.
 
 ## Human test plan
 
-- [ ] Make a task escalate WrongAgentType on a throwaway server with a model, and see the task rerun with another agent
-      type whose first prompt names the earlier attempt. **Not run:** it needs a configured LLM provider.
+- [x] Make a task escalate WrongAgentType on a throwaway server with a model, and see the task rerun with another agent
+      type whose first prompt names the earlier attempt. Done live (2026-12-07): see "Live test" below.
 
 ## Implementation plan
 
@@ -91,4 +91,16 @@ revision only.
 - 19 mutations, all killed, among them putting the old bug back (the reset passing `null`), which fails 9 tests.
 - A person's answer on a wrong-type card given while no Drake holds the task (`DrakeFactory`'s store fallback) is
   recorded but does not reassign. The next wrong-type escalation reads the tried types as before.
-- Status `verify`: the human test needs a model.
+- Status `done` after the live test.
+## Live test (2026-12-07)
+
+Run on a throwaway server (Testing environment, scratch database) with `pi-zai` (Z.AI's glm-5.3), its row copied
+read-only from the real database with the user's approval. The projects had steered specifications, telling the agent
+which escalation to raise at its first reflection.
+
+- `steer-agent`'s `html` Kobold escalated wrong_agent_type, suggesting `html`. That was the type it ran as, so Wyvern
+  chose `javascript` ("Reassigned from html to javascript (chosen by Wyvern: …)").
+- The new plan carried the briefing ("This task was handed to you, a javascript agent …, after a html agent escalated
+  … It finished: Step 1. Files it wrote: index.html …").
+- The `javascript` agent's reflection said the escalation "was already raised and resolved earlier; continuing the task
+  normally", and the task finished.

@@ -21,11 +21,11 @@ generated: 2026-05-31
 
 ## Build progress
 
-0 / 3 tasks done (all three built, waiting on their live tests).
+2 / 3 tasks done (TASK-026 and TASK-258 confirmed in a live run; TASK-257 partly).
 
-- TASK-026 — Feed escalation resolution back into Kobold context — verify (needs a run with a model)
-- TASK-257 — A task refinement changes the task it was asked for — verify (needs a run with a model)
-- TASK-258 — A WrongAgentType escalation hands the task to a different agent type — verify (needs a run with a model)
+- TASK-026 — Feed escalation resolution back into Kobold context — done
+- TASK-257 — A task refinement changes the task it was asked for — verify (its split has not run live yet)
+- TASK-258 — A WrongAgentType escalation hands the task to a different agent type — done
 
 ## What can be tested now
 When a plan is revised because a worker said its approach was wrong, the worker is told what was kept, what the steps
@@ -41,4 +41,4 @@ two hand-overs a person decides. Seeing these also needs a run with a model.
 Pending — backlog item; prototype decision deferred to /feature decide.
 
 ## Next step
-Run the live tests of TASK-026, TASK-257 and TASK-258 with a model; then the feature's review gate.
+See TASK-257's split happen in a live run; then the feature's review gate.
