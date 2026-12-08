@@ -40,6 +40,27 @@ public class VerificationCheckRunnerTests : IDisposable
     private static bool PosixShell => !VerificationShell.Describe().StartsWith("powershell", StringComparison.OrdinalIgnoreCase);
 
     [Fact]
+    public async Task A_step_runs_in_the_projects_sandbox_without_the_servers_secrets()
+    {
+        // TASK-245: a step is an LLM's command like a Kobold's; it used to inherit the server's whole environment
+        Environment.SetEnvironmentVariable("KL_TASK245_STEP_SECRET", "do-not-leak");
+        try
+        {
+            var project = NewProject();
+            var command = PosixShell ? "env" : "Get-ChildItem env: | Out-String -Width 400";
+
+            var check = await VerificationCheckRunner.RunAsync(project, Step(command), 60, CancellationToken.None);
+
+            check.Passed.Should().BeTrue(check.Output);
+            check.Output.Should().NotContain("do-not-leak").And.Contain(Path.Combine(project.Paths.Output, ".sandbox"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("KL_TASK245_STEP_SECRET", null);
+        }
+    }
+
+    [Fact]
     public async Task A_check_runs_in_the_projects_workspace()
     {
         var project = NewProject();

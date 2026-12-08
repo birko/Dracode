@@ -35,6 +35,11 @@ trustworthy" (EPIC-014, EPIC-015): the decision-gate policy, escalation feedback
 check, the LLM judge, the `pending_decisions` index, and the `run_command` and sandbox-mode boundaries. Those are the
 dependencies above.
 
+**From TASK-245 (2026-12-08).** Commands are bounded by bubblewrap only where user namespaces are allowed. Docker's
+default seccomp refuses them, so compose ships with `security_opt` commented: commands get only a clean environment, and
+the server warns at startup. Decide here for godzilla whether to let bubblewrap run: a custom seccomp profile allowing
+only what bwrap needs, or `seccomp=unconfined` / `apparmor=unconfined`, weighed against the container's own isolation.
+
 ## Acceptance criteria
 
 - [ ] A `koboldlair` stack in the godzilla repository, with its `stacks.tsv` row (repo `birko/Dracode`, workflow `Image`)

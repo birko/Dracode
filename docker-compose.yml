@@ -25,6 +25,12 @@ services:
       - "57087:8080"
     volumes:
       - koboldlair-data:/data
+    # Commands are bounded by bubblewrap (TASK-245), which needs user namespaces. Docker's default seccomp profile refuses
+    # them, so the server falls back to a clean environment only and warns at startup. Uncommenting this lets bubblewrap
+    # run, at the cost of a looser seccomp profile for the container itself.
+    # security_opt:
+    #   - seccomp=unconfined
+    #   - apparmor=unconfined
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # Sign-in on: the JWT secret signs every token; the web client signs in with GitHub

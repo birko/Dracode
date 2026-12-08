@@ -7,7 +7,8 @@ import type { Page, Route } from '@playwright/test';
 
 type Served = { patches: Array<{ enabled?: boolean; commit?: boolean }> };
 
-async function serve(page: Page, lifecycleEnabled: boolean, patchStatus = 200, lifecycleCommits = true): Promise<Served> {
+async function serve(page: Page, lifecycleEnabled: boolean, patchStatus = 200, lifecycleCommits = true,
+  commands: { sandboxMode: string; commandSandbox: string } = { sandboxMode: 'workspace', commandSandbox: 'bubblewrap' }): Promise<Served> {
   const served: Served = { patches: [] };
   let enabled = lifecycleEnabled;
   let commits = lifecycleCommits;
@@ -25,7 +26,7 @@ async function serve(page: Page, lifecycleEnabled: boolean, patchStatus = 200, l
       return route.fulfill({ json: { projectId: 'p-1', lifecycleEnabled: enabled, lifecycleCommits: commits } });
     }
     return route.fulfill({ json: { id: 'p-1', name: 'Shop', ownerId: 'u-1', status: 'InProgress', executionState: 'Running',
-      lifecycleEnabled: enabled, lifecycleCommits: commits, createdAt: '2026-11-20T10:00:00Z' } });
+      lifecycleEnabled: enabled, lifecycleCommits: commits, createdAt: '2026-11-20T10:00:00Z', ...commands } });
   });
   return served;
 }
@@ -84,4 +85,22 @@ test('a phone does not offer the Settings tab', async ({ page }) => {
 
   await expect(page.locator('#route-outlet .desktop-only')).toContainText('Settings is on a computer');
   await expect(tab(page)).toHaveCount(0);
+});
+
+// TASK-245/246: the tab says how the project's commands are bounded on this server, and what its sandbox mode allows
+test('the Settings tab says how commands are bounded here and what the sandbox mode allows', async ({ page }) => {
+  await serve(page, false, 200, true, { sandboxMode: 'relaxed', commandSandbox: 'bubblewrap' });
+  await page.goto('/#/projects/p-1/settings');
+
+  await expect(tab(page).locator('.sandbox-mode')).toHaveText('relaxed');
+  await expect(tab(page).locator('.commands')).toContainText('the granted external paths');
+  await expect(tab(page).locator('.command-sandbox')).toContainText("see only this project's folder and its granted paths");
+});
+
+test('where commands are not sandboxed, the tab warns', async ({ page }) => {
+  await serve(page, false, 200, true, { sandboxMode: 'strict', commandSandbox: 'environment' });
+  await page.goto('/#/projects/p-1/settings');
+
+  await expect(tab(page).locator('p.warning.command-sandbox')).toContainText('Commands are not sandboxed on this server');
+  await expect(tab(page).locator('.commands')).toContainText('no network for commands');
 });

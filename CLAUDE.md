@@ -926,11 +926,26 @@ Unified format combining project metadata and agent configuration:
 - `maxParallel` - Maximum concurrent instances of this agent type
 - `timeout` - Timeout in seconds (0 = no timeout)
 
-**Security Modes** (stored and settable, but **not enforced yet**: nothing reads the mode, so every project behaves as
-`relaxed`; TASK-246 enforces or removes it):
-- `workspace` - Only project workspace accessible (default)
-- `relaxed` - Workspace + allowed external paths
-- `strict` - Minimal access, explicit allowlist only
+**Security Modes** (`SandboxModes`, enforced since TASK-246 for the file tools and commands alike):
+- `workspace` (the default): the project's own folders only, network on.
+- `relaxed`: the same plus the granted external paths (`Drake.GrantedPathsFor`), network on.
+- `strict`: the project's own folders only, and no network for commands.
+
+Granting a path to a project in `workspace` mode moves it to `relaxed` (the reply says so). At startup, a project already
+holding grants in `workspace` mode moves to `relaxed` once (`ProjectService.RelaxProjectsWithGrantedPathsAsync`).
+
+**Commands** (TASK-245): a Kobold's `run_command` (`Kobold.Agent.CommandSandbox`, set by Drake) and a verification step
+(`VerificationCheckRunner`) run in `ProjectCommandSandbox`, on Birko's `ICommandSandbox` (Birko TASK-1076):
+- **Every OS.** A clean environment (`CommandEnvironment`): PATH, locale and what a Windows process needs, none of the
+  server's variables or secrets. HOME, TEMP and every package cache (npm, NuGet, pip, dotnet) are in the project's
+  `<Paths.Output>/.sandbox`, never shared between projects.
+- **Linux, where bubblewrap runs** (`BubblewrapSandbox.IsAvailable`): only the project folder, an imported project's
+  source and (in `relaxed`) the granted paths are writable, the system folders read-only, nothing else visible; no
+  network in `strict`.
+- **Elsewhere** (Windows, or a container refusing user namespaces): the clean environment only, with a startup warning.
+  `KoboldLair:Security:RequireCommandSandbox` refuses the commands instead.
+- **Where it shows.** The project view carries `sandboxMode` and `commandSandbox` (`bubblewrap` or `environment`), shown
+  on the Settings tab.
 
 **Execution States:**
 - `Running` - Normal execution, Drake processes tasks automatically (default)
@@ -1340,7 +1355,7 @@ Per-project access control for directories outside workspace:
   never a filesystem root; a refusal is reported by the tool
 - Birko's `PathHelper.IsPathSafe` checks every file operation against the workspace and the allowed paths (full paths,
   following symlinks since Birko TASK-1038/1039)
-- `run_command` is not path-checked: a shell command can reach anything the server process can (TASK-245)
+- `run_command` runs in the project's command sandbox (TASK-245, see Security Modes): a clean environment everywhere, and only the project's folders where bubblewrap runs
 
 ## Important Patterns
 

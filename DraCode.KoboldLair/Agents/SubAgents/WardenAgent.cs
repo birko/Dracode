@@ -23,6 +23,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         private readonly Func<string, string, Task>? _addExternalPath;
         private readonly Func<string, string, Task<bool>>? _removeExternalPath;
         private readonly Func<string, IReadOnlyList<string>>? _getExternalPaths;
+        private readonly Func<string, string>? _getSandboxMode;
         private readonly Func<string, (bool Success, string? ErrorMessage, string? Status)>? _getProjectStatus;
         private readonly Func<string, bool>? _retryAnalysis;
         private readonly Func<List<(string Id, string Name, string Status, string? ErrorMessage)>>? _getFailedProjects;
@@ -93,7 +94,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             LifecycleLayerTool? lifecycleLayerTool = null,
             CancelTaskTool? cancelTaskTool = null,
             PreviewTool? previewTool = null,
-            DecisionGateTool? decisionGateTool = null)
+            DecisionGateTool? decisionGateTool = null,
+            Func<string, string>? getSandboxMode = null)
             : base(provider, options)
         {
             _getProjectConfig = getProjectConfig;
@@ -102,6 +104,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             _setAgentLimit = setAgentLimit;
             _addExternalPath = addExternalPath;
             _removeExternalPath = removeExternalPath;
+            _getSandboxMode = getSandboxMode;
             _getExternalPaths = getExternalPaths;
             _getProjectStatus = getProjectStatus;
             _retryAnalysis = retryAnalysis;
@@ -140,7 +143,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             var tools = new List<Tool>
             {
                 new AgentConfigurationTool(_getProjectConfig, _getAllProjects, _setAgentEnabled, _setAgentLimit),
-                new ExternalPathTool(_getExternalPaths, _addExternalPath, _removeExternalPath, _getAllProjects),
+                new ExternalPathTool(_getExternalPaths, _addExternalPath, _removeExternalPath, _getAllProjects, _getSandboxMode),
                 new RetryAnalysisTool(_getProjectStatus, _retryAnalysis, _getFailedProjects),
                 new AgentStatusTool(_getRunningAgents, _getRunningAgentsForProject, _getGlobalKoboldStats),
                 new PauseProjectTool(_setExecutionState),

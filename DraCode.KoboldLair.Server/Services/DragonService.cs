@@ -708,6 +708,7 @@ namespace DraCode.KoboldLair.Server.Services
                     return removed;
                 },
                 getExternalPaths: (id) => _projectRepository.GetAllowedExternalPaths(id),
+                getSandboxMode: (id) => _projectRepository.GetSandboxMode(id),
                 getProjectStatus: GetProjectStatusForRetry,
                 retryAnalysis: (projectIdOrName) =>
                 {

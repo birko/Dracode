@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-08 11:44. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-08 15:50. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 40                  |
+| todo         | —                  | —                  | 38                  |
 | in-progress  | 5                  | 3                  | 0                   |
-| verify       | —                  | —                  | 2                   |
+| verify       | —                  | —                  | 3                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 4                  | 27                 | 211                 |
+| done         | 4                  | 27                 | 212                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 24× P2 · 8× P3.
+`todo` by priority: 8× P1 · 22× P2 · 8× P3.
 
 ## In progress now
 
@@ -23,11 +23,12 @@ _None_
 ## Awaiting verification
 
 - [TASK-260](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-260-another-proposal-keeps-the-task-parked.md) — "Ask for another proposal" keeps the task parked until the new card is raised (P2, agent)
+- [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) — A boundary for `run_command` (P2, agent)
 - [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) — A task refinement changes the task it was asked for (P2, agent)
 
 ## Tree
 
-> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 3 of 3 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 4 of 5 children started → `/tasks pick` of one of its open tasks.
+> Parents out of step (4): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 3 of 3 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 4 of 5 children started → `/tasks pick` of one of its open tasks; STORY-057 planned, 2 of 2 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -41,7 +42,7 @@ _None_
     - [ ] [TASK-006](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-006-team-collaboration.md) Team collaboration (RBAC + shared workspaces) · FEATURE-003
     - [ ] [TASK-007](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-007-audit-logging.md) Audit logging · FEATURE-003
     - [x] [TASK-008](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-008-ci-cd-integration.md) CI/CD integration (GitHub Actions + Docker) · FEATURE-003
-    - [ ] [TASK-253](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-253-run-koboldlair-on-godzilla.md) Run KoboldLair on godzilla ⏳ waits on TASK-027, TASK-028, TASK-165, TASK-167, TASK-245, TASK-246 · FEATURE-003
+    - [ ] [TASK-253](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-253-run-koboldlair-on-godzilla.md) Run KoboldLair on godzilla ⏳ waits on TASK-027, TASK-028, TASK-165, TASK-167, TASK-245 · FEATURE-003
 - **EPIC-005 Observability — Metrics + Health Dashboard** — planned (0/2 tasks done)
   - STORY-002 Monitoring infrastructure — planned (0/2 done)
     - [ ] [TASK-009](EPIC-005-observability/STORY-002-monitoring-infra/TASK-009-prometheus-metrics.md) Prometheus /metrics endpoint · FEATURE-004
@@ -131,7 +132,7 @@ _None_
     - [x] [TASK-188](EPIC-013-multi-platform-clients/STORY-049-settings/TASK-188-theme-setting-follows-browser.md) The theme setting is applied, and "Auto" follows the browser's light/dark preference · FEATURE-026
   - STORY-050 Web UI: phone check-and-respond layout — done (1/1 done)
     - [x] [TASK-164](EPIC-013-multi-platform-clients/STORY-050-phone-layout/TASK-164-phone-check-and-respond.md) Phone check-and-respond layout · FEATURE-026
-- **EPIC-014 Human-in-the-loop decision gates** — in-progress (11/15 tasks done)
+- **EPIC-014 Human-in-the-loop decision gates** — in-progress (12/15 tasks done)
   - STORY-024 Blocking "AwaitingHumanDecision" escalation tier — in-progress (2/3 done)
     - [x] [TASK-019](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-019-awaiting-human-decision-state.md) AwaitingHumanDecision state + HumanDecisionRequired disposition · FEATURE-027
     - [x] [TASK-020](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-020-drake-parks-routes-to-human.md) Drake parks task & routes decision to human instead of auto-resolving · FEATURE-027
@@ -149,9 +150,9 @@ _None_
     - [ ] [TASK-260](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-260-another-proposal-keeps-the-task-parked.md) "Ask for another proposal" keeps the task parked until the new card is raised 🔍 verify · FEATURE-029
   - STORY-027 Answerable decisions surfaced in Dragon — done (1/1 done)
     - [x] [TASK-024](EPIC-014-human-in-the-loop-gates/STORY-027-answerable-notifications/TASK-024-answerable-notifications-dragon.md) Answerable notifications + Dragon actionable prompt round-trip · FEATURE-030
-  - STORY-057 An agent's reach ends where its sandbox says — planned (0/2 done)
-    - [ ] [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) A boundary for `run_command`
-    - [ ] [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) Sandbox mode enforced, or removed
+  - STORY-057 An agent's reach ends where its sandbox says — planned (1/2 done)
+    - [ ] [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) A boundary for `run_command` 🔍 verify
+    - [x] [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) Sandbox mode enforced, or removed
 - **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (6/11 tasks done)
   - STORY-028 End-to-end task acceptance verification — in-progress (3/4 done)
     - [x] [TASK-025](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-025-task-acceptance-check.md) Post-plan task-acceptance check against acceptance criteria · FEATURE-031

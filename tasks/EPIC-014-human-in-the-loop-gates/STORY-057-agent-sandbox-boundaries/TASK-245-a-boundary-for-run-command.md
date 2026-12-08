@@ -3,7 +3,7 @@ id: TASK-245
 parent: STORY-057
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [FIELD-052]
-pr: null
+pr: 172
 github-issue: null
 jira-key: null
 ---
@@ -38,13 +38,41 @@ Kobolds need the shell to build and test (`npm test`, `dotnet build`, `pytest`),
 
 Where it lives: probably in Birko (`RunCommandTool`, an executor the host supplies) with DraCode choosing per project.
 
+**Grilled 2026-12-08.**
+
+**What a command can reach today, worst first:**
+1. The server's environment: the JWT secret, the master key, provider keys; `env` prints them.
+2. The server's HOME: the data-protection keys, and package caches shared by every project.
+3. Every project and `koboldlair.db` under `/data`.
+4. The network.
+
+**Decided, in layers:**
+- **Everywhere, every OS.** Every command gets a clean environment: an allowlist, no server secrets. Its HOME, TEMP
+  and package caches (npm, NuGet, pip, dotnet) are per project, in the project's KoboldLair folder (`.sandbox/`), never
+  in an imported repository. Caches are not shared: one project cannot plant a package another uses.
+- **On Linux where bubblewrap runs.** The command sees only its project's folder (and an imported project's source
+  folder) read-write, plus system folders read-only. The rest of `/data` is invisible: other projects, the database,
+  the server's HOME.
+- **The modes (TASK-246) decide the rest.** `relaxed` adds the granted paths; `strict` has no network; `workspace`
+  and `relaxed` have network (builds download packages).
+- **Where bubblewrap is not available** (Windows, or a container refusing user namespaces): the command runs with the
+  clean environment only, and the server warns at startup. `KoboldLair:Security:RequireCommandSandbox` makes it refuse
+  instead.
+- **Project verification steps** (written by Wyrm, an LLM) go through the same sandbox.
+- **Where it lives.** Birko: `ProcessRunRequest.InheritEnvironment`, `ICommandSandbox`, `AgentOptions.CommandSandbox`
+  and `BubblewrapSandbox`, asked of the Birko session 2026-12-08. DraCode builds each project's sandbox.
+
 ## Acceptance criteria
 
-- [ ] The boundary is decided (grill) and recorded as a decision
-- [ ] A command in the sandbox cannot read or write outside the workspace or worktree and the granted paths, in the
-      modes that promise it
-- [ ] Builds and tests a Kobold runs today still work
-- [ ] Tests: a command reading `../` outside is refused or cannot see it; a build in the workspace works
+- [x] The boundary is decided (grill) and recorded as a decision (above)
+- [x] A command in the sandbox cannot read or write outside the workspace or worktree and the granted paths, in the
+      modes that promise it: under bubblewrap on Linux. Elsewhere it gets the clean environment only, with a startup
+      warning, or is refused (`RequireCommandSandbox`)
+- [x] Builds and tests a Kobold runs today still work (PATH and the tools' system variables are kept; caches move to
+      the project)
+- [x] Tests: a real command through the sandbox does not see the server's environment (`ProjectCommandSandboxTests`,
+      `VerificationCheckRunnerTests`). The bubblewrap binds, a path outside them invisible and network off are Birko
+      TASK-1076's Linux tests
 
 ## Out of scope
 
@@ -57,4 +85,37 @@ Where it lives: probably in Birko (`RunCommandTool`, an executor the host suppli
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-245` — leave empty until then._
+1. Birko TASK-1076 (asked of the Birko session, built to this shape):
+   - `ProcessRunRequest.InheritEnvironment`;
+   - `ICommandSandbox`;
+   - `RunCommandTool(sandbox)`;
+   - `Agent.CommandSandbox`;
+   - `BubblewrapSandbox(BubblewrapOptions)` and `IsAvailable()`.
+2. `Services/CommandEnvironment`: an allowlist of the server's variables, and HOME, TEMP, APPDATA and the npm, NuGet,
+   pip, dotnet and XDG folders under `<project>/.sandbox`; also `CI=true` and telemetry off.
+3. `Services/ProjectCommandSandbox` (`For(project, requireBoundary)`):
+   - the clean environment, then bubblewrap where available, with the writable binds and network as decided;
+   - refused when `requireBoundary` is on and there is no bubblewrap.
+4. Where it is used:
+   - Drake sets `kobold.Agent.CommandSandbox = CommandSandboxFor(projectId)` on every summon;
+   - `VerificationCheckRunner` builds its step with `VerificationShell.CreateRequest` and runs it through the sandbox on
+     `ProcessRunner`.
+5. Configuration and visibility:
+   - `KoboldLair:Security:RequireCommandSandbox` (`CommandSecurityConfiguration`);
+   - a startup warning when bubblewrap is missing;
+   - the project view's `sandboxMode` and `commandSandbox`, shown on the Settings tab's "Commands" panel.
+6. Deployment: the server image installs `bubblewrap`. Compose carries a commented `security_opt` that lets it run in
+   the container, at the cost of a looser seccomp profile; see Notes.
+
+## Notes
+
+- 2026-12-08:
+  - full suite (Release) green;
+  - Playwright 219/219, with `project-settings.spec.ts` +2;
+  - 14 mutations, all killed (the environment inherited, the server's variables copied, HOME not moved, the cache
+    shared, the boundary not required, bubblewrap skipped, grants in every mode, the source not writable, network
+    always on, Kobold given no sandbox, verification unsandboxed, and three for TASK-246).
+- **Status `verify`.** The bubblewrap boundary has run only in Birko's Linux tests; this machine is Windows, where only
+  the clean environment applies. The human test needs a Linux server.
+- **Docker caveat.** Docker's default seccomp refuses the user namespaces bubblewrap needs, so in the compose stack the
+  server falls back to the clean environment and warns. The commented `security_opt` lets it run.
