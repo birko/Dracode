@@ -1054,8 +1054,8 @@ Controls Kobold self-reflection and escalation behavior:
 }
 ```
 
-`Enabled`, `EscalationConfidenceThreshold` and `StallDetectionCount` do not reach the `reflect` tool yet: Kobold builds it
-with no configuration, so it runs on the defaults (TASK-259). The monitor's settings are read.
+`Enabled`, `EscalationConfidenceThreshold` and `StallDetectionCount` reach each Kobold's `reflect` tool
+(`Kobold.ReflectionConfig`, set by Drake, TASK-259), and the monitor reads its own.
 
 - **EscalationConfidenceThreshold**: Confidence % below which `reflect` tool auto-escalates (default: 30)
 - **StallDetectionCount**: Consecutive flat-progress reflections before auto-escalation (default: 3)

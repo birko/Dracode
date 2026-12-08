@@ -310,7 +310,8 @@ namespace DraCode.KoboldLair.Factories
                 TaskChecks = TaskChecks,
                 ResolutionFeedback = _koboldLairConfig.Planning?.ResolutionFeedback ?? true,
                 ProposalPolicy = ProposalPolicy,
-                RequireCommandSandbox = _koboldLairConfig.Security?.RequireCommandSandbox ?? false
+                RequireCommandSandbox = _koboldLairConfig.Security?.RequireCommandSandbox ?? false,
+                ReflectionConfig = _koboldLairConfig.Reflection
             };
 
             // The project's lifecycle layer switch, read live so turning it on or off reaches a running Drake (TASK-211)

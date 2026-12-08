@@ -332,6 +332,9 @@ namespace DraCode.KoboldLair.Orchestrators
         /// The external paths a project's Kobolds may use (TASK-246): its granted paths in relaxed mode, none in workspace
         /// or strict mode.
         /// </summary>
+        /// <summary>The server's <c>KoboldLair:Reflection</c> settings for its Kobolds' <c>reflect</c> tool (TASK-259).</summary>
+        public Models.Configuration.ReflectionConfiguration? ReflectionConfig { get; set; }
+
         /// <summary>Whether a command is refused where bubblewrap cannot bound it (TASK-245); the factory sets it.</summary>
         public bool RequireCommandSandbox { get; set; }
 
@@ -434,6 +437,8 @@ namespace DraCode.KoboldLair.Orchestrators
 
             // Its commands run in the project's sandbox (TASK-245)
             kobold.Agent.CommandSandbox = CommandSandboxFor(projectId);
+            // Its reflect tool follows the server's settings (TASK-259)
+            kobold.ReflectionConfig = ReflectionConfig;
 
             // Set shared planning context for workspace awareness
             if (_sharedPlanningContext != null)
