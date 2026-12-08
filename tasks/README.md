@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-07 19:43. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-07 22:38. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 41                  |
+| todo         | —                  | —                  | 44                  |
 | in-progress  | 5                  | 3                  | 0                   |
-| verify       | —                  | —                  | 4                   |
+| verify       | —                  | —                  | 2                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 4                  | 27                 | 204                 |
+| done         | 4                  | 27                 | 207                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 24× P2 · 9× P3.
+`todo` by priority: 9× P1 · 25× P2 · 10× P3.
 
 ## In progress now
 
@@ -22,14 +22,12 @@ _None_
 
 ## Awaiting verification
 
-- [TASK-255](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-255-approve-plan-revisions-and-refinements.md) — A person approves a plan revision or task refinement before it is applied (P2, agent)
-- [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) — Feed escalation resolution back into Kobold context (P2, agent)
+- [TASK-260](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-260-another-proposal-keeps-the-task-parked.md) — "Ask for another proposal" keeps the task parked until the new card is raised (P2, agent)
 - [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) — A task refinement changes the task it was asked for (P2, agent)
-- [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) — A WrongAgentType escalation hands the task to a different agent type (P2, agent)
 
 ## Tree
 
-> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 2 of 2 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 3 of 4 children started → `/tasks pick` of one of its open tasks.
+> Parents out of step (3): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-026 planned, 3 of 3 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 3 of 5 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -43,7 +41,7 @@ _None_
     - [ ] [TASK-006](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-006-team-collaboration.md) Team collaboration (RBAC + shared workspaces) · FEATURE-003
     - [ ] [TASK-007](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-007-audit-logging.md) Audit logging · FEATURE-003
     - [x] [TASK-008](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-008-ci-cd-integration.md) CI/CD integration (GitHub Actions + Docker) · FEATURE-003
-    - [ ] [TASK-253](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-253-run-koboldlair-on-godzilla.md) Run KoboldLair on godzilla ⏳ waits on TASK-026, TASK-027, TASK-028, TASK-165, TASK-167, TASK-245, TASK-246, TASK-255 · FEATURE-003
+    - [ ] [TASK-253](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-253-run-koboldlair-on-godzilla.md) Run KoboldLair on godzilla ⏳ waits on TASK-027, TASK-028, TASK-165, TASK-167, TASK-245, TASK-246 · FEATURE-003
 - **EPIC-005 Observability — Metrics + Health Dashboard** — planned (0/2 tasks done)
   - STORY-002 Monitoring infrastructure — planned (0/2 done)
     - [ ] [TASK-009](EPIC-005-observability/STORY-002-monitoring-infra/TASK-009-prometheus-metrics.md) Prometheus /metrics endpoint · FEATURE-004
@@ -64,7 +62,7 @@ _None_
   - STORY-011 Design EvaluatorAgent — planned (0/0 done)
   - STORY-012 Integrate EvaluatorAgent into the Kobold tool loop — planned (0/0 done)
   - STORY-013 Measure: does external evaluator catch failures the reflect tool misses? — planned (0/0 done)
-- **EPIC-013 Multi-platform clients on the unified backend** — in-progress (33/54 tasks done)
+- **EPIC-013 Multi-platform clients on the unified backend** — in-progress (33/55 tasks done)
   - STORY-019 DraCode.KoboldLair.Cli — single-file binary CLI client — planned (0/6 done)
     - [ ] [TASK-050](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-050-rename-scaffold-publish.md) Rename DraCode → DraCode.KoboldLair.Cli + single-file publish · FEATURE-022
     - [ ] [TASK-051](EPIC-013-multi-platform-clients/STORY-019-cli-client/TASK-051-daemon-interaction.md) CLI daemon interaction + discovery ⏳ waits on TASK-050 ⚠ blocked: waiting on TASK-050, TASK-049 · FEATURE-022
@@ -86,7 +84,7 @@ _None_
     - [ ] [TASK-064](EPIC-013-multi-platform-clients/STORY-022-python-sdk/TASK-064-sync-async-client.md) Python SDK sync + async client ⏳ waits on TASK-063 ⚠ blocked: waiting on TASK-063 · FEATURE-025
     - [ ] [TASK-065](EPIC-013-multi-platform-clients/STORY-022-python-sdk/TASK-065-sse-streaming.md) Python SDK run streaming (SSE + polling fallback) ⏳ waits on TASK-064 ⚠ blocked: waiting on TASK-064 · FEATURE-025
     - [ ] [TASK-066](EPIC-013-multi-platform-clients/STORY-022-python-sdk/TASK-066-pypi-publish-drift-guard.md) Python SDK PyPI publish + schema-drift guard ⏳ waits on TASK-063 ⚠ blocked: waiting on TASK-063 · FEATURE-025
-  - STORY-023 Web UI: app frame, sign-in and project picker — in-progress (10/14 done)
+  - STORY-023 Web UI: app frame, sign-in and project picker — in-progress (10/15 done)
     - [x] [TASK-056](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-056-github-sign-in.md) Sign in with GitHub in the web UI · FEATURE-026
     - [x] [TASK-072](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-072-mount-ts-shell-in-served-page.md) Mount the TypeScript shell in the served page · FEATURE-026
     - ~~[TASK-142](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-142-wire-views-to-the-server.md) Wire the web client's views to the server; they show mock data~~ · FEATURE-026
@@ -103,6 +101,7 @@ _None_
     - [x] [TASK-252](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-252-dragon-chat-without-sign-in-when-auth-is-off.md) The web client chats with Dragon when the server's sign-in is off
     - [ ] [TASK-254](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-254-client-type-check-is-clean.md) The web client's type check is clean
     - [ ] [TASK-256](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-256-dock-sends-on-a-closed-socket.md) The Dragon dock never sends on a closed socket, and says why Dragon cannot start
+    - [ ] [TASK-262](EPIC-013-multi-platform-clients/STORY-023-web-client-polish/TASK-262-dock-hangs-opening-after-switch.md) The dock never hangs on "Opening this project's conversation…"
   - STORY-045 Web UI: projects homepage overview — done (3/3 done)
     - [x] [TASK-147](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-147-needs-you.md) What needs you: homepage list and header pill · FEATURE-026
     - [x] [TASK-148](EPIC-013-multi-platform-clients/STORY-045-projects-homepage/TASK-148-cross-project-charts.md) Cross-project charts and numbers on the homepage · FEATURE-026
@@ -132,7 +131,7 @@ _None_
     - [x] [TASK-188](EPIC-013-multi-platform-clients/STORY-049-settings/TASK-188-theme-setting-follows-browser.md) The theme setting is applied, and "Auto" follows the browser's light/dark preference · FEATURE-026
   - STORY-050 Web UI: phone check-and-respond layout — done (1/1 done)
     - [x] [TASK-164](EPIC-013-multi-platform-clients/STORY-050-phone-layout/TASK-164-phone-check-and-respond.md) Phone check-and-respond layout · FEATURE-026
-- **EPIC-014 Human-in-the-loop decision gates** — in-progress (10/14 tasks done)
+- **EPIC-014 Human-in-the-loop decision gates** — in-progress (11/15 tasks done)
   - STORY-024 Blocking "AwaitingHumanDecision" escalation tier — in-progress (2/3 done)
     - [x] [TASK-019](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-019-awaiting-human-decision-state.md) AwaitingHumanDecision state + HumanDecisionRequired disposition · FEATURE-027
     - [x] [TASK-020](EPIC-014-human-in-the-loop-gates/STORY-024-blocking-decision-tier/TASK-020-drake-parks-routes-to-human.md) Drake parks task & routes decision to human instead of auto-resolving · FEATURE-027
@@ -144,23 +143,26 @@ _None_
     - [x] [TASK-175](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-175-answer-reaches-dependent-tasks.md) A task that depends on an answered question asks the person the same question again · FEATURE-028
     - [x] [TASK-171](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-171-ask-human-run-ending-edge-cases.md) ask_human: runs that end some other way as they ask · FEATURE-028
     - [x] [TASK-176](EPIC-014-human-in-the-loop-gates/STORY-025-ask-human-tool/TASK-176-forgiving-choice-answer-match.md) A typed answer that names an option is refused unless it repeats the option's whole text · FEATURE-028
-  - STORY-026 Policy-driven decision gates (per-project) — planned (1/2 done)
+  - STORY-026 Policy-driven decision gates (per-project) — planned (2/3 done)
     - [x] [TASK-023](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-023-decision-gate-policy-config.md) DecisionGatePolicy config + enforcement in escalation routing · FEATURE-029
-    - [ ] [TASK-255](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-255-approve-plan-revisions-and-refinements.md) A person approves a plan revision or task refinement before it is applied 🔍 verify · FEATURE-029
+    - [x] [TASK-255](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-255-approve-plan-revisions-and-refinements.md) A person approves a plan revision or task refinement before it is applied · FEATURE-029
+    - [ ] [TASK-260](EPIC-014-human-in-the-loop-gates/STORY-026-decision-gate-policy/TASK-260-another-proposal-keeps-the-task-parked.md) "Ask for another proposal" keeps the task parked until the new card is raised 🔍 verify · FEATURE-029
   - STORY-027 Answerable decisions surfaced in Dragon — done (1/1 done)
     - [x] [TASK-024](EPIC-014-human-in-the-loop-gates/STORY-027-answerable-notifications/TASK-024-answerable-notifications-dragon.md) Answerable notifications + Dragon actionable prompt round-trip · FEATURE-030
   - STORY-057 An agent's reach ends where its sandbox says — planned (0/2 done)
     - [ ] [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) A boundary for `run_command`
     - [ ] [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) Sandbox mode enforced, or removed
-- **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (2/9 tasks done)
-  - STORY-028 End-to-end task acceptance verification — in-progress (2/3 done)
+- **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (4/11 tasks done)
+  - STORY-028 End-to-end task acceptance verification — in-progress (2/4 done)
     - [x] [TASK-025](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-025-task-acceptance-check.md) Post-plan task-acceptance check against acceptance criteria · FEATURE-031
+    - [ ] [TASK-263](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-263-verification-fix-loop-is-unbounded.md) A failing project verification files fix tasks without end
     - [ ] [TASK-165](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-165-llm-judge-prose-acceptance-criteria.md) LLM judge for prose acceptance criteria, ahead of the human check ⚠ blocked: FEATURE-031 D6 deferred: until the acceptance check (TASK-025) has run and shown how many tasks wait on a person · FEATURE-031
     - [x] [TASK-173](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-173-acceptance-check-follow-ups.md) Acceptance check follow-ups: recovered reopens, the merge hold, a flaky test · FEATURE-031
-  - STORY-029 Escalation loop closure — feed resolution back to the Kobold — planned (0/4 done)
-    - [ ] [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) Feed escalation resolution back into Kobold context 🔍 verify · FEATURE-032
+  - STORY-029 Escalation loop closure — feed resolution back to the Kobold — planned (2/5 done)
+    - [x] [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) Feed escalation resolution back into Kobold context · FEATURE-032
     - [ ] [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) A task refinement changes the task it was asked for 🔍 verify · FEATURE-032
-    - [ ] [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) A WrongAgentType escalation hands the task to a different agent type 🔍 verify · FEATURE-032
+    - [x] [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) A WrongAgentType escalation hands the task to a different agent type · FEATURE-032
+    - [ ] [TASK-261](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-261-none-is-no-blocker.md) A blocker written as "None" is no blocker
     - [ ] [TASK-259](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-259-reflection-settings-never-reach-the-tool.md) The `reflect` tool follows `KoboldLair:Reflection`
   - STORY-030 Budget- and cost-aware reflection — planned (0/1 done)
     - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor · FEATURE-033

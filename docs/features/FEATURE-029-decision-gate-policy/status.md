@@ -21,12 +21,13 @@ generated: 2026-05-31
 
 ## Build progress
 
-1 / 2 tasks done (TASK-255 built, waiting on its live test).
+2 / 3 tasks done (TASK-260, a race found in TASK-255's live run, is fixed and waits to be seen live).
 
 | Task | Status |
 |------|--------|
 | Each project can choose when a person decides instead of the agents: by task priority, by the agent's confidence, how many questions agents may ask, and how long a waiting decision lasts (TASK-023) | ✅ done |
-| A person approves a revised plan or a refined task before it is applied (TASK-255) | 🔍 verify (needs a run with a model) |
+| A person approves a revised plan or a refined task before it is applied (TASK-255) | ✅ done |
+| "Ask for another proposal" keeps the task waiting until the new card arrives (TASK-260) | 🔍 verify |
 
 ## What can be tested now
 
@@ -45,4 +46,4 @@ Pending — backlog item; prototype decision deferred (the work is being built d
 
 ## Next step
 
-Run TASK-255's live test with a model, then the feature's review gate.
+See TASK-260 in a live run, then the feature's review gate.

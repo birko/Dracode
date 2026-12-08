@@ -26,3 +26,4 @@ Only `approved` and `changed` generate tasks.
 - 2026-12-06 — decided while grilling TASK-026: D1, D4, D5 approved; D2, D3, D6 changed. Refinement and reassignment filed as TASK-257 and TASK-258.
 - 2026-12-07 — D3: TASK-257 built (refinement proposed by Wyvern, applied by Drake); live test pending a model.
 - 2026-12-07 — D4: TASK-258 built (another agent type takes the task, briefed on the earlier attempt); live test pending a model.
+- 2026-12-07 — live run: D1, D2, D4 seen working (TASK-026 note heard, TASK-258 reassignment and briefing); D3 partly (TASK-257's refinement answered no_change live, its split not yet seen).

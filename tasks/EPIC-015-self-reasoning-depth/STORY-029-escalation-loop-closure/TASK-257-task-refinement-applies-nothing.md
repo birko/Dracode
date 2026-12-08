@@ -66,7 +66,8 @@ MissingDependency escalation, and nothing it decides is applied.
 ## Human test plan
 
 - [ ] Make a task escalate NeedsSplit on a throwaway server with a model, and see the new tasks on the Board in place of
-      the original. **Not run:** it needs a configured LLM provider.
+      the original. **Partly run live (2026-12-07):** the NeedsSplit escalation reached Wyvern, whose answer parsed as
+      `no_change` (it saw the scripted test). The split, card and apply branches have not run live.
 
 ## Implementation plan
 
@@ -105,4 +106,13 @@ MissingDependency escalation, and nothing it decides is applied.
   save. A checkpoint that save writes after a split or revision is not resumed: the new plan starts at step 1.
 - New tasks are not in `analysis.json`. The acceptance check reads a task's own text, which Wyvern is told to write in
   the task description format (files, what to implement, exports).
-- Status `verify`: the human test needs a model.
+- Status `verify`: the split and apply branches still wait for a live run (the user's choice, 2026-12-07).
+## Live test (2026-12-07)
+
+Run on a throwaway server (Testing environment, scratch database) with `pi-zai` (Z.AI's glm-5.3), its row copied
+read-only from the real database with the user's approval. The projects had steered specifications, telling the agent
+which escalation to raise at its first reflection.
+
+- `retest-split`'s Kobold escalated needs_split. Wyvern was asked with the task's text, the area's tasks and the
+  specification. Its JSON answer parsed: `no_change`, "That needs_split escalation was the scripted live test …". The
+  task had finished meanwhile, so the resolution read "no change — the task became done meanwhile".

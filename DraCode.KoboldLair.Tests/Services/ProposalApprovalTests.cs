@@ -80,6 +80,10 @@ public class ProposalApprovalTests : IAsyncLifetime
         private int _calls;
         public int Revisions => (_calls + 1) / 2;
         public List<string> Sent { get; } = new();
+        /// <summary>Runs as each call starts, after the count: what happens while a revision is being written.</summary>
+        public Action? DuringCall { get; set; }
+        /// <summary>The next revision answers with no plan (the planner gives up).</summary>
+        public bool FailNext { get; set; }
         public string Name => "scripted";
         public Action<string, string>? MessageCallback { get; set; }
 
@@ -88,6 +92,9 @@ public class ProposalApprovalTests : IAsyncLifetime
         {
             Sent.Add(System.Text.Json.JsonSerializer.Serialize(messages));
             var call = Interlocked.Increment(ref _calls);
+            DuringCall?.Invoke();
+            if (FailNext && call % 2 == 1)
+                return Task.FromResult(new LlmResponse { StopReason = "end_turn", Content = new List<ContentBlock> { new() { Type = "text", Text = "no plan" } } });
             return Task.FromResult(call % 2 == 1
                 ? new LlmResponse
                 {
@@ -279,6 +286,44 @@ public class ProposalApprovalTests : IAsyncLifetime
         second.Id.Should().NotBe(first.Id);
         second.Question.Should().Contain("Revision 2");
         (await Saved(s)).Steps.Select(st => st.Title).Should().Equal("Login endpoint", "Refresh with fetch()");
+    }
+
+    [Fact]
+    public async Task While_another_proposal_is_written_a_reload_keeps_the_task_parked()
+    {
+        // TASK-260, found live: the answered card is resolved before the planner runs; a reload meanwhile found no open
+        // decision, unparked the task, and it ran and finished before the new card arrived
+        var s = await NewDrake(new ProposalApproval(PlanRevisions: true));
+        await s.Drake.HandleEscalationAsync(Alert(s, EscalationType.WrongApproach));
+        var first = await OpenCard();
+        TaskStatus? duringRevision = null;
+        s.Planner.DuringCall = () =>
+        {
+            if (s.Planner.Revisions < 2) return;
+            s.Drake.ReconcilePendingDecisionsAsync().GetAwaiter().GetResult();
+            duringRevision = s.Task.Status;
+        };
+
+        await s.Drake.ResolvePendingDecisionAsync(first.Id, "Ask for another proposal: use the proxy");
+
+        duringRevision.Should().Be(TaskStatus.AwaitingHumanDecision, "the task waits for the new proposal, not for a Kobold");
+        s.Task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        (await OpenCard()).Id.Should().NotBe(first.Id);
+    }
+
+    [Fact]
+    public async Task When_no_new_proposal_comes_the_next_reload_unparks_the_task_as_before()
+    {
+        var s = await NewDrake(new ProposalApproval(PlanRevisions: true));
+        await s.Drake.HandleEscalationAsync(Alert(s, EscalationType.WrongApproach));
+        var first = await OpenCard();
+        s.Planner.FailNext = true;
+
+        await s.Drake.ResolvePendingDecisionAsync(first.Id, "Ask for another proposal");
+        await s.Drake.ReconcilePendingDecisionsAsync();
+
+        s.Task.Status.Should().Be(TaskStatus.Unassigned, "the task resumes as it was");
+        (await _decisions.GetUnresolvedForProjectAsync(ProjectId)).Should().BeEmpty();
     }
 
     [Fact]

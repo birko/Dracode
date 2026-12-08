@@ -234,7 +234,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
         escalation parks the task on a `Proposal` card (`ChangeProposal` in `ProposalJson`, `Drake.Proposals.cs`)
         showing the change;
       - **Apply** applies it; **Reject** keeps the old plan or task, and the Kobold hears the person's words;
-        **Ask for another proposal** (or free text) asks the planner or Wyvern again with those words, on a new card;
+        **Ask for another proposal** (or free text) asks the planner or Wyvern again with those words, on a new card
+        (the task stays parked meanwhile: `Drake._reproposing`, which the reconcile honours; an unchanged plan is no
+        new proposal; TASK-260);
       - the gate's timeout applies it;
       - a change made for an explicit disposition (the acceptance reopen, an overturn, "Handle it automatically", a
         timeout) never waits. A parked task absorbs further

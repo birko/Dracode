@@ -2,7 +2,7 @@
 id: TASK-026
 parent: STORY-029
 feature: FEATURE-032
-status: verify
+status: done
 priority: P2
 assignee: agent
 created: 2026-05-29
@@ -61,9 +61,9 @@ resolution note that Drake writes back, delivered into the Kobold's context. It 
 
 ## Human test plan
 
-- [ ] Induce a `WrongApproach` escalation on a throwaway server **with a model**, let Drake revise, and confirm the
-      resumed Kobold's next reflection acknowledges the revision rather than repeating the rejected step. **Not run:**
-      it needs a configured LLM provider, and the throwaway servers here have none.
+- [x] Induce a `WrongApproach` escalation on a throwaway server **with a model**, let Drake revise, and confirm the
+      resumed Kobold's next reflection acknowledges the revision rather than repeating the rejected step. Done live
+      (2026-12-07): see "Live test" below.
 - [ ] ~~Induce a `WrongAgentType` reset and confirm the replacement agent is briefed~~ Moved to TASK-258.
 
 ## Implementation plan
@@ -105,4 +105,13 @@ resolution note that Drake writes back, delivered into the Kobold's context. It 
   revision during a run.
 - A note queued while no run reads it is dropped from the queue's point of view. The plan keeps it, so the next run
   hears it.
-- Status `verify`: the human test needs a model.
+- Status `done` after the live test.
+## Live test (2026-12-07)
+
+Run on a throwaway server (Testing environment, scratch database) with `pi-zai` (Z.AI's glm-5.3), its row copied
+read-only from the real database with the user's approval. The projects had steered specifications, telling the agent
+which escalation to raise at its first reflection.
+
+- `steer-approach`'s Kobold escalated WrongApproach. The planner revised its plan, which was approved on TASK-255's card.
+  The note was stored on the plan ("Drake handled your escalation (WrongApproach: …) by revising your plan … Your
+  remaining steps are now: 1. Create count.py …"). The rerun worked the revised steps and did not escalate again.

@@ -2765,7 +2765,8 @@ namespace DraCode.KoboldLair.Orchestrators
                     _taskToKoboldMap.TryRemove(task.Id, out _);
                     changed = true;
                 }
-                else if (!shouldBeParked && TaskLifecycle.IsParked(task.Status))
+                // A task waiting for another proposal (TASK-260) has no open decision only until the new card is raised
+                else if (!shouldBeParked && TaskLifecycle.IsParked(task.Status) && !IsReproposing(task.Id))
                 {
                     // Answered while no Drake held the task: "Handle it automatically" still runs its automatic route,
                     // and a review is applied rather than rerun

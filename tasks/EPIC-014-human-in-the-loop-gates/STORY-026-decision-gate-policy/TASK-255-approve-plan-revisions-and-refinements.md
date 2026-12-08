@@ -3,7 +3,7 @@ id: TASK-255
 parent: STORY-026
 feature: FEATURE-029
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -75,8 +75,8 @@ apply it on approval.
 
 ## Human test plan
 
-- [ ] Turn on `planRevisionApproval`, make a task escalate WrongApproach, see the revision card, approve it, and see
-      the new plan run. **Not run:** it needs a configured LLM provider. The Settings knobs were checked by Playwright.
+- [x] Turn on `planRevisionApproval`, make a task escalate WrongApproach, see the revision card, approve it, and see
+      the new plan run. Done live (2026-12-07): see "Live test" below.
 
 ## Implementation plan
 
@@ -108,4 +108,17 @@ apply it on approval.
 - 20 mutations, all killed (among them: Reject applying, Ask again unparking, a timeout re-running the route, free text read as Apply, the proposal not stored).
 - A proposal answered while no Drake holds the task (`DrakeFactory`'s store fallback) is recorded. The next Drake then
   finds the parked task with no open decision and resumes it unchanged, as a rejection would.
-- Status `verify`: the human test needs a model.
+- Status `done` after the live test.
+## Live test (2026-12-07)
+
+Run on a throwaway server (Testing environment, scratch database) with `pi-zai` (Z.AI's glm-5.3), its row copied
+read-only from the real database with the user's approval. The projects had steered specifications, telling the agent
+which escalation to raise at its first reflection.
+
+- **The card.** It showed in the dock with Apply / Reject / Ask for another proposal, free text, and "Recommended:
+  Apply — the automatic route chose this change". Apply on `steer-approach`'s card revised the plan, and the task ran
+  the new steps.
+- **A natural card too.** The reasoning monitor escalated `ledger-report`'s test task (a "None" blocker counted three
+  times; TASK-261), and the revision waited on a card.
+- **Found: TASK-260.** "Ask for another proposal" raced Drake's reload. The answered card was resolved before the
+  planner wrote the new proposal, the reload unparked the task, and it ran and finished before the new card arrived.
