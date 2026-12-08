@@ -61,7 +61,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 && AgentTypeValidator.Normalize(alert.SuggestedAgentType) is var suggested && Untried(suggested))
                 return (suggested, "suggested by the agent that escalated");
 
-            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers ?? alert.Summary;
+            var blocker = ReflectionBlockers.Latest(alert.ReflectionHistory) ?? alert.Summary;
             if (_wyvern != null && await _wyvern.ChooseAgentTypeAsync(task.Task, blocker, tried) is { } chosen && Untried(chosen.AgentType))
                 return (chosen.AgentType, $"chosen by Wyvern: {chosen.Reason}");
 

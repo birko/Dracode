@@ -157,7 +157,7 @@ Returns: Guidance on remaining budget, escalation status, and next steps.";
                         Iteration = _currentPlan.ExecutionLog.Count,
                         StepIndex = currentStepIndex,
                         ProgressPercent = progressPercent,
-                        Blockers = blockers,
+                        Blockers = Services.ReflectionBlockers.Meaningful(blockers), // "None" is no blocker (TASK-261)
                         ConfidencePercent = confidencePercent,
                         Decision = decision,
                         EscalationType = escalationType,

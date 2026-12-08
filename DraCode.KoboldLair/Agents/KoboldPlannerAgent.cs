@@ -736,8 +736,8 @@ After analyzing the task, use the create_implementation_plan tool to output your
                 foreach (var r in reflections.TakeLast(5))
                 {
                     prompt.AppendLine($"- Iteration {r.Iteration}: progress={r.ProgressPercent}%, confidence={r.ConfidencePercent}%, decision={r.Decision}");
-                    if (!string.IsNullOrEmpty(r.Blockers))
-                        prompt.AppendLine($"  Blockers: {r.Blockers}");
+                    if (Services.ReflectionBlockers.Meaningful(r.Blockers) is { } plannerBlocker)
+                        prompt.AppendLine($"  Blockers: {plannerBlocker}");
                     if (!string.IsNullOrEmpty(r.Adjustment))
                         prompt.AppendLine($"  Adjustment: {r.Adjustment}");
                 }

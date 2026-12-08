@@ -359,7 +359,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness
   - **Plan revision**: `RevisePlanAsync` revises plans after escalation, preserving completed steps and generating new remaining steps
 - **Kobold**: Executes plans step-by-step → outputs to `workspace/` subfolder
-  - **Self-reflection**: `reflect` tool called every 3 iterations to report progress, confidence, blockers, and decision (continue/pivot/escalate)
+  - **Self-reflection**: `reflect` tool called every 3 iterations to report progress, confidence, blockers, and decision (continue/pivot/escalate); a blocker written as "None", "n/a", "no blockers" or "None — …" is stored as none, and
+    the monitor, notes and cards read an older one so (`ReflectionBlockers`, TASK-261)
   - **Escalation triggers**: Low confidence (<30%), stalled progress (3+ flat reflections), or explicit `escalate` decision
   - **Mandatory execution rules**: Read-before-write, no duplicate declarations, import consistency
   - **Integration task protocol**: Tasks with 4+ dependencies force reading all dependency files before writing

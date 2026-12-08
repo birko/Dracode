@@ -21,7 +21,7 @@ namespace DraCode.KoboldLair.Models.Agents
                 .Append($" Drake handled your escalation ({alert.Type}: {alert.Summary}) by revising your plan.\n")
                 .Append(DescribeSteps(revised, "Your remaining steps are now:"));
 
-            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
+            var blocker = Services.ReflectionBlockers.Latest(alert.ReflectionHistory);
             text.Append($"Do not retry the approach you escalated about ({blocker ?? alert.Summary}): follow the revised steps.");
             return new ResolutionNote { EscalationId = alert.Id, Text = text.ToString() };
         }
@@ -54,7 +54,7 @@ namespace DraCode.KoboldLair.Models.Agents
         /// </summary>
         public static ResolutionNote ForRefinement(EscalationAlert alert, string what, string reason)
         {
-            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
+            var blocker = Services.ReflectionBlockers.Latest(alert.ReflectionHistory);
             var text = $"{TagFor(alert.Id)} Drake handled your escalation ({alert.Type}: {alert.Summary}) through Wyvern: {what}.\n"
                        + $"Wyvern's reason: {reason}\n"
                        + $"Do not retry the approach you escalated about ({blocker ?? alert.Summary}): work the task as it now reads.";
@@ -86,7 +86,7 @@ namespace DraCode.KoboldLair.Models.Agents
                                 + "what is right rather than starting over.\n");
             }
 
-            var blocker = alert.ReflectionHistory.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Blockers))?.Blockers;
+            var blocker = Services.ReflectionBlockers.Latest(alert.ReflectionHistory);
             text.Append($"Where it got stuck: {blocker ?? alert.Summary}");
             return new ResolutionNote { EscalationId = alert.Id, Text = text.ToString() };
         }
