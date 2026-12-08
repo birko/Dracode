@@ -33,7 +33,7 @@ namespace DraCode.KoboldLair.Data.Entities
             return target;
         }
 
-        public override void LoadFrom(IGuidEntity data)
+        public override void LoadFrom(IGuidEntity? data)
         {
             base.LoadFrom(data);
         }
