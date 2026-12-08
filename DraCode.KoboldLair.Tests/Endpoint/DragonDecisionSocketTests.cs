@@ -8,6 +8,7 @@ using Birko.Security;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Tasks;
+using DraCode.KoboldLair.Services;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -41,7 +42,7 @@ public class DragonDecisionSocketTests : IDisposable
         try { if (Directory.Exists(_projectsPath)) Directory.Delete(_projectsPath, recursive: true); } catch { }
     }
 
-    private WebApplicationFactory<Program> CreateFactory()
+    private WebApplicationFactory<Program> CreateFactory(Action<IServiceCollection>? services = null)
     {
         var config = new Dictionary<string, string?>
         {
@@ -64,7 +65,11 @@ public class DragonDecisionSocketTests : IDisposable
         {
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(config));
-            builder.ConfigureTestServices(services => services.RemoveAll<IHostedService>());
+            builder.ConfigureTestServices(s =>
+            {
+                s.RemoveAll<IHostedService>();
+                services?.Invoke(s);
+            });
         });
     }
 
@@ -180,6 +185,37 @@ public class DragonDecisionSocketTests : IDisposable
 
     private static string? Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    [Fact]
+    public async Task A_slow_answer_never_holds_up_the_session_s_other_messages()
+    {
+        // TASK-262, seen live: an answer that asked the planner for another proposal took a minute, and the dock sat on
+        // "Opening this project's conversation…" because select_project waited behind it in the socket's loop
+        var gate = new TaskCompletionSource<DecisionAnswerResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = CreateFactory(s => s.AddSingleton(sp => new DecisionDesk(
+            sp.GetService<SqlPendingDecisionRepository>(), (_, _, _) => gate.Task)));
+        try
+        {
+            var project = await CreateProject(factory, UserA, "Shop");
+            var asked = await Ask(factory, project.Id, "Which database?", "SQLite", "Postgres");
+            using var client = await Client.ConnectAsync(factory, Token(factory, UserA), ready: false);
+
+            await client.SendAsync(new { type = "answer_decision", decisionId = asked.Id, answer = "Postgres" });
+            await client.SendAsync(new { type = "select_project", projectId = project.Id });
+
+            (await client.WaitForAsync(m => Str(m, "type") == "project_selected", seconds: 10))
+                .Should().NotBeNull("the project opens while the answer is still being worked out");
+
+            gate.SetResult(DecisionAnswerResult.Resolved);
+            var result = await client.WaitForAsync(m => Str(m, "type") == "decision_answer_result" && Str(m, "decisionId") == asked.Id);
+            Str(result!.Value, "result").Should().Be("Resolved", "the answer still gets its reply when it is done");
+        }
+        finally
+        {
+            gate.TrySetResult(DecisionAnswerResult.Resolved);
+            SafeDispose(factory);
+        }
+    }
 
     [Fact]
     public async Task An_open_decision_arrives_as_a_card_on_every_connect_until_it_is_answered()

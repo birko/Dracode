@@ -40,7 +40,7 @@ import { escapeHtml } from 'birko-web-core';
 import { notificationStore } from '../stores/notification-store.js';
 import { needsYouStore } from '../stores/needs-you-store.js';
 
-export type DockPhase = 'idle' | 'signed-out' | 'switching' | 'ready' | 'not-found';
+export type DockPhase = 'idle' | 'signed-out' | 'switching' | 'ready' | 'not-found' | 'unavailable';
 
 export interface DockState {
   projectId: string | null;
@@ -179,11 +179,28 @@ export class DragonConnection {
       return;
     }
     if (this.target() === (home ? HOME : projectId) && (this._state.phase === 'switching' || this._state.phase === 'ready')) return;
+    if (this._state.phase === 'unavailable') this._sessionId = null;
     this.endStream();
     this.forgetPending();
     this.set({ projectId, home, phase: 'switching', messages: [], typing: false, status: null, projectName: null, offer: null });
     if (!this._client) this.connect();
     else if (this._client.connected && !this._awaitingResume) this.sendSelect();
+  }
+
+  /**
+   * Dragon could not start on the server (`error` of type `configuration`, e.g. no provider; TASK-256): reconnecting
+   * would only hear the same, so the dock stops and says why. Opening a project tries again.
+   */
+  private unavailable(reason: string): void {
+    if (this._resumeTimer) clearTimeout(this._resumeTimer);
+    this._resumeTimer = null;
+    this._awaitingResume = false;
+    this._client?.off();
+    this._client?.disconnect();
+    this._client = null;
+    this.endStream();
+    this.forgetPending();
+    this.set({ phase: 'unavailable', connected: false, typing: false, running: false, status: reason || 'Dragon could not start.' });
   }
 
   /** What the dock follows: a project id, HOME, or nothing yet. */
@@ -236,7 +253,13 @@ export class DragonConnection {
     };
     this._client = new WsClient(this._options);
     this._client.on('message', (data) => this.onMessage(data as Msg));
-    this._client.on('_close', () => this.set({ connected: false, typing: false, status: null }));
+    this._client.on('_close', () => {
+      // A resume waiting for its answer cannot get one now; the next open starts it again (TASK-256)
+      if (this._resumeTimer) clearTimeout(this._resumeTimer);
+      this._resumeTimer = null;
+      this._awaitingResume = false;
+      this.set({ connected: false, typing: false, status: null });
+    });
     this._client.connect();
   }
 
@@ -273,13 +296,15 @@ export class DragonConnection {
 
   /** Ask for the open decisions again: cards answered or timed out while away are not sent, so they go. */
   private sendReady(): void {
+    if (!this._client?.connected) return; // the next open asks again (TASK-256)
     this.set({ decisions: [] });
-    this._client?.send(JSON.stringify({ type: 'client_ready' }));
+    this._client.send(JSON.stringify({ type: 'client_ready' }));
   }
 
   private sendSelect(): void {
-    if (this._state.home) this._client?.send(JSON.stringify({ type: 'select_home' }));
-    else if (this._state.projectId) this._client?.send(JSON.stringify({ type: 'select_project', projectId: this._state.projectId }));
+    if (!this._client?.connected) return; // the next open selects again (TASK-256)
+    if (this._state.home) this._client.send(JSON.stringify({ type: 'select_home' }));
+    else if (this._state.projectId) this._client.send(JSON.stringify({ type: 'select_project', projectId: this._state.projectId }));
   }
 
   private onMessage(msg: Msg): void {
@@ -291,6 +316,7 @@ export class DragonConnection {
       if (this._options) this._options.url = `${window.location.origin.replace(/^http/, 'ws')}/dragon?sessionId=${encodeURIComponent(sessionId)}`;
     }
 
+    if (type === 'error' && str(msg.errorType) === 'configuration') return this.unavailable(str(msg.message));
     if (type === 'session_resumed') return this.resumeSettled(true);
     if (type === 'session_not_found') return this.resumeSettled(false);
 
@@ -418,7 +444,8 @@ export class DragonConnection {
 
   private onAnswerResult(msg: Msg): void {
     const id = str(msg.decisionId);
-    if (str(msg.result) === 'InvalidAnswer') {
+    // Not taken, or it failed on the server (TASK-262): the card stays, with the reason, to answer again
+    if (str(msg.result) === 'InvalidAnswer' || str(msg.result) === 'Failed') {
       this.patchDecision(id, { pending: false, error: str(msg.message) || 'That answer was not taken.' });
       return;
     }
