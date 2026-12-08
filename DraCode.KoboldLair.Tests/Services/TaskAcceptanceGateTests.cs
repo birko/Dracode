@@ -535,6 +535,8 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
     private async Task ShouldBeRevisedForTheUnmetCriterion(KoboldPlanService plans, TaskRecord task, RevisingProvider planner)
     {
         planner.Calls.Should().BeGreaterThan(0, "the planner was asked to revise the saved plan");
+        // Drake saves the revision debounced: read it once written, not before (flaky under load, seen 2026-12-08)
+        await plans.FlushPlanAsync(ProjectId, task.Id);
         var plan = (await plans.LoadPlanAsync(ProjectId, task.Id))!;
         plan.Status.Should().Be(PlanStatus.InProgress, "a reopened task must not rerun a finished plan unchanged");
         plan.Steps.Select(s => (s.Title, s.Status)).Should().Equal(

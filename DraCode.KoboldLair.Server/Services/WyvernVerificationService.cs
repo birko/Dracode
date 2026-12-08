@@ -19,6 +19,8 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly int _defaultTimeout;
         private readonly bool _autoCreateFixTasks;
         private readonly bool _requireAllChecksPassing;
+        private readonly VerificationFixLimits _fixLimits;
+        private readonly ProjectNotificationService? _notifications;
 
         protected override ILogger Logger => _logger;
 
@@ -26,7 +28,8 @@ namespace DraCode.KoboldLair.Server.Services
             ILogger<WyvernVerificationService> logger,
             ProjectService projectService,
             IConfiguration configuration,
-            int checkIntervalSeconds = 30)
+            int checkIntervalSeconds = 30,
+            ProjectNotificationService? notifications = null)
             : base(TimeSpan.FromSeconds(checkIntervalSeconds))
         {
             _logger = logger;
@@ -37,6 +40,9 @@ namespace DraCode.KoboldLair.Server.Services
             _defaultTimeout = verificationConfig.GetValue<int>("TimeoutSeconds", 600);
             _autoCreateFixTasks = verificationConfig.GetValue<bool>("AutoCreateFixTasks", true);
             _requireAllChecksPassing = verificationConfig.GetValue<bool>("RequireAllChecksPassing", false);
+            // A check that cannot pass never files fix tasks without end (TASK-263)
+            _fixLimits = new VerificationFixLimits(Math.Max(1, verificationConfig.GetValue("MaxFixRounds", 3)));
+            _notifications = notifications;
         }
 
         protected override async Task ExecuteCycleAsync(CancellationToken stoppingToken)
@@ -48,7 +54,7 @@ namespace DraCode.KoboldLair.Server.Services
             await Task.WhenAll(projects.Select(p => RunVerificationAsync(p, stoppingToken)));
         }
 
-        private async Task RunVerificationAsync(Project project, CancellationToken stoppingToken)
+        internal async Task RunVerificationAsync(Project project, CancellationToken stoppingToken)
         {
             await _projectThrottle.WaitAsync(stoppingToken);
             try
@@ -142,7 +148,12 @@ namespace DraCode.KoboldLair.Server.Services
                 // Create fix tasks if failures detected and auto-create enabled
                 if (!verificationPassed && _autoCreateFixTasks)
                 {
-                    await CreateFixTasksAsync(project, checks.Where(c => !c.Passed).ToList(), stoppingToken);
+                    var outcome = await CreateFixTasksAsync(project, checks.Where(c => !c.Passed).ToList(), stoppingToken);
+                    if (outcome.GaveUp.Count > 0)
+                    {
+                        GiveUp(project, outcome.GaveUp);
+                        return;
+                    }
                     _projectService.UpdateProjectStatus(project.Id, ProjectStatus.InProgress);
                     _logger.LogInformation("Verification failed for {Name}, created fix tasks", project.Name);
                 }
@@ -275,16 +286,39 @@ namespace DraCode.KoboldLair.Server.Services
             string[] FilePatterns,
             (string CheckType, string Command, string Priority, string Description)[] Steps);
 
-        private async Task CreateFixTasksAsync(Project project, List<VerificationCheck> failedChecks, CancellationToken stoppingToken)
+        /// <summary>
+        /// Verification cannot pass (TASK-263): no more fix tasks, the project fails with the report saying why, and the
+        /// person is told (the bell and Needs you).
+        /// </summary>
+        private void GiveUp(Project project, IReadOnlyList<VerificationGiveUp> gaveUp)
+        {
+            var lines = gaveUp.Select(g => $"- {g.Check.CheckType} (`{g.Check.Command}`): {g.Reason}");
+            project.VerificationReport += "\n\n## Gave up\n" + string.Join("\n", lines) +
+                                          "\n\nNo further fix task is filed: fix the cause, then retry the project's verification.";
+            project.Tracking.ErrorMessage = "Verification gave up: " +
+                                            string.Join("; ", gaveUp.Select(g => $"{g.Check.CheckType}: {g.Reason}"));
+            _projectService.UpdateProject(project);
+            _projectService.UpdateProjectStatus(project.Id, ProjectStatus.Failed);
+            _notifications?.Notify(project.Name, ProjectNotificationService.VerificationFailedType,
+                $"Verification of {project.Name} gave up: " + string.Join("; ", gaveUp.Select(g => $"{g.Check.CheckType} {g.Reason}")));
+            _logger.LogWarning("Verification of {Name} gave up: {Checks}", project.Name,
+                string.Join(", ", gaveUp.Select(g => g.Check.CheckType)));
+        }
+
+        private async Task<VerificationFixOutcome> CreateFixTasksAsync(Project project, List<VerificationCheck> failedChecks,
+            CancellationToken stoppingToken)
         {
             var taskFilePath = Path.Combine(project.Paths.Output, "tasks", VerificationFixTasks.FileName);
-            await VerificationFixTasks.AddAsync(taskFilePath, failedChecks, _logger);
+            var outcome = await VerificationFixTasks.AddAsync(taskFilePath, failedChecks, _fixLimits, _logger);
+            if (outcome.Added.Count == 0)
+                return outcome;
 
             if (!project.Paths.TaskFiles.ContainsKey(VerificationFixTasks.AreaName))
             {
                 project.Paths.TaskFiles[VerificationFixTasks.AreaName] = taskFilePath;
                 _projectService.UpdateProject(project);
             }
+            return outcome;
         }
     }
 }

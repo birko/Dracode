@@ -75,7 +75,7 @@ public class VerificationFixTasksTests : IAsyncLifetime
     [Fact]
     public async Task A_fix_task_written_for_a_failed_check_is_loaded_by_Drake_and_summoned()
     {
-        var added = await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax"), Failed("lint", VerificationCheckPriority.Medium) });
+        var added = (await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax"), Failed("lint", VerificationCheckPriority.Medium) })).Added;
         added.Should().HaveCount(2);
 
         var drake = NewDrake(_fixFile);
@@ -102,7 +102,7 @@ public class VerificationFixTasksTests : IAsyncLifetime
         await drake.ReloadTasksFromFileAsync();
         await drake.SaveTasksToFileAsync();
 
-        var again = await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax"), Failed("test", VerificationCheckPriority.High) });
+        var again = (await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax"), Failed("test", VerificationCheckPriority.High) })).Added;
 
         again.Select(t => t.Task).Should().ContainSingle().Which.Should().StartWith("Fix test failure:");
         var tracker = new TaskTracker();
@@ -113,13 +113,13 @@ public class VerificationFixTasksTests : IAsyncLifetime
     [Fact]
     public async Task A_check_whose_fix_is_done_gets_a_new_fix_when_it_fails_again()
     {
-        var first = (await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax") })).Single();
+        var first = (await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax") })).Added.Single();
         var tracker = new TaskTracker();
         await tracker.LoadFromFileAsync(_fixFile);
         tracker.UpdateTask(tracker.GetTaskById(first.Id)!, TaskStatus.Done);
         await tracker.SaveToFileAsync(_fixFile);
 
-        var again = await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax") });
+        var again = (await VerificationFixTasks.AddAsync(_fixFile, new[] { Failed("syntax") })).Added;
 
         again.Should().ContainSingle().Which.Id.Should().NotBe(first.Id);
     }

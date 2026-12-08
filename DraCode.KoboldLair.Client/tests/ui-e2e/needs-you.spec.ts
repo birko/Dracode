@@ -59,6 +59,16 @@ test('the homepage lists what needs you, grouped by project, newest first, each 
   await expect(page).toHaveURL(/#\/projects\/p-3\/board$/);
 });
 
+test('a verification that gave up (TASK-263) is listed as such', async ({ page }) => {
+  await page.routeWebSocket(/\/dragon(\?|$)/, () => {});
+  await serve(page, { list: [{ id: 'n-1', kind: 'verification_failed', projectId: 'p-1', projectName: 'Shop',
+    title: 'Verification of Shop gave up: test it still fails after 3 fix rounds', createdAt: minutesAgo(1) }] });
+  await page.goto('/#/');
+
+  await expect(groups(page).nth(0).locator('b-badge')).toHaveText('Verification gave up');
+  await expect(groups(page).nth(0).locator('.needs-title')).toContainText('after 3 fix rounds');
+});
+
 test('with nothing waiting the homepage says so', async ({ page }) => {
   await serve(page, { list: [] });
   await page.goto('/#/');

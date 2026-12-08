@@ -23,6 +23,8 @@ public static class NeedsYouEndpoints
     public const string MergeReady = "merge_ready";
     /// <summary>An answer an agent gave instead of the person, until they keep or overturn it (TASK-208).</summary>
     public const string AgentAnswer = "agent_answer";
+    /// <summary>A project's verification gave up and stopped filing fix tasks (TASK-263).</summary>
+    public const string VerificationFailed = ProjectNotificationService.VerificationFailedType;
 
     public sealed record Item(string Id, string Kind, string ProjectId, string ProjectName, string Title, DateTime CreatedAt);
 
@@ -71,6 +73,8 @@ public static class NeedsYouEndpoints
                     }
                     foreach (var n in notifications.GetPendingNotifications(project.Name).Where(n => n.Type == "feature_branch_ready"))
                         items.Add(new Item(n.Id, MergeReady, project.Id, project.Name, n.Message, n.CreatedAt));
+                    foreach (var n in notifications.GetPendingNotifications(project.Name).Where(n => n.Type == VerificationFailed))
+                        items.Add(new Item(n.Id, VerificationFailed, project.Id, project.Name, n.Message, n.CreatedAt));
                 }
                 return Results.Ok(items.OrderByDescending(i => i.CreatedAt));
             })

@@ -859,7 +859,8 @@ builder.Services.AddHostedService<WyvernVerificationService>(sp =>
     var logger = sp.GetRequiredService<ILogger<WyvernVerificationService>>();
     var projectService = sp.GetRequiredService<ProjectService>();
     var configuration = sp.GetRequiredService<IConfiguration>();
-    return new WyvernVerificationService(logger, projectService, configuration, checkIntervalSeconds: 30);
+    return new WyvernVerificationService(logger, projectService, configuration, checkIntervalSeconds: 30,
+        notifications: sp.GetRequiredService<ProjectNotificationService>());
 });
 
 // Register Reasoning Monitor Service (detects stuck/stalled Kobolds, triggers escalations)
