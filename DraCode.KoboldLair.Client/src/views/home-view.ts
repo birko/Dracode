@@ -97,9 +97,10 @@ const NEEDS_LABEL: Record<string, string> = {
   blocked_task: 'Blocked',
   merge_ready: 'Ready to merge',
   agent_answer: 'Agent answered',
+  verification_failed: 'Verification gave up',
 };
 const NEEDS_VARIANT: Record<string, string> = {
-  decision: 'warning', failed_task: 'danger', blocked_task: 'warning', merge_ready: 'success', agent_answer: 'info',
+  decision: 'warning', failed_task: 'danger', blocked_task: 'warning', merge_ready: 'success', agent_answer: 'info', verification_failed: 'danger',
 };
 
 function since(iso: string): string {

@@ -990,7 +990,7 @@ Kobold Planner creates implementation plans before execution:
 ### Acceptance Check Configuration (TASK-025)
 
 ```json
-{ "KoboldLair": { "Verification": { "TaskAcceptanceEnabled": false, "MaxAcceptanceReopens": 2 } } }
+{ "KoboldLair": { "Verification": { "TaskAcceptanceEnabled": false, "MaxAcceptanceReopens": 2, "MaxFixRounds": 3 } } }
 ```
 
 The same `Verification` section holds the toolchain settings `WyvernVerificationService` reads (`Enabled`,
@@ -998,7 +998,15 @@ The same `Verification` section holds the toolchain settings `WyvernVerification
 
 A failed project verification adds its fix tasks to the `verification-fixes` area through `VerificationFixTasks`
 (TASK-178), via `TaskTracker` like any area, so Drake loads them from the JSON. One fix per check type stays open: a
-re-run that fails again adds a fix only for a check whose earlier fix is Done. Every task file Drake writes goes through
+re-run that fails again adds a fix only for a check whose earlier fix is Done.
+
+It never loops (TASK-263): a check gives up when:
+- it reached `Verification:MaxFixRounds` (3) fixes;
+- it fails with the same output right after its fix;
+- its command cannot run here (exit 127 or 9009, "command not found", "is not recognized as …").
+
+Then nothing more is filed, the project goes to Failed with a "Gave up" section in its report, and a
+`verification_failed` notification shows in the bell and in Needs you. Every task file Drake writes goes through
 `WriteTaskFileAsync`, which never saves an empty list over a file that holds tasks (`TaskTracker.FileHoldsTasks`):
 Drake never removes tasks, so that save could only destroy ones it failed to load.
 

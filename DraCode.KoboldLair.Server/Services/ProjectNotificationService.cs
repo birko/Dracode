@@ -27,6 +27,9 @@ namespace DraCode.KoboldLair.Server.Services
         /// </summary>
         public event Action<string, ProjectNotification>? OnNotification;
 
+        /// <summary>A project's verification gave up (TASK-263): shown in Needs you until read.</summary>
+        public const string VerificationFailedType = "verification_failed";
+
         public ProjectNotificationService(ILogger<ProjectNotificationService> logger, string projectsPath)
         {
             _logger = logger;
