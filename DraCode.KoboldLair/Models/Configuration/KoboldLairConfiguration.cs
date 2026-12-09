@@ -162,6 +162,13 @@ namespace DraCode.KoboldLair.Models.Configuration
         public bool ResolutionFeedback { get; set; } = true;
 
         /// <summary>
+        /// The cross-step coherence check (TASK-028): when a step fails for good, is skipped, or completes with output a
+        /// later step uses, one small call on the planner's model checks the later steps and revises those that no longer
+        /// hold. Off by default until measured for thrash.
+        /// </summary>
+        public bool CoherenceCheck { get; set; }
+
+        /// <summary>
         /// Whether to use enhanced execution with automatic step completion detection and auto-advancement (Phase 2).
         /// When enabled, Kobolds automatically detect completed steps even if agent doesn't explicitly mark them.
         /// (default: true)

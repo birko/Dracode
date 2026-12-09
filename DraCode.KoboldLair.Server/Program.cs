@@ -550,6 +550,18 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
     factory.OnDecisionResolved = (projectName, decision) => DecisionNotifications.Resolved(notificationService, projectName, decision);
     // The question chain (TASK-201): no level answers yet, so every question still reaches the person; the levels are
     // registered here as FEATURE-078's tasks add them
+    // The cross-step coherence check (TASK-028) runs on the model the Kobold planner uses, tracked as plan-coherence;
+    // Drakes hand it to their Kobolds only while KoboldLair:Planning:CoherenceCheck is on
+    var coherenceProviders = sp.GetRequiredService<ProviderConfigurationService>();
+    factory.CoherenceCheck = new DraCode.KoboldLair.Agents.PlanCoherenceCheck(
+        projectId =>
+        {
+            var (type, config, _) = coherenceProviders.GetProviderSettingsForAgent("kobold");
+            return DraCode.KoboldLair.Agents.KoboldLairAgentFactory.CreateLlmProvider(type, config, "plan-coherence",
+                sp.GetService<ProviderRateLimiter>(), sp.GetService<CostTrackingService>(),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("PlanCoherence"), projectId);
+        },
+        sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Agents.PlanCoherenceCheck>());
     factory.Chain = new DraCode.KoboldLair.Services.QuestionChain(
         sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Services.QuestionChain>());
     // Drake answers a worker's question from the task, its plan, the constraints and earlier answers (TASK-203), with

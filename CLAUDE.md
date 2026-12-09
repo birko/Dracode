@@ -363,6 +363,12 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     results. A file saved before TASK-133 is converted on load
   - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness
   - **Plan revision**: `RevisePlanAsync` revises plans after escalation, preserving completed steps and generating new remaining steps
+  - **Coherence check** (TASK-028, `Planning:CoherenceCheck`, off by default): after a step fails for good, is skipped,
+    or completes with output a later step uses (`PlanCoherence.ToCheck`), `update_plan_step` asks one tool-less call on
+    the planner's model (`PlanCoherenceCheck`, tracked as `plan-coherence` under the task's id) which later steps no longer hold. Those are
+    rewritten in place (`PlanCoherence.Apply`; steps auto-skipped after a failure may run again) and named in the reply;
+    a step it revised before is never revised again, and that, or more than half of the remaining steps, escalates
+    WrongApproach (`Plan coherence: …`). A healthy step nothing depends on costs no call
 - **Kobold**: Executes plans step-by-step → outputs to `workspace/` subfolder
   - **Self-reflection**: `reflect` tool called every 3 iterations to report progress, confidence, blockers, and decision (continue/pivot/escalate); a blocker written as "None", "n/a", "no blockers" or "None — …" is stored as none, and
     the monitor, notes and cards read an older one so (`ReflectionBlockers`, TASK-261)

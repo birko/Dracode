@@ -144,6 +144,12 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
+        /// The cross-step coherence check (TASK-028), set at startup on the planner's model; handed to Drakes only while
+        /// <c>Planning:CoherenceCheck</c> is on.
+        /// </summary>
+        public IPlanCoherenceCheck? CoherenceCheck { get; set; }
+
+        /// <summary>
         /// The task-spend reader (project, task, baseline) Drakes hand their Kobolds (TASK-027): null unless <c>Reflection:SpendAware</c> and cost
         /// tracking are both on and there is a cost tracker, so with either off nothing changes.
         /// </summary>
@@ -325,7 +331,8 @@ namespace DraCode.KoboldLair.Factories
                 ProposalPolicy = ProposalPolicy,
                 RequireCommandSandbox = _koboldLairConfig.Security?.RequireCommandSandbox ?? false,
                 ReflectionConfig = _koboldLairConfig.Reflection,
-                SpendReader = SpendReaderFor(_koboldLairConfig, _costTracker)
+                SpendReader = SpendReaderFor(_koboldLairConfig, _costTracker),
+                CoherenceCheck = _koboldLairConfig.Planning?.CoherenceCheck == true ? CoherenceCheck : null
             };
 
             // The project's lifecycle layer switch, read live so turning it on or off reaches a running Drake (TASK-211)

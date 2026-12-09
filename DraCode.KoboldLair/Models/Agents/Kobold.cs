@@ -267,6 +267,12 @@ namespace DraCode.KoboldLair.Models.Agents
         /// </summary>
         public Func<string, string, CancellationToken, Task<Services.SpendSnapshot?>>? SpendReader { get; set; }
 
+        /// <summary>
+        /// The cross-step coherence check for this run's <c>update_plan_step</c> (TASK-028); Drake sets it when
+        /// <c>Planning:CoherenceCheck</c> is on. Null leaves the plan as it is planned.
+        /// </summary>
+        public Services.IPlanCoherenceCheck? CoherenceCheck { get; set; }
+
         /// <summary>This run's task's spend, or null when there is no reader or no task (TASK-027).</summary>
         public Func<CancellationToken, Task<Services.SpendSnapshot?>>? SpendLookup() =>
             SpendReader is { } read && !string.IsNullOrEmpty(ProjectId) && TaskId is { } taskId
@@ -992,7 +998,7 @@ You are working on a task that is part of a larger project. Below is the project
                     _sharedPlanningContext,
                     ProjectId,
                     TaskId?.ToString(),
-                    _runEventSource, RunId, Id, AgentType));
+                    _runEventSource, RunId, Id, AgentType, CoherenceCheck, OnEscalation));
                 toolInjected = true;
 
                 // Inject reflection tool for self-assessment
@@ -1229,7 +1235,7 @@ You are working on a task that is part of a larger project. Below is the project
                 _sharedPlanningContext,
                 ProjectId,
                 TaskId?.ToString(),
-                _runEventSource, RunId, Id, AgentType));
+                _runEventSource, RunId, Id, AgentType, CoherenceCheck, OnEscalation));
 
             // Inject reflection tool for self-assessment
             Agent.AddTool(new ReflectionTool(
