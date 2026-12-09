@@ -263,6 +263,204 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
         }
     }
 
+    /// <summary>Finds what it was given; advisory when asked (TASK-266).</summary>
+    private sealed class Finds(string name, bool advisory, params string[] texts) : DraCode.KoboldLair.Services.Checks.ITaskChecker
+    {
+        public string Name => name;
+        public int Cost => advisory ? 30 : 10;
+        public bool Advisory => advisory;
+        public Task<IReadOnlyList<DraCode.KoboldLair.Services.Checks.TaskFinding>> CheckAsync(
+            DraCode.KoboldLair.Services.Checks.TaskCheckInput input, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<DraCode.KoboldLair.Services.Checks.TaskFinding>>(
+                texts.Select(t => new DraCode.KoboldLair.Services.Checks.TaskFinding(name, advisory ? "stale" : "missing", t)).ToList());
+    }
+
+    private (Drake drake, TaskTracker tracker) CheckedDrake(params DraCode.KoboldLair.Services.Checks.ITaskChecker[] checkers)
+    {
+        var (drake, tracker) = NewDrake(maxReopens: 2);
+        drake.TaskChecks = new DraCode.KoboldLair.Services.Checks.TaskCheckRunner(checkers);
+        drake.LifecycleEnabled = () => true;
+        return (drake, tracker);
+    }
+
+    private const string Stale = "src/__init__.py's docstring names rendering, which was removed";
+
+    [Fact]
+    public async Task Only_advisory_findings_let_the_task_be_done_and_file_one_low_priority_fix_task()
+    {
+        var (drake, tracker) = CheckedDrake(new Finds("intent", false), new Finds("comments", true, Stale, "A comment repeats the assert"));
+        var task = Working(tracker, AuthTask);
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        task.Status.Should().Be(TaskStatus.Done);
+        task.AcceptanceAttempts.Should().Be(0, "an advisory finding never uses an attempt");
+        var fix = tracker.GetAllTasks().Should().ContainSingle(t => t.FixesTaskId == task.Id).Subject;
+        fix.FixKind.Should().Be(Drake.AdvisoryFixKind);
+        fix.Priority.Should().Be(TaskPriority.Low);
+        fix.Task.Should().Contain("Tidy what the checks noted on task api-1").And.Contain(TaskAcceptanceService.TidiedTaskMarker).And.Contain("the task itself is done")
+            .And.Contain(Stale).And.Contain("A comment repeats the assert");
+        (await _decisions.GetUnresolvedForTaskAsync(task.Id)).Should().BeNull("nothing reaches a person");
+    }
+
+    [Fact]
+    public async Task On_the_last_attempt_only_advisory_findings_mean_done_and_a_fix_task_never_a_card()
+    {
+        // The todo-cli sequence: two reopens used, and the third round finds only a stale docstring
+        var (drake, tracker) = CheckedDrake(new Finds("intent", false), new Finds("comments", true, Stale));
+        var task = ReopenedTwice(tracker);
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        task.Status.Should().Be(TaskStatus.Done);
+        (await _decisions.GetUnresolvedForTaskAsync(task.Id)).Should().BeNull();
+        tracker.GetAllTasks().Should().ContainSingle(t => t.FixesTaskId == task.Id && t.FixKind == Drake.AdvisoryFixKind);
+    }
+
+    [Fact]
+    public async Task A_reopen_carries_every_blocking_finding_the_advisory_ones_as_optional_and_the_docs_line()
+    {
+        var (drake, tracker) = CheckedDrake(
+            new Finds("intent", false, "An extra rendering module nobody asked for"),
+            new Finds("correctness", false, "load() crashes on an empty file"),
+            new Finds("comments", true, Stale));
+        var task = Working(tracker, AuthTask);
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        task.Status.Should().Be(TaskStatus.Unassigned);
+        task.AcceptanceAttempts.Should().Be(1);
+        task.Task.Should().Contain("[intent] missing: An extra rendering module").And.Contain("[correctness] missing: load() crashes")
+            .And.Contain("Also, if it is easy (not required): [comments] stale: " + Stale)
+            .And.Contain("Keep comments and docs consistent with what you change or remove.");
+        tracker.GetAllTasks().Should().NotContain(t => t.FixesTaskId == task.Id, "advisory findings wait for the task to pass");
+    }
+
+    [Fact]
+    public async Task An_advisory_fix_tasks_own_advisory_findings_are_only_logged()
+    {
+        var (drake, tracker) = CheckedDrake(new Finds("comments", true, "Another comment to tidy"));
+        var fix = Working(tracker, "[fix-1] Tidy what the checks noted on task api-1. src/services/AuthService.ts");
+        fix.FixesTaskId = "someone";
+        fix.FixKind = Drake.AdvisoryFixKind;
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(fix));
+
+        fix.Status.Should().Be(TaskStatus.Done);
+        tracker.GetAllTasks().Should().ContainSingle("no fix task of a fix task");
+    }
+
+    [Fact]
+    public async Task A_review_card_shows_advisory_notes_apart_and_never_calls_that_check_passed()
+    {
+        var (drake, tracker) = CheckedDrake(new Finds("intent", false), new Finds("comments", true, Stale));
+        var task = Working(tracker, AuthTask + " Must implement: shows a friendly error under a wrong password");
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        var card = (await _decisions.GetUnresolvedForTaskAsync(task.Id))!;
+        card.Question.Should().Contain("The intent check passed").And.NotContain("The comments check passed")
+            .And.Contain("Noted, not blocking:\n- [comments] stale: " + Stale);
+    }
+
+    private const string TidyFix =
+        "[fix-1] Tidy what the checks noted on task api-1 (advisory; the task itself is done): [comments] redundant: " +
+        "the comment above DEFAULT_DATA_FILE repeats that items live in todos.json\n\n" +
+        TaskAcceptanceService.TidiedTaskMarker + AuthTask + " Must implement: shows a friendly error under a wrong password";
+
+    [Fact]
+    public async Task An_advisory_fix_task_is_held_only_to_the_tidied_tasks_files()
+    {
+        // Found live (todo-cli-2): "Target file todos.json is missing", a data file the app writes, quoted by the finding
+        var (drake, tracker) = NewDrake();
+        var fix = Working(tracker, TidyFix);
+        fix.FixesTaskId = "api-1-id";
+        fix.FixKind = Drake.AdvisoryFixKind;
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(fix));
+
+        fix.Status.Should().Be(TaskStatus.Done, "the quoted data file is no promise, and the tidied task's prose and exports already passed");
+        (await _decisions.GetUnresolvedForTaskAsync(fix.Id)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task An_advisory_fix_task_is_not_put_through_the_checkers()
+    {
+        // Found live (todo-cli-2): the intent checker read the tidied task's description into the fix and found "missing"
+        // what a comment fix never touches
+        var (drake, tracker) = NewDrake();
+        var checker = new AlwaysFinds();
+        drake.TaskChecks = new DraCode.KoboldLair.Services.Checks.TaskCheckRunner([checker]);
+        drake.LifecycleEnabled = () => true;
+        var fix = Working(tracker, TidyFix);
+        fix.FixesTaskId = "api-1-id";
+        fix.FixKind = Drake.AdvisoryFixKind;
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(fix));
+
+        checker.Runs.Should().Be(0);
+        fix.Status.Should().Be(TaskStatus.Done);
+    }
+
+    [Fact]
+    public async Task An_advisory_fix_task_still_fails_when_the_tidied_tasks_file_is_gone()
+    {
+        var result = await new TaskAcceptanceService().EvaluateAsync(
+            new TaskRecord { Task = TidyFix, FixKind = Drake.AdvisoryFixKind }, _workspace);
+
+        result.Unmet.Should().Equal("Target file src/services/AuthService.ts is missing.");
+        result.NeedsHuman.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_advisory_fix_task_is_not_held_to_the_tidied_tasks_exports()
+    {
+        MissingRefresh(); // the file is there, its refresh export is not
+
+        var result = await new TaskAcceptanceService().EvaluateAsync(
+            new TaskRecord { Task = TidyFix, FixKind = Drake.AdvisoryFixKind }, _workspace);
+
+        result.Unmet.Should().BeEmpty("the tidied task's exports already passed; the fix only tidies comments");
+    }
+
+    [Fact]
+    public async Task An_advisory_fix_task_without_the_marker_promises_nothing()
+    {
+        var result = await new TaskAcceptanceService().EvaluateAsync(
+            new TaskRecord { Task = "[fix-1] Tidy the comments in todos.json and src/missing.py", FixKind = Drake.AdvisoryFixKind }, _workspace);
+
+        result.Unmet.Should().BeEmpty();
+        result.NeedsHuman.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Any_other_task_still_reads_every_path_and_its_prose()
+    {
+        Complete();
+
+        var result = await new TaskAcceptanceService().EvaluateAsync(new TaskRecord { Task = TidyFix }, _workspace);
+
+        result.Unmet.Should().Contain("Target file todos.json is missing.");
+        result.NeedsHuman.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Every_reopen_note_asks_to_keep_comments_and_docs_in_step()
+    {
+        Drake.ReopenAdvice(null).Should().Be("\nKeep comments and docs consistent with what you change or remove.");
+        Drake.ReopenAdvice([]).Should().Be("\nKeep comments and docs consistent with what you change or remove.");
+        Drake.ReopenAdvice(["[comments] stale: x", "[comments] redundant: y"]).Should().Be(
+            "\nAlso, if it is easy (not required): [comments] stale: x [comments] redundant: y" +
+            "\nKeep comments and docs consistent with what you change or remove.");
+    }
+
     [Fact]
     public async Task With_the_lifecycle_layer_off_the_checker_agents_do_not_run()
     {

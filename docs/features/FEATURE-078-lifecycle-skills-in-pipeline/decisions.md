@@ -42,6 +42,7 @@ created: 2026-10-03
 | D29 | A task whose checks fail goes back to its worker at most twice; the third failure escalates (the same limit as today's acceptance check) | approved | Answers Q7; one limit for both gates | 2026-11-25 | owner | TASK-222 |
 | D30 | Every check runs on every task, cheapest first | approved | Answers Q8; no task type slips past a check nobody thought to assign | 2026-11-25 | owner | TASK-217 |
 | D31 | The current per-area task lists are kept alongside the new layout until the new layout is rendered, so the supervisor keeps working during the switch | approved | Answers Q9 | 2026-11-25 | owner | TASK-212 |
+| D32 | Comment findings are advisory: they never reopen a task, never use an attempt and never reach a person; they go to one low-priority fix task, and every checker runs every time so a reopen carries all blocking findings at once | approved | Found live (todo-cli, 2026-12-09): both of a run's two review cards came from comment findings using up the reopens, and one held every dependent task; findings surfaced one checker per round | 2026-12-09 | user | TASK-266 |
 
 _`Date` and `By` stay `—` until `/feature decide` stamps a verdict — they record **when/who decided**, not when the row was created (creation is in the History log)._
 
@@ -110,3 +111,4 @@ Only `approved` and `changed` rows generate tasks at `/feature decompose`. No ro
 - 2026-12-01 — D13 deferred → approved (owner): the rendered plan it waited on shipped
 - 2026-12-01 — D15 deferred → approved (owner): the verify gate it waited on shipped
 - 2026-12-01 — D13 decomposed → TASK-241; D15 decomposed → TASK-242 (STORY-056). Not built yet, so the feature leaves done for idea until they ship and pass review
+- 2026-12-09 — D32 added and approved (user) from the lifecycle-on live run; built in TASK-266. D30 stands, now literally (every checker every time).

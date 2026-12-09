@@ -8,9 +8,14 @@ namespace DraCode.KoboldLair.Services
     /// <param name="Unmet">Promises the work demonstrably broke, each with its evidence: the task is not done.</param>
     /// <param name="NeedsHuman">What no machine could settle; a person approves or rejects (FEATURE-031 D4).</param>
     /// <param name="Checked">What was checked and held.</param>
-    public sealed record AcceptanceResult(IReadOnlyList<string> Unmet, IReadOnlyList<string> NeedsHuman, IReadOnlyList<string> Checked)
+    /// <param name="Advisory">What advisory checkers noted (TASK-266): never keeps the task from Done.</param>
+    public sealed record AcceptanceResult(IReadOnlyList<string> Unmet, IReadOnlyList<string> NeedsHuman, IReadOnlyList<string> Checked,
+        IReadOnlyList<string>? Advisory = null)
     {
         public bool Passed => Unmet.Count == 0 && NeedsHuman.Count == 0;
+
+        /// <summary>The advisory findings, none when absent.</summary>
+        public IReadOnlyList<string> AdvisoryFindings => Advisory ?? [];
     }
 
     /// <summary>
@@ -51,6 +56,13 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         public const string ReopenNotePrefix = "Acceptance check failed (attempt";
 
+        /// <summary>
+        /// Where an advisory fix task's text quotes the task it tidies (TASK-266). Such a fix is held only to that task's
+        /// files still being there: the paths its findings quote (a data file the app writes, say) are no promise, and the
+        /// tidied task's exports and prose already passed.
+        /// </summary>
+        public const string TidiedTaskMarker = "The task it tidies: ";
+
         public Task<AcceptanceResult> EvaluateAsync(TaskRecord task, string workspacePath, CancellationToken cancellationToken = default)
         {
             var unmet = new List<string>();
@@ -60,6 +72,12 @@ namespace DraCode.KoboldLair.Services
             var firstNote = description.IndexOf(ReopenNotePrefix, StringComparison.Ordinal);
             if (firstNote >= 0)
                 description = description[..firstNote];
+            var tidies = task.FixKind == Orchestrators.Drake.AdvisoryFixKind;
+            if (tidies)
+            {
+                var at = description.IndexOf(TidiedTaskMarker, StringComparison.Ordinal);
+                description = at >= 0 ? description[(at + TidiedTaskMarker.Length)..] : "";
+            }
             var clauses = Clauses(description);
             var exportsClause = clauses.FirstOrDefault(c => IsExports(c.Label));
             var targets = TargetPaths(description, clauses);
@@ -79,11 +97,11 @@ namespace DraCode.KoboldLair.Services
                 }
             }
 
-            if (exportsClause != null)
+            if (exportsClause != null && !tidies)
                 CheckExports(exportsClause.Text, targets, presentTargets, task, workspacePath, unmet, needsHuman, checkedOk);
 
             // Prose: what the task must do is a person's to judge (FEATURE-031 D4; an LLM judge is D6, deferred)
-            foreach (var clause in clauses.Where(c => IsProse(c.Label)))
+            foreach (var clause in clauses.Where(c => IsProse(c.Label) && !tidies))
                 needsHuman.AddRange(SplitItems(clause.Text));
 
             return Task.FromResult(new AcceptanceResult(unmet, needsHuman, checkedOk));

@@ -82,6 +82,13 @@ namespace DraCode.KoboldLair.Models.Tasks
                 foreach (var item in result.Checked)
                     text.Append($"\n- {item}");
             }
+            // Advisory findings (TASK-266): shown to the person, never a reason to reject
+            if (result.AdvisoryFindings.Count > 0)
+            {
+                text.Append("\nNoted, not blocking:");
+                foreach (var item in result.AdvisoryFindings)
+                    text.Append($"\n- {item}");
+            }
             text.Append($"\nAnswer {Approve} (a remark may follow) or {Reject} with what is missing.");
             return text.ToString();
         }

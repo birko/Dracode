@@ -3512,13 +3512,17 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             // Then the checkers, cheapest first (TASK-217, D8, D30), unless the task's own promises already failed it
-            if (result.Unmet.Count == 0 && TaskChecks.Checkers.Count > 0 && !string.IsNullOrEmpty(workspace) && LifecycleOn)
+            // An advisory fix task only tidies comments (TASK-266): judged against the tidied task's description, the checkers
+            // found "missing" what it was never meant to touch, so it is held to its own check alone
+            if (result.Unmet.Count == 0 && TaskChecks.Checkers.Count > 0 && !string.IsNullOrEmpty(workspace) && LifecycleOn
+                && task.FixKind != AdvisoryFixKind)
                 result = await WithCheckersAsync(task, workspace, result);
 
             if (result.Passed)
             {
                 _logger?.LogInformation("Acceptance check passed for task {TaskId} ({Count} checks)",
                     task.Id[..Math.Min(8, task.Id.Length)], result.Checked.Count);
+                await FileAdvisoryFindingsAsync(task, result.AdvisoryFindings);
                 return true;
             }
 
@@ -3528,7 +3532,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 _ = _sharedPlanningContext.UnregisterAgentAsync(kobold.Id.ToString(), false, "acceptance check did not pass");
             if (result.Unmet.Count > 0)
             {
-                await ReopenOrEscalateAsync(task, result.Unmet, kobold, worktreePath);
+                await ReopenOrEscalateAsync(task, result.Unmet, kobold, worktreePath, advisory: result.AdvisoryFindings);
                 return false;
             }
 
@@ -3561,12 +3565,15 @@ namespace DraCode.KoboldLair.Orchestrators
                 return own with { NeedsHuman = [.. own.NeedsHuman, $"The checks could not run: {ex.Message}"] };
             }
 
-            _logger?.LogInformation("Checkers on task {TaskId}: ran {Ran}; {Findings} finding(s), {Failed} could not run",
-                task.Id[..Math.Min(8, task.Id.Length)], string.Join(", ", report.Ran), report.Findings.Count, report.CouldNotRun.Count);
+            _logger?.LogInformation("Checkers on task {TaskId}: ran {Ran}; {Findings} finding(s), {Advisory} advisory, {Failed} could not run",
+                task.Id[..Math.Min(8, task.Id.Length)], string.Join(", ", report.Ran), report.Findings.Count,
+                report.AdvisoryFindings.Count, report.CouldNotRun.Count);
+            var noted = report.Findings.Concat(report.AdvisoryFindings).ToList();
             return new AcceptanceResult(
                 report.Findings.Select(f => f.ToString()).ToList(),
                 [.. own.NeedsHuman, .. report.CouldNotRun],
-                [.. own.Checked, .. report.Ran.Where(name => report.Findings.All(f => f.Checker != name)).Select(name => $"The {name} check passed")]);
+                [.. own.Checked, .. report.Ran.Where(name => noted.All(f => f.Checker != name)).Select(name => $"The {name} check passed")],
+                report.AdvisoryFindings.Select(f => f.ToString()).ToList());
         }
 
         /// <summary>
@@ -3600,6 +3607,41 @@ namespace DraCode.KoboldLair.Orchestrators
                 await FailAcceptanceAsync(task, $"{ErrorClassifier.AcceptanceFailurePrefix}: its review card could not be raised", null);
         }
 
+        /// <summary>The fix kind of the advisory findings' fix task (TASK-266).</summary>
+        public const string AdvisoryFixKind = "advisory";
+
+        /// <summary>
+        /// What a reopen note adds after the findings (TASK-266): the advisory ones as optional, and keeping comments and
+        /// docs in step with what the fix changes or removes (a removed file had left a docstring stale).
+        /// </summary>
+        internal static string ReopenAdvice(IReadOnlyList<string>? advisory) =>
+            (advisory is { Count: > 0 } ? $"\nAlso, if it is easy (not required): {string.Join(" ", advisory)}" : "")
+            + "\nKeep comments and docs consistent with what you change or remove.";
+
+        /// <summary>
+        /// A task passed with advisory findings (TASK-266): they go to one low-priority fix task, and the task is done. A fix
+        /// task's own advisory findings are only logged, so fix tasks never chain.
+        /// </summary>
+        private async Task FileAdvisoryFindingsAsync(TaskRecord task, IReadOnlyList<string> advisory)
+        {
+            if (advisory.Count == 0)
+                return;
+            if (task.FixKind == AdvisoryFixKind)
+            {
+                _logger?.LogInformation("Advisory findings on fix task {TaskId}, not filed again: {Findings}",
+                    task.Id[..Math.Min(8, task.Id.Length)], string.Join(" ", advisory));
+                return;
+            }
+            try
+            {
+                await FileFixTaskAsync(task, AdvisoryFixKind, string.Join(" ", advisory), TaskPriority.Low);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Could not file the advisory findings of task {TaskId}", task.Id[..Math.Min(8, task.Id.Length)]);
+            }
+        }
+
         /// <summary>
         /// A failed check reopens the task with the unmet criteria (FEATURE-031 D3): its plan is revised through the
         /// WrongApproach route, keeping finished steps, and it returns to the queue. At <c>MaxAcceptanceReopens</c> it
@@ -3607,7 +3649,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// always reopens it, past the limit too.
         /// </summary>
         private async Task ReopenOrEscalateAsync(TaskRecord task, IReadOnlyList<string> unmet, Kobold? kobold,
-            string? worktreePath = null, bool byPerson = false)
+            string? worktreePath = null, bool byPerson = false, IReadOnlyList<string>? advisory = null)
         {
             var summary = string.Join(" ", unmet);
             var max = Acceptance?.MaxAcceptanceReopens ?? new Models.Configuration.VerificationConfiguration().MaxAcceptanceReopens;
@@ -3619,7 +3661,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
             var previous = task.Status;
             task.AcceptanceAttempts++;
-            task.Task += $"\n\n{TaskAcceptanceService.ReopenNotePrefix} {task.AcceptanceAttempts}): {summary}";
+            task.Task += $"\n\n{TaskAcceptanceService.ReopenNotePrefix} {task.AcceptanceAttempts}): {summary}" + ReopenAdvice(advisory);
             var alert = new EscalationAlert
             {
                 ProjectId = _projectId ?? task.ProjectId ?? "",
@@ -3719,8 +3761,11 @@ namespace DraCode.KoboldLair.Orchestrators
             // dependencies are matched by "[token]"
             var description = DependsOnClause.Replace(LeadingToken.Replace(failed.Task, ""), "").Trim();
             var fix = _taskTracker.AddTask(
-                $"[fix-{shortId}-{Guid.NewGuid().ToString("N")[..6]}] Fix what made {name} fail ({kind}): {what}\n\n" +
-                $"The failed task: {description}",
+                $"[fix-{shortId}-{Guid.NewGuid().ToString("N")[..6]}] " +
+                (kind == AdvisoryFixKind
+                    ? $"Tidy what the checks noted on {name} ({kind}; the task itself is done): {what}\n\n"
+                    : $"Fix what made {name} fail ({kind}): {what}\n\n") +
+                (kind == AdvisoryFixKind ? TaskAcceptanceService.TidiedTaskMarker : "The failed task: ") + description,
                 priority ?? failed.Priority, dependencies: new List<string>());
             fix.FixesTaskId = failed.Id;
             fix.FixKind = kind;
