@@ -45,6 +45,14 @@ EPIC-011's evaluator has landed by then, reuse its single-call client instead of
 
 - [ ] With the flag on and a real provider, finish a task whose spec says "errors are shown in red": the judge marks it pass or fail with a sensible reason, and an untestable criterion such as "feels fast" reaches the human check
 
+## Notes
+
+- **D6 data, lifecycle-on live run** (2026-12-09, throwaway project todo-cli, 6 tasks, all done): 2 review cards, both
+  from comment-checker findings (stale, redundant) using up the reopens, filed as TASK-266; **none from prose criteria**.
+  The other four tasks passed every check with nothing for a person. Model calls: 53 python, 38 test, 20 planner, 12
+  documentation, 37 by the four checkers, 8 coherence checks. So the wait D6 was deferred for did not appear here; what
+  did is advisory findings counted as blockers.
+
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-165` — leave empty until then._

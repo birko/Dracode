@@ -317,9 +317,16 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     times out, and the feature is not offered for merging while a task waits. Orphan recovery runs the same check.
     **Checkers** (TASK-217, FEATURE-078 D8, D10, D30): after its own checks, and only when those found no broken
     promise, the check runs `Drake.TaskChecks` (`DrakeFactory.TaskChecks`, a `TaskCheckRunner` over `ITaskChecker`s)
-    on every task, cheapest `Cost` first, stopping at the first checker with findings. Findings share one shape
+    on every task, cheapest `Cost` first, every checker every time (TASK-266: stopping at the first with findings
+    surfaced the next checker's only on the next round). Findings share one shape
     (`TaskFinding`: checker, kind, text, evidence) and reopen the task like an unmet promise (same `AcceptanceAttempts`
-    and cap); a checker that throws goes to the review card as "could not run", never a pass. A checker is usually a
+    and cap), all of them at once; the reopen note also asks to keep comments and docs consistent with what the fix changes
+    or removes. An **advisory** checker's findings (`ITaskChecker.Advisory`; the comment checker only, FEATURE-078 D32)
+    never reopen, never use an attempt and never reach a person: a task with only advisory findings is Done and they go
+    to one Low-priority fix task of kind `advisory` (a fix task's own are only logged); beside blocking findings they ride
+    in the reopen note as optional; on a review card they show as "Noted, not blocking". An advisory fix task quotes the
+    task it tidies after `TaskAcceptanceService.TidiedTaskMarker` and is held only to that task's files (paths its findings
+    quote, a data file say, are no promise) and skips the checkers; a checker that throws goes to the review card as "could not run", never a pass. A checker is usually a
     `CheckerAgent`: a tool-less agent supplying its role, process, rules and the material it reads, answering
     `{ "findings": [...] }` (a reply without that list throws). Registered in `Program.cs`: the **intent checker**
     (TASK-218, `IntentChecker`, cost 10, the Kobold model tracked as `intent-check`): did the task build what its

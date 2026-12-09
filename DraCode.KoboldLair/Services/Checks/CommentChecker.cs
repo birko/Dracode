@@ -13,6 +13,9 @@ namespace DraCode.KoboldLair.Services.Checks
     /// </summary>
     public sealed class CommentChecker : ITaskChecker
     {
+        /// <summary>A stale or redundant comment never blocks a task (TASK-266): its findings go to a low-priority fix task.</summary>
+        public bool Advisory => true;
+
         private readonly Func<string, ILlmProvider?> _providerFor;
         private readonly ILogger? _logger;
 

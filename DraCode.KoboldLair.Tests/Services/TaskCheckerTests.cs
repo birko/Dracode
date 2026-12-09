@@ -36,6 +36,7 @@ public class TaskCheckerTests : IAsyncLifetime
     {
         public string Name { get; } = name;
         public int Cost { get; } = cost;
+        public bool Advisory { get; init; }
         public Exception? Throws { get; init; }
         public readonly List<TaskCheckInput> Asked = new();
         public readonly List<string> Log;
@@ -109,22 +110,49 @@ public class TaskCheckerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async System.Threading.Tasks.Task Checkers_run_cheapest_first_and_stop_at_the_first_that_finds_something()
+    public async System.Threading.Tasks.Task Every_checker_runs_cheapest_first_and_a_reopen_carries_all_their_findings()
     {
+        // TASK-266: stopping at the first checker with findings surfaced the next checker's only on the next round
         var log = new List<string>();
         var runner = new TaskCheckRunner([
-            new StubChecker("costly", 30, log),
+            new StubChecker("costly", 30, log, new TaskFinding("costly", "bug", "Crashes on an empty file")),
             new StubChecker("cheap", 1, log),
             new StubChecker("middle", 10, log, new TaskFinding("middle", "missing", "No greeting for an empty name")),
         ]);
 
         var report = await runner.RunAsync(new TaskCheckInput(new TaskRecord { Task = Task }, _workspace, ProjectId));
 
-        log.Should().Equal("cheap", "middle");
-        report.Ran.Should().Equal("cheap", "middle");
-        report.Findings.Should().ContainSingle().Which.ToString()
-            .Should().Be("[middle] missing: No greeting for an empty name");
+        log.Should().Equal("cheap", "middle", "costly");
+        report.Ran.Should().Equal("cheap", "middle", "costly");
+        report.Findings.Select(f => f.ToString()).Should().Equal(
+            "[middle] missing: No greeting for an empty name", "[costly] bug: Crashes on an empty file");
         report.Passed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task An_advisory_checkers_findings_are_kept_apart_and_do_not_fail_the_report()
+    {
+        var runner = new TaskCheckRunner([
+            new StubChecker("intent", 10),
+            new StubChecker("comments", 30, new TaskFinding("comments", "stale", "The docstring names a removed module")) { Advisory = true },
+        ]);
+
+        var report = await runner.RunAsync(new TaskCheckInput(new TaskRecord { Task = Task }, _workspace, ProjectId));
+
+        report.Findings.Should().BeEmpty();
+        report.AdvisoryFindings.Should().ContainSingle().Which.Kind.Should().Be("stale");
+        report.Passed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Only_the_comment_checker_is_advisory()
+    {
+        DraCode.KoboldLair.Services.Checks.ITaskChecker comments = new CommentChecker(_ => null);
+        comments.Advisory.Should().BeTrue();
+        new DraCode.KoboldLair.Services.Checks.ITaskChecker[]
+        {
+            new IntentChecker(_ => null), new CorrectnessChecker(_ => null), new ConventionsChecker(_ => null, _ => null)
+        }.Should().OnlyContain(c => !c.Advisory, "intent, correctness and the project's conventions still block");
     }
 
     [Fact]
