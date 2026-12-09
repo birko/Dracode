@@ -87,7 +87,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (`list_files`, `read_file`, `search_code`, and `project_decisions` when `WyvernFactory.ProjectDecisions` is set), and
     its analysis may take up to `OverseerTurns` (8) turns before its JSON. `ConsultAsync` asks it something outside an
     analysis, over the same turns: a task refinement and an agent-type choice go through it (TASK-264; one turn ended on a
-    lookup and read as "no JSON"), and an unusable answer is logged with its first 400 characters (`Wyvern.Start`)
+    lookup and read as "no JSON"), and an unusable answer is logged with its first 400 characters (`Wyvern.Start`).
+    An analysis reply that is not valid JSON is asked to be repaired once with the parser's error
+    (`WyvernAgent.RepairJsonAsync`, TASK-265: a quoted phrase of the specification copied unescaped failed whole
+    analyses); a repair still broken fails the analysis as before
   - **Questions** (TASK-170, FEATURE-078 D26): an analysis that may ask (a decision store exists and `IAskHumanPolicy`
     allows it) can return up to three `questions` (the `ask_human` shape) and no tasks. `DrakeFactory.AskProjectQuestionsAsync`
     stores them as decisions on the whole project (empty `TaskId`, `AskHuman`, no timeout) and raises their cards; the

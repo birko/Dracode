@@ -59,6 +59,25 @@ namespace DraCode.KoboldLair.Agents
       }
 
       /// <summary>
+      /// Asks Wyvern once to repair a reply that is not valid JSON (TASK-265): the same content, made valid, given the
+      /// parser's error. Returns the extracted JSON; throws as <see cref="AnalyzeSpecificationAsync"/> does when the
+      /// repair holds none.
+      /// </summary>
+      public async Task<string> RepairJsonAsync(string broken, string parserError, CancellationToken cancellationToken = default)
+      {
+         var prompt = $@"Your reply below is not valid JSON. The parser says: {parserError}
+
+Return the same content as valid JSON and nothing else. Change only what makes it valid, never what it says. A common
+cause: a double quote inside a string must be written \"" (a quoted phrase from the specification too).
+
+{broken}";
+         var messages = await RunAsync(prompt, maxIterations: OverseerTurns, cancellationToken);
+         var content = ExtractTextFromContent(messages.LastOrDefault(m => m.Role == "assistant")?.Content);
+         LastRawResponse = content;
+         return ExtractJson(content);
+      }
+
+      /// <summary>
       /// Consults the overseer outside an analysis (TASK-204): it may look things up over several turns, then replies in
       /// text. Returns that final reply.
       /// </summary>
@@ -235,7 +254,7 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
   ""estimatedComplexity"": ""low|medium|high""
 }}
 
-Response must be pure JSON — starts with {{, ends with }}, no other text.{questionsRule}
+Response must be pure JSON — starts with {{, ends with }}, no other text. Inside a string, write a double quote as \"" (a quoted phrase copied from the specification too).{questionsRule}
 
 ## LOOKING THINGS UP (optional):
 You work in the project folder, read only: list_files, read_file and search_code reach the specification, an earlier
