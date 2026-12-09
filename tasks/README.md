@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-09 09:58. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-09 13:12. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 9                  | 24                 | —                   |
-| todo         | —                  | —                  | 35                  |
+| planned      | 9                  | 23                 | —                   |
+| todo         | —                  | —                  | 34                  |
 | in-progress  | 5                  | 3                  | 0                   |
-| verify       | —                  | —                  | 5                   |
+| verify       | —                  | —                  | 6                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
 | done         | 4                  | 27                 | 213                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 21× P2 · 6× P3.
+`todo` by priority: 8× P1 · 20× P2 · 6× P3.
 
 ## In progress now
 
@@ -27,6 +27,7 @@ _None_
 - [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) — Sandbox mode enforced, or removed (P2, agent)
 - [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) — A task refinement changes the task it was asked for (P2, agent)
 - [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) — Surface real token/cost spend into reflect tool & monitor (P2, ai)
+- [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) — Lightweight re-plan check when a step is revised/failed (P2, ai)
 
 ## Tree
 
@@ -169,8 +170,8 @@ _None_
     - [x] [TASK-259](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-259-reflection-settings-never-reach-the-tool.md) The `reflect` tool follows `KoboldLair:Reflection`
   - STORY-030 Budget- and cost-aware reflection — building (0/1 done)
     - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor 🔍 verify · FEATURE-033
-  - STORY-031 Cross-step coherence re-plan check — planned (0/1 done)
-    - [ ] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed · FEATURE-034
+  - STORY-031 Cross-step coherence re-plan check — building (0/1 done)
+    - [ ] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed 🔍 verify · FEATURE-034
 - **EPIC-016 Database-backed agent working state** — in-progress (9/9 tasks done)
   - STORY-032 Migrate remaining file-based working artifacts to the database — done (2/2 done)
     - [x] [TASK-094](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-094-remove-project-configs-json.md) Remove project-configs.json — the database is the only store for per-project agent settings

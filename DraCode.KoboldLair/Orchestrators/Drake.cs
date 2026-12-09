@@ -341,6 +341,9 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         public Func<string, string, double, CancellationToken, Task<SpendSnapshot?>>? SpendReader { get; set; }
 
+        /// <summary>The cross-step coherence check its Kobolds run (TASK-028); null when <c>Planning:CoherenceCheck</c> is off.</summary>
+        public IPlanCoherenceCheck? CoherenceCheck { get; set; }
+
         /// <summary>The Kobolds' reader: the task's spend since it was last reshaped (TASK-027).</summary>
         private Func<string, string, CancellationToken, Task<SpendSnapshot?>>? KoboldSpendReader() =>
             SpendReader is { } read
@@ -471,6 +474,7 @@ namespace DraCode.KoboldLair.Orchestrators
             // Its reflect tool follows the server's settings (TASK-259)
             kobold.ReflectionConfig = ReflectionConfig;
             kobold.SpendReader = KoboldSpendReader();
+            kobold.CoherenceCheck = CoherenceCheck;
 
             // Set shared planning context for workspace awareness
             if (_sharedPlanningContext != null)

@@ -37,6 +37,12 @@ namespace DraCode.KoboldLair.Models.Agents
         public List<ResolutionNote> ResolutionNotes { get; set; } = new();
 
         /// <summary>
+        /// The steps (1-based) the coherence check revised (TASK-028): never revised by it again, so a second contradiction
+        /// escalates instead of oscillating. Cleared when the whole remaining plan is revised, which renumbers the steps.
+        /// </summary>
+        public List<int> CoherenceRevisedSteps { get; set; } = new();
+
+        /// <summary>
         /// Set on a parallel batch Kobold's copy of the plan (0-based step positions): the steps this copy owns. Saving
         /// such a copy merges those steps and its new log entries into the stored plan rather than writing the copy over
         /// it (TASK-171, FEATURE-028 D10). Never stored.

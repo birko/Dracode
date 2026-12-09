@@ -785,6 +785,7 @@ After analyzing the task, use the create_implementation_plan tool to output your
 
             // Update the existing plan in-place
             existingPlan.Steps = mergedSteps;
+            existingPlan.CoherenceRevisedSteps.Clear(); // the steps are renumbered (TASK-028)
             existingPlan.CurrentStepIndex = completedSteps.Count;
             existingPlan.Status = PlanStatus.InProgress;
             existingPlan.ErrorMessage = null;

@@ -1,7 +1,7 @@
 ---
 id: STORY-031
 parent: EPIC-015
-status: planned
+status: building
 created: 2026-05-29
 ---
 

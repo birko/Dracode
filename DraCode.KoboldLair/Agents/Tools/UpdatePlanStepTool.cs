@@ -45,8 +45,12 @@ namespace DraCode.KoboldLair.Agents.Tools
             RunEvents? runEventSource = null,
             Guid runId = default,
             Guid koboldId = default,
-            string? agentType = null)
+            string? agentType = null,
+            IPlanCoherenceCheck? coherenceCheck = null,
+            Action<EscalationAlert>? onEscalation = null)
         {
+            _coherenceCheck = coherenceCheck;
+            _onEscalation = onEscalation;
             _currentPlan = plan;
             _planService = service;
             _logger = logger;
@@ -58,6 +62,10 @@ namespace DraCode.KoboldLair.Agents.Tools
             _koboldId = koboldId;
             _agentType = agentType;
         }
+
+        // The cross-step coherence check (TASK-028); null when Planning:CoherenceCheck is off
+        private readonly IPlanCoherenceCheck? _coherenceCheck;
+        private readonly Action<EscalationAlert>? _onEscalation;
 
         public override string Name => "update_plan_step";
 
@@ -340,6 +348,10 @@ Returns: Confirmation of the update with current plan progress.";
                         }
                     }
 
+                    // The later steps still hold? Checked on a step that failed for good, was skipped, or completed with
+                    // output a later step uses (TASK-028)
+                    var coherenceInfo = wasResetForRetry ? "" : await CheckCoherenceAsync(step, newStatus, workingDirectory, cancellationToken);
+
                     // Build response
                     var completedCount = _currentPlan.CompletedStepsCount;
                     var totalSteps = _currentPlan.Steps.Count;
@@ -427,7 +439,7 @@ Progress: {completedCount}/{totalSteps} steps ({progress}%)";
 
                     return $@"{statusIcon} Step {stepIndex} marked as {statusStr}
 
-Progress: {completedCount}/{totalSteps} steps ({progress}%){blockedInfo}{nextStepInfo}";
+Progress: {completedCount}/{totalSteps} steps ({progress}%){blockedInfo}{coherenceInfo}{nextStepInfo}";
                 }
                 finally
                 {
@@ -441,6 +453,82 @@ Progress: {completedCount}/{totalSteps} steps ({progress}%){blockedInfo}{nextSte
             catch (Exception ex)
             {
                 return $"Error updating plan step: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Runs the coherence check after <paramref name="step"/> became <paramref name="status"/> when one is due, and
+        /// applies its verdict (TASK-028): the note for the Kobold, or "" when nothing changed. A revision too large to
+        /// make in place, or one that would revise a step the check already revised, is escalated as WrongApproach.
+        /// </summary>
+        private async Task<string> CheckCoherenceAsync(ImplementationStep step, StepStatus status, string workingDirectory,
+            CancellationToken cancellationToken)
+        {
+            if (_coherenceCheck == null)
+                return "";
+            var toCheck = PlanCoherence.ToCheck(_currentPlan, step, status);
+            if (toCheck.Count == 0)
+                return "";
+
+            var verdict = await _coherenceCheck.CheckAsync(_currentPlan, step, status, toCheck, workingDirectory, cancellationToken);
+            if (verdict == null)
+            {
+                _logger?.LogWarning("The coherence check after step {Step} gave no usable answer; the plan goes on unchanged", step.Index);
+                return "";
+            }
+            var outcome = PlanCoherence.Apply(_currentPlan, step, toCheck, verdict);
+            switch (outcome.Kind)
+            {
+                case CoherenceOutcomeKind.Revised:
+                    _logger?.LogInformation("Coherence check after step {Step} revised step(s) {Revised}", step.Index, string.Join(", ", outcome.Revised));
+                    await SaveAfterCoherenceAsync(immediately: false);
+                    return "\n\n" + outcome.Note;
+
+                case CoherenceOutcomeKind.Escalate:
+                    var alert = new EscalationAlert
+                    {
+                        ProjectId = _currentProjectId ?? _currentPlan.ProjectId,
+                        TaskId = _currentTaskId ?? _currentPlan.TaskId,
+                        WorkerId = _koboldId.ToString(),
+                        AgentType = _agentType ?? "",
+                        Source = EscalationSource.ReflectionTool,
+                        Type = EscalationType.WrongApproach,
+                        Summary = outcome.Note,
+                        ReflectionHistory = _currentPlan.Reflections.TakeLast(5).ToList()
+                    };
+                    _currentPlan.Escalations.Add(alert);
+                    _logger?.LogWarning("Coherence check escalated after step {Step}: {Summary}", step.Index, outcome.Note);
+                    // Saved before Drake hears it, as reflect does, so the alert is not lost with a failed callback
+                    await SaveAfterCoherenceAsync(immediately: true);
+                    try
+                    {
+                        _onEscalation?.Invoke(alert);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogError(ex, "Error invoking escalation callback after the coherence check");
+                    }
+                    return $"\n\n⚠️ ESCALATION RAISED: WrongApproach - {outcome.Note}\nDrake has been notified and will revise the remaining plan.";
+
+                default:
+                    return "";
+            }
+        }
+
+        private async Task SaveAfterCoherenceAsync(bool immediately)
+        {
+            if (_planService == null || string.IsNullOrEmpty(_currentPlan.ProjectId))
+                return;
+            try
+            {
+                if (immediately)
+                    await _planService.SavePlanAsync(_currentPlan);
+                else
+                    await _planService.SavePlanDebouncedAsync(_currentPlan);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Failed to save the plan after the coherence check");
             }
         }
 

@@ -59,7 +59,7 @@ Run `/feature <verb>` to advance a feature; run bare `/feature` for the live com
 | [FEATURE-031](FEATURE-031-end-to-end-task-verification/idea.md) | End-to-end task acceptance verification | building | EPIC-015 |
 | [FEATURE-032](FEATURE-032-escalation-loop-closure/idea.md) | Escalation loop closure | building | EPIC-015 |
 | [FEATURE-033](FEATURE-033-budget-aware-reflection/idea.md) | Budget-aware reflection | building | EPIC-015 |
-| [FEATURE-034](FEATURE-034-cross-step-replan-check/idea.md) | Cross-step coherence re-plan check | idea | EPIC-015 |
+| [FEATURE-034](FEATURE-034-cross-step-replan-check/idea.md) | Cross-step coherence re-plan check | building | EPIC-015 |
 | [FEATURE-035](FEATURE-035-migrate-remaining-artifacts/idea.md) | Migrate remaining artifacts to DB | idea | EPIC-016 |
 | [FEATURE-036](FEATURE-036-persist-decisions-reasoning/idea.md) | Persist decision & reasoning records | idea | EPIC-016 |
 | [FEATURE-037](FEATURE-037-codify-deliverable-boundary/idea.md) | Codify deliverable-vs-working boundary | idea | EPIC-016 |

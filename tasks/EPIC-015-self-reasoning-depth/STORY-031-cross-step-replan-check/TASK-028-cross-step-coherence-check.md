@@ -2,7 +2,7 @@
 id: TASK-028
 parent: STORY-031
 feature: FEATURE-034
-status: todo
+status: verify
 priority: P2
 assignee: ai
 created: 2026-05-29
@@ -21,13 +21,13 @@ The Kobold plan is created once and locked; remaining steps are only revisited o
 
 ## Acceptance criteria
 
-- [ ] On step failure or revision, a coherence check assesses remaining steps' assumptions (target files, dependencies, prior-step outputs).
-- [ ] Assumptions hold → continue unchanged (cheap, common path — must not re-plan on every step).
-- [ ] Contradiction found → revise only affected downstream steps via existing `RevisePlanAsync` machinery (preserve completed steps), or escalate if the revision is large.
-- [ ] Debounce: a step revised by the coherence check does not immediately re-trigger another coherence revision of the same steps (no oscillation).
-- [ ] Complements (does not duplicate) the one-time dependency ordering at `KoboldPlannerAgent.cs:217`.
-- [ ] Feature-flagged; default off until measured for thrash.
-- [ ] Test: a step whose output invalidates a later step's assumption triggers a targeted revision of only that later step.
+- [x] On step failure or revision, a coherence check assesses remaining steps' assumptions (target files, dependencies, prior-step outputs).
+- [x] Assumptions hold → continue unchanged (cheap, common path — must not re-plan on every step).
+- [x] Contradiction found → revise only affected downstream steps via existing `RevisePlanAsync` machinery (preserve completed steps), or escalate if the revision is large.
+- [x] Debounce: a step revised by the coherence check does not immediately re-trigger another coherence revision of the same steps (no oscillation).
+- [x] Complements (does not duplicate) the one-time dependency ordering at `KoboldPlannerAgent.cs:217`.
+- [x] Feature-flagged; default off until measured for thrash.
+- [x] Test: a step whose output invalidates a later step's assumption triggers a targeted revision of only that later step.
 
 ## Out of scope
 
@@ -36,9 +36,45 @@ The Kobold plan is created once and locked; remaining steps are only revisited o
 
 ## Human test plan
 
-- [ ] Construct a plan where step 2's actual output contradicts step 4's assumption; confirm step 4 is revised while steps 1-3 are untouched, and no oscillation occurs.
-- [ ] Confirm a healthy plan (no contradictions) runs with the check on and incurs no extra revisions.
+- [ ] Construct a plan where step 2's actual output contradicts step 4's assumption; confirm step 4 is revised while steps 1-3 are untouched, and no oscillation occurs. (Tried live: no contradiction arose, see Notes; unit-tested.)
+- [x] Confirm a healthy plan (no contradictions) runs with the check on and incurs no extra revisions. (Live run: six checks, no revision.)
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-028` — leave empty until then._
+Decided in the grill (2026-12-09): triggers are a step that fails for good or is skipped, plus a completed step
+whose output a later step uses; one small model call; steps auto-skipped after a failure may be rewritten; more than
+half of the remaining steps escalates.
+
+1. `Services/PlanCoherence.cs`: `ToCheck` (the trigger: Failed/Skipped puts every later pending or failure-blocked step
+   in question; Completed only when `Consumes` finds a later step editing, creating or naming one of its files),
+   `CoherenceVerdict.Parse` (entries without a step, an assumption or a description are left out), `Apply` (rewrites
+   affected steps in place, pending again; escalates when it would revise a step it revised before, or when more than
+   half of the offered steps and more than one are affected).
+2. `KoboldImplementationPlan.CoherenceRevisedSteps` (the debounce), cleared by `RevisePlanAsync`, which renumbers.
+3. `Agents/CoherenceCheckAgent.cs`: a tool-less agent and `PlanCoherenceCheck` (`IPlanCoherenceCheck`), reading the task,
+   the changed step with its output or error and its files (workspace only; 6k chars a file, 18k in all) and the later
+   steps.
+4. `update_plan_step` runs it after a change (not on a transient retry), saves, and adds the revised steps to its reply;
+   an escalation is WrongApproach (`Plan coherence: …`), recorded on the plan and saved before Drake hears it.
+5. `Planning:CoherenceCheck` (off): Program.cs builds the check on the Kobold planner's model (`plan-coherence`),
+   `DrakeFactory` hands it to Drakes only while it is on, Drake to each Kobold, the Kobold to both plan-run paths.
+
+## Notes
+
+- Complements the planner's one-time dependency ordering: that orders steps before the run, this checks them during it.
+- No per-step record of written files exists, so "completed differently than planned" is judged from the step's output
+  and its planned files' contents, triggered when a later step uses those files.
+- A parallel batch Kobold saves only its own steps (TASK-171), so a revision it makes of another batch's step is not
+  kept; the check is for the sequential path first.
+- Tests: `PlanCoherenceTests` (43). Suite: .NET 1351/1351.
+- Mutations: 42 (the trigger, `Consumes`, the parser, `Apply` and its guards, the tool's check, note and escalation, what
+  the check reads and its caps, the wiring through factory, Drake, Kobold and both run paths, the planner's reset), all
+  killed; two survived at first and one did not compile, until the tests named the file heading and gave the files a
+  size the caps tell apart. The task-id fix below: one more, killed.
+- **Live run** (2026-12-09, throwaway daemon, pi-zai, `Planning:CoherenceCheck` on; the spec had the Kobold name the
+  counting function differently from the plan and say so in its step output): six checks, each after a completed step
+  whose file a later step uses; healthy steps nothing depends on made no call; all six found the later steps holding,
+  so nothing was revised or escalated, and the project completed. That was right: Wyvern had already written the
+  steered name into the tasks, so no contradiction arose. The targeted revision itself did not run live (unit-tested).
+  Found: the check's usage records had no task id, so TASK-027's per-task spend left them out; the check's provider now
+  carries the plan's task id. pi-zai was slow that day (Wyvern's analysis took 13 minutes after one hung call).
