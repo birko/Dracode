@@ -29,6 +29,17 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
         public async Task InitializeAsync()
         {
             await _repository.CreateSchemaAsync();
+            // CreateSchemaAsync never alters an existing table: add the columns it lacks (TaskBudgetUsd, TASK-027)
+            try
+            {
+                if (_repository.Connector is { } connector)
+                    foreach (var drift in connector.EnsureColumns(typeof(BudgetSettingsEntity)))
+                        _logger?.LogInformation("Added missing column {Table}.{Column} ({Type})", drift.Table, drift.Column, drift.Declared);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Could not add missing budget_settings columns");
+            }
             _logger?.LogInformation("SQLite budget repository initialized");
         }
 
@@ -36,7 +47,8 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
         public async Task<BudgetSettingsEntity?> GetAsync() =>
             (await _repository.ReadAsync(CancellationToken.None)).OrderByDescending(e => e.UpdatedAt).FirstOrDefault();
 
-        public async Task SaveAsync(double daily, double monthly, double project, double threshold, string? updatedBy)
+        public async Task SaveAsync(double daily, double monthly, double project, double threshold, string? updatedBy,
+            double task = 0)
         {
             var existing = await GetAsync();
             var row = existing ?? new BudgetSettingsEntity { CreatedAt = DateTime.UtcNow };
@@ -44,6 +56,7 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
             row.MonthlyBudgetUsd = monthly;
             row.ProjectBudgetUsd = project;
             row.WarningThresholdPercent = threshold;
+            row.TaskBudgetUsd = task;
             row.UpdatedBy = updatedBy;
             row.UpdatedAt = DateTime.UtcNow;
             if (existing != null) await _repository.UpdateAsync(row);

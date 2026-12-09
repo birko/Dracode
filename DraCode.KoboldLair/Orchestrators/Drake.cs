@@ -335,6 +335,37 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>The server's <c>KoboldLair:Reflection</c> settings for its Kobolds' <c>reflect</c> tool (TASK-259).</summary>
         public Models.Configuration.ReflectionConfiguration? ReflectionConfig { get; set; }
 
+        /// <summary>
+        /// Reads a task's spend since a baseline against its budget (TASK-027): its Kobolds read from the task's
+        /// <c>SpendBaselineUsd</c>, and a reshape sets that from a read at baseline 0. Null when spend-aware reflection is off.
+        /// </summary>
+        public Func<string, string, double, CancellationToken, Task<SpendSnapshot?>>? SpendReader { get; set; }
+
+        /// <summary>The Kobolds' reader: the task's spend since it was last reshaped (TASK-027).</summary>
+        private Func<string, string, CancellationToken, Task<SpendSnapshot?>>? KoboldSpendReader() =>
+            SpendReader is { } read
+                ? (projectId, taskId, ct) => read(projectId, taskId, _taskTracker.GetTaskById(taskId)?.SpendBaselineUsd ?? 0, ct)
+                : null;
+
+        /// <summary>
+        /// Starts a reshaped task's spend count again (TASK-027): a split, a rewrite onto a fresh plan or another agent type
+        /// is new work, measured from here. A failed read leaves the baseline as it was.
+        /// </summary>
+        private async Task ResetSpendCountAsync(TaskRecord task)
+        {
+            if (SpendReader is not { } read || string.IsNullOrEmpty(_projectId))
+                return;
+            try
+            {
+                if (await read(_projectId, task.Id, 0, CancellationToken.None) is { } spend)
+                    task.SpendBaselineUsd = spend.SpentUsd;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Could not read the spend of task {TaskId} to start its count again", task.Id);
+            }
+        }
+
         /// <summary>Whether a command is refused where bubblewrap cannot bound it (TASK-245); the factory sets it.</summary>
         public bool RequireCommandSandbox { get; set; }
 
@@ -439,6 +470,7 @@ namespace DraCode.KoboldLair.Orchestrators
             kobold.Agent.CommandSandbox = CommandSandboxFor(projectId);
             // Its reflect tool follows the server's settings (TASK-259)
             kobold.ReflectionConfig = ReflectionConfig;
+            kobold.SpendReader = KoboldSpendReader();
 
             // Set shared planning context for workspace awareness
             if (_sharedPlanningContext != null)

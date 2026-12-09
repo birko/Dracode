@@ -144,6 +144,19 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
+        /// The task-spend reader (project, task, baseline) Drakes hand their Kobolds (TASK-027): null unless <c>Reflection:SpendAware</c> and cost
+        /// tracking are both on and there is a cost tracker, so with either off nothing changes.
+        /// </summary>
+        public static Func<string, string, double, CancellationToken, Task<SpendSnapshot?>>? SpendReaderFor(
+            KoboldLairConfiguration config, CostTrackingService? tracker)
+        {
+            if (tracker == null || config.Reflection?.SpendAware != true || config.CostTracking?.Enabled != true)
+                return null;
+            var budget = config.CostTracking.Budget;
+            return async (projectId, taskId, baseline, ct) => await TaskSpend.ReadAsync(tracker, budget, projectId, taskId, baseline, ct);
+        }
+
+        /// <summary>
         /// Creates a Drake supervisor that monitors tasks from a specific Wyvern output path
         /// </summary>
         /// <param name="taskFilePath">Path to the Wyvern task markdown file</param>
@@ -311,7 +324,8 @@ namespace DraCode.KoboldLair.Factories
                 ResolutionFeedback = _koboldLairConfig.Planning?.ResolutionFeedback ?? true,
                 ProposalPolicy = ProposalPolicy,
                 RequireCommandSandbox = _koboldLairConfig.Security?.RequireCommandSandbox ?? false,
-                ReflectionConfig = _koboldLairConfig.Reflection
+                ReflectionConfig = _koboldLairConfig.Reflection,
+                SpendReader = SpendReaderFor(_koboldLairConfig, _costTracker)
             };
 
             // The project's lifecycle layer switch, read live so turning it on or off reaches a running Drake (TASK-211)

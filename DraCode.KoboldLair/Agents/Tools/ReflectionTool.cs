@@ -28,6 +28,16 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly ReflectionConfiguration? _config;
         private readonly RunEvents? _runEventSource;
         private readonly Guid _runId;
+        // The task's spend (TASK-027); null when spend-aware reflection is off
+        private readonly Func<CancellationToken, Task<SpendSnapshot?>>? _spendLookup;
+
+        /// <summary>How reflect's spend escalation starts (TASK-027).</summary>
+        public const string SpendAheadPrefix = "Spend ahead of progress: ";
+
+        /// <summary>Whether <paramref name="plan"/> already holds reflect's spend escalation (TASK-027).</summary>
+        public static bool SpendEscalationRaised(KoboldImplementationPlan plan) =>
+            plan.Escalations.Any(e => e.Source == EscalationSource.ReflectionTool
+                                      && e.Summary?.StartsWith(SpendAheadPrefix, StringComparison.Ordinal) == true);
 
         public ReflectionTool(
             KoboldImplementationPlan plan,
@@ -40,8 +50,10 @@ namespace DraCode.KoboldLair.Agents.Tools
             Action<EscalationAlert>? onEscalation,
             ReflectionConfiguration? config,
             RunEvents? runEventSource = null,
-            Guid runId = default)
+            Guid runId = default,
+            Func<CancellationToken, Task<SpendSnapshot?>>? spendLookup = null)
         {
+            _spendLookup = spendLookup;
             _currentPlan = plan;
             _planService = planService;
             _logger = logger;
@@ -210,6 +222,34 @@ Returns: Guidance on remaining budget, escalation status, and next steps.";
                         escalationReason = $"Kobold requested escalation: {blockers ?? "no details"}";
                     }
 
+                    // The task's real spend against its budget (TASK-027): shown, and escalated when it runs ahead of progress
+                    var spendLine = "";
+                    if (_spendLookup != null)
+                    {
+                        SpendSnapshot? spend = null;
+                        try
+                        {
+                            spend = await _spendLookup(cancellationToken);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger?.LogWarning(ex, "Could not read the task's spend for reflection");
+                        }
+                        if (spend != null)
+                        {
+                            var pressure = SpendPressure.Assess(spend, _currentPlan.ProgressPercentage);
+                            spendLine = $"\nSpend: {pressure.Evidence}";
+                            // Once per plan: a later run of the same plan only repeats it, and a reshape (split, rewrite,
+                            // another agent type) starts a new plan, which may raise it again
+                            if (pressure.IsAhead && !shouldEscalate && !SpendEscalationRaised(_currentPlan))
+                            {
+                                shouldEscalate = true;
+                                autoEscalationType = EscalationType.NeedsSplit;
+                                escalationReason = SpendAheadPrefix + pressure.Evidence;
+                            }
+                        }
+                    }
+
                     // Create and dispatch escalation alert if needed
                     string escalationStatus = "";
                     if (shouldEscalate && config.Enabled)
@@ -300,7 +340,7 @@ Returns: Guidance on remaining budget, escalation status, and next steps.";
 Plan progress: {completedSteps}/{totalSteps} steps ({planProgress}%)
 Step progress: {progressPercent}%
 Confidence: {confidencePercent}%
-Decision: {decision}{pivotNote}{escalationStatus}
+Decision: {decision}{spendLine}{pivotNote}{escalationStatus}
 
 Continue working on your current step. Call `update_plan_step` when complete.";
                 }

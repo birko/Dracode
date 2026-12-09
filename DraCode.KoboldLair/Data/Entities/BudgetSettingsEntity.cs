@@ -17,6 +17,9 @@ namespace DraCode.KoboldLair.Data.Entities
         public double ProjectBudgetUsd { get; set; }
         public double WarningThresholdPercent { get; set; } = 80;
 
+        /// <summary>A task's budget (TASK-027): what spend-aware reflection measures a task by; never enforced.</summary>
+        public double TaskBudgetUsd { get; set; }
+
         /// <summary>Who made the last change: the caller's subject.</summary>
         [MaxLengthField(200)]
         public string? UpdatedBy { get; set; }
@@ -29,6 +32,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.MonthlyBudgetUsd = MonthlyBudgetUsd;
             target.ProjectBudgetUsd = ProjectBudgetUsd;
             target.WarningThresholdPercent = WarningThresholdPercent;
+            target.TaskBudgetUsd = TaskBudgetUsd;
             target.UpdatedBy = UpdatedBy;
             return target;
         }

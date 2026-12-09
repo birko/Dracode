@@ -2,7 +2,8 @@
  * Settings → Budgets (TASK-163, FEATURE-026 D20), admin only: the LLM spending budgets from `GET /api/v1/budgets`, each
  * beside this period's spend — the daily budget against today's, the monthly against this month's (UTC, as they are
  * enforced) and the per-project budget against the project that has spent most — in the warning colour past the
- * threshold and the danger colour past the budget. A form saves all four values (`PUT /api/v1/budgets`), which the
+ * threshold and the danger colour past the budget. The task budget (TASK-027) is shown without spend: it is never enforced, only what
+ * spend-aware reflection measures a task by. A form saves all five values (`PUT /api/v1/budgets`), which the
  * server enforces from the next LLM call; its refusal is shown as it is. A server that keeps no database cannot save
  * them, and the tab says so instead of offering the form.
  */
@@ -19,11 +20,13 @@ export interface Budgets {
   monthlyBudgetUsd: number;
   projectBudgetUsd: number;
   warningThresholdPercent: number;
+  /** A task's budget (TASK-027): never enforced; spend-aware reflection measures a task's spend by it. */
+  taskBudgetUsd: number;
   editable: boolean;
   spend: { todayUsd: number; thisMonthUsd: number; topProject: { projectId: string; projectName: string | null; spentUsd: number } | null };
 }
 
-const FIELDS = ['dailyBudgetUsd', 'monthlyBudgetUsd', 'projectBudgetUsd', 'warningThresholdPercent'] as const;
+const FIELDS = ['dailyBudgetUsd', 'monthlyBudgetUsd', 'projectBudgetUsd', 'taskBudgetUsd', 'warningThresholdPercent'] as const;
 
 export class BudgetsTab extends KoboldComponent {
   private readonly _api = createRestClient();
@@ -87,6 +90,7 @@ export class BudgetsTab extends KoboldComponent {
       this.row('project', 'Per project', b.projectBudgetUsd, top?.spentUsd ?? 0,
         top ? `by ${top.projectName ?? top.projectId}, the most of any project` : 'by any project yet',
         top ? `No project budget. ${top.projectName ?? top.projectId} has spent the most: ${money(top.spentUsd)}.` : 'No project budget.'),
+      this.taskRow(b.taskBudgetUsd),
     ].join('');
     return `
       <h2>Budgets</h2>
@@ -98,6 +102,15 @@ export class BudgetsTab extends KoboldComponent {
            <div class="actions"><b-button id="saveBudgets" variant="primary" size="sm"${this._saving ? ' loading' : ''}>Save budgets</b-button></div>`
         : `<p class="read-only">Budgets cannot be saved on this server: it keeps no database. They come from
              <code>KoboldLair:CostTracking:Budget</code> in appsettings.</p>`}`;
+  }
+
+  /** The task budget: no spend beside it, as it is a measure for a task's agent rather than a limit (TASK-027). */
+  private taskRow(limit: number): string {
+    const text = limit > 0
+      ? `${money(limit)} a task. Not enforced: with spend-aware reflection on, an agent whose task spends 80% of it at under half that progress escalates.`
+      : 'No task budget. With spend-aware reflection on, a task is measured by what its project budget has left.';
+    return `<div class="budget task"><div class="line"><span class="name">Per task</span>
+      <span class="figures">${escapeHtml(text)}</span></div></div>`;
   }
 
   /** One budget beside its spend; `none` when it is 0 (no budget). */
@@ -126,6 +139,7 @@ export class BudgetsTab extends KoboldComponent {
         { name: 'dailyBudgetUsd', type: 'decimal', label: 'Daily budget (USD)', min: 0, hint: '0 for none' },
         { name: 'monthlyBudgetUsd', type: 'decimal', label: 'Monthly budget (USD)', min: 0, hint: '0 for none' },
         { name: 'projectBudgetUsd', type: 'decimal', label: 'Budget per project (USD)', min: 0, hint: '0 for none' },
+        { name: 'taskBudgetUsd', type: 'decimal', label: 'Budget per task (USD)', min: 0, hint: '0 for none; not enforced' },
         { name: 'warningThresholdPercent', type: 'decimal', label: 'Warn from (% of a budget)', min: 1, max: 100 },
       ] } as FormSchema);
       form.setValues(Object.fromEntries(FIELDS.map((f) => [f, b[f]])));

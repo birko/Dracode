@@ -190,4 +190,41 @@ public class BudgetEndpointsTests : IDisposable
         (await Caps(Admin(factory))).GetProperty("canManageBudgets").GetBoolean().Should().BeTrue();
         (await Caps(Token(factory, "github:4242", "view_own"))).GetProperty("canManageBudgets").GetBoolean().Should().BeFalse();
     }
+
+    [Fact]
+    public async Task A_task_budget_is_saved_kept_when_left_out_and_holds_after_a_restart()
+    {
+        using (var factory = CreateFactory())
+        {
+            var client = factory.CreateClient();
+            (await Budgets(client, Admin(factory))).GetProperty("taskBudgetUsd").GetDouble().Should().Be(0);
+
+            (await client.SendAsync(Authed(HttpMethod.Put, "/api/v1/budgets", Admin(factory),
+                new { dailyBudgetUsd = 10.0, monthlyBudgetUsd = 200.0, projectBudgetUsd = 0.0, warningThresholdPercent = 80.0, taskBudgetUsd = 2.5 })))
+                .StatusCode.Should().Be(HttpStatusCode.OK);
+            factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<DraCode.KoboldLair.Models.Configuration.KoboldLairConfiguration>>()
+                .Value.CostTracking.Budget.TaskBudgetUsd.Should().Be(2.5, "the spend reader measures by the live budget");
+
+            // An older client sends four values: the task budget stays
+            (await client.SendAsync(Authed(HttpMethod.Put, "/api/v1/budgets", Admin(factory),
+                new { dailyBudgetUsd = 11.0, monthlyBudgetUsd = 200.0, projectBudgetUsd = 0.0, warningThresholdPercent = 80.0 })))
+                .StatusCode.Should().Be(HttpStatusCode.OK);
+            (await Budgets(client, Admin(factory))).GetProperty("taskBudgetUsd").GetDouble().Should().Be(2.5);
+            (await factory.Services.GetRequiredService<CostTrackingService>().CheckBudgetAsync()).IsWithinBudget.Should().BeTrue();
+        }
+        SqliteConnection.ClearAllPools();
+
+        using var restarted = CreateFactory();
+        (await Budgets(restarted.CreateClient(), Admin(restarted))).GetProperty("taskBudgetUsd").GetDouble().Should().Be(2.5);
+    }
+
+    [Fact]
+    public async Task A_negative_task_budget_is_refused()
+    {
+        using var factory = CreateFactory();
+        var put = await factory.CreateClient().SendAsync(Authed(HttpMethod.Put, "/api/v1/budgets", Admin(factory),
+            new { dailyBudgetUsd = 1.0, monthlyBudgetUsd = 1.0, projectBudgetUsd = 1.0, warningThresholdPercent = 80.0, taskBudgetUsd = -1.0 }));
+
+        put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }

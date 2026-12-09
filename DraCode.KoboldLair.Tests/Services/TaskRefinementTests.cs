@@ -454,4 +454,80 @@ public class TaskRefinementTests : IAsyncLifetime
         public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
             string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
+
+    // --- TASK-027: a reshaped task's spend is counted again from the reshape ------------------------
+
+    /// <summary>A reader whose task has spent $7.50 in all, measured from the baseline it is given.</summary>
+    private static Func<string, string, double, CancellationToken, Task<SpendSnapshot?>> SpentSoFar(List<double> baselines) =>
+        (_, _, baseline, _) => { baselines.Add(baseline); return Task.FromResult<SpendSnapshot?>(new SpendSnapshot(7.5 - baseline, 10, "task")); };
+
+    [Theory]
+    [InlineData(SplitReply, EscalationType.NeedsSplit, 7.5)]
+    [InlineData("""{ "action": "revise", "reason": "no SMS", "revised": "Create the auth API with email reset only" }""", EscalationType.TaskInfeasible, 7.5)]
+    [InlineData("""{ "action": "add_dependency", "reason": "sessions first", "dependsOn": "db-2" }""", EscalationType.MissingDependency, 0)]
+    public async Task A_split_or_rewrite_counts_the_tasks_spend_again_from_here_and_a_dependency_does_not(
+        string reply, EscalationType type, double baseline)
+    {
+        var s = NewDrake(reply);
+        s.Drake.SpendReader = SpentSoFar(new List<double>());
+        var (kobold, _) = await Running(s);
+
+        await s.Drake.HandleEscalationAsync(Alert(type, s.Task.Id, kobold.Id.ToString()));
+
+        s.Task.SpendBaselineUsd.Should().Be(baseline, "a dependency keeps the task's plan, so its work goes on");
+    }
+
+    [Fact]
+    public async Task A_Kobold_reads_its_tasks_spend_from_the_baseline()
+    {
+        var s = NewDrake(SplitReply);
+        var baselines = new List<double>();
+        s.Drake.SpendReader = SpentSoFar(baselines);
+        s.Task.SpendBaselineUsd = 6;
+
+        var kobold = await s.Drake.SummonKoboldAsync(s.Task, "typescript");
+        var spend = await kobold!.SpendLookup()!(default);
+
+        baselines.Should().Equal(6);
+        spend!.SpentUsd.Should().Be(1.5);
+    }
+
+    [Fact]
+    public async Task Without_spend_awareness_a_reshape_leaves_the_baseline_alone()
+    {
+        var s = NewDrake(SplitReply);
+        var (kobold, _) = await Running(s);
+
+        await s.Drake.HandleEscalationAsync(Alert(EscalationType.NeedsSplit, s.Task.Id, kobold.Id.ToString()));
+
+        s.Task.SpendBaselineUsd.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_failed_spend_read_leaves_the_baseline_and_the_split_still_applies()
+    {
+        var s = NewDrake(SplitReply);
+        s.Task.SpendBaselineUsd = 2;
+        s.Drake.SpendReader = (_, _, _, _) => throw new InvalidOperationException("database down");
+        var (kobold, _) = await Running(s);
+
+        await s.Drake.HandleEscalationAsync(Alert(EscalationType.NeedsSplit, s.Task.Id, kobold.Id.ToString()));
+
+        s.Task.SpendBaselineUsd.Should().Be(2);
+        s.Task.Task.Should().StartWith("[api-1] Wire the auth routes");
+        s.Task.Status.Should().Be(TaskStatus.Unassigned, "the reshape finishes without the read");
+    }
+
+    [Fact]
+    public async Task A_task_reshaped_again_counts_from_its_whole_spend_so_far()
+    {
+        var s = NewDrake(SplitReply);
+        s.Task.SpendBaselineUsd = 2; // reshaped before, at $2
+        s.Drake.SpendReader = SpentSoFar(new List<double>());
+        var (kobold, _) = await Running(s);
+
+        await s.Drake.HandleEscalationAsync(Alert(EscalationType.NeedsSplit, s.Task.Id, kobold.Id.ToString()));
+
+        s.Task.SpendBaselineUsd.Should().Be(7.5, "the new count starts at everything spent, not at what was spent since $2");
+    }
 }

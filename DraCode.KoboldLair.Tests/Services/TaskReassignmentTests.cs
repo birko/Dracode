@@ -321,4 +321,31 @@ public class TaskReassignmentTests : IAsyncLifetime
 
         back.TriedAgentTypes.Should().Equal("typescript", "react");
     }
+
+    [Fact]
+    public void The_spend_baseline_survives_the_task_store_on_create_and_update()
+    {
+        // TASK-027: a restart must not count a reshaped task's earlier spend again
+        var task = new TaskRecord { Id = Guid.NewGuid().ToString(), Task = ChartTask, SpendBaselineUsd = 3.5 };
+        var entity = EntityMapper.ToEntity(task, "ui");
+        EntityMapper.ToTaskRecord(entity).SpendBaselineUsd.Should().Be(3.5);
+
+        task.SpendBaselineUsd = 6.25;
+        EntityMapper.UpdateEntity(entity, task, "ui");
+
+        EntityMapper.ToTaskRecord(entity).SpendBaselineUsd.Should().Be(6.25);
+    }
+
+    [Fact]
+    public async Task Another_agent_type_counts_the_tasks_spend_again_from_here()
+    {
+        // TASK-027: the new agent is measured by what it spends, not by the earlier type's spend
+        var s = NewDrake();
+        s.Drake.SpendReader = (_, _, baseline, _) => Task.FromResult<SpendSnapshot?>(new SpendSnapshot(4.25 - baseline, 10, "task"));
+        var (kobold, _) = await Running(s);
+
+        await s.Drake.HandleEscalationAsync(WrongType(s, kobold, suggested: "react"));
+
+        s.Task.SpendBaselineUsd.Should().Be(4.25);
+    }
 }

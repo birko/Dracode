@@ -83,6 +83,7 @@ namespace DraCode.KoboldLair.Orchestrators
             if (!task.TriedAgentTypes.Contains(previousType, StringComparer.OrdinalIgnoreCase))
                 task.TriedAgentTypes.Add(previousType);
             _taskTracker.ClearError(task);
+            await ResetSpendCountAsync(task); // another agent type starts afresh (TASK-027)
             await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, nextType);
             await SaveTasksToFileAsync();
             PublishStatusChange(task, previous, $"Reassigned from {previousType} to {nextType}");
