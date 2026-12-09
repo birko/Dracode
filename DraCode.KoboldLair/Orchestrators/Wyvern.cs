@@ -776,9 +776,31 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 throw;
             }
 
+            // A reply that is not valid JSON is asked to be repaired once, with the parser's error (TASK-265): a quoted
+            // phrase of the specification copied unescaped broke whole analyses
+            WyvernAnalysis? first;
             try
             {
-                var parsed = JsonSerializer.Deserialize<WyvernAnalysis>(analysisJson, _jsonOptions)
+                first = JsonSerializer.Deserialize<WyvernAnalysis>(analysisJson, _jsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                LogUnusableReply($"invalid JSON, asking for a repair: {ex.Message}");
+                try
+                {
+                    analysisJson = await _analyzerAgent.RepairJsonAsync(analysisJson, ex.Message);
+                }
+                catch (InvalidOperationException repairFailed)
+                {
+                    LogUnusableReply(repairFailed.Message);
+                    throw new InvalidOperationException($"Failed to parse Wyvern analysis JSON: {ex.Message}");
+                }
+                first = null;
+            }
+
+            try
+            {
+                var parsed = first ?? JsonSerializer.Deserialize<WyvernAnalysis>(analysisJson, _jsonOptions)
                     ?? throw new InvalidOperationException("Failed to parse Wyvern analysis");
 
                 parsed.Questions = mayAsk ? Askable(parsed.Questions) : new List<WyvernQuestion>();
@@ -876,6 +898,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             }
             catch (JsonException ex)
             {
+                LogUnusableReply($"invalid JSON after the repair: {ex.Message}");
                 throw new InvalidOperationException($"Failed to parse Wyvern analysis JSON: {ex.Message}");
             }
         }
