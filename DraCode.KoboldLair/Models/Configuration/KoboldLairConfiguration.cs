@@ -332,6 +332,13 @@ namespace DraCode.KoboldLair.Models.Configuration
             get => _maxFileWriteRepetitions;
             set => _maxFileWriteRepetitions = Math.Max(1, value);
         }
+
+        /// <summary>
+        /// Whether reflect and the monitor read the task's real spend (TASK-027): reflect's reply shows it, and spend at
+        /// 80% or more of the budget with progress under half that share escalates <c>NeedsSplit</c> in place of the
+        /// monitor's reflection-count rule. Off by default, and with cost tracking off.
+        /// </summary>
+        public bool SpendAware { get; set; }
     }
 
     /// <summary>

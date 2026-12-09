@@ -261,6 +261,18 @@ namespace DraCode.KoboldLair.Models.Agents
         /// </summary>
         public Configuration.ReflectionConfiguration? ReflectionConfig { get; set; }
 
+        /// <summary>
+        /// Reads a task's spend against its budget (project id, task id), for this run's <c>reflect</c> tool and the
+        /// monitor (TASK-027); Drake sets it when spend-aware reflection is on. Null leaves both as before.
+        /// </summary>
+        public Func<string, string, CancellationToken, Task<Services.SpendSnapshot?>>? SpendReader { get; set; }
+
+        /// <summary>This run's task's spend, or null when there is no reader or no task (TASK-027).</summary>
+        public Func<CancellationToken, Task<Services.SpendSnapshot?>>? SpendLookup() =>
+            SpendReader is { } read && !string.IsNullOrEmpty(ProjectId) && TaskId is { } taskId
+                ? ct => read(ProjectId, taskId.ToString(), ct)
+                : null;
+
         /// <summary>A question parked the task: stop the run when the next model call would start.</summary>
         internal bool StopAfterToolTurn { get; set; }
 
@@ -423,6 +435,10 @@ namespace DraCode.KoboldLair.Models.Agents
             _specificationPath = specificationPath;
             Status = KoboldStatus.Assigned;
             AssignedAt = DateTime.UtcNow;
+
+            // Its model calls record the task they serve, so its spend sums per task (TASK-027)
+            if (Agent.Provider is Birko.AI.Resilience.Services.TrackedLlmProvider tracked)
+                tracked.TaskId = taskId.ToString();
         }
 
         /// <summary>
@@ -984,7 +1000,7 @@ You are working on a task that is part of a larger project. Below is the project
                     ImplementationPlan, planService, _logger,
                     ProjectId, TaskId?.ToString(), Id, AgentType,
                     OnEscalation, ReflectionConfig,
-                    _runEventSource, RunId));
+                    _runEventSource, RunId, SpendLookup()));
 
                 AddAskHumanTool(planService);
             }
@@ -1220,7 +1236,7 @@ You are working on a task that is part of a larger project. Below is the project
                 ImplementationPlan, planService, _logger,
                 ProjectId, TaskId?.ToString(), Id, AgentType,
                 OnEscalation, ReflectionConfig,
-                _runEventSource, RunId));
+                _runEventSource, RunId, SpendLookup()));
 
             AddAskHumanTool(planService);
 

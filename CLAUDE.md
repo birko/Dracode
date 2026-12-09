@@ -1066,6 +1066,16 @@ Controls Kobold self-reflection and escalation behavior:
 - **MonitorIntervalSeconds**: ReasoningMonitorService check interval (default: 45)
 - **NoProgressTimeoutMinutes**: Minutes without step completion before monitor flags stall (default: 10)
 - **MaxFileWriteRepetitions**: Repeated file writes before monitor flags stuck loop (default: 3)
+- **SpendAware** (TASK-027, default off; also off with cost tracking off): `reflect` and the monitor read the task's real
+  spend (`DrakeFactory.SpendReaderFor` → `Drake.SpendReader` → `Kobold.SpendReader`; Birko's `GetTaskSpendAsync`, the
+  task's calls recorded with its id). It is measured by `CostTracking:Budget:TaskBudgetUsd` (Settings → Budgets; never
+  enforced), else by what the project budget had left for the task (`TaskSpend`). `reflect`'s reply shows it, and spend
+  80%+ of the budget at plan progress under half that share (`SpendPressure`) escalates NeedsSplit with that evidence,
+  once per plan (`ReflectionTool.SpendEscalationRaised`: a later run of the same plan stays quiet, a reshape's new plan
+  may raise it again); the monitor's "Budget concern" then uses the same rule instead of its reflection count. A split, a
+  rewrite onto a fresh plan or another agent type starts the task's count again (`TaskRecord.SpendBaselineUsd`, set by
+  `Drake.ResetSpendCountAsync`; its earlier spend still uses the project's budget), so a reshaped task does not come
+  back already over
 
 ### Project Notifications (TASK-159)
 

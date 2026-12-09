@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-08 18:18. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-09 09:58. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 9                  | 25                 | —                   |
-| todo         | —                  | —                  | 36                  |
+| planned      | 9                  | 24                 | —                   |
+| todo         | —                  | —                  | 35                  |
 | in-progress  | 5                  | 3                  | 0                   |
-| verify       | —                  | —                  | 4                   |
+| verify       | —                  | —                  | 5                   |
 | blocked      | —                  | —                  | 19 (19 also counted in their own state) |
 | done         | 4                  | 27                 | 213                 |
 | cancelled    | 0                  | 0                  | 5                   |
 
-`todo` by priority: 8× P1 · 22× P2 · 6× P3.
+`todo` by priority: 8× P1 · 21× P2 · 6× P3.
 
 ## In progress now
 
@@ -26,6 +26,7 @@ _None_
 - [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) — A boundary for `run_command` (P2, agent)
 - [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) — Sandbox mode enforced, or removed (P2, agent)
 - [TASK-257](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-257-task-refinement-applies-nothing.md) — A task refinement changes the task it was asked for (P2, agent)
+- [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) — Surface real token/cost spend into reflect tool & monitor (P2, ai)
 
 ## Tree
 
@@ -166,8 +167,8 @@ _None_
     - [x] [TASK-258](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-258-reassignment-picks-no-new-agent.md) A WrongAgentType escalation hands the task to a different agent type · FEATURE-032
     - [x] [TASK-261](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-261-none-is-no-blocker.md) A blocker written as "None" is no blocker
     - [x] [TASK-259](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-259-reflection-settings-never-reach-the-tool.md) The `reflect` tool follows `KoboldLair:Reflection`
-  - STORY-030 Budget- and cost-aware reflection — planned (0/1 done)
-    - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor · FEATURE-033
+  - STORY-030 Budget- and cost-aware reflection — building (0/1 done)
+    - [ ] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor 🔍 verify · FEATURE-033
   - STORY-031 Cross-step coherence re-plan check — planned (0/1 done)
     - [ ] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed · FEATURE-034
 - **EPIC-016 Database-backed agent working state** — in-progress (9/9 tasks done)

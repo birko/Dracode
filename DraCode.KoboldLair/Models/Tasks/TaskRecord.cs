@@ -74,6 +74,12 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// </summary>
         public List<string> TriedAgentTypes { get; set; } = new();
 
+        /// <summary>
+        /// What the task had spent when it was last reshaped (TASK-027): split or rewritten onto a fresh plan, or handed to
+        /// another agent type. Spend-aware reflection counts only what it spends after that; reports still show it all.
+        /// </summary>
+        public double SpendBaselineUsd { get; set; }
+
         /// <summary>On a fix task: what failed — <c>failure</c> (recovery gave up) or <c>monitor-&lt;alert&gt;</c> (a repeated alert).</summary>
         public string? FixKind { get; set; }
         

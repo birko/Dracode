@@ -199,6 +199,8 @@ namespace DraCode.KoboldLair.Orchestrators
             var previous = task.Status;
             TakeTaskFromItsKobolds(task);
             _taskTracker.ClearError(task);
+            if (freshPlan)
+                await ResetSpendCountAsync(task); // new work on a fresh plan, measured from here (TASK-027)
             await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
             await SaveTasksToFileAsync();
             PublishStatusChange(task, previous, $"Refined by Wyvern: {reason}");

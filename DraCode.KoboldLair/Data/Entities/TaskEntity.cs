@@ -71,6 +71,9 @@ namespace DraCode.KoboldLair.Data.Entities
 
         public bool CommitFailed { get; set; }
 
+        /// <summary>What the task had spent when last reshaped (TASK-027).</summary>
+        public double SpendBaselineUsd { get; set; }
+
         // List fields stored as JSON
         public string DependenciesJson { get; set; } = "[]";
         public string TriedAgentTypesJson { get; set; } = "[]";
@@ -105,6 +108,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.CommitFailed = CommitFailed;
             target.DependenciesJson = DependenciesJson;
             target.TriedAgentTypesJson = TriedAgentTypesJson;
+            target.SpendBaselineUsd = SpendBaselineUsd;
             target.OutputFilesJson = OutputFilesJson;
             return target;
         }

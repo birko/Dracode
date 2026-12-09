@@ -212,6 +212,7 @@ namespace DraCode.KoboldLair.Data
                 CommitFailed = task.CommitFailed,
                 DependenciesJson = JsonSerializer.Serialize(task.Dependencies, JsonOptions),
                 TriedAgentTypesJson = JsonSerializer.Serialize(task.TriedAgentTypes, JsonOptions),
+                SpendBaselineUsd = task.SpendBaselineUsd,
                 OutputFilesJson = JsonSerializer.Serialize(task.OutputFiles, JsonOptions),
                 CreatedAt = task.CreatedAt,
                 UpdatedAt = task.UpdatedAt ?? DateTime.UtcNow
@@ -246,6 +247,7 @@ namespace DraCode.KoboldLair.Data
                 CommitFailed = entity.CommitFailed,
                 Dependencies = DeserializeOrDefault(entity.DependenciesJson, new List<string>()),
                 TriedAgentTypes = DeserializeOrDefault(entity.TriedAgentTypesJson, new List<string>()),
+                SpendBaselineUsd = entity.SpendBaselineUsd,
                 OutputFiles = DeserializeOrDefault(entity.OutputFilesJson, new List<string>())
             };
         }
@@ -281,6 +283,7 @@ namespace DraCode.KoboldLair.Data
             entity.CommitFailed = task.CommitFailed;
             entity.DependenciesJson = JsonSerializer.Serialize(task.Dependencies, JsonOptions);
             entity.TriedAgentTypesJson = JsonSerializer.Serialize(task.TriedAgentTypes, JsonOptions);
+            entity.SpendBaselineUsd = task.SpendBaselineUsd;
             entity.OutputFilesJson = JsonSerializer.Serialize(task.OutputFiles, JsonOptions);
             entity.UpdatedAt = DateTime.UtcNow;
         }

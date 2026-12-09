@@ -3,6 +3,7 @@ using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Orchestrators;
+using DraCode.KoboldLair.Services;
 
 namespace DraCode.KoboldLair.Server.Services
 {
@@ -81,10 +82,8 @@ namespace DraCode.KoboldLair.Server.Services
             // Check 3: Repeated errors - last N reflections have identical blockers
             CheckRepeatedErrors(kobold, plan);
 
-            // Check 4: Budget warning - high iteration usage with low progress
-            CheckBudgetExhaustion(kobold, plan);
-
-            await Task.CompletedTask;
+            // Check 4: Budget warning - spend (or, without spend-aware reflection, iterations) ahead of progress
+            await CheckBudgetExhaustionAsync(kobold, plan);
         }
 
         public static bool BelongsToParkedTask(Kobold kobold, IEnumerable<Drake> projectDrakes) =>
@@ -154,8 +153,17 @@ namespace DraCode.KoboldLair.Server.Services
             }
         }
 
-        private void CheckBudgetExhaustion(Kobold kobold, KoboldImplementationPlan plan)
+        private async Task CheckBudgetExhaustionAsync(Kobold kobold, KoboldImplementationPlan plan)
         {
+            // Spend-aware (TASK-027): the task's real spend against its budget replaces the reflection-count rule
+            if (kobold.SpendLookup() is { } lookup)
+            {
+                if (await lookup(CancellationToken.None) is { } spend
+                    && BudgetConcern(spend, plan) is { } concern)
+                    CreateMonitorEscalation(kobold, plan, EscalationType.NeedsSplit, concern);
+                return;
+            }
+
             var totalReflections = plan.Reflections.Count;
             if (totalReflections < 3) return; // Need at least a few reflections to judge
 
@@ -173,6 +181,18 @@ namespace DraCode.KoboldLair.Server.Services
                     EscalationType.NeedsSplit,
                     $"Budget concern: {completedSteps}/{totalSteps} steps ({expectedProgress:F0}%) after {totalReflections} reflections, confidence {latestReflection.ConfidencePercent}%");
             }
+        }
+
+        /// <summary>
+        /// The monitor's budget alert from a task's real spend (TASK-027), or null while spend keeps pace with the plan's
+        /// progress. Starts "Budget concern" as the reflection-count alert does, so a repeat files the same fix kind.
+        /// </summary>
+        public static string? BudgetConcern(SpendSnapshot spend, KoboldImplementationPlan plan)
+        {
+            var pressure = SpendPressure.Assess(spend, plan.ProgressPercentage);
+            return pressure.IsAhead
+                ? $"Budget concern: {plan.CompletedStepsCount}/{plan.Steps.Count} steps, {pressure.Evidence}"
+                : null;
         }
 
         private void CreateMonitorEscalation(Kobold kobold, KoboldImplementationPlan plan, EscalationType type, string summary)
