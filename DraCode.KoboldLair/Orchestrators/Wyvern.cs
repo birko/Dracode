@@ -1339,15 +1339,18 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 prompt.AppendLine("Write every task text like the task above: target files, what to implement, exports. "
                     + "Leave out tags and \"(depends on: ...)\" clauses; they are added for you.");
                 prompt.AppendLine();
+                prompt.AppendLine(LookUpFirst);
                 prompt.AppendLine("Return ONLY this JSON object (omit the fields your action does not use):");
                 prompt.AppendLine("{ \"action\": \"split|add_dependency|revise|remove|no_change\", \"reason\": \"one sentence for the Kobold\",");
                 prompt.AppendLine("  \"remaining\": \"...\", \"subtasks\": [ { \"title\": \"...\", \"description\": \"...\" } ],");
                 prompt.AppendLine("  \"dependsOn\": \"tag\", \"newDependency\": { \"title\": \"...\", \"description\": \"...\" },");
                 prompt.AppendLine("  \"revised\": \"...\" }");
 
-                var messages = await _analyzerAgent.RunAsync(prompt.ToString(), maxIterations: 1);
-                var lastMessage = messages.LastOrDefault(m => m.Role == "assistant");
-                var result = WyvernRefinementResult.Parse(OrchestratorAgent.ExtractTextFromContent(lastMessage?.Content));
+                // Over the overseer's turns: a lookup first, then the JSON (TASK-264; one turn ended on the lookup)
+                var reply = await _analyzerAgent.ConsultAsync(prompt.ToString());
+                var result = WyvernRefinementResult.Parse(reply);
+                if (result.Problem != null)
+                    _logger?.LogWarning("Wyvern's refinement answer for task {TaskId} was not usable; it began: {Reply}", taskId, Start(reply));
 
                 _logger?.LogInformation(
                     "Wyvern refinement for task {TaskId}: {Action} - {Reason}{Problem}",
@@ -1360,6 +1363,16 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 return WyvernRefinementResult.Unusable($"the refinement failed: {ex.Message}");
             }
         }
+
+        /// <summary>What both questions tell Wyvern about its read-only tools (TASK-264).</summary>
+        private const string LookUpFirst =
+            "You may look things up first with your read-only tools (the workspace, the task lists, the specification); "
+            + "your last message is the JSON, and nothing else.";
+
+        /// <summary>The start of a reply for a log line: enough to see what came back, never a whole file.</summary>
+        internal static string Start(string? reply) =>
+            string.IsNullOrWhiteSpace(reply) ? "(nothing: the turns ended on a lookup)"
+            : reply.Length <= 400 ? reply : reply[..400] + "…";
 
         /// <summary>
         /// Picks the agent type that should take a task whose agent escalated that it was the wrong type (TASK-258), from
@@ -1383,10 +1396,11 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 prompt.AppendLine($"Valid agent types: {AgentTypeValidator.GetValidTypesString()}");
                 prompt.AppendLine($"Already tried, never choose: {string.Join(", ", tried)}");
                 prompt.AppendLine();
+                prompt.AppendLine(LookUpFirst);
                 prompt.AppendLine("Return ONLY this JSON object: { \"agentType\": \"one valid type\", \"reason\": \"one sentence\" }");
 
-                var messages = await _analyzerAgent.RunAsync(prompt.ToString(), maxIterations: 1);
-                var reply = OrchestratorAgent.ExtractTextFromContent(messages.LastOrDefault(m => m.Role == "assistant")?.Content);
+                // Over the overseer's turns, as the refinement (TASK-264)
+                var reply = await _analyzerAgent.ConsultAsync(prompt.ToString());
                 using var doc = JsonDocument.Parse(OrchestratorAgent.ExtractJson(reply ?? ""));
                 var type = doc.RootElement.TryGetProperty("agentType", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
                 var reason = doc.RootElement.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
