@@ -50,7 +50,7 @@ public class TaskAcceptanceServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Every_declared_export_present_leaves_only_the_prose_for_a_person()
+    public async Task Every_declared_export_present_leaves_only_the_prose_to_judge()
     {
         Write("src/services/AuthService.ts",
             "export class AuthService {\n  login(email, password) {}\n  refresh = (token) => {};\n  validateToken(jwt) {}\n}\n");
@@ -58,8 +58,10 @@ public class TaskAcceptanceServiceTests : IDisposable
         var result = await _service.EvaluateAsync(Task(AuthTask), _workspace);
 
         result.Unmet.Should().BeEmpty();
-        result.NeedsHuman.Should().Contain("refresh token rotation").And.Contain("login with email/password");
-        result.Passed.Should().BeFalse("prose criteria are a person's to judge, never auto-passed");
+        // Kept apart since TASK-268: the intent check settles them, else a person does (FEATURE-031 D4, D6)
+        result.CriteriaToJudge.Should().Contain("refresh token rotation").And.Contain("login with email/password");
+        result.NeedsHuman.Should().BeEmpty();
+        result.Passed.Should().BeFalse("prose criteria are never auto-passed");
     }
 
     [Fact]
@@ -92,7 +94,7 @@ public class TaskAcceptanceServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_name_found_only_in_another_file_goes_to_a_person_rather_than_failing()
+    public async Task A_name_found_only_in_another_file_is_left_to_judge_rather_than_failing()
     {
         Write("src/util/slug.ts", "export const placeholder = 1;\n");
         Write("src/util/text.ts", "export function slugify(text: string) { return text; }\n");
@@ -100,18 +102,18 @@ public class TaskAcceptanceServiceTests : IDisposable
         var result = await _service.EvaluateAsync(Task("Create the slug helper (src/util/slug.ts). Exports: slugify(text): string"), _workspace);
 
         result.Unmet.Should().BeEmpty();
-        result.NeedsHuman.Should().Contain(n => n.Contains("slugify") && n.Contains("src/util/text.ts"));
+        result.CriteriaToJudge.Should().Contain(n => n.Contains("slugify") && n.Contains("src/util/text.ts"));
     }
 
     [Fact]
-    public async Task An_exports_clause_that_will_not_parse_goes_to_a_person()
+    public async Task An_exports_clause_that_will_not_parse_is_left_to_judge()
     {
         Write("src/util/slug.ts", "export function slugify(text: string) { return text; }\n");
 
         var result = await _service.EvaluateAsync(Task("Create the slug helper (src/util/slug.ts). Exports: (whatever the router needs)"), _workspace);
 
         result.Unmet.Should().BeEmpty();
-        result.NeedsHuman.Should().Contain(n => n.Contains("whatever the router needs"));
+        result.CriteriaToJudge.Should().Contain(n => n.Contains("whatever the router needs"));
     }
 
     [Fact]

@@ -14,6 +14,9 @@ namespace DraCode.KoboldLair.Services.Checks
     /// </summary>
     public sealed class IntentChecker : ITaskChecker
     {
+        /// <summary>It judges each requirement the task states, its acceptance criteria among them (TASK-268, FEATURE-031 D6).</summary>
+        public bool SettlesCriteria => true;
+
         /// <summary>The most of one file it reads, and of all files together (<see cref="TaskMaterial"/>).</summary>
         public const int MaxFileChars = TaskMaterial.MaxFileChars, MaxTotalChars = TaskMaterial.MaxTotalChars;
 

@@ -18,7 +18,7 @@ namespace DraCode.KoboldLair.Services.Checks
 
         /// <summary>The files the task touched, relative to the workspace, each once.</summary>
         public static async Task<IReadOnlyList<string>> TouchedFilesAsync(TaskCheckInput input, CancellationToken cancellationToken = default) =>
-            TaskAcceptanceService.TargetPaths(input.Task.Task ?? "")
+            TaskAcceptanceService.TargetPaths(input.Task.FullText ?? "")
                 .Concat(input.PlannedFiles ?? [])
                 .Concat(await ChangedFilesAsync(input.WorkspacePath, cancellationToken))
                 .Select(f => f.Replace('\\', '/'))

@@ -2,8 +2,7 @@
 id: TASK-165
 parent: STORY-028
 feature: FEATURE-031
-status: todo
-blocked: 'FEATURE-031 D6 deferred: until the acceptance check (TASK-025) has run and shown how many tasks wait on a person'
+status: cancelled
 priority: P2
 assignee: agent
 created: 2026-11-16
@@ -46,6 +45,8 @@ EPIC-011's evaluator has landed by then, reuse its single-call client instead of
 - [ ] With the flag on and a real provider, finish a task whose spec says "errors are shown in red": the judge marks it pass or fail with a sensible reason, and an untestable criterion such as "feels fast" reaches the human check
 
 ## Notes
+
+- **Cancelled 2026-12-11** (FEATURE-031 D6 changed): the intent check settles prose criteria (TASK-268); no separate judge.
 
 - **D6 data, lifecycle-on live run** (2026-12-09, throwaway project todo-cli, 6 tasks, all done): 2 review cards, both
   from comment-checker findings (stale, redundant) using up the reopens, filed as TASK-266; **none from prose criteria**.

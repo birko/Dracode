@@ -16,7 +16,7 @@ created: 2026-05-31
 | D3 | On failure the task is not marked done: it is reopened with the unmet criteria, keeping its finished steps, up to two times; after that it is marked failed and a focused fix task names the unmet criteria | changed | Was: open a fix task at once. Most misses are small and the agent that did the work is best placed to finish it; the cap stops endless retries | 2026-11-17 | owner | TASK-025 |
 | D4 | Criteria a machine can't judge always go to a person, who approves or rejects the task with a note; until they answer, the task waits and is not done, and its feature is not offered for merging | changed | Was: degrade to a human review instead of auto-passing. No fallback: a task is never marked done on a criterion nobody checked; a rejection takes the reopen path | 2026-11-17 | owner | TASK-025 |
 | D5 | Ship behind one global switch, off by default until measured | approved | No throughput regression on healthy tasks until proven | 2026-11-17 | owner | TASK-025 |
-| D6 | An LLM judges prose criteria first, so only the ones it cannot decide reach a human | deferred | Without it every task with prose criteria waits for a person. Unblock: the acceptance check (D1–D5) has run and shown how many tasks end up waiting on a person | 2026-11-17 | owner | TASK-165 |
+| D6 | An LLM judges prose criteria first, so only the ones it cannot decide reach a human | changed | The intent check (TASK-218) already judges each requirement a task states: when it runs, a criterion it does not report unmet is met; where it does not run, the criteria go to a person as D4 says. No separate judge; TASK-165 cancelled. Found deciding it: the criteria never reached any check (the task kept only its title since Feb 2026), fixed in TASK-268 | 2026-12-11 | user | TASK-268 |
 
 **States:** proposed · approved · deferred · changed · removed.
 Only `approved` and `changed` generate tasks.
@@ -30,3 +30,4 @@ Only `approved` and `changed` generate tasks.
 - 2026-11-17 — D4 proposed → changed (owner): always a person, approve or reject; the task waits and its feature is not offered for merging meanwhile
 - 2026-11-17 — D5 proposed → approved (owner): one global switch
 - 2026-11-17 — D6 proposed → deferred (owner): until the check has run and shown how many tasks wait on a person; TASK-165 held
+- 2026-12-11 — D6 deferred → changed (user): the intent check settles prose criteria; TASK-165 cancelled; built in TASK-268, which also gives every agent the task's full description.

@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-10 14:30. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-11 21:30. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
 | planned      | 9                  | 23                 | —                   |
-| todo         | —                  | —                  | 34                  |
+| todo         | —                  | —                  | 33                  |
 | in-progress  | 5                  | 3                  | 0                   |
 | verify       | —                  | —                  | 6                   |
-| blocked      | —                  | —                  | 19 (19 also counted in their own state) |
-| done         | 4                  | 27                 | 217                 |
-| cancelled    | 0                  | 0                  | 5                   |
+| blocked      | —                  | —                  | 18 (18 also counted in their own state) |
+| done         | 4                  | 27                 | 218                 |
+| cancelled    | 0                  | 0                  | 6                   |
 
-`todo` by priority: 8× P1 · 20× P2 · 6× P3.
+`todo` by priority: 8× P1 · 19× P2 · 6× P3.
 
 ## In progress now
 
@@ -31,7 +31,7 @@ _None_
 
 ## Tree
 
-> Parents out of step (5): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-024 in-progress, every child closed → `/tasks close STORY-024`, or keep it open; STORY-026 planned, 3 of 3 children started → `/tasks pick` of one of its open tasks; STORY-029 planned, 7 of 7 children started → `/tasks pick` of one of its open tasks; STORY-057 planned, 2 of 2 children started → `/tasks pick` of one of its open tasks.
+> Parents out of step (6): STORY-001 planned, 1 of 4 children started → `/tasks pick` of one of its open tasks; STORY-024 in-progress, every child closed → `/tasks close STORY-024`, or keep it open; STORY-026 planned, 3 of 3 children started → `/tasks pick` of one of its open tasks; STORY-028 in-progress, every child closed → `/tasks close STORY-028`, or keep it open; STORY-029 planned, 7 of 7 children started → `/tasks pick` of one of its open tasks; STORY-057 planned, 2 of 2 children started → `/tasks pick` of one of its open tasks.
 
 - **EPIC-001 Token storage & auth providers** — planned (0/2 tasks done)
   - (epic level) — 0/2 done
@@ -45,7 +45,7 @@ _None_
     - [ ] [TASK-006](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-006-team-collaboration.md) Team collaboration (RBAC + shared workspaces) · FEATURE-003
     - [ ] [TASK-007](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-007-audit-logging.md) Audit logging · FEATURE-003
     - [x] [TASK-008](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-008-ci-cd-integration.md) CI/CD integration (GitHub Actions + Docker) · FEATURE-003
-    - [ ] [TASK-253](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-253-run-koboldlair-on-godzilla.md) Run KoboldLair on godzilla ⏳ waits on TASK-027, TASK-028, TASK-165, TASK-245, TASK-246 · FEATURE-003
+    - [ ] [TASK-253](EPIC-004-team-compliance/STORY-001-enterprise-features/TASK-253-run-koboldlair-on-godzilla.md) Run KoboldLair on godzilla ⏳ waits on TASK-027, TASK-028, TASK-245, TASK-246 · FEATURE-003
 - **EPIC-005 Observability — Metrics + Health Dashboard** — planned (0/2 tasks done)
   - STORY-002 Monitoring infrastructure — planned (0/2 done)
     - [ ] [TASK-009](EPIC-005-observability/STORY-002-monitoring-infra/TASK-009-prometheus-metrics.md) Prometheus /metrics endpoint · FEATURE-004
@@ -156,11 +156,12 @@ _None_
   - STORY-057 An agent's reach ends where its sandbox says — planned (0/2 done)
     - [ ] [TASK-245](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-245-a-boundary-for-run-command.md) A boundary for `run_command` 🔍 verify
     - [ ] [TASK-246](EPIC-014-human-in-the-loop-gates/STORY-057-agent-sandbox-boundaries/TASK-246-sandbox-mode-enforced-or-removed.md) Sandbox mode enforced, or removed 🔍 verify
-- **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (9/13 tasks done)
-  - STORY-028 End-to-end task acceptance verification — in-progress (3/4 done)
+- **EPIC-015 Self-reasoning depth & end-to-end verification** — in-progress (10/13 tasks done)
+  - STORY-028 End-to-end task acceptance verification — in-progress (4/4 done)
     - [x] [TASK-025](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-025-task-acceptance-check.md) Post-plan task-acceptance check against acceptance criteria · FEATURE-031
     - [x] [TASK-263](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-263-verification-fix-loop-is-unbounded.md) A failing project verification files fix tasks without end
-    - [ ] [TASK-165](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-165-llm-judge-prose-acceptance-criteria.md) LLM judge for prose acceptance criteria, ahead of the human check ⚠ blocked: FEATURE-031 D6 deferred: until the acceptance check (TASK-025) has run and shown how many tasks wait on a person · FEATURE-031
+    - [x] [TASK-268](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-268-task-description-reaches-the-agents.md) The Kobold, its planner and the checks work from the task's full description · FEATURE-031
+    - ~~[TASK-165](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-165-llm-judge-prose-acceptance-criteria.md) LLM judge for prose acceptance criteria, ahead of the human check~~ · FEATURE-031
     - [x] [TASK-173](EPIC-015-self-reasoning-depth/STORY-028-end-to-end-task-verification/TASK-173-acceptance-check-follow-ups.md) Acceptance check follow-ups: recovered reopens, the merge hold, a flaky test · FEATURE-031
   - STORY-029 Escalation loop closure — feed resolution back to the Kobold — planned (6/7 done)
     - [x] [TASK-026](EPIC-015-self-reasoning-depth/STORY-029-escalation-loop-closure/TASK-026-feed-resolution-to-kobold.md) Feed escalation resolution back into Kobold context · FEATURE-032

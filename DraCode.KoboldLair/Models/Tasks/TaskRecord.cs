@@ -7,6 +7,31 @@ namespace DraCode.KoboldLair.Models.Tasks
     {
         public string Id { get; set; } = Guid.NewGuid().ToString();
         public string Task { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The task's full description as Wyvern wrote it (TASK-268): context, target files, exports and acceptance criteria.
+        /// <see cref="Task"/> is only its title line. Null: not looked up yet (a task from before, filled from
+        /// <c>analysis.json</c>); empty: none (a rewritten or added task, whose text says what it is).
+        /// </summary>
+        public string? Description { get; set; }
+
+        /// <summary>
+        /// What the task asks, for its Kobold, planner and checks (TASK-268): the title, the description, then any reopen
+        /// notes, so a check reading up to the first note still reads the description.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string FullText
+        {
+            get
+            {
+                if (string.IsNullOrWhiteSpace(Description))
+                    return Task;
+                var note = Task.IndexOf(Services.TaskAcceptanceService.ReopenNotePrefix, StringComparison.Ordinal);
+                var title = (note >= 0 ? Task[..note] : Task).TrimEnd();
+                var notes = note >= 0 ? "\n\n" + Task[note..] : "";
+                return title + "\n\n" + Description.Trim() + notes;
+            }
+        }
         public string AssignedAgent { get; set; } = string.Empty;
         public string? ProjectId { get; set; }
         public TaskStatus Status { get; set; } = TaskStatus.Unassigned;

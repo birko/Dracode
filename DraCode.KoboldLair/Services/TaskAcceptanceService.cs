@@ -9,10 +9,17 @@ namespace DraCode.KoboldLair.Services
     /// <param name="NeedsHuman">What no machine could settle; a person approves or rejects (FEATURE-031 D4).</param>
     /// <param name="Checked">What was checked and held.</param>
     /// <param name="Advisory">What advisory checkers noted (TASK-266): never keeps the task from Done.</param>
+    /// <param name="Criteria">
+    /// The task's prose acceptance criteria ("Must implement:", "Acceptance criteria:"), not yet judged (TASK-268): the
+    /// intent check settles them; left unsettled, they go to a person (FEATURE-031 D4, D6).
+    /// </param>
     public sealed record AcceptanceResult(IReadOnlyList<string> Unmet, IReadOnlyList<string> NeedsHuman, IReadOnlyList<string> Checked,
-        IReadOnlyList<string>? Advisory = null)
+        IReadOnlyList<string>? Advisory = null, IReadOnlyList<string>? Criteria = null)
     {
-        public bool Passed => Unmet.Count == 0 && NeedsHuman.Count == 0;
+        public bool Passed => Unmet.Count == 0 && NeedsHuman.Count == 0 && CriteriaToJudge.Count == 0;
+
+        /// <summary>The criteria still to judge, none when absent.</summary>
+        public IReadOnlyList<string> CriteriaToJudge => Criteria ?? [];
 
         /// <summary>The advisory findings, none when absent.</summary>
         public IReadOnlyList<string> AdvisoryFindings => Advisory ?? [];
@@ -68,7 +75,8 @@ namespace DraCode.KoboldLair.Services
             var unmet = new List<string>();
             var needsHuman = new List<string>();
             var checkedOk = new List<string>();
-            var description = task.Task ?? "";
+            // The full text: title and description (TASK-268), the reopen notes cut off below
+            var description = task.FullText ?? "";
             var firstNote = description.IndexOf(ReopenNotePrefix, StringComparison.Ordinal);
             if (firstNote >= 0)
                 description = description[..firstNote];
@@ -80,7 +88,9 @@ namespace DraCode.KoboldLair.Services
             }
             var clauses = Clauses(description);
             var exportsClause = clauses.FirstOrDefault(c => IsExports(c.Label));
-            var targets = TargetPaths(description, clauses);
+            // A task's targets are the files its title and its description's first sentence name (TASK-268): Wyvern opens
+            // the description with "Create X (path)", and later sentences name other tasks' files and data files as context
+            var targets = tidies ? TargetPaths(description, clauses) : TargetPaths(TargetText(task)).ToList();
 
             var presentTargets = new List<string>();
             foreach (var target in targets)
@@ -88,7 +98,8 @@ namespace DraCode.KoboldLair.Services
                 var full = Path.Combine(workspacePath, target);
                 if (!File.Exists(full))
                     unmet.Add($"Target file {target} is missing.");
-                else if (new FileInfo(full).Length == 0)
+                // An empty __init__.py is a whole Python package marker (TASK-268, seen live)
+                else if (new FileInfo(full).Length == 0 && !Path.GetFileName(target).Equals("__init__.py", StringComparison.OrdinalIgnoreCase))
                     unmet.Add($"Target file {target} is empty.");
                 else
                 {
@@ -97,18 +108,20 @@ namespace DraCode.KoboldLair.Services
                 }
             }
 
+            // Prose, and an exports clause no text match can settle, are judged like requirements: the intent check settles
+            // them, else a person (D4, D6; TASK-268: a full description's "Public API:" is often prose)
+            var criteria = new List<string>();
             if (exportsClause != null && !tidies)
-                CheckExports(exportsClause.Text, targets, presentTargets, task, workspacePath, unmet, needsHuman, checkedOk);
+                CheckExports(exportsClause.Text, targets, presentTargets, task, workspacePath, unmet, criteria, checkedOk);
 
-            // Prose: what the task must do is a person's to judge (FEATURE-031 D4; an LLM judge is D6, deferred)
             foreach (var clause in clauses.Where(c => IsProse(c.Label) && !tidies))
-                needsHuman.AddRange(SplitItems(clause.Text));
+                criteria.AddRange(SplitItems(clause.Text));
 
-            return Task.FromResult(new AcceptanceResult(unmet, needsHuman, checkedOk));
+            return Task.FromResult(new AcceptanceResult(unmet, needsHuman, checkedOk, Criteria: criteria));
         }
 
         private void CheckExports(string clause, List<string> targets, List<string> presentTargets, TaskRecord task,
-            string workspacePath, List<string> unmet, List<string> needsHuman, List<string> checkedOk)
+            string workspacePath, List<string> unmet, List<string> toJudge, List<string> checkedOk)
         {
             var names = new List<string>();
             foreach (var item in SplitItems(clause))
@@ -116,7 +129,7 @@ namespace DraCode.KoboldLair.Services
                 var match = LeadingName().Match(item);
                 if (!match.Success)
                 {
-                    needsHuman.Add($"Exports clause not understood: \"{clause}\"");
+                    toJudge.Add($"Exports clause not understood: \"{clause}\"");
                     return;
                 }
                 names.Add(match.Groups[1].Value);
@@ -134,7 +147,7 @@ namespace DraCode.KoboldLair.Services
                 : task.OutputFiles.Where(f => File.Exists(Path.Combine(workspacePath, f))).ToList();
             if (searchIn.Count == 0)
             {
-                needsHuman.Add($"No file to check the exports in: \"{clause}\"");
+                toJudge.Add($"No file to check the exports in: \"{clause}\"");
                 return;
             }
 
@@ -149,7 +162,7 @@ namespace DraCode.KoboldLair.Services
 
                 var elsewhere = FindElsewhere(workspacePath, searchIn, name);
                 if (elsewhere != null)
-                    needsHuman.Add($"Export {name} is not in {string.Join(", ", searchIn)} but is declared in {elsewhere}: is that where it belongs?");
+                    toJudge.Add($"Export {name} is not in {string.Join(", ", searchIn)} but is declared in {elsewhere}: is that where it belongs?");
                 else
                     unmet.Add($"Export {name} is not declared in {string.Join(", ", searchIn)}.");
             }
@@ -193,6 +206,29 @@ namespace DraCode.KoboldLair.Services
             return TargetPaths(description, Clauses(description));
         }
 
+        /// <summary>
+        /// Where a task names the files it makes (TASK-268): its title line, as Wyvern writes "Name (path)"; only a title
+        /// naming no file falls back to the description's first sentence. A description also names other tasks' files and
+        /// data files as context ("the package skeleton is created by storage-1", "default name todos.json").
+        /// </summary>
+        internal static string TargetText(TaskRecord task)
+        {
+            var title = task.Task ?? "";
+            var note = title.IndexOf(ReopenNotePrefix, StringComparison.Ordinal);
+            if (note >= 0)
+                title = title[..note];
+            title = title.TrimEnd();
+            if (TargetPaths(title).Count > 0)
+                return title;
+            var description = (task.Description ?? "").Trim();
+            var end = FirstSentenceEnd().Match(description);
+            return title + "\n" + (end.Success ? description[..(end.Index + 1)] : description);
+        }
+
+        // A sentence ends at ". " or a line break; ".py," and "1.2" do not end one
+        [GeneratedRegex(@"\.(\s|$)|\n")]
+        private static partial Regex FirstSentenceEnd();
+
         private static List<string> TargetPaths(string description, List<Clause> clauses)
         {
             var exportsClause = clauses.FirstOrDefault(c => IsExports(c.Label));
@@ -203,7 +239,11 @@ namespace DraCode.KoboldLair.Services
                 // A path leaving the workspace is not the task's output to judge, and is never read
                 .Where(p => !p.Split('/').Contains(".."))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+                .ToList()
+                // A bare name of a path already named ("adds render.py" beside "todoapp/render.py") is that file (TASK-268)
+                is var paths
+                ? paths.Where(p => p.Contains('/') || !paths.Any(o => o.Contains('/') && o.EndsWith("/" + p, StringComparison.OrdinalIgnoreCase))).ToList()
+                : [];
         }
 
         private static List<Clause> Clauses(string description)

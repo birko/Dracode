@@ -1022,7 +1022,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                         existingTaskIds.Add(task.Id);
                         added++;
 
-                        // Format: [task-id] Task name: Description
+                        // The title line; the description rides beside it (TASK-268: it was dropped in Feb 2026)
                         var deps = task.Dependencies.Any()
                             ? $" (depends on: {string.Join(", ", task.Dependencies)})"
                             : "";
@@ -1031,6 +1031,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                         // Parse priority from string to enum
                         var priority = ParsePriority(task.Priority);
                         var taskRecord = tracker.AddTask(taskDescription, priority);
+                        taskRecord.Description = task.Description ?? "";
                         taskRecord.FeatureId = task.FeatureId;
 
                         // Capture specification version for drift detection

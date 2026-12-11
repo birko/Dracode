@@ -142,6 +142,8 @@ namespace DraCode.KoboldLair.Models.Tasks
             {
                 task.Task = text;
                 task.Dependencies = dependencies;
+                // The rewritten text is what the task asks now: the old description is not looked up again (TASK-268)
+                task.Description = "";
                 task.UpdatedAt = DateTime.UtcNow;
 
                 SyncToRepository(task);
