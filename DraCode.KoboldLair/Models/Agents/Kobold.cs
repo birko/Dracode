@@ -1426,6 +1426,16 @@ You are working on a task that is part of a larger project. Below is the project
                 hooks.CurrentStepIndex = 0;
             }
 
+            // A plan with work left never resumes past it (TASK-267): a saved position past the last step, or on a finished
+            // step, starts at the first unfinished one, where a reopen's revision put its new steps
+            var firstOpen = plan.Steps.FindIndex(s => s.Status is StepStatus.Pending or StepStatus.InProgress);
+            if (firstOpen >= 0 && (hooks.CurrentStepIndex >= plan.Steps.Count
+                                   || plan.Steps[hooks.CurrentStepIndex].Status is StepStatus.Completed or StepStatus.Skipped or StepStatus.Failed))
+            {
+                hooks.CurrentStepIndex = firstOpen;
+                plan.CurrentStepIndex = firstOpen;
+            }
+
             var resumeStepIndex = hooks.CurrentStepIndex;
             var checkpoint = await LoadResumableCheckpointAsync(planService);
             hooks.StartCurrentStep();
@@ -1446,9 +1456,13 @@ You are working on a task that is part of a larger project. Below is the project
                     var resumeMessage = undelivered.Count > 0
                         ? HumanAnswer.Compose(undelivered) + "\n\n" +
                           "Your task was paused for a person's decision. " + continueFrom
-                        : $"You were previously working on this task and completed steps up to step {checkpoint.StepIndex + 1}. " +
-                          $"The server was restarted. Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. " +
-                          "Do NOT redo already-completed steps.";
+                        : unheardNotes.Count > 0 && resumeStepIndex < plan.Steps.Count
+                            // A revision, not a restart (TASK-267): the note above says what changed
+                            ? $"Your plan was revised (see above). Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}: " +
+                              $"{plan.Steps[resumeStepIndex].Title}. Do NOT redo already-completed steps."
+                            : $"You were previously working on this task and completed steps up to step {checkpoint.StepIndex + 1}. " +
+                              $"The server was restarted. Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. " +
+                              "Do NOT redo already-completed steps.";
                     if (unheardNotes.Count > 0)
                         resumeMessage = EscalationResolutionNote.Compose(unheardNotes) + "\n\n" + resumeMessage;
                     _logger?.LogInformation(

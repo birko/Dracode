@@ -144,6 +144,12 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
+        /// The server's plan service (TASK-267), with its SQLite store: every Drake saves and loads plans through it. Unset
+        /// (tests, a host without it), each Drake builds a file-only one as before.
+        /// </summary>
+        public KoboldPlanService? PlanService { get; set; }
+
+        /// <summary>
         /// The cross-step coherence check (TASK-028), set at startup on the planner's model; handed to Drakes only while
         /// <c>Planning:CoherenceCheck</c> is on.
         /// </summary>
@@ -251,7 +257,10 @@ namespace DraCode.KoboldLair.Factories
 
             if (_planningEnabled)
             {
-                planService = new KoboldPlanService(
+                // The server's one plan service, with its SQLite store, when set (TASK-267): each Drake used to build its
+                // own, file-only and with its own save queues, so a plan another part of the server saved or read could
+                // differ from the one its runs saw
+                planService = PlanService ?? new KoboldPlanService(
                     _projectsPath,
                     _loggerFactory?.CreateLogger<KoboldPlanService>(),
                     _projectRepository

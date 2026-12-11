@@ -920,6 +920,9 @@ namespace DraCode.KoboldLair.Orchestrators
             live.UpdatedAt = revised.UpdatedAt;
         }
 
+        private static int FinishedSteps(KoboldImplementationPlan plan) =>
+            plan.Steps.Count(s => s.Status is StepStatus.Completed or StepStatus.Skipped);
+
         private bool EscalatedTaskIsDone(EscalationAlert alert) =>
             !string.IsNullOrEmpty(alert.TaskId) && _taskTracker.GetTaskById(alert.TaskId)?.Status == TaskStatus.Done;
 
@@ -971,6 +974,7 @@ namespace DraCode.KoboldLair.Orchestrators
                             if (currentPlan != null)
                             {
                                 // The planner revises a copy: a revision dropped below leaves the live plan untouched
+                                var finishedBefore = FinishedSteps(currentPlan);
                                 var revisedPlan = await _plannerAgent.RevisePlanAsync(
                                     CopyOfPlan(currentPlan),
                                     alert.ReflectionHistory,
@@ -980,6 +984,13 @@ namespace DraCode.KoboldLair.Orchestrators
                                 if (EscalatedTaskIsDone(alert))
                                 {
                                     DropEscalation(alert, "the task finished while its plan was being revised");
+                                    return;
+                                }
+                                // A step finished meanwhile (TASK-267): the run is making progress, and applying the
+                                // revision would replace the step it just finished
+                                if (FinishedSteps(currentPlan) > finishedBefore)
+                                {
+                                    DropEscalation(alert, "a step finished while its plan was being revised");
                                     return;
                                 }
                                 // Escalations only: a person approves the revision first when the gate says so (TASK-255)
@@ -1001,7 +1012,8 @@ namespace DraCode.KoboldLair.Orchestrators
                                         kobold.ImplementationPlan = currentPlan;
                                         kobold.PlanRevised(note?.Text);
                                     }
-                                    await _planService.SavePlanDebouncedAsync(currentPlan);
+                                    // Now, not debounced: the task is rerun at once and its next run loads this plan (TASK-267)
+                                    await _planService.SavePlanAsync(currentPlan);
                                     resolution = $"Plan revised with {revisedPlan.Steps.Count(s => s.Status == StepStatus.Pending)} new/revised steps";
                                 }
                                 else

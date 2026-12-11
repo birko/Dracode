@@ -529,6 +529,8 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
         loggerFactory, gitService, projectRepository, circuitBreaker, sharedPlanningContext, taskRepository, eventBus,
         sp.GetService<ProviderRateLimiter>(), sp.GetService<CostTrackingService>(),
         sp.GetService<SqlPendingDecisionRepository>());
+    // Every Drake shares the server's plan service and its SQLite store (TASK-267)
+    factory.PlanService = sp.GetRequiredService<KoboldPlanService>();
 
     // Wire feature completion notifications so users get notified when branches are ready for merge
     var notificationService = sp.GetRequiredService<ProjectNotificationService>();
