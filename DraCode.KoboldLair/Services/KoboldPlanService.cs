@@ -283,6 +283,16 @@ namespace DraCode.KoboldLair.Services
                 throw new ArgumentException("Plan must have ProjectId and TaskId set");
             }
 
+            // A plan queued earlier must not be written over this one when its debounce ends (TASK-267)
+            if (plan.BatchSteps == null && QueueFor(plan.ProjectId, plan.TaskId) is { } queued)
+                queued.Supersede(plan);
+
+            await SaveNowAsync(plan);
+        }
+
+        /// <summary>Writes a plan now: a batch copy merged, any other whole. The queue's own writes come through here.</summary>
+        private async Task SaveNowAsync(KoboldImplementationPlan plan)
+        {
             if (plan.BatchSteps != null)
             {
                 await SaveBatchCopyAsync(plan);
@@ -348,8 +358,19 @@ namespace DraCode.KoboldLair.Services
 
         private async Task SaveWholePlanAsync(KoboldImplementationPlan plan)
         {
+            var plansDir = GetPlansDirectory(plan.ProjectId);
+            Directory.CreateDirectory(plansDir);
 
-            // Immediate atomic write to SQLite (no debounce, no race)
+            plan.UpdatedAt = DateTime.UtcNow;
+
+            // Generate human-readable filename if not already set
+            if (string.IsNullOrEmpty(plan.PlanFilename))
+            {
+                plan.PlanFilename = GeneratePlanFilename(plan.TaskDescription, plan.TaskId);
+            }
+
+            // Immediate atomic write to SQLite (no debounce, no race), after the filename and time are set so the stored
+            // copy carries them (TASK-267: every Drake now saves here)
             if (_planRepository != null)
             {
                 try
@@ -360,17 +381,6 @@ namespace DraCode.KoboldLair.Services
                 {
                     _logger?.LogWarning(ex, "Failed to persist plan to SQLite for task {TaskId}", plan.TaskId);
                 }
-            }
-
-            var plansDir = GetPlansDirectory(plan.ProjectId);
-            Directory.CreateDirectory(plansDir);
-
-            plan.UpdatedAt = DateTime.UtcNow;
-
-            // Generate human-readable filename if not already set
-            if (string.IsNullOrEmpty(plan.PlanFilename))
-            {
-                plan.PlanFilename = GeneratePlanFilename(plan.TaskDescription, plan.TaskId);
             }
 
             // Save JSON with human-readable filename
@@ -397,6 +407,11 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         public async Task<KoboldImplementationPlan?> LoadPlanAsync(string projectId, string taskId)
         {
+            // A plan still waiting in its save queue is newer than anything stored (TASK-267: a reopened task's next run
+            // read the finished plan while its revision waited to be written)
+            if (QueueFor(projectId, taskId)?.Pending is { } pending)
+                return pending;
+
             // Try SQLite first (most up-to-date, no debounce delay)
             if (_planRepository != null)
             {
@@ -915,15 +930,27 @@ namespace DraCode.KoboldLair.Services
         {
             var planKey = GetPlanKey(projectId, taskId);
 
+            // A flushed queue's worker is stopped, so the queue is retired: left in place, every later debounced save of
+            // the plan went into it and was never written (TASK-267, a reopen's revision among them)
             PlanSaveQueue? queue;
             lock (_saveQueuesLock)
             {
-                _saveQueues.TryGetValue(planKey, out queue);
+                if (_saveQueues.TryGetValue(planKey, out queue))
+                    _saveQueues.Remove(planKey);
             }
 
             if (queue != null)
             {
                 await queue.FlushAsync();
+                queue.Dispose();
+            }
+        }
+
+        private PlanSaveQueue? QueueFor(string projectId, string taskId)
+        {
+            lock (_saveQueuesLock)
+            {
+                return _saveQueues.TryGetValue(GetPlanKey(projectId, taskId), out var queue) ? queue : null;
             }
         }
 
@@ -933,7 +960,7 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         internal async Task PerformSaveAsync(KoboldImplementationPlan plan)
         {
-            await SavePlanAsync(plan);
+            await SaveNowAsync(plan);
         }
 
         private static string GetPlanKey(string projectId, string taskId) => $"{projectId}_{taskId}";
@@ -974,6 +1001,9 @@ namespace DraCode.KoboldLair.Services
             private readonly CancellationTokenSource _cts;
             private Task? _processingTask;
             private KoboldImplementationPlan? _latestPlan;
+            // Bumped by every save request; a write records the request it covered, so Pending knows what still waits
+            private long _requested;
+            private long _written;
 
             public PlanSaveQueue(
                 string planKey,
@@ -1000,6 +1030,7 @@ namespace DraCode.KoboldLair.Services
             {
                 // Store the latest plan state
                 _latestPlan = plan;
+                Interlocked.Increment(ref _requested);
 
                 // Try to queue a save (non-blocking, drops if already queued)
                 _saveChannel.Writer.TryWrite(plan);
@@ -1015,27 +1046,24 @@ namespace DraCode.KoboldLair.Services
                     while (!cancellationToken.IsCancellationRequested &&
                            await _saveChannel.Reader.WaitToReadAsync(cancellationToken))
                     {
-                        // Drain any pending requests (coalesce)
-                        while (_saveChannel.Reader.TryRead(out var plan))
-                        {
-                            _latestPlan = plan;
-                        }
+                        // Drain the wake-ups (coalesce). The channel keeps the first plan queued, dropping later
+                        // ones, so it is a signal only: what is written is _latestPlan (TASK-267: writing the channel's
+                        // plan put an older copy over a revision queued after it)
+                        while (_saveChannel.Reader.TryRead(out _)) { }
 
                         // Wait for debounce interval to allow more writes to coalesce
                         await Task.Delay(_debounceIntervalMs, cancellationToken);
 
-                        // Drain again in case more came in during the delay
-                        while (_saveChannel.Reader.TryRead(out var plan))
-                        {
-                            _latestPlan = plan;
-                        }
+                        while (_saveChannel.Reader.TryRead(out _)) { }
 
                         // Perform the actual save with the latest plan state
-                        if (_latestPlan != null && !cancellationToken.IsCancellationRequested)
+                        if (_latestPlan is { } latest && !cancellationToken.IsCancellationRequested)
                         {
                             try
                             {
-                                await _service.PerformSaveAsync(_latestPlan);
+                                var covered = Interlocked.Read(ref _requested);
+                                await _service.PerformSaveAsync(latest);
+                                Interlocked.Exchange(ref _written, covered);
                                 _logger?.LogDebug(
                                     "Debounced save completed for plan {PlanKey} (task {TaskId})",
                                     _planKey[..Math.Min(20, _planKey.Length)],
@@ -1081,7 +1109,9 @@ namespace DraCode.KoboldLair.Services
                 {
                     try
                     {
+                        var covered = Interlocked.Read(ref _requested);
                         await _service.PerformSaveAsync(_latestPlan);
+                        Interlocked.Exchange(ref _written, covered);
                         _logger?.LogDebug(
                             "Flush completed for plan {PlanKey} (task {TaskId})",
                             _planKey[..Math.Min(20, _planKey.Length)],
@@ -1093,6 +1123,16 @@ namespace DraCode.KoboldLair.Services
                     }
                 }
             }
+
+            /// <summary>The plan waiting to be written, or null when everything queued has been written.</summary>
+            public KoboldImplementationPlan? Pending =>
+                Interlocked.Read(ref _requested) != Interlocked.Read(ref _written) ? _latestPlan : null;
+
+            /// <summary>
+            /// An immediate save of <paramref name="plan"/> (TASK-267): a write still waiting writes this plan, not an
+            /// older one, when its debounce ends.
+            /// </summary>
+            public void Supersede(KoboldImplementationPlan plan) => _latestPlan = plan;
 
             public void Dispose()
             {

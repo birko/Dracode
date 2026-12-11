@@ -367,6 +367,14 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     which never changes the project's status; a new Wyvern reloads `analysis.json`), and loads `wyrm-recommendation.json`
     then (TASK-225: before, nothing called `SetWyvern`, and every reader of the Wyvern through Drake saw none)
 - **Kobold Planner**: Creates structured implementation plans → enables resumability
+  - **Where plans live** (TASK-267): every Drake uses the server's one `KoboldPlanService` (`DrakeFactory.PlanService`,
+    with its `SqlPlanRepository`; each Drake used to build its own, file-only). A load returns a plan still waiting in its
+    save queue; an immediate save replaces a queued older copy; a flush retires its queue (a dead queue had swallowed
+    every later save); the queue writes the latest plan, not the first queued. A reopen's revision is saved at once, and
+    a run never resumes past its plan's end while a step is open (a reopened task's next run had loaded the finished
+    plan, "resumed from step 9/8" and done nothing); resumed after a revision, it is told so, not "the server restarted".
+    The reasoning monitor counts "no step progress" from no earlier than the run's start (`LastProgress`), and a revision
+    is dropped when a step finished while it was planned
   - **Conversation checkpoints** (TASK-133): each task's conversation is saved beside its plan
     (`kobold-plans/{plan}-context.json`, `TaskConversationCheckpoint`) in Birko's checkpoint format
     (`ConversationCheckpoint.Serialize`). It is trimmed to 50 messages by Birko's `ConversationTrimmer`, which keeps the
@@ -1534,7 +1542,7 @@ dotnet run --project DraCode.AppHost
 - **Git lock contention** → Birko's `GitService` (TASK-132) holds a lock per repository for each operation, process-wide; its commands run through `ProcessRunner` (both pipes drained, a timeout, cancellation), which removed the old pipe deadlock.
 
 ### Data Persistence Issues — resolved by Birko.Data.SQL migration
-- **Plan save debounce race** → `SqlPlanRepository` writes immediately on every `SavePlanAsync`; file debounce kept only for human-readable output.
+- **Plan save debounce race** → `SqlPlanRepository` writes immediately on every `SavePlanAsync`; file debounce kept only for human-readable output. (Drakes did not use it until TASK-267, which also fixed the save queue.)
 - **Dragon history race** → `SqlHistoryRepository` with `SemaphoreSlim`-serialized writes.
 - **Escalation persistence gap** → `ReflectionTool` now awaits `SavePlanAsync` (immediate, not debounced) before invoking the escalation callback.
 - **Circuit breaker state lost** → resolved by TASK-128: the breaker keeps its state in the database through Birko.AI.Resilience.Data's store.

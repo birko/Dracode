@@ -577,6 +577,25 @@ public class PlanCoherenceTests : IDisposable
     }
 
     [Fact]
+    public void Drakes_share_the_factorys_plan_service_and_each_builds_its_own_without_one()
+    {
+        // TASK-267: each Drake built its own file-only plan service, with its own save queues
+        var (factory, _) = NewFactory(false);
+        var tasksPath = Path.Combine(_dir, "tasks", "a-tasks.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(tasksPath)!);
+        var alone = factory.CreateDrake(tasksPath, "a", projectId: "p").PlanService;
+
+        var shared = new KoboldPlanService(_dir, debounceIntervalMs: 0);
+        factory.PlanService = shared;
+        var first = factory.CreateDrake(Path.Combine(_dir, "tasks", "b-tasks.md"), "b", projectId: "p");
+        var second = factory.CreateDrake(Path.Combine(_dir, "tasks", "c-tasks.md"), "c", projectId: "p");
+
+        alone.Should().NotBeNull().And.NotBeSameAs(shared);
+        first.PlanService.Should().BeSameAs(shared);
+        second.PlanService.Should().BeSameAs(shared);
+    }
+
+    [Fact]
     public async Task Drake_hands_each_Kobold_its_check()
     {
         var (factory, config) = NewFactory(true);

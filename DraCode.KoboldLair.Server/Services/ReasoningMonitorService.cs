@@ -119,11 +119,7 @@ namespace DraCode.KoboldLair.Server.Services
         private void CheckStalledProgress(Kobold kobold, KoboldImplementationPlan plan)
         {
             // Check if no progress in configured timeout
-            var lastStepUpdate = plan.Steps
-                .Where(s => s.CompletedAt.HasValue)
-                .Select(s => s.CompletedAt!.Value)
-                .DefaultIfEmpty(plan.CreatedAt)
-                .Max();
+            var lastStepUpdate = LastProgress(plan, kobold.StartedAt);
 
             var timeSinceProgress = DateTime.UtcNow - lastStepUpdate;
             if (timeSinceProgress.TotalMinutes >= _config.NoProgressTimeoutMinutes &&
@@ -135,6 +131,21 @@ namespace DraCode.KoboldLair.Server.Services
                     EscalationType.WrongApproach,
                     $"No step progress for {timeSinceProgress.TotalMinutes:F0} minutes despite active LLM responses");
             }
+        }
+
+        /// <summary>
+        /// When the run last made progress: its plan's latest step completion, but never before the run started (TASK-267:
+        /// a reopened task's run, resumed a day after its last step, was taken for "no step progress for 1094 minutes" nine
+        /// seconds in, and the revision that followed overwrote the step it had just finished).
+        /// </summary>
+        public static DateTime LastProgress(KoboldImplementationPlan plan, DateTime? runStartedAt)
+        {
+            var lastStep = plan.Steps
+                .Where(s => s.CompletedAt.HasValue)
+                .Select(s => s.CompletedAt!.Value)
+                .DefaultIfEmpty(plan.CreatedAt)
+                .Max();
+            return runStartedAt is { } started && started > lastStep ? started : lastStep;
         }
 
         private void CheckRepeatedErrors(Kobold kobold, KoboldImplementationPlan plan)

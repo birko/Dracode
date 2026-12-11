@@ -708,11 +708,11 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
 
     /// <summary>A Drake with a plan store and a scripted planner, its task file under tasks/ so the workspace is found.</summary>
     private (Drake drake, TaskTracker tracker, KoboldPlanService plans, RevisingProvider planner) NewDrakeWithPlanner(
-        Action<string, EscalationAlert, string>? onEscalationNotify = null)
+        Action<string, EscalationAlert, string>? onEscalationNotify = null, int debounceMs = 0)
     {
         var projects = new ProjectRepository(_dir);
         projects.Add(new Project { Id = ProjectId, Name = "accept", OwnerId = "o", Paths = { Output = _dir } });
-        var plans = new KoboldPlanService(_dir, projectRepository: projects, debounceIntervalMs: 0);
+        var plans = new KoboldPlanService(_dir, projectRepository: projects, debounceIntervalMs: debounceMs);
         Directory.CreateDirectory(Path.Combine(_dir, "tasks"));
         var provider = new RevisingProvider();
         var planner = new KoboldPlannerAgent(provider, new AgentOptions { WorkingDirectory = _workspace, MaxIterations = 3 });
@@ -774,6 +774,40 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_next_run_of_a_reopened_task_loads_the_revised_plan_at_once()
+    {
+        // TASK-267, as in the live runs: the run's end flushed its plan (leaving the queue dead), the check reopened the
+        // task, and the next run, summoned at once, loaded the finished plan and did nothing. A long debounce: nothing
+        // queued is written while the test runs, so only an immediate save reaches the store
+        var (drake, tracker, plans, planner) = NewDrakeWithPlanner(debounceMs: 60_000);
+        var task = Working(tracker, AuthTask);
+        var finished = new KoboldImplementationPlan
+        {
+            ProjectId = ProjectId, TaskId = task.Id, TaskDescription = AuthTask, Status = PlanStatus.Completed, CurrentStepIndex = 1,
+            Steps = [new ImplementationStep { Index = 1, Title = "Write AuthService with login", Status = StepStatus.Completed }]
+        };
+        await plans.SavePlanDebouncedAsync(finished);
+        await plans.FlushPlanAsync(ProjectId, task.Id); // what the Kobold does as its run ends
+        MissingRefresh();
+        var kobold = Finished(task);
+        _kobolds.RemoveKobold(kobold.Id);
+
+        await drake.SyncTaskFromKoboldAsync(kobold);
+
+        var next = (await plans.LoadPlanAsync(ProjectId, task.Id))!; // no flush: the next run loads straight away
+        next.Steps.Select(s => s.Status).Should().Equal(StepStatus.Completed, StepStatus.Pending);
+        next.CurrentStepIndex.Should().Be(1);
+        next.Status.Should().Be(PlanStatus.InProgress);
+
+        // In storage at once, not only queued: a crash, or anything reading the store, sees the revision too
+        var projects = new ProjectRepository(_dir);
+        projects.Add(new Project { Id = ProjectId, Name = "accept", OwnerId = "o", Paths = { Output = _dir } });
+        var stored = (await new KoboldPlanService(_dir, projectRepository: projects, debounceIntervalMs: 0)
+            .LoadPlanAsync(ProjectId, task.Id))!;
+        stored.Steps.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task An_answer_given_while_no_Drake_held_the_task_is_applied_when_one_reconciles()
     {
         var (_, tracker, task, card) = await ParkedForReview();
@@ -831,5 +865,39 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
         plan.Status.Should().Be(PlanStatus.Completed, "the revision is dropped: the plan matches what was built");
         plan.Steps.Should().OnlyContain(s => s.Status == StepStatus.Completed);
         notified.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_step_finished_while_the_plan_is_revised_is_kept_and_the_revision_dropped()
+    {
+        // TASK-267, seen live: the monitor escalated nine seconds into a run, the run finished a step during the
+        // three-minute revision, and applying the revision replaced the step it had just finished
+        var (drake, tracker, plans, planner) = NewDrakeWithPlanner();
+        var task = tracker.AddTask(AuthTask);
+        tracker.UpdateTask(task, TaskStatus.Working, "typescript");
+        var plan = new KoboldImplementationPlan
+        {
+            ProjectId = ProjectId, TaskId = task.Id, TaskDescription = AuthTask, Status = PlanStatus.InProgress, CurrentStepIndex = 1,
+            Steps =
+            [
+                new ImplementationStep { Index = 1, Title = "Write AuthService with login", Status = StepStatus.Completed },
+                new ImplementationStep { Index = 2, Title = "Catch the store's error", Status = StepStatus.InProgress },
+            ]
+        };
+        var kobold = _kobolds.CreateKobold("ollama", "typescript", new AgentOptions { WorkingDirectory = _workspace }, projectId: ProjectId);
+        kobold.AssignTask(Guid.Parse(task.Id), task.Task, ProjectId);
+        kobold.ImplementationPlan = plan;
+        await plans.SavePlanAsync(plan);
+        planner.DuringRevision = () => plan.Steps[1].Complete("caught");
+
+        await drake.HandleEscalationAsync(new EscalationAlert
+        {
+            ProjectId = ProjectId, TaskId = task.Id, WorkerId = kobold.Id.ToString(), Type = EscalationType.WrongApproach,
+            Summary = "No step progress for 1094 minutes despite active LLM responses"
+        });
+
+        planner.Calls.Should().BeGreaterThan(0);
+        plan.Steps.Select(s => (s.Title, s.Status)).Should().Equal(
+            ("Write AuthService with login", StepStatus.Completed), ("Catch the store's error", StepStatus.Completed));
     }
 }
