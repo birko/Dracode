@@ -56,7 +56,7 @@ Reply with the JSON object the message asks for, and nothing else.";
         {
             var material = await GatherAsync(input, cancellationToken);
             var prompt = $@"## THE TASK
-{input.Task.Task}
+{input.Task.FullText}
 
 ## WHAT YOU READ
 {material}

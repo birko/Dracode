@@ -417,6 +417,7 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
 
         result.Unmet.Should().Equal("Target file src/services/AuthService.ts is missing.");
         result.NeedsHuman.Should().BeEmpty();
+        result.CriteriaToJudge.Should().BeEmpty("the tidied task's criteria already passed");
     }
 
     [Fact]
@@ -438,6 +439,7 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
 
         result.Unmet.Should().BeEmpty();
         result.NeedsHuman.Should().BeEmpty();
+        result.CriteriaToJudge.Should().BeEmpty();
     }
 
     [Fact]
@@ -448,7 +450,7 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
         var result = await new TaskAcceptanceService().EvaluateAsync(new TaskRecord { Task = TidyFix }, _workspace);
 
         result.Unmet.Should().Contain("Target file todos.json is missing.");
-        result.NeedsHuman.Should().NotBeEmpty();
+        result.CriteriaToJudge.Should().NotBeEmpty();
     }
 
     [Fact]

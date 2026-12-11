@@ -41,6 +41,12 @@ namespace DraCode.KoboldLair.Services.Checks
         /// </summary>
         bool Advisory => false;
 
+        /// <summary>
+        /// Whether it judges what the task asked, its acceptance criteria included (TASK-268, FEATURE-031 D6): when it runs,
+        /// a criterion it does not report unmet is met, and no person is asked.
+        /// </summary>
+        bool SettlesCriteria => false;
+
         Task<IReadOnlyList<TaskFinding>> CheckAsync(TaskCheckInput input, CancellationToken cancellationToken = default);
     }
 
@@ -49,8 +55,9 @@ namespace DraCode.KoboldLair.Services.Checks
     /// <param name="Ran">The checkers that ran, in order.</param>
     /// <param name="CouldNotRun">Checkers that failed to run, each with why: a person judges in their place.</param>
     /// <param name="Advisory">What the advisory checkers found (TASK-266): never blocks the task.</param>
+    /// <param name="CriteriaJudged">A checker that settles acceptance criteria ran to its end (TASK-268).</param>
     public sealed record TaskCheckReport(IReadOnlyList<TaskFinding> Findings, IReadOnlyList<string> Ran, IReadOnlyList<string> CouldNotRun,
-        IReadOnlyList<TaskFinding>? Advisory = null)
+        IReadOnlyList<TaskFinding>? Advisory = null, bool CriteriaJudged = false)
     {
         public static readonly TaskCheckReport None = new([], [], []);
 
@@ -85,6 +92,7 @@ namespace DraCode.KoboldLair.Services.Checks
             var couldNotRun = new List<string>();
             var blocking = new List<TaskFinding>();
             var advisory = new List<TaskFinding>();
+            var criteriaJudged = false;
             foreach (var checker in Checkers)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -104,8 +112,9 @@ namespace DraCode.KoboldLair.Services.Checks
                     continue;
                 }
                 (checker.Advisory ? advisory : blocking).AddRange(findings);
+                criteriaJudged |= checker.SettlesCriteria;
             }
-            return new TaskCheckReport(blocking, ran, couldNotRun, advisory);
+            return new TaskCheckReport(blocking, ran, couldNotRun, advisory, criteriaJudged);
         }
     }
 }

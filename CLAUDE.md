@@ -310,9 +310,17 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     person's rejection always reopens, past the limit too, and its next failure escalates again), and "Handle it
     automatically" fails it with a permanent error and a fix task naming what is unmet (also what happens with no
     decision store): a fix task of kind `acceptance` (TASK-231, below under Fix tasks; Critical for a missing export,
-    else High), and when it is done the task reruns with its attempts cleared. What no
-    machine can judge (the "Must implement:" items, a clause that will not parse, a name found only in another file)
-    parks the task on an `Approval` decision after committing its work: an answer starting "Approve" marks it Done (any
+    else High), and when it is done the task reruns with its attempts cleared. The check reads the task's full
+    description (TASK-268: `TaskRecord.Description`, Wyvern's text kept beside the title line, `FullText`; a task from
+    before reads it from `analysis.json` by its id, `Drake.EnsureDescription`; a rewritten task has none), as do the
+    Kobold, its planner and the checkers. Its prose criteria ("Must implement:", "Acceptance criteria:";
+    `AcceptanceResult.Criteria`), and an exports clause no text match settles (prose, a name declared elsewhere, no file
+    to look in), are settled by the intent check when it runs to its end (`ITaskChecker.SettlesCriteria`, FEATURE-031 D6
+    changed: no separate judge). A task's target files are those its title names (`TargetText`; the description's first
+    sentence only when the title names none: a description names other tasks' files and data files as context), a bare
+    name of a path already named is that file, and an empty `__init__.py` is no empty target. What is left (those criteria where no settling checker ran, a clause
+    that will not parse, a name found only in another file) parks the task on an `Approval` decision after committing
+    its work: an answer starting "Approve" marks it Done (any
     remark kept on the decision), anything else rejects it with that text as the unmet criterion. A review card never
     times out, and the feature is not offered for merging while a task waits. Orphan recovery runs the same check.
     **Checkers** (TASK-217, FEATURE-078 D8, D10, D30): after its own checks, and only when those found no broken

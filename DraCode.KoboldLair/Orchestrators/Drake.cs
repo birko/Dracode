@@ -797,9 +797,11 @@ namespace DraCode.KoboldLair.Orchestrators
             var projectStructure = _wyvern?.Analysis?.Structure;
 
             // Assign the task with description, project, specification context, structure, and version
+            // The full description, not the title alone (TASK-268); its planner plans from the same text
+            EnsureDescription(task);
             kobold.AssignTask(
                 Guid.Parse(task.Id),
-                task.Task,
+                task.FullText,
                 projectId,
                 specificationContext,
                 projectStructure,
@@ -3352,6 +3354,17 @@ namespace DraCode.KoboldLair.Orchestrators
         /// task's title, and this Drake is not always given the Wyvern in memory. The task is found by the
         /// <c>[area-n]</c> id its title starts with. Unreadable files give nothing.
         /// </summary>
+        /// <summary>
+        /// Gives a task its full description when it has none yet (TASK-268): a task created before it was kept reads it
+        /// from <c>analysis.json</c> by its id; none found, it is marked as having none, so it is not looked up again.
+        /// </summary>
+        internal void EnsureDescription(TaskRecord task)
+        {
+            if (task.Description != null)
+                return;
+            task.Description = AnalysisFacts(task).Description ?? "";
+        }
+
         private (string? Description, List<string> Constraints) AnalysisFacts(TaskRecord task)
         {
             var constraints = new List<string>();
@@ -3509,6 +3522,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         private async Task<bool> PassesAcceptanceAsync(TaskRecord task, Kobold? kobold, string? worktreePath)
         {
+            EnsureDescription(task); // the check holds the task to its full description (TASK-268)
             var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : ResolveWorkspacePath();
             AcceptanceResult result;
             try
@@ -3523,12 +3537,16 @@ namespace DraCode.KoboldLair.Orchestrators
                 result = new AcceptanceResult([], [$"The acceptance check could not run: {ex.Message}"], []);
             }
 
-            // Then the checkers, cheapest first (TASK-217, D8, D30), unless the task's own promises already failed it
+            // Then the checkers, cheapest first (TASK-217, D8, D30), unless the task's own promises already failed it.
+            // Acceptance criteria the checkers did not settle go to a person, as before (FEATURE-031 D4, D6)
             // An advisory fix task only tidies comments (TASK-266): judged against the tidied task's description, the checkers
             // found "missing" what it was never meant to touch, so it is held to its own check alone
             if (result.Unmet.Count == 0 && TaskChecks.Checkers.Count > 0 && !string.IsNullOrEmpty(workspace) && LifecycleOn
                 && task.FixKind != AdvisoryFixKind)
                 result = await WithCheckersAsync(task, workspace, result);
+
+            if (result.CriteriaToJudge.Count > 0)
+                result = result with { NeedsHuman = [.. result.NeedsHuman, .. result.CriteriaToJudge], Criteria = [] };
 
             if (result.Passed)
             {
@@ -3581,11 +3599,16 @@ namespace DraCode.KoboldLair.Orchestrators
                 task.Id[..Math.Min(8, task.Id.Length)], string.Join(", ", report.Ran), report.Findings.Count,
                 report.AdvisoryFindings.Count, report.CouldNotRun.Count);
             var noted = report.Findings.Concat(report.AdvisoryFindings).ToList();
+            // FEATURE-031 D6 (TASK-268): a checker that judges what the task asked (the intent check) settles its acceptance
+            // criteria: one it found unmet is among its findings, and the rest are met. Not run, they go to a person
+            var settled = report.CriteriaJudged ? own.CriteriaToJudge : [];
             return new AcceptanceResult(
                 report.Findings.Select(f => f.ToString()).ToList(),
                 [.. own.NeedsHuman, .. report.CouldNotRun],
-                [.. own.Checked, .. report.Ran.Where(name => noted.All(f => f.Checker != name)).Select(name => $"The {name} check passed")],
-                report.AdvisoryFindings.Select(f => f.ToString()).ToList());
+                [.. own.Checked, .. report.Ran.Where(name => noted.All(f => f.Checker != name)).Select(name => $"The {name} check passed"),
+                    .. settled.Select(c => $"Criterion judged by the intent check: {c}")],
+                report.AdvisoryFindings.Select(f => f.ToString()).ToList(),
+                report.CriteriaJudged ? [] : own.CriteriaToJudge);
         }
 
         /// <summary>

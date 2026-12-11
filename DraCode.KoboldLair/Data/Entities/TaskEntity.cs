@@ -69,6 +69,9 @@ namespace DraCode.KoboldLair.Data.Entities
         [MaxLengthField(50)]
         public string? Provider { get; set; }
 
+        /// <summary>The task's full description (TASK-268); null: not looked up yet.</summary>
+        public string? Description { get; set; }
+
         public bool CommitFailed { get; set; }
 
         /// <summary>What the task had spent when last reshaped (TASK-027).</summary>
@@ -105,6 +108,7 @@ namespace DraCode.KoboldLair.Data.Entities
             target.LastRetryAttempt = LastRetryAttempt;
             target.NextRetryAt = NextRetryAt;
             target.Provider = Provider;
+            target.Description = Description;
             target.CommitFailed = CommitFailed;
             target.DependenciesJson = DependenciesJson;
             target.TriedAgentTypesJson = TriedAgentTypesJson;
