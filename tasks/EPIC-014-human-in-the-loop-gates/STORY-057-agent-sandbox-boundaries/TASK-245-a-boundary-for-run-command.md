@@ -3,7 +3,7 @@ id: TASK-245
 parent: STORY-057
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -80,7 +80,7 @@ Where it lives: probably in Birko (`RunCommandTool`, an executor the host suppli
 
 ## Human test plan
 
-- [ ] On a throwaway server, a Kobold run asked to `cat` a file outside its workspace cannot read it, and the same run
+- [x] On a throwaway server, a Kobold run asked to `cat` a file outside its workspace cannot read it, and the same run
       can still build its project
 
 ## Implementation plan
@@ -119,3 +119,14 @@ Where it lives: probably in Birko (`RunCommandTool`, an executor the host suppli
   the clean environment applies. The human test needs a Linux server.
 - **Docker caveat.** Docker's default seccomp refuses the user namespaces bubblewrap needs, so in the compose stack the
   server falls back to the clean environment and warns. The commented `security_opt` lets it run.
+- **Live (2026-12-12, Linux):** the server build (with Birko bab6bdd1, TASK-1080) ran in a container
+  (`mcr.microsoft.com/dotnet/sdk:10.0` plus `bubblewrap` and `python3`, seccomp and AppArmor unconfined, a non-root
+  user, as the server image runs as `app`; as root without CAP_SYS_ADMIN bwrap cannot create its namespace and the
+  server rightly said commands were not sandboxed). The project `sandbox-linux` (workspace mode) on pi-zai: `cat
+  /data/outside/secret.txt` gave "No such file or directory" and `ls /data/outside` "cannot access", although the
+  file was there; the same run wrote and ran `python3 hello.py` ("hello"). On Windows (the same day) the boundary is the
+  clean environment only, as documented.
+- Found on the way, filed as TASK-270: the run's commit failed with "Committer identity unknown"; a server user with no
+  git config (the image's `app`) cannot commit. Also seen: `run_command` before the workspace folder exists fails with
+  "Invalid working directory" (the Kobold made it and went on). In the container, `--stop` waited 45 s and killed a
+  daemon that had shut down (zombie: no init reaps it; `docker run --init` avoids it; the image runs in the foreground).
