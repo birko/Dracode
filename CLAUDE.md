@@ -148,6 +148,14 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     The same kind again on a task that already had one (`RepeatedKind`) also files a fix task (`monitor-stuck-loop`,
     `monitor-stalled`, `monitor-repeated-blocker`, `monitor-budget`; TASK-223)
   - **Escalation routing** (`HandleEscalationAsync`): Routes Kobold escalations to upstream agents:
+    - **A running task waits for its answer** (TASK-269): an escalation (any kind, no disposition) on a task with a run
+      holds it (`Drake.Hold.cs`; the Kobold's own escalation holds it before the handler starts): `IsTaskParked` is
+      true, so the run stops at its next turn boundary with its conversation saved, and the picker, monitors and orphan
+      recovery leave it. The escalation is settled once the run ended (`RunStopWait`, 5 min, then cancelled), on the
+      saved plan; the task then goes back to Unassigned and resumes its checkpoint, unless the answer parked it. A
+      planner giving no plan (`RevisePlanAsync` returns null), an unusable refinement answer or an error goes to a
+      person on the escalation card, saying why. A second escalation while one holds the task is dropped. (A run that
+      went on had every revision dropped by TASK-267's guard, which stays for unheld runs.)
     - `WrongApproach` → KoboldPlannerAgent.RevisePlanAsync (preserves completed steps, revises remaining): a live
       Kobold's plan, else the task's saved plan (a parked task, orphan recovery, a run already ended; TASK-173). The task
       is told what changed (TASK-026, `Planning:ResolutionFeedback`, on by default): `EscalationResolutionNote` (tagged

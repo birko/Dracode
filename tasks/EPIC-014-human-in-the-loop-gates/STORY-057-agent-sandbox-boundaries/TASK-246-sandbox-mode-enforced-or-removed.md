@@ -3,7 +3,7 @@ id: TASK-246
 parent: STORY-057
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -58,7 +58,7 @@ is not so.
 
 ## Human test plan
 
-- [ ] A project in `workspace` mode with a granted external path: a Kobold cannot read the granted path (if enforced)
+- [x] A project in `workspace` mode with a granted external path: a Kobold cannot read the granted path (if enforced)
       **Not run live:** it needs a Kobold run with a model. A grant now moves the project to relaxed, so set the mode
       back to `workspace` after granting. `SandboxModeTests` checks that no granted path reaches the Kobold's options.
 
@@ -81,3 +81,8 @@ is not so.
 
 - 2026-12-08: `SandboxModeTests` (15), with the mutations in TASK-245's notes. Status `verify` until the human test runs.
 - The mode is set as before (`IProjectRepository.SetSandboxModeAsync`); no new place to set it was asked for.
+- **Live (2026-12-12, scratch daemon, pi-zai):** a project cannot stay in `workspace` mode with a grant (every start
+  relaxes it), so `strict` with a granted folder stood in for it: both modes grant no external path
+  (`GrantsExternalPaths`). `sandbox-strict`'s Kobold was refused `read_file` on the granted file ("Access denied. Path
+  must be in workspace or an allowed external path.") and still ran its `hello.py`; `sandbox-relaxed`, the control, read
+  it. On Windows `run_command` is not bounded (TASK-245: the clean environment only): the relaxed run's `cat` read it.

@@ -682,9 +682,10 @@ After analyzing the task, use the create_implementation_plan tool to output your
 
         /// <summary>
         /// Revises an existing plan after an escalation, preserving completed steps
-        /// and generating new remaining steps based on reflection feedback.
+        /// and generating new remaining steps based on reflection feedback. Null when the planner gave no plan
+        /// (TASK-269): the plan passed in is then unchanged.
         /// </summary>
-        public async Task<KoboldImplementationPlan> RevisePlanAsync(
+        public async Task<KoboldImplementationPlan?> RevisePlanAsync(
             KoboldImplementationPlan existingPlan,
             List<ReflectionEntry> reflections,
             EscalationAlert escalation,
@@ -768,7 +769,7 @@ After analyzing the task, use the create_implementation_plan tool to output your
             var revisedPlan = capture.Plan;
             if (revisedPlan == null)
             {
-                return existingPlan; // Return original if revision fails
+                return null; // no revision: the caller decides what that means (TASK-269)
             }
 
             // Merge: completed steps from old plan + new remaining steps from revised plan

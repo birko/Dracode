@@ -132,6 +132,9 @@ public class TaskReassignmentTests : IAsyncLifetime
         typeof(Kobold).GetProperty(nameof(Kobold.Status))!.SetValue(kobold, KoboldStatus.Working);
         var run = new CancellationTokenSource();
         s.Drake.BeginRun(s.Task.Id, run);
+        // A run stops when cancelled; an escalation does not wait for it here (TASK-269)
+        s.Drake.RunStopWait = TimeSpan.Zero;
+        run.Token.Register(() => s.Drake.EndRun(s.Task.Id, run));
         return (kobold, run);
     }
 
