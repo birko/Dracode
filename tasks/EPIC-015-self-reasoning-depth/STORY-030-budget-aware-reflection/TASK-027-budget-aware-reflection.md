@@ -2,7 +2,7 @@
 id: TASK-027
 parent: STORY-030
 feature: FEATURE-033
-status: verify
+status: done
 priority: P2
 assignee: ai
 created: 2026-05-29
@@ -37,7 +37,7 @@ jira-key: null
 ## Human test plan
 
 - [x] Set a low project/task budget, run a task, and confirm reflection/monitor reference real spend and escalate earlier than the old iteration heuristic would. (Live runs 1 and 2.)
-- [ ] Disable cost tracking and confirm behaviour falls back cleanly. (Not run live: covered by tests, as no reader is made then and reflect and the monitor take the paths they had before.)
+- [x] Disable cost tracking and confirm behaviour falls back cleanly. (Live 2026-12-12, below.)
 
 ## Implementation plan
 
@@ -83,3 +83,5 @@ it runs ahead of progress; off by default.
   per plan (unit-tested, with its two mutants killed). Wyvern twice answered without JSON (NoChange, "the answer held no
   JSON"), so no split ran live this time; the reset after a split is covered by tests. The two new columns were added
   to the older tables at startup (`tasks.SpendBaselineUsd`, `budget_settings.TaskBudgetUsd`).
+- **Live run 3** (2026-12-12, cost tracking off, `Reflection:SpendAware` on, four projects): 12 reflections, each
+  without a "Spend:" line, no spend escalation, no error; the projects ran as before.

@@ -218,6 +218,9 @@ public class TaskRefinementTests : IAsyncLifetime
         typeof(Kobold).GetProperty(nameof(Kobold.Status))!.SetValue(kobold, KoboldStatus.Working);
         var run = new CancellationTokenSource();
         s.Drake.BeginRun(s.Task.Id, run);
+        // A run stops when cancelled; an escalation does not wait for it here (TASK-269)
+        s.Drake.RunStopWait = TimeSpan.Zero;
+        run.Token.Register(() => s.Drake.EndRun(s.Task.Id, run));
         return (kobold, run);
     }
 
@@ -323,7 +326,7 @@ public class TaskRefinementTests : IAsyncLifetime
     [Theory]
     [InlineData("api-1", "the task itself")]
     [InlineData("web-9", "no such task in this area")]
-    public async Task A_dependency_that_cannot_be_added_changes_nothing_and_the_run_carries_on(string tag, string why)
+    public async Task A_dependency_that_cannot_be_added_changes_nothing_and_the_task_runs_on(string tag, string why)
     {
         var s = NewDrake($$"""{ "action": "add_dependency", "reason": "x", "dependsOn": "{{tag}}" }""");
         var (kobold, run) = await Running(s);
@@ -332,8 +335,9 @@ public class TaskRefinementTests : IAsyncLifetime
         await s.Drake.HandleEscalationAsync(alert);
 
         s.Task.Task.Should().Be(ApiTask, why);
-        s.Task.Status.Should().Be(TaskStatus.Working);
-        run.IsCancellationRequested.Should().BeFalse();
+        // Its run stopped for the escalation (TASK-269); the task runs on, as it was
+        s.Task.Status.Should().Be(TaskStatus.Unassigned);
+        run.IsCancellationRequested.Should().BeTrue();
         alert.Resolution.Should().Contain(tag);
     }
 
@@ -347,7 +351,7 @@ public class TaskRefinementTests : IAsyncLifetime
         await s.Drake.HandleEscalationAsync(Alert(EscalationType.MissingDependency, s.Task.Id, kobold.Id.ToString()));
 
         s.Task.Dependencies.Should().Equal("db-1");
-        run.IsCancellationRequested.Should().BeFalse();
+        s.Task.Status.Should().Be(TaskStatus.Unassigned);
     }
 
     [Fact]
@@ -382,7 +386,7 @@ public class TaskRefinementTests : IAsyncLifetime
     [Theory]
     [InlineData("""{ "action": "no_change", "reason": "it can be finished as it is" }""", "it can be finished as it is")]
     [InlineData("I would split it.", "JSON")]
-    public async Task No_change_or_an_answer_that_does_not_parse_leaves_the_task_and_its_run_alone(string reply, string why)
+    public async Task No_change_or_an_answer_that_does_not_parse_with_no_one_to_ask_leaves_the_task_to_run_on(string reply, string why)
     {
         var s = NewDrake(reply);
         var (kobold, run) = await Running(s);
@@ -391,8 +395,7 @@ public class TaskRefinementTests : IAsyncLifetime
         await s.Drake.HandleEscalationAsync(alert);
 
         s.Task.Task.Should().Be(ApiTask);
-        s.Task.Status.Should().Be(TaskStatus.Working);
-        run.IsCancellationRequested.Should().BeFalse();
+        s.Task.Status.Should().Be(TaskStatus.Unassigned);
         s.Tracker.GetAllTasks().Should().HaveCount(3);
         alert.Status.Should().Be(EscalationStatus.Resolved);
         alert.Resolution.Should().StartWith("Wyvern refinement: no change").And.Contain(why);

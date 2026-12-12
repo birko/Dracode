@@ -182,6 +182,9 @@ public class ProposalApprovalTests : IAsyncLifetime
         });
         var run = new CancellationTokenSource();
         drake.BeginRun(task.Id, run);
+        // A run stops when cancelled; an escalation does not wait for it here (TASK-269)
+        drake.RunStopWait = TimeSpan.Zero;
+        run.Token.Register(() => drake.EndRun(task.Id, run));
         return new Setup(drake, tracker, task, plans, planner, wyvern, run);
     }
 
@@ -457,5 +460,165 @@ public class ProposalApprovalTests : IAsyncLifetime
 
         gate.ApprovalFor("p").Should().Be(new ProposalApproval(true, true, TimeSpan.FromMinutes(30)));
         new DecisionGate(_ => throw new InvalidOperationException()).ApprovalFor("p").Should().Be(new ProposalApproval());
+    }
+
+    // --- an escalating run waits for its answer (TASK-269) -------------------------------------------
+
+    [Fact]
+    public async Task A_running_tasks_escalation_holds_it_and_is_settled_once_its_run_stopped()
+    {
+        // Found live (proposal-260): the run went on, a step finished meanwhile, and the revision was dropped
+        var s = await NewDrake(new ProposalApproval());
+        s.Drake.RunStopWait = TimeSpan.FromSeconds(10);
+
+        var handling = s.Drake.HandleEscalationAsync(Alert(s, EscalationType.WrongApproach));
+        await Task.Delay(400);
+
+        s.Drake.IsTaskParked(s.Task.Id).Should().BeTrue("the Kobold stops at its next turn boundary");
+        s.Planner.Revisions.Should().Be(0, "nothing is revised while the run goes on");
+        handling.IsCompleted.Should().BeFalse();
+
+        s.Drake.EndRun(s.Task.Id, s.Run);
+        await handling;
+
+        s.Run.IsCancellationRequested.Should().BeFalse("the run stopped by itself");
+        s.Drake.IsHeld(s.Task.Id).Should().BeFalse();
+        s.Task.Status.Should().Be(TaskStatus.Unassigned, "it runs again on the revised plan");
+        var plan = await Saved(s);
+        plan.Steps.Select(st => st.Title).Should().Equal("Login endpoint", "Revision 1: refresh through the proxy");
+        plan.ResolutionNotes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_run_that_does_not_stop_in_time_is_cancelled_and_the_escalation_settled()
+    {
+        var s = await NewDrake(new ProposalApproval());
+        s.Drake.RunStopWait = TimeSpan.FromMilliseconds(300);
+
+        await s.Drake.HandleEscalationAsync(Alert(s, EscalationType.WrongApproach));
+
+        s.Run.IsCancellationRequested.Should().BeTrue();
+        s.Task.Status.Should().Be(TaskStatus.Unassigned);
+        (await Saved(s)).Steps.Select(st => st.Title).Should().Contain("Revision 1: refresh through the proxy");
+    }
+
+    [Fact]
+    public async Task With_approval_on_a_held_tasks_revision_waits_on_the_proposal_card()
+    {
+        var s = await NewDrake(new ProposalApproval(PlanRevisions: true));
+
+        await s.Drake.HandleEscalationAsync(Alert(s, EscalationType.WrongApproach));
+
+        (await OpenCard()).Source.Should().Be(PendingDecisionSource.Proposal);
+        s.Task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        s.Drake.IsHeld(s.Task.Id).Should().BeFalse("the card holds it now");
+    }
+
+    [Fact]
+    public async Task A_revision_the_planner_could_not_make_goes_to_a_person_saying_why()
+    {
+        var s = await NewDrake(new ProposalApproval());
+        s.Planner.FailNext = true;
+        var alert = Alert(s, EscalationType.WrongApproach);
+
+        await s.Drake.HandleEscalationAsync(alert);
+
+        var card = await OpenCard();
+        card.Source.Should().Be(PendingDecisionSource.Escalation);
+        card.Question.Should().Contain("The automatic answer failed: the planner returned no revised plan");
+        s.Task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        (await Saved(s)).Steps.Select(st => st.Title).Should().Equal("Login endpoint", "Refresh with fetch()");
+    }
+
+    [Fact]
+    public async Task An_error_while_settling_goes_to_a_person_saying_what_it_was()
+    {
+        var s = await NewDrake(new ProposalApproval());
+        s.Planner.DuringCall = () => throw new InvalidOperationException("the planner's provider is down");
+
+        await s.Drake.HandleEscalationAsync(Alert(s, EscalationType.WrongApproach));
+
+        (await OpenCard()).Question.Should().Contain("The automatic answer failed").And.Contain("the planner's provider is down");
+        s.Task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+    }
+
+    [Fact]
+    public async Task An_unusable_refinement_goes_to_a_person()
+    {
+        var unusable = await NewDrake(new ProposalApproval(), wyvernReply: "I would split it.");
+        await unusable.Drake.HandleEscalationAsync(Alert(unusable, EscalationType.NeedsSplit));
+        (await OpenCard()).Question.Should().Contain("Wyvern's refinement was unusable");
+        unusable.Task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+    }
+
+    [Fact]
+    public async Task A_reasoned_no_change_lets_the_task_run_on_with_no_card()
+    {
+        var s = await NewDrake(new ProposalApproval(), wyvernReply: """{ "action": "no_change", "reason": "it can be finished as it is" }""");
+        var alert = Alert(s, EscalationType.NeedsSplit);
+
+        await s.Drake.HandleEscalationAsync(alert);
+
+        (await _decisions.GetUnresolvedForProjectAsync(ProjectId)).Should().BeEmpty();
+        s.Task.Status.Should().Be(TaskStatus.Unassigned);
+        alert.Resolution.Should().Contain("it can be finished as it is");
+    }
+
+    [Fact]
+    public async Task An_escalation_while_another_holds_the_task_is_dropped()
+    {
+        var s = await NewDrake(new ProposalApproval());
+        var first = Alert(s, EscalationType.WrongApproach);
+        s.Drake.HoldForEscalation(first).Should().BeTrue();
+        var second = Alert(s, EscalationType.NeedsSplit);
+
+        await s.Drake.HandleEscalationAsync(second);
+
+        second.Resolution.Should().StartWith("Dropped: another escalation on the task is being settled");
+        s.Wyvern.Calls.Should().Be(0);
+        s.Drake.IsHeld(s.Task.Id).Should().BeTrue("the first still holds it");
+    }
+
+    [Fact]
+    public async Task An_escalation_with_a_disposition_neither_holds_nor_waits()
+    {
+        var s = await NewDrake(new ProposalApproval());
+        s.Drake.RunStopWait = TimeSpan.FromSeconds(30);
+
+        var handling = s.Drake.HandleEscalationAsync(Alert(s, EscalationType.WrongApproach), EscalationDisposition.AutoResolve);
+        (await Task.WhenAny(handling, Task.Delay(5000))).Should().BeSameAs(handling);
+
+        s.Run.IsCancellationRequested.Should().BeFalse();
+        s.Drake.IsHeld(s.Task.Id).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_task_that_finished_before_its_run_stopped_drops_the_escalation()
+    {
+        var s = await NewDrake(new ProposalApproval());
+        s.Drake.RunStopWait = TimeSpan.FromSeconds(10);
+        var alert = Alert(s, EscalationType.WrongApproach);
+
+        var handling = s.Drake.HandleEscalationAsync(alert);
+        await Task.Delay(300);
+        s.Tracker.UpdateTask(s.Task, TaskStatus.Done, "typescript");
+        s.Drake.EndRun(s.Task.Id, s.Run);
+        await handling;
+
+        alert.Resolution.Should().StartWith("Dropped: the task finished before its run stopped");
+        s.Planner.Revisions.Should().Be(0);
+        s.Task.Status.Should().Be(TaskStatus.Done);
+    }
+
+    [Fact]
+    public async Task A_held_task_whose_run_stopped_is_no_orphan()
+    {
+        // Found live (proposal-260c): orphan recovery reran the held task 30 s into its revision
+        var s = await NewDrake(new ProposalApproval());
+        s.Drake.HoldForEscalation(Alert(s, EscalationType.WrongApproach)).Should().BeTrue();
+        s.Drake.EndRun(s.Task.Id, s.Run);
+
+        (await s.Drake.RecoverOrphanedTasksAsync()).Should().Be(0);
+        s.Task.Status.Should().Be(TaskStatus.Working);
     }
 }

@@ -873,6 +873,8 @@ namespace DraCode.KoboldLair.Orchestrators
             // Wire escalation callback so Kobold reflections route to Drake
             kobold.OnEscalation = alert =>
             {
+                // Held at once, so no further turn starts on the plan being questioned (TASK-269)
+                HoldForEscalation(alert);
                 _ = Task.Run(async () =>
                 {
                     try
@@ -948,6 +950,36 @@ namespace DraCode.KoboldLair.Orchestrators
                 return;
             }
 
+            // An escalation on a running task holds it, and is settled once its run stopped (TASK-269); one arriving while
+            // another holds the task is absorbed, as for a parked task
+            var holds = disposition == null && HoldForEscalation(alert);
+            if (disposition == null && !holds && !string.IsNullOrEmpty(alert.TaskId) && IsHeld(alert.TaskId))
+            {
+                DropEscalation(alert, "another escalation on the task is being settled");
+                return;
+            }
+            try
+            {
+                if (holds)
+                {
+                    await WaitForRunToStopAsync(alert.TaskId!);
+                    if (EscalatedTaskIsDone(alert))
+                    {
+                        DropEscalation(alert, "the task finished before its run stopped");
+                        return;
+                    }
+                }
+                await SettleEscalationAsync(alert, disposition);
+            }
+            finally
+            {
+                if (holds)
+                    await ReleaseHoldAsync(alert);
+            }
+        }
+
+        private async Task SettleEscalationAsync(EscalationAlert alert, EscalationDisposition? disposition)
+        {
             if (await TryRouteToHumanAsync(alert, disposition))
                 return;
 
@@ -1020,6 +1052,9 @@ namespace DraCode.KoboldLair.Orchestrators
                                 }
                                 else
                                 {
+                                    // The planner gave no plan: a person decides (TASK-269)
+                                    if (disposition == null && await AskPersonAfterFailureAsync(alert, "the planner returned no revised plan"))
+                                        return;
                                     resolution = "Plan revision returned no changes";
                                 }
                             }
@@ -1061,14 +1096,18 @@ namespace DraCode.KoboldLair.Orchestrators
             }
             catch (Exception ex)
             {
+                _logger?.LogError(ex,
+                    "Failed to handle escalation {AlertId}: {Type}",
+                    alert.Id[..8], alert.Type);
+
+                // A person decides what the failed automatic answer did not (TASK-269)
+                if (disposition == null && await AskPersonAfterFailureAsync(alert, ex.Message))
+                    return;
+
                 alert.Status = EscalationStatus.Failed;
                 alert.Resolution = $"Error: {ex.Message}";
                 alert.ResolvedAt = DateTime.UtcNow;
                 resolution = alert.Resolution;
-
-                _logger?.LogError(ex,
-                    "Failed to handle escalation {AlertId}: {Type}",
-                    alert.Id[..8], alert.Type);
             }
 
             // Persist task state immediately after escalation to prevent data loss on crash
@@ -2789,9 +2828,9 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>Whether this Drake's tracker holds the task — a project has one Drake per task area (TASK-169).</summary>
         public bool HoldsTask(string taskId) => _taskTracker.GetTaskById(taskId) != null;
 
-        /// <summary>True while the task waits on a pending decision.</summary>
+        /// <summary>True while the task waits on a pending decision, or for an escalation on it to be settled (TASK-269).</summary>
         public bool IsTaskParked(string taskId) =>
-            _taskTracker.GetTaskById(taskId) is { } task && TaskLifecycle.IsParked(task.Status);
+            IsHeld(taskId) || _taskTracker.GetTaskById(taskId) is { } task && TaskLifecycle.IsParked(task.Status);
 
         /// <summary>
         /// Cancels a task (TASK-210, FEATURE-078 D1): it is never picked up again, its run (if any) is stopped, and
@@ -4272,8 +4311,9 @@ namespace DraCode.KoboldLair.Orchestrators
             foreach (var task in allTasks)
             {
                 // Check if task is in a "working" state but has no active Kobold
+                // A held task's run stopped for its escalation: the escalation releases it, not recovery (TASK-269)
                 if ((task.Status == TaskStatus.NotInitialized || task.Status == TaskStatus.Working)
-                    && !activeTaskIds.Contains(task.Id))
+                    && !activeTaskIds.Contains(task.Id) && !IsHeld(task.Id))
                 {
                     // Also verify the Kobold doesn't exist in the factory
                     if (_taskToKoboldMap.TryGetValue(task.Id, out var koboldId))

@@ -194,7 +194,7 @@ namespace DraCode.KoboldLair.Orchestrators
             else if (previous.Kind == ChangeProposal.PlanRevision && _plannerAgent != null && _planService != null
                      && !string.IsNullOrEmpty(_projectId) && await _planService.LoadPlanAsync(_projectId, task.Id) is { } plan)
             {
-                // The planner hands the plan back unchanged when it cannot revise it: that is no new proposal
+                // No plan, or the same steps again, is no new proposal
                 var revised = await _plannerAgent.RevisePlanAsync(CopyOfPlan(plan), alert.ReflectionHistory, alert);
                 if (revised != null && !SameSteps(revised, plan)
                     && !(previous.RevisedPlan is { } shown && SameSteps(revised, shown)))

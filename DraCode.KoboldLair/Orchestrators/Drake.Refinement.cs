@@ -53,6 +53,10 @@ namespace DraCode.KoboldLair.Orchestrators
             if (task.Status is TaskStatus.Done or TaskStatus.Cancelled || TaskLifecycle.IsParked(task.Status))
                 return $"Wyvern refinement: no change — the task became {TaskLifecycle.State(task.Status)} meanwhile";
 
+            // An unusable answer is no decision: a person makes it (TASK-269)
+            if (proposal.Problem != null && disposition == null
+                && await AskPersonAfterFailureAsync(alert, $"Wyvern's refinement was unusable ({proposal.Problem})"))
+                return null;
             if (proposal.Action == RefinementAction.NoChange)
                 return $"Wyvern refinement: no change — {proposal.Problem ?? proposal.Reason}";
 

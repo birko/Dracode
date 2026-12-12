@@ -250,6 +250,9 @@ public class EscalationToHumanTests : IAsyncLifetime
         var task = Working(tracker);
         using var run = new CancellationTokenSource();
         drake.BeginRun(task.Id, run);
+        // A run stops when cancelled; an escalation does not wait for it here (TASK-269)
+        drake.RunStopWait = TimeSpan.Zero;
+        run.Token.Register(() => drake.EndRun(task.Id, run));
         var huge = new PendingDecision
         {
             Source = PendingDecisionSource.AskHuman,
@@ -270,6 +273,9 @@ public class EscalationToHumanTests : IAsyncLifetime
         var task = Working(tracker);
         using var run = new CancellationTokenSource();
         drake.BeginRun(task.Id, run);
+        // A run stops when cancelled; an escalation does not wait for it here (TASK-269)
+        drake.RunStopWait = TimeSpan.Zero;
+        run.Token.Register(() => drake.EndRun(task.Id, run));
 
         await drake.ParkTaskAsync(task, new PendingDecision { Source = PendingDecisionSource.AskHuman, Question = "?" });
 
@@ -421,6 +427,9 @@ public class EscalationToHumanTests : IAsyncLifetime
         var task = Working(tracker);
         using var run = new CancellationTokenSource();
         drake.BeginRun(task.Id, run);
+        // A run stops when cancelled; an escalation does not wait for it here (TASK-269)
+        drake.RunStopWait = TimeSpan.Zero;
+        run.Token.Register(() => drake.EndRun(task.Id, run));
 
         var outcome = await drake.AskHumanAsync(task, Question("SQLite", "Postgres"));
 

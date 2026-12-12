@@ -3,7 +3,7 @@ id: TASK-260
 parent: STORY-026
 feature: FEATURE-029
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -48,9 +48,8 @@ Found 2026-12-07 in TASK-255's live test (throwaway server, Z.AI's glm-5.3).
 
 ## Human test plan
 
-- [ ] On the throwaway server, answer a plan revision card with "Ask for another proposal: …" and see the task stay
-      waiting until the new card comes. **Not seen live:** in two retests the Kobold finished before the planner
-      answered, so no card was raised (the user chose to ship on the tests and keep this at verify)
+- [x] On the throwaway server, answer a plan revision card with "Ask for another proposal: …" and see the task stay
+      waiting until the new card comes. **Seen live 2026-12-12** (after TASK-269), below
 
 ## Implementation plan
 
@@ -68,3 +67,8 @@ Found 2026-12-07 in TASK-255's live test (throwaway server, Z.AI's glm-5.3).
 - An earlier full run showed one failure: the mutation script had left its last mutant built. Rebuilt, the suite passes.
 - A restart while a proposal is being written leaves the task with no open decision. The next reconcile resumes it as
   it was, as a rejection would.
+- **Live (2026-12-12, `proposal-260c`, with TASK-269):** the first card (08:30:08) was answered "Ask for another
+  proposal: keep one module per helper, and add a shared _text.py…" at 08:30:27; the task stayed AwaitingHumanDecision
+  with no run, reconcile or recovery until the new card came at 08:31:16 ("another plan_revision proposed"). Apply on it
+  ran the task on the revised plan. The two earlier tries failed for TASK-269's reason: the run went on and the revision
+  was dropped.

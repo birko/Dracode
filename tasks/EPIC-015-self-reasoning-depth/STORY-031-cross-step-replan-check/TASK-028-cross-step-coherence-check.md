@@ -78,3 +78,9 @@ half of the remaining steps escalates.
   steered name into the tasks, so no contradiction arose. The targeted revision itself did not run live (unit-tested).
   Found: the check's usage records had no task id, so TASK-027's per-task spend left them out; the check's provider now
   carries the plan's task id. pi-zai was slow that day (Wyvern's analysis took 13 minutes after one hung call).
+- **Live runs** (2026-12-12, `coherence-2/3/4`): the data generator wrote `;` where the specification said
+  comma-separated. `coherence-2` became five tasks (no plan to check); in `coherence-3` the planner wrote every step to
+  read `data.csv` first, so the checks after steps 1 and 2 rightly found nothing to revise; in `coherence-4`
+  the specification itself required `csv.reader(f)` with the default comma for `report.py`, and the check left that
+  step alone, as its rules say (a step keeps its goal; the task's own requirement is not an assumption to rewrite).
+  Each check ran after a step whose output a later step names, and none revised; the revision branch stays unit-tested.
