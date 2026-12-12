@@ -3,7 +3,7 @@ id: TASK-257
 parent: STORY-029
 feature: FEATURE-032
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -65,7 +65,7 @@ MissingDependency escalation, and nothing it decides is applied.
 
 ## Human test plan
 
-- [ ] Make a task escalate NeedsSplit on a throwaway server with a model, and see the new tasks on the Board in place of
+- [x] Make a task escalate NeedsSplit on a throwaway server with a model, and see the new tasks on the Board in place of
       the original. **Partly run live (2026-12-07):** the NeedsSplit escalation reached Wyvern, whose answer parsed as
       `no_change` (it saw the scripted test). The split, card and apply branches have not run live.
 
@@ -116,3 +116,8 @@ which escalation to raise at its first reflection.
 - `retest-split`'s Kobold escalated needs_split. Wyvern was asked with the task's text, the area's tasks and the
   specification. Its JSON answer parsed: `no_change`, "That needs_split escalation was the scripted live test …". The
   task had finished meanwhile, so the resolution read "no change — the task became done meanwhile".
+- **Live (2026-12-12, `split-257`, pi-zai priced at $100/$300 per M, $2 task budget, refinement approval on, with
+  TASK-269):** the spend check escalated NeedsSplit ($2.23 of $2.00 at 0% progress), the run stopped at once, Wyvern
+  proposed a split, the task parked on the refinement card, and Apply split it: the Board showed `[notes-1]` narrowed to
+  the final verification beside `[notes-1-s1]` (notes.py) and `[notes-1-s2]` (test_notes.py), and the README task.
+  (TASK-027's live run 1 had split tasks too, without the card.)
