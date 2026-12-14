@@ -279,6 +279,14 @@ namespace DraCode.KoboldLair.Agents.Tools
                     sb.AppendLine($"**Commit:** `{task.CommitSha}`");
                 }
 
+                // What it left for the tasks that depend on it (TASK-274)
+                if (!string.IsNullOrWhiteSpace(task.HandoffNote))
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("## Handoff Note");
+                    sb.AppendLine(task.HandoffNote.Replace("## ", "### "));
+                }
+
                 return sb.ToString();
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

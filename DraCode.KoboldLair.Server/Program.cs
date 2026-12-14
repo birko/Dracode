@@ -569,6 +569,17 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("PlanCoherence"), projectId);
         },
         sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Agents.PlanCoherenceCheck>());
+    // A finished task's handoff note (TASK-274), on the same model, tracked as handoff-note; handed to Drakes while
+    // KoboldLair:Planning:HandoffNotes is on (the default)
+    factory.HandoffNotes = new DraCode.KoboldLair.Agents.HandoffNoteWriter(
+        projectId =>
+        {
+            var (type, config, _) = coherenceProviders.GetProviderSettingsForAgent("kobold");
+            return DraCode.KoboldLair.Agents.KoboldLairAgentFactory.CreateLlmProvider(type, config, "handoff-note",
+                sp.GetService<ProviderRateLimiter>(), sp.GetService<CostTrackingService>(),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("HandoffNotes"), projectId);
+        },
+        sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Agents.HandoffNoteWriter>());
     factory.Chain = new DraCode.KoboldLair.Services.QuestionChain(
         sp.GetRequiredService<ILoggerFactory>().CreateLogger<DraCode.KoboldLair.Services.QuestionChain>());
     // Drake answers a worker's question from the task, its plan, the constraints and earlier answers (TASK-203), with
