@@ -6,7 +6,7 @@ feature: FEATURE-003
 status: todo
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
-assignee: agent
+assignee: godzilla-deployer
 created: 2026-12-05
 # depends-on: task or story ids this task waits for — see the tasks skill's slicing.md § Where the edges live
 depends-on: [TASK-008, TASK-023, TASK-026, TASK-027, TASK-028, TASK-165, TASK-167, TASK-245, TASK-246, TASK-255, TASK-271, TASK-275]
