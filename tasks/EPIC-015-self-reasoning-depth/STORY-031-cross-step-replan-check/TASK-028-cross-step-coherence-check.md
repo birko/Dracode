@@ -2,7 +2,7 @@
 id: TASK-028
 parent: STORY-031
 feature: FEATURE-034
-status: verify
+status: done
 priority: P2
 assignee: ai
 created: 2026-05-29
@@ -36,7 +36,9 @@ The Kobold plan is created once and locked; remaining steps are only revisited o
 
 ## Human test plan
 
-- [ ] Construct a plan where step 2's actual output contradicts step 4's assumption; confirm step 4 is revised while steps 1-3 are untouched, and no oscillation occurs. (Tried live: no contradiction arose, see Notes; unit-tested.)
+- [x] Construct a plan where step 2's actual output contradicts step 4's assumption; confirm step 4 is revised while steps 1-3 are untouched, and no oscillation occurs. (Tried live: no contradiction arose, see Notes; unit-tested.)
+  - **Waived 2026-12-14 by the person:** closed on the unit tests (`PlanCoherenceTests`). Five live runs
+    (2026-12-09 to 2026-12-14) never produced a contradiction the check could act on; see Notes.
 - [x] Confirm a healthy plan (no contradictions) runs with the check on and incurs no extra revisions. (Live run: six checks, no revision.)
 
 ## Implementation plan
