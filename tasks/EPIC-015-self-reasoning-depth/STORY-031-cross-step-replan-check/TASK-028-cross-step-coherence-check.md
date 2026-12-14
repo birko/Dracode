@@ -6,7 +6,7 @@ status: verify
 priority: P2
 assignee: ai
 created: 2026-05-29
-depends-on: []
+depends-on: [TASK-272]
 blocks: []
 pr: 176
 github-issue: null
@@ -84,3 +84,8 @@ half of the remaining steps escalates.
   the specification itself required `csv.reader(f)` with the default comma for `report.py`, and the check left that
   step alone, as its rules say (a step keeps its goal; the task's own requirement is not an assumption to rewrite).
   Each check ran after a step whose output a later step names, and none revised; the revision branch stays unit-tested.
+- **Live run** (2026-12-14, `coherence-5`, Linux container, `strict` sandbox): the plan's first step was
+  `pip install pyyaml`, which cannot succeed without network, to make a later `import yaml` step stale. The step's
+  calls failed ("Invalid working directory", TASK-273), yet auto-advance completed it after one tool turn, so the
+  check never ran (TASK-272). The Kobold stalled at step 3 and escalated WrongApproach. The revision branch still
+  waits on a live run; TASK-272 has to be fixed first.
