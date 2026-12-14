@@ -112,6 +112,23 @@ namespace DraCode.KoboldLair.Services
         public static string CreateFeatureBranchName(string featureId, string featureName) =>
             $"feature/{(featureId.Length > 8 ? featureId[..8] : featureId)}-{GitService.SanitizeBranchName(featureName)}";
 
+        /// <summary>
+        /// The server's git options: commits and merges have KoboldLair as committer whatever git configuration the
+        /// machine or repository holds (TASK-270, Birko TASK-1091; the person's choice), so a server user with none
+        /// commits. A commit's author stays the Kobold named for it.
+        /// </summary>
+        public static GitServiceOptions ServerOptions()
+        {
+            var (name, email) = Author(null);
+            return new GitServiceOptions
+            {
+                DefaultBranch = "main",
+                MergeWithLocalChanges = true,
+                CommitterName = name,
+                CommitterEmail = email
+            };
+        }
+
         /// <summary>KoboldLair's author for a name: the name, and an address made from it under koboldlair.local.</summary>
         public static (string Name, string Email) Author(string? name)
         {
