@@ -42,10 +42,11 @@ RUN dotnet publish DraCode.KoboldLair.Server/DraCode.KoboldLair.Server.csproj -c
 # ─── Runtime: the .NET SDK image, with Node and Python ───────────────────────
 # Not the slim ASP.NET runtime: Kobolds and the verification step run commands in the projects they generate
 # (dotnet build, tsc, pytest), so those toolchains must exist here. The SDK image brings dotnet, git and bash.
+# python-is-python3 adds `python`, which models write as often as `python3` (TASK-271: without it, exit 127).
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS runtime
 ARG EXTRA_APT_PACKAGES=""
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl gnupg python3 python3-pip python3-venv bubblewrap ${EXTRA_APT_PACKAGES} \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg python3 python3-pip python3-venv python-is-python3 bubblewrap ${EXTRA_APT_PACKAGES} \
  && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
  && apt-get install -y --no-install-recommends nodejs \
  && rm -rf /var/lib/apt/lists/*

@@ -1262,7 +1262,7 @@ DraCode.Birko imports only Birko.Telemetry, the part with no ASP.NET Core (Birko
   `/src/Birko`, so `$(BirkoSrc)` and the client's `build.js` resolve unchanged.
   - `.dockerignore` is an allowlist; `appsettings.local.json`, `.env` and build output never reach the builder.
   - **Server.** On the .NET SDK image, not the slim runtime, with Node 22 and Python 3: Kobolds and the verification
-    step run `dotnet build`, `tsc` and `pytest` in the projects they generate. `EXTRA_APT_PACKAGES` adds more tools.
+    step run `dotnet build`, `tsc` and `pytest` in the projects they generate. `python` is Python 3 (`python-is-python3`, TASK-271). `EXTRA_APT_PACKAGES` adds more tools.
     It runs as `app`, with `/data` as its volume: the projects, `koboldlair.db` and `HOME` (data-protection keys and
     the tool caches) all live there.
   - **Client.** On the ASP.NET runtime. `KoboldLair:ServerUrl` is the server as the *browser* reaches it (REST and
