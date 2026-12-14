@@ -683,6 +683,21 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 - **State.** A sign-in's state is tied to the browser that started it, through the `kl_github_signin` cookie (HttpOnly,
   Lax, path `/auth/github`), and lives five minutes.
 - **Scope.** The default scope is `read:user user:email`. A private public email falls back to the verified primary one.
+- **On a public URL** (TASK-275, `PublicAccess`):
+  - **Allowlist.** `Authentication:GitHub:AllowedGitHubIdsCsv` takes several ids as one comma-separated string,
+    added to `AllowedGitHubIds`. A non-number refuses to start.
+  - **CORS.** With sign-in off, any origin, as before. With it on, only `KoboldLair:Network:ClientOrigins`; with none
+    set, the origin of GitHub's `PostLoginRedirectUri`; with neither, loopback origins only, with a startup warning.
+  - **Proxies.** `X-Forwarded-For` and `-Proto` are believed only from `KoboldLair:Network:TrustedProxies` (and
+    `Birko:ForwardedHeaders`; Birko's `AddBirkoForwardedHeaders`). Behind a TLS proxy a request is then https, so the
+    sign-in cookie is `Secure`. None listed trusts nobody.
+  - **Open-access guard.** With sign-in off, a server bound to any non-loopback address answers 503 and stops with exit
+    code 1, naming the settings, unless `KoboldLair:Network:AllowOpenAccess` is set. A loopback run and the daemon are
+    unchanged.
+  - **Compose.** `KOBOLDLAIR_SERVER_URL` and `KOBOLDLAIR_CLIENT_URL` (default the localhost ports) feed the callback,
+    the post-login redirect, the client's `ServerUrl`, the client origin and the device verification URL.
+    `KOBOLDLAIR_GITHUB_ALLOWED_IDS` replaced `KOBOLDLAIR_GITHUB_ALLOWED_ID`, and `KOBOLDLAIR_TRUSTED_PROXIES` is
+    optional.
 - **Daemon loopback bypass.** Switched by `Authentication:Daemon:LoopbackBypass` and applied by Birko's
   `UseBirkoLoopbackBypass`. It decides per request from the addresses Kestrel actually bound, so a bind to every
   interface enforces the token, whatever `urls` says. Never enable it behind a reverse proxy on the same machine.
