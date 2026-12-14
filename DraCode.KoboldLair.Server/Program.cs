@@ -118,6 +118,11 @@ builder.Services.AddSingleton<FederatedSessions>();
 // the services are inert when disabled; the endpoints are only mapped when Enabled (see below).
 builder.Services.Configure<GitHubFederationConfiguration>(
     builder.Configuration.GetSection("Authentication:GitHub"));
+// The allowlist may also come as one comma-separated string, from .env (TASK-275)
+builder.Services.PostConfigure<GitHubFederationConfiguration>(PublicAccess.MergeAllowedIds);
+// A public URL (TASK-275): the client's origins, trusted proxies, and whether a server may run open
+builder.Services.Configure<NetworkOptions>(builder.Configuration.GetSection(NetworkOptions.SectionName));
+builder.Services.AddKoboldLairForwardedHeaders(builder.Configuration);
 // Birko's sign-in pieces (TASK-111): states bound to the starting browser and spent once, five minutes; the code
 // exchanger and the user client over one named HttpClient (GitHub refuses a request without a User-Agent).
 builder.Services.AddHttpClient("github", http => http.DefaultRequestHeaders.UserAgent.ParseAdd("DraCode-KoboldLair"));
@@ -962,16 +967,8 @@ builder.Services.AddEventHandler<KoboldLifecycleEvent, KoboldLifecycleHandler>()
     }
 }
 
-// Add CORS for web client
-builder.Services.AddCors(options =>
-{
-    options.AddDefaultPolicy(policy =>
-    {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
-    });
-});
+// CORS for the web client: any origin with sign-in off (a local run), only the client's with it on (TASK-275)
+builder.Services.AddKoboldLairCors();
 
 // /api/v1 REST facade (TASK-042): built-in OpenAPI document generation, and camelCase JSON for
 // minimal-API endpoints (matches the JS client conventions). The explicit snake_case options the
@@ -1114,6 +1111,20 @@ using (var scope = app.Services.CreateScope())
         }
     }
     logger?.LogInformation("Stale worktree cleanup complete");
+}
+
+// Sign-in off on an address beyond loopback refuses to run, unless KoboldLair:Network:AllowOpenAccess (TASK-275)
+var signInOn = app.Services
+    .GetRequiredService<Microsoft.Extensions.Options.IOptions<JwtAuthenticationConfiguration>>().Value.Enabled;
+app.UseOpenAccessGuard(signInOn, isDaemon: daemonPaths != null);
+if (signInOn)
+{
+    var origins = PublicAccess.AllowedOrigins(
+        app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<NetworkOptions>>().Value,
+        app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<GitHubFederationConfiguration>>().Value);
+    if (origins.Count == 0)
+        app.Logger.LogWarning("Sign-in is on and no client origin is configured ({Setting}): CORS allows loopback origins only.",
+            NetworkOptions.SectionName + ":ClientOrigins");
 }
 
 app.MapDefaultEndpoints();

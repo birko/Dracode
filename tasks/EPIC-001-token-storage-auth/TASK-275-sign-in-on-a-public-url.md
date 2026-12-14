@@ -3,7 +3,7 @@ id: TASK-275
 parent: EPIC-001
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: [TASK-253]
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 188
 github-issue: null
 jira-key: null
 ---
@@ -46,16 +46,16 @@ Gaps for a public URL:
 
 ## Acceptance criteria
 
-- [ ] The public addresses (server URL, client URL, GitHub callback, post-login redirect, device verification URL)
+- [x] The public addresses (server URL, client URL, GitHub callback, post-login redirect, device verification URL)
       come from `.env` / configuration; compose and `.env.example` carry them, nothing public is hard-coded.
-- [ ] The allowlist takes several GitHub ids (a list in `.env`).
-- [ ] CORS allows only the configured client origin(s) when sign-in is on.
-- [ ] Behind a reverse proxy (`KoboldLair:Network:TrustedProxies` or the like), forwarded headers are honoured: the
+- [x] The allowlist takes several GitHub ids (a list in `.env`).
+- [x] CORS allows only the configured client origin(s) when sign-in is on.
+- [x] Behind a reverse proxy (`KoboldLair:Network:TrustedProxies` or the like), forwarded headers are honoured: the
       cookie is `Secure` and redirects are https.
-- [ ] A server bound to a non-loopback address with sign-in off refuses to start (or every request is refused) unless
+- [x] A server bound to a non-loopback address with sign-in off refuses to start (or every request is refused) unless
       an explicit setting says it is meant to be open; the message names the setting. A local run (loopback) and the
       daemon are unchanged.
-- [ ] Tests for each; CLAUDE.md's sign-in section and the compose comments updated.
+- [x] Tests for each; CLAUDE.md's sign-in section and the compose comments updated.
 
 ## Out of scope
 
@@ -67,8 +67,46 @@ Gaps for a public URL:
 - [ ] On a non-loopback address with sign-in on, behind a TLS proxy: a signed-out browser goes to `/login`; a GitHub
       account not on the allowlist is refused; one on it gets in and lands on the client URL; the binding cookie is
       `Secure`.
-- [ ] The same server with sign-in off refuses to start, naming the setting.
+- [x] The same server with sign-in off refuses to start, naming the setting.
+  - **Passed 2026-12-14:** a throwaway server (Testing, scratch projects folder) on `--urls http://0.0.0.0:57999` with
+    sign-in off logged "Refusing to run: …", naming `Authentication:Jwt:Enabled` and
+    `KoboldLair:Network:AllowOpenAccess`, and exited 1 by itself; the same on `127.0.0.1:57998` answered `GET /` 200 and
+    ran until stopped.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-275` — leave empty until then._
+1. **`KoboldLair:Network` options** (`DraCode.KoboldLair.Server/Auth/NetworkOptions.cs`): `TrustedProxies` and
+   `ClientOrigins` (comma-separated strings, so one `.env` line carries a list; blanks skipped) and
+   `AllowOpenAccess` (bool, off). A small parser turns a URL into its origin (`scheme://host[:port]`).
+2. **Allowlist from a list**: `Authentication:GitHub:AllowedGitHubIdsCsv` (comma-separated), merged into
+   `AllowedGitHubIds` at startup; a non-number refuses to start, naming the setting. `GitHubFederationService` reads
+   the merged list unchanged.
+3. **Forwarded headers**: Birko's `AddBirkoForwardedHeaders` (Birko.Security.AspNetCore, already imported), bound
+   from `Birko:ForwardedHeaders` plus the entries of `KoboldLair:Network:TrustedProxies`. Its middleware runs first, so
+   `Request.IsHttps` is true behind a TLS proxy and the sign-in cookie (`Secure = IsHttps`) is Secure. Nothing listed
+   trusts nobody (today's behaviour).
+4. **CORS**: with JWT off, any origin as now (a local run). With JWT on, only `ClientOrigins`; none configured falls
+   back to the origin of `Authentication:GitHub:PostLoginRedirectUri`, and with neither, loopback origins only
+   (a local run with sign-in on), with a startup warning.
+5. **Open-access guard** (`OpenAccessGuard`): with JWT off, not a daemon, and `AllowOpenAccess` off, the bound
+   addresses (`IServerAddressesFeature`, as Birko's loopback bypass reads them) decide. Any non-loopback address:
+   every request gets 503 naming `Authentication:Jwt:Enabled` and `KoboldLair:Network:AllowOpenAccess`, and at
+   `ApplicationStarted` the host logs it as critical, sets exit code 1 and stops. No known address (a test server)
+   is left alone. A loopback run and the daemon are unchanged.
+6. **Compose and `.env.example`**: `KOBOLDLAIR_SERVER_URL`, `KOBOLDLAIR_CLIENT_URL` (defaults: the localhost ports)
+   feed the GitHub callback, post-login redirect, the client's `ServerUrl`, `ClientOrigins` and the device
+   verification URL; `KOBOLDLAIR_GITHUB_ALLOWED_IDS` (comma-separated) replaces `KOBOLDLAIR_GITHUB_ALLOWED_ID`;
+   `KOBOLDLAIR_TRUSTED_PROXIES` optional.
+7. **Tests**: allowlist parsing (list, blanks, a bad entry), origin parsing and the CORS policy (allowed, refused,
+   fallbacks), forwarded proto making the request https and the cookie Secure, the guard on real Kestrel (any-IP with
+   JWT off is refused and stops; loopback, `AllowOpenAccess` and JWT on are not).
+8. **Docs**: CLAUDE.md's sign-in section; compose comments.
+
+## Notes
+
+- 2026-12-14: built as planned (`Auth/PublicAccess.cs`, `PublicAccessTests`, 35 tests). Full suite 1463/1463. The guard
+  and CORS tests fail with the change taken out. Behind-a-proxy forwarding is tested on a host with
+  `AddKoboldLairForwardedHeaders` (a test host's settings arrive after `Program` registers it); the cookie's `Secure`
+  follows `IsHttps`, tested on `/auth/github/login` over https.
+- The first human step needs a real GitHub OAuth app, a TLS proxy and an address beyond loopback: the godzilla
+  setup (TASK-253) is where it runs.

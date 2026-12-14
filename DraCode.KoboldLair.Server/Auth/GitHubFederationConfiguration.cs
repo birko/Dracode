@@ -53,6 +53,12 @@ public class GitHubFederationConfiguration
     public List<long> AllowedGitHubIds { get; set; } = [];
 
     /// <summary>
+    /// More allowed ids as one comma-separated string (TASK-275), so one <c>.env</c> line carries the list; added to
+    /// <see cref="AllowedGitHubIds"/> at startup (<see cref="PublicAccess.MergeAllowedIds"/>). A non-number refuses to start.
+    /// </summary>
+    public string AllowedGitHubIdsCsv { get; set; } = string.Empty;
+
+    /// <summary>
     /// Absolute URL of the SPA to redirect to after a successful login. The minted tokens are
     /// appended in the URL fragment (<c>#access_token=…&amp;refresh_token=…</c>) so they never reach
     /// the server/logs; the SPA reads them from <c>location.hash</c> (TASK-056). Must be a fixed
