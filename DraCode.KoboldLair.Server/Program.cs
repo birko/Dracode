@@ -382,8 +382,8 @@ builder.Services.AddSingleton<CostTrackingService>(sp =>
 // Register git service for version control integration
 // Git (TASK-132): Birko's service; its commands run through ProcessRunner, with a timeout and both pipes drained. A
 // project's repository holds KoboldLair's own ever-changing files (features, task files), so a merge lets git judge
-// local changes (Birko TASK-1051) and is refused only when it would overwrite one
-builder.Services.AddSingleton(_ => new GitService(new GitServiceOptions { DefaultBranch = "main", MergeWithLocalChanges = true }));
+// local changes (Birko TASK-1051) and is refused only when it would overwrite one; KoboldLair commits as committer (TASK-270)
+builder.Services.AddSingleton(_ => new GitService(ProjectGit.ServerOptions()));
 builder.Services.AddSingleton<ProjectStatsService>(); // a project's numbers for the Stats tab (TASK-158)
 
 // Register project management components

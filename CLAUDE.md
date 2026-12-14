@@ -868,6 +868,8 @@ DraCode's callers act on:
 - answers that never throw (`TryCreateBranchAsync`, `TryCreateWorktreeAsync`, `TryRemoveWorktreeAsync`,
   `HasUncommittedChangesAsync`, which is false for a folder that is gone);
 - the commit with KoboldLair's author and the three outcomes (`CommitChangesAsync`, `CommitFilesAsync`);
+- the server's options (`ServerOptions`): KoboldLair is the committer of every commit and merge, over any git
+  configuration, so a server user with none commits (TASK-270, Birko TASK-1091); the author stays the Kobold;
 - `CreateFeatureBranchName`;
 - the Git tab's branch list and per-file diff, in the JSON the client reads.
 
