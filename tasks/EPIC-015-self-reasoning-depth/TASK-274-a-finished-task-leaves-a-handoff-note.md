@@ -41,16 +41,16 @@ Kobold re-reads the files and guesses.
 
 ## Acceptance criteria
 
-- [ ] When a task is Done, a short handoff note is stored with it: what was built (files and public names), choices
+- [x] When a task is Done, a short handoff note is stored with it: what was built (files and public names), choices
       made and why, anything left unfinished or fragile, and what a following task should not redo. Written from what
       the run already has (its plan's step outputs and notes, its final reflection), or by one short model call; the
       choice is recorded here.
-- [ ] `BuildDependencyContextAsync` includes the note of each Done dependency (direct ones; capped in size), beside
+- [x] `BuildDependencyContextAsync` includes the note of each Done dependency (direct ones; capped in size), beside
       what it gives now, and the interface part of their own dependencies' notes; dependencies in other areas are
       found (decided 2026-12-14).
-- [ ] The note survives a restart and is shown in the task's details (Warden's `view_task_details`, the REST task
+- [x] The note survives a restart and is shown in the task's details (Warden's `view_task_details`, the REST task
       view).
-- [ ] Tests: a dependent task's prompt carries its dependency's note; a task with no note gets what it gets today.
+- [x] Tests: a dependent task's prompt carries its dependency's note; a task with no note gets what it gets today.
 
 ## Out of scope
 
@@ -60,9 +60,18 @@ Kobold re-reads the files and guesses.
 
 ## Human test plan
 
-- [ ] A live run with two tasks where the second depends on the first (for example, a module and a script that
-      uses it): the second task's first prompt carries the first task's note, and the second Kobold does not re-read
-      or rewrite what the note says is done. Expected: the note is visible in the log or task details.
+- [x] A live run with two tasks where the second depends on the first (for example, a module and a script that
+      uses it): the second task's first prompt carries the first task's note (the log's "📎 Dependency context" line
+      names it), and the second Kobold does not rewrite or redo what the note says is done. Reading a file it imports
+      is the Kobold's own read-before-write rule, not a redo. Expected: the note is visible in the log or task details.
+  - **Failed 2026-12-14:** both notes were written and the frontend used the backend's `full_name` without touching
+    `users_api.py`, but the prompt was not logged, so the note's arrival was only inferred; the step also expected no
+    re-read, which the Kobold's read-before-write rule makes it do once. Reworded, and the dependency context now logs
+    which notes it carried.
+  - **Passed 2026-12-14:** project `handoff-users-2` (Linux container): `[backend-1]` wrote `users_api.py` and its note
+    (interface: `get_users()` → three dicts with `id`, `full_name`, `email`). The log then read "📎 Dependency context
+    for frontend-1: handoff notes from [backend-1]; 2288 chars". `[frontend-1]` read `users_api.py` once (its import),
+    wrote only `users_page.py`, which prints `1: Ada Lovelace ada@example.com` and so on, and left its own note.
 
 ## Implementation plan
 

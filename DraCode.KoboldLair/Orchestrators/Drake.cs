@@ -4835,6 +4835,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 ownTasks.FirstOrDefault(t => TaskTags.Is(t.Task, tag) && t.Status == TaskStatus.Done)
                 ?? (otherAreas ??= LoadTasksFromOtherAreas()).FirstOrDefault(t => TaskTags.Is(t.Task, tag) && t.Status == TaskStatus.Done);
             var direct = new List<TaskRecord>();
+            var notesCarried = new List<string>();
 
             foreach (var depId in dependencyIds)
             {
@@ -4932,6 +4933,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     {
                         sb.AppendLine().AppendLine($"#### Handoff note from [{depId}]");
                         sb.AppendLine(depTask.HandoffNote.Replace("## ", "##### "));
+                        notesCarried.Add(depId);
                     }
 
                     sb.AppendLine();
@@ -4943,6 +4945,7 @@ namespace DraCode.KoboldLair.Orchestrators
             // linked to an API client still learns the backend's response shapes)
             var directTags = new HashSet<string>(dependencyIds, StringComparer.OrdinalIgnoreCase);
             var earlier = new List<(string Tag, TaskRecord Task, string Interface)>();
+            var interfacesCarried = new List<string>();
             foreach (var tag in direct.SelectMany(DependencyTags).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (directTags.Contains(tag) || DoneTask(tag) is not { } before
@@ -4963,8 +4966,16 @@ namespace DraCode.KoboldLair.Orchestrators
                         break;
                     }
                     sb.AppendLine($"#### [{tag}] {TaskLabel(before)}").AppendLine(shape).AppendLine();
+                    interfacesCarried.Add(tag);
                 }
             }
+
+            // Which notes a task was given, so a run shows it without the prompt being logged (TASK-274)
+            if (notesCarried.Count > 0 || interfacesCarried.Count > 0)
+                _logger?.LogInformation(
+                    "📎 Dependency context for {Task}: handoff notes from [{Notes}]; interfaces from [{Interfaces}]; {Chars} chars",
+                    TaskTags.Of(taskDescription) ?? taskDescription[..Math.Min(60, taskDescription.Length)],
+                    string.Join(", ", notesCarried), string.Join(", ", interfacesCarried), sb.Length);
 
             return sb.ToString();
         }
