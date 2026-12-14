@@ -2,7 +2,7 @@
 id: TASK-270
 parent: STORY-057
 feature: null
-status: in-progress
+status: done
 priority: P1
 assignee: agent
 created: 2026-12-12
@@ -29,7 +29,7 @@ has not. On godzilla (TASK-253) every Kobold commit would fail.
 - [x] A commit by KoboldLair succeeds for a user with no git configuration, with KoboldLair's identity as committer
       (the Kobold's as author, as now).
 - [x] A configured identity is not overridden where the person set one, or the choice is recorded.
-- [ ] Tests; a live run in the Linux container whose task commits. (Tests done; the live run is still to do.)
+- [x] Tests; a live run in the Linux container whose task commits.
 
 ## Implementation plan
 
@@ -47,3 +47,11 @@ has not. On godzilla (TASK-253) every Kobold commit would fail.
   `Program.cs` builds its `GitService` from; the author stays `ProjectGit.Author(...)`, the Kobold's.
   `ProjectGitCommitterTests`: the options, and a commit in a repository configured as someone else has the Kobold as
   author and KoboldLair as committer.
+- **Live (2026-12-14, Linux):** this branch's server build (Birko `76472246`, which includes `dae2904c`) in the
+  TASK-245 container (`dotnet/sdk:10.0` plus bubblewrap and python3, user 1000, `--init`, seccomp and AppArmor
+  unconfined), with no git identity globally or in the repository. The project `commit-identity` on pi-zai, one task
+  (write `hello.py`): Done, "Git commit successful", `763d38e` authored by `Kobold-python
+  <kobold-python@koboldlair.local>` and committed by `KoboldLair <koboldlair@koboldlair.local>`. The 2026-12-12 run
+  failed this commit with "Committer identity unknown".
+- Seen on the way, not this task: the post-task verification step ran `python hello.py`, and the container (like the
+  server image, which installs `python3` only) has no `python`: exit 127, logged, task kept Done.
