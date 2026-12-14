@@ -1,6 +1,6 @@
 ---
 id: EPIC-004
-status: planned
+status: in-progress
 created: 2026-05-28
 owner: ai
 ---

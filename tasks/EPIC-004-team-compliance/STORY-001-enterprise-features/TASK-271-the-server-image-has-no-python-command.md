@@ -3,7 +3,7 @@ id: TASK-271
 parent: STORY-001
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: [TASK-253]
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 185
 github-issue: null
 jira-key: null
 ---
@@ -39,10 +39,10 @@ On Windows, and on a developer's Linux with `python-is-python3`, `python` exists
 
 ## Acceptance criteria
 
-- [ ] In the server image, `python` and `pip` run Python 3's (for example the `python-is-python3` package, or links
+- [x] In the server image, `python` and `pip` run Python 3's (for example the `python-is-python3` package, or links
       made in the Dockerfile), for the `app` user and inside the bubblewrap sandbox.
-- [ ] `python3` keeps working as before.
-- [ ] The image builds (`image.yml` or a local `docker build`), and its size grows by no more than the package.
+- [x] `python3` keeps working as before.
+- [x] The image builds (`image.yml` or a local `docker build`), and its size grows by no more than the package.
 
 ## Out of scope
 
@@ -53,9 +53,9 @@ On Windows, and on a developer's Linux with `python-is-python3`, `python` exists
 
 ## Human test plan
 
-- [ ] Build the server image and run `docker run --rm --user 1000:1000 <image> sh -c 'python --version; pip --version; python3 --version'`.
+- [x] Build the server image and run `docker run --rm --user 1000:1000 <image> sh -c 'python --version; pip --version; python3 --version'`.
       Expected: all three answer, `python` and `python3` with the same Python 3 version.
-- [ ] A live run in the container as in TASK-270 (one task writing and running a Python file). Expected: the
+- [x] A live run in the container as in TASK-270 (one task writing and running a Python file). Expected: the
       post-task verification step written `python …` passes, and no "python: not found" in the log.
 
 ## Implementation plan
@@ -64,3 +64,13 @@ On Windows, and on a developer's Linux with `python-is-python3`, `python` exists
    (it provides `python`; check whether `pip` needs its own link and add one if so).
 2. Rebuild the image locally and run the first human test step.
 3. Note it in CLAUDE.md's Containers section ("the server … with Node 22 and Python 3": `python` included).
+
+## Notes
+
+- 2026-12-14: `python-is-python3` (15 KB: links `python` and `pydoc`) on the image's Ubuntu 24.04; `pip` was already
+  there from `python3-pip`. Local `docker build` with the framework and web contexts: 1.76 GB, as before. As `app`:
+  `python`, `pip` and `python3` answer (Python 3.12.3, pip 24.0); `python` runs under bubblewrap.
+- **Live, from this image** (scratch data of TASK-270's run, uid 1000, seccomp and AppArmor unconfined, pi-zai): the
+  project `python-command`, one task whose specification says to verify with `python`. The Kobold's
+  `run_command python check.py` printed "python works for TASK-271", the task was Done and committed, and the
+  project's verification Passed; no "not found" in the log.
