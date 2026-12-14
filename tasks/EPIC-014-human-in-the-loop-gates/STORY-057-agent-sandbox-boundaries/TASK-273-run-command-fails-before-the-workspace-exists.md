@@ -3,7 +3,7 @@ id: TASK-273
 parent: STORY-057
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: in-progress
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -55,4 +55,11 @@ was then auto-completed (TASK-272), so a dependency the plan believed installed 
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-273` — leave empty until then._
+1. `Drake.SummonKoboldAsync`: after `ResolveWorkspacePath()`, create the resolved folder when it is the project's own
+   `workspace/` (`Directory.CreateDirectory`, idempotent). An imported project's `SourcePath` is returned only when it
+   exists, so nothing outside the project folder is created. The feature-worktree path already creates its
+   `workspace/` (`Drake.cs` ~2130) and stays as it is.
+2. Regression test beside `DrakeProjectAnalysisTests`' summon: a project whose `workspace/` is missing has it after
+   `SummonKoboldAsync`, and the Kobold's working directory is that folder. Prove it fails without step 1.
+3. Live check (human test plan): a new project whose first step runs a command, in the Linux container as
+   `coherence-5`; no "Invalid working directory".
