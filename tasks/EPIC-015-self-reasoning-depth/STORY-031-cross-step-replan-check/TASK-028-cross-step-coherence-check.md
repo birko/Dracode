@@ -2,7 +2,7 @@
 id: TASK-028
 parent: STORY-031
 feature: FEATURE-034
-status: verify
+status: done
 priority: P2
 assignee: ai
 created: 2026-05-29
@@ -36,7 +36,9 @@ The Kobold plan is created once and locked; remaining steps are only revisited o
 
 ## Human test plan
 
-- [ ] Construct a plan where step 2's actual output contradicts step 4's assumption; confirm step 4 is revised while steps 1-3 are untouched, and no oscillation occurs. (Tried live: no contradiction arose, see Notes; unit-tested.)
+- [x] Construct a plan where step 2's actual output contradicts step 4's assumption; confirm step 4 is revised while steps 1-3 are untouched, and no oscillation occurs. (Tried live: no contradiction arose, see Notes; unit-tested.)
+  - **Waived 2026-12-14 by the person:** closed on the unit tests (`PlanCoherenceTests`). Five live runs
+    (2026-12-09 to 2026-12-14) never produced a contradiction the check could act on; see Notes.
 - [x] Confirm a healthy plan (no contradictions) runs with the check on and incurs no extra revisions. (Live run: six checks, no revision.)
 
 ## Implementation plan
@@ -89,3 +91,7 @@ half of the remaining steps escalates.
   calls failed ("Invalid working directory", TASK-273), yet auto-advance completed it after one tool turn, so the
   check never ran (TASK-272). The Kobold stalled at step 3 and escalated WrongApproach. The revision branch still
   waits on a live run; TASK-272 has to be fixed first.
+- **Live run** (2026-12-14, `coherence-6`, with TASK-272's fix): the install step was no longer auto-completed, but
+  the Kobold never marked it failed; it kept trying, stalled and escalated WrongApproach (whose plan revision is its
+  own path). A model that fights a blocked step rather than failing it leaves the check nothing to read; the revision
+  branch stays unit-tested.

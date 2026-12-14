@@ -150,6 +150,49 @@ public class KoboldRunHooksTests : IDisposable
         kobold.Status.Should().Be(KoboldStatus.Done);
     }
 
+    /// <summary>
+    /// TASK-272: a step with no files has nothing to validate, so validation passed and the step was completed after its
+    /// first tool turn whatever that turn returned (a failed <c>pip install</c> read as installed). Only the model's
+    /// <c>update_plan_step</c> completes such a step.
+    /// </summary>
+    [Fact]
+    public async Task A_step_with_no_files_is_not_auto_advanced_after_a_tool_turn()
+    {
+        var provider = new ScriptedProvider((call, _) => Task.FromResult(call switch
+        {
+            1 => ToolUse("no_such_tool", new Dictionary<string, object>()), // its result is an error
+            2 => Touch(),
+            _ => EndTurn
+        }));
+        var (kobold, _, _) = CreateKobold(provider, new ImplementationStep { Index = 1, Title = "install a dependency" });
+
+        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+
+        provider.Requests.Should().HaveCount(3, "nothing completed the step, so the run went on");
+        var step = kobold.ImplementationPlan!.Steps[0];
+        step.Status.Should().NotBe(StepStatus.Completed);
+        step.Metrics.AutoCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_step_with_no_files_completes_when_the_model_marks_it()
+    {
+        var provider = new ScriptedProvider((call, _) => Task.FromResult(call switch
+        {
+            1 => Touch(),
+            2 => CompleteStep(1),
+            _ => EndTurn
+        }));
+        var (kobold, _, _) = CreateKobold(provider, new ImplementationStep { Index = 1, Title = "run the tests" });
+
+        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+
+        var step = kobold.ImplementationPlan!.Steps[0];
+        step.Status.Should().Be(StepStatus.Completed);
+        step.Metrics.AutoCompleted.Should().BeFalse();
+        kobold.Status.Should().Be(KoboldStatus.Done);
+    }
+
     [Fact]
     public async Task The_reflection_reminder_is_sent_every_CheckpointInterval_iterations_of_one_step()
     {

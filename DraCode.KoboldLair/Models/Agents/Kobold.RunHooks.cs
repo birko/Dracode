@@ -184,11 +184,14 @@ namespace DraCode.KoboldLair.Models.Agents
                 return true;
             }
 
-            // The model did not mark the step, but its files validate: complete it on the model's behalf.
+            // The model did not mark the step, but its files validate: complete it on the model's behalf. A step with no
+            // files has nothing to validate, so only the model completes it (TASK-272: a failed install read as done).
             private async Task AutoAdvanceIfValidatedAsync()
             {
                 var currentStep = Plan.Steps[CurrentStepIndex];
                 if (currentStep.Status != StepStatus.Pending && currentStep.Status != StepStatus.InProgress)
+                    return;
+                if (currentStep.FilesToCreate.Count == 0 && currentStep.FilesToModify.Count == 0)
                     return;
 
                 var (isComplete, _) = await _kobold.ValidateStepCompletionAsync(currentStep);
