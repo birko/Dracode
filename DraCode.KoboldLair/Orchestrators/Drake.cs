@@ -423,6 +423,10 @@ namespace DraCode.KoboldLair.Orchestrators
             var resolvedWorkspace = ResolveWorkspacePath();
             if (!string.IsNullOrEmpty(resolvedWorkspace))
             {
+                // A new project's workspace/ is made only by the first file written, so a first step that runs a command
+                // or lists files would fail on it (TASK-273). Inside the project folder: an imported project's source is
+                // resolved only when it exists.
+                Directory.CreateDirectory(resolvedWorkspace);
                 effectiveOptions.WorkingDirectory = resolvedWorkspace;
                 _logger?.LogDebug("Kobold workspace set to {WorkspacePath}", resolvedWorkspace);
             }

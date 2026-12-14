@@ -88,4 +88,39 @@ public class DrakeProjectAnalysisTests : IAsyncLifetime
             .And.Contain("Python 3 only");
         _repo.GetById(project.Id)!.Status.Should().Be(ProjectStatus.InProgress, "getting the Wyvern changes nothing about the project");
     }
+
+    [Fact]
+    public async Task A_summoned_kobold_finds_its_workspace_folder_in_place()
+    {
+        // TASK-273: a new project's workspace/ did not exist until a file was written, so a first step that ran a
+        // command or listed files failed with "Invalid working directory"
+        var providers = new ProviderConfigurationService(NullLogger<ProviderConfigurationService>.Instance,
+            Options.Create(_config), Path.Combine(_dir, "user-settings.json"));
+        var kobolds = new KoboldFactory(_repo, NullLoggerFactory.Instance, _config);
+        var drakes = new DrakeFactory(kobolds, providers, _config, NullLoggerFactory.Instance, projectRepository: _repo);
+        var projects = new ProjectService(_repo, new WyvernFactory(providers, _repo, _config), NullLogger<ProjectService>.Instance,
+            new GitService(), _config, drakes);
+
+        var folder = Path.Combine(_dir, "fresh");
+        Directory.CreateDirectory(Path.Combine(folder, "tasks"));
+        var spec = Path.Combine(folder, "specification.md");
+        File.WriteAllText(spec, "# fresh");
+        var project = projects.RegisterProject("fresh", spec, Guid.NewGuid().ToString());
+        project.Paths.Output = folder;
+        project.Status = ProjectStatus.InProgress;
+        _repo.Update(project);
+        var taskFile = Path.Combine(folder, "tasks", "setup-tasks.md");
+        var tracker = new TaskTracker();
+        tracker.AddTask("[setup-1] Install the dependencies");
+        tracker.SaveToFile(taskFile);
+        var workspace = Path.Combine(folder, "workspace");
+        if (Directory.Exists(workspace)) Directory.Delete(workspace, recursive: true);
+
+        var drake = drakes.CreateDrake(taskFile, "fresh:setup", specificationPath: spec, projectId: project.Id);
+        await drake.ReloadTasksFromFileAsync();
+        var kobold = await drake.SummonKoboldAsync(drake.GetUnassignedTasks().Single().Task, "python");
+
+        Path.GetFullPath(kobold!.Agent.Options.WorkingDirectory).Should().Be(Path.GetFullPath(workspace));
+        Directory.Exists(workspace).Should().BeTrue("a command or a listing in the first step needs the folder");
+    }
 }
