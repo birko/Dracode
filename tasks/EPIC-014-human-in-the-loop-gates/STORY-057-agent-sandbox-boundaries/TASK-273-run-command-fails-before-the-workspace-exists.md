@@ -38,10 +38,10 @@ was then auto-completed (TASK-272), so a dependency the plan believed installed 
 
 ## Acceptance criteria
 
-- [ ] Before a Kobold runs, its working directory exists (created by Drake / the Kobold's setup, in the project's
+- [x] Before a Kobold runs, its working directory exists (created by Drake / the Kobold's setup, in the project's
       own folder or the feature worktree; never outside the paths the sandbox allows).
-- [ ] The first `run_command` and `list_files` of a new project's first task succeed.
-- [ ] A regression test: summoning a Kobold for a project whose `workspace/` is missing leaves the folder in place;
+- [x] The first `run_command` and `list_files` of a new project's first task succeed.
+- [x] A regression test: summoning a Kobold for a project whose `workspace/` is missing leaves the folder in place;
       it fails on the code before the fix.
 
 ## Out of scope
@@ -51,7 +51,10 @@ was then auto-completed (TASK-272), so a dependency the plan believed installed 
 
 ## Human test plan
 
-- [ ] A new project whose first step runs a command (as `coherence-5`): no "Invalid working directory" in the log.
+- [x] A new project whose first step runs a command (as `coherence-5`): no "Invalid working directory" in the log.
+  - **Passed 2026-12-14:** project `workspace-first` in the Linux container (bubblewrap on). Its first step ran
+    `run_command python --version` ("Python 3.12.3") and its second `list_files` on the workspace, both before any file
+    was written; no "Invalid working directory" or "Directory not found" after the restart.
 
 ## Implementation plan
 
@@ -63,3 +66,8 @@ was then auto-completed (TASK-272), so a dependency the plan believed installed 
    `SummonKoboldAsync`, and the Kobold's working directory is that folder. Prove it fails without step 1.
 3. Live check (human test plan): a new project whose first step runs a command, in the Linux container as
    `coherence-5`; no "Invalid working directory".
+
+## Notes
+
+- 2026-12-14: the fix and its test (`DrakeProjectAnalysisTests`), which failed on the old code; full suite
+  1464/1464. Live run passed (above).
