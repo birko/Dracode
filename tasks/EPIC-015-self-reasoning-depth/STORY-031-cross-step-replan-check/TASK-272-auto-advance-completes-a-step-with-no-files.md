@@ -40,6 +40,10 @@ only there, never sees it; the plan shows a dependency installed that is not; la
 wrote `import yaml` and the Kobold spent two minutes and a stall escalation trying to get PyYAML). This is also why
 TASK-028's live test cannot reach its revision branch through a failed step.
 
+After the Kobold stalled and escalated WrongApproach, the planner revised the plan (9 steps) and the next run
+auto-completed the same "Install PyYAML dependency" step again after one tool turn, at 09:24:57; the Kobold only then
+reported it failed, as a transient retry, while already on a later step.
+
 ## Acceptance criteria
 
 - [ ] A step with no files to create or modify is never completed by auto-advance; it completes only through
