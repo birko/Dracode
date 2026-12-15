@@ -19,7 +19,7 @@ import './components/notification-bell.js';
 import './components/project-picker.js';
 import './components/needs-you-pill.js';
 import { DEFAULT_THEME, THEME_STORAGE_PREFIX } from './theme-settings.js';
-import { isPhone, lastProject, onLastProjectChange, onLayoutModeChange, PHONE_MEDIA } from './services/layout-mode.js';
+import { isPhone, lastProject, onLastProjectChange, onLayoutModeChange, PHONE_MEDIA, WIDE_MEDIA } from './services/layout-mode.js';
 import { notificationStore } from './stores/notification-store.js';
 
 /** The phone's tabs (D22). Board's route stands for any project screen; its link goes to the last project's board. */
@@ -29,6 +29,9 @@ const PHONE_SURFACES: readonly Surface[] = [
   { id: 'dragon', route: '/dragon', label: 'Dragon' },
   { id: 'notifications', route: '/notifications', label: 'Notifications' },
 ];
+
+/** Pages read as text, which keep Birko's centred line-length cap on a wide screen (TASK-276). */
+const READING_PAGES = /^#\/(settings|profile|notifications)(\/|$)/;
 
 registerThemes([BUILTIN_THEMES.light, BUILTIN_THEMES.dark, BUILTIN_THEMES.neon, BUILTIN_THEMES.finstat]);
 
@@ -137,7 +140,11 @@ class KoboldLairAppShell extends BCoreAppShell {
     super.onMount();
     this._unsubs.push(authStore.onChange('userName', () => this.update()));
     this._unsubs.push(authStore.onChange('token', () => this.update()));
-    const onHash = () => this.refreshPhoneTabs();
+    const onHash = () => {
+      this.refreshPhoneTabs();
+      this.toggleAttribute('reading-page', READING_PAGES.test(window.location.hash));
+    };
+    this.toggleAttribute('reading-page', READING_PAGES.test(window.location.hash));
     window.addEventListener('hashchange', onHash);
     this._unsubs.push(() => window.removeEventListener('hashchange', onHash));
     this._unsubs.push(onLastProjectChange(() => this.refreshPhoneTabs()));
@@ -158,6 +165,10 @@ class KoboldLairAppShell extends BCoreAppShell {
         .app-actions { padding: 0 var(--b-space-sm, 0.5rem); }
       }
       .phone-tabs { display: none; }
+      /* A wide screen (TASK-276): the pages take the window's width, beyond Birko's 100rem column; reading pages keep it */
+      @media ${WIDE_MEDIA} {
+        :host(:not([reading-page])) { --b-content-max-width: none; }
+      }
       @media ${PHONE_MEDIA} {
         .picker-slot, .needs-slot, [data-header-slot="notifications"] { display: none; }
         .phone-tabs {

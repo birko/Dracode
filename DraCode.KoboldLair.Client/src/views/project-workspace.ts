@@ -38,7 +38,7 @@ import { DRAGON_PIN_EVENT, DRAGON_SHORTCUT, isDragonPinned } from '../services/d
 import type { BDropdownMenu, BSplitPanel, BTabs, DropdownItem, SplitSizes } from 'birko-web-components/layout';
 import { toast } from 'birko-web-components/feedback';
 import { layoutStore, WORKSPACE_KEY, type SavedLayout, type WorkspaceLayout } from '../stores/layout-store.js';
-import { layoutMode, onLayoutModeChange, rememberProject, type LayoutMode } from '../services/layout-mode.js';
+import { layoutMode, onLayoutModeChange, rememberProject, WIDE_MEDIA, type LayoutMode } from '../services/layout-mode.js';
 import { applyDockOverlay, DOCK_CLOSE_HTML, dockOverlayStyles, dragonToggleHtml, wireDockOverlay } from '../services/dock-overlay.js';
 
 /** The workspace tabs whose screens exist, in display order: id, label and the element that renders it. */
@@ -62,6 +62,9 @@ const WIDE_SIZES: SplitSizes = { master: '1fr', detail: '60%' };
 /** The narrowest Dragon a drag leaves, and the least room it leaves the tabs. */
 const MIN_DRAGON_PX = 280;
 const MIN_TABS_PX = 320;
+/** Dragon at rest on a wide screen (TASK-276): 30% of the workspace, from TASK-152's 360px up to 1000px. */
+const WIDE_REST_SHARE = 0.3;
+const WIDE_REST_MAX_PX = 1000;
 
 /** A panel width as px: `px`, or `rem`/`em` at the root font size; null for anything else (`1fr`). */
 function toPx(length: string): number | null {
@@ -160,13 +163,20 @@ export class ProjectWorkspace extends KoboldComponent {
     return WORKSPACE_TABS.find((t) => t.id === this.attr('tab'));
   }
 
+  /** On a wide screen Dragon's default rest width follows the window (TASK-276). */
+  private readonly _onResize = () => {
+    if (!layoutStore.current.splits?.[WORKSPACE_KEY] && window.matchMedia(WIDE_MEDIA).matches) this.layout();
+  };
+
   protected onUnmount() {
     document.removeEventListener('keydown', this._onKey);
+    window.removeEventListener('resize', this._onResize);
     this._unsubscribeLayout?.();
   }
 
   protected async onMount() {
     document.addEventListener('keydown', this._onKey);
+    window.addEventListener('resize', this._onResize);
     this._unsubscribeLayout = onLayoutModeChange((mode) => {
       this._mode = mode;
       if (mode !== 'tablet') this._overlayOpen = false;
@@ -318,7 +328,8 @@ export class ProjectWorkspace extends KoboldComponent {
     const order = tabs?.order ?? layoutStore.current.tabs?.[WORKSPACE_KEY] ?? WORKSPACE_TABS.map((t) => t.id);
     return {
       tabs: { [WORKSPACE_KEY]: order },
-      splits: { [WORKSPACE_KEY]: this.restSizes },
+      // Only a width the person set: the default follows the window, and a saved one would freeze it
+      ...(layoutStore.current.splits?.[WORKSPACE_KEY] ? { splits: { [WORKSPACE_KEY]: layoutStore.current.splits[WORKSPACE_KEY] } } : {}),
       openTab: this.attr('tab') ?? DEFAULT_TAB,
       dragonPinned: this._pinned,
     };
@@ -344,9 +355,17 @@ export class ProjectWorkspace extends KoboldComponent {
     }
   }
 
-  /** Dragon's width at rest: the person's, else 360px. */
+  /**
+   * Dragon's width at rest: the person's, else 360px; on a wide screen 30% of the workspace, 360–1000px, in px since
+   * b-split-panel takes plain lengths only (TASK-276).
+   */
   private get restSizes(): SplitSizes {
-    return layoutStore.current.splits?.[WORKSPACE_KEY] ?? REST_SIZES;
+    const own = layoutStore.current.splits?.[WORKSPACE_KEY];
+    if (own) return own;
+    if (!window.matchMedia(WIDE_MEDIA).matches) return REST_SIZES;
+    const total = this.getBoundingClientRect().width;
+    const width = Math.min(Math.max(total * WIDE_REST_SHARE, toPx(REST_SIZES.detail)!), WIDE_REST_MAX_PX);
+    return { master: '1fr', detail: `${Math.round(width)}px` };
   }
 
   private get sizes(): SplitSizes {

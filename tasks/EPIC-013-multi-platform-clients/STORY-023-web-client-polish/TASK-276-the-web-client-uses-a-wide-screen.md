@@ -3,7 +3,7 @@ id: TASK-276
 parent: STORY-023
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [FIELD-056]
-pr: null
+pr: 195
 github-issue: null
 jira-key: null
 ---
@@ -39,13 +39,13 @@ Dragon is a fixed 360 px at rest (`project-workspace.ts` ~60, `home-view.ts` ~13
 
 ## Acceptance criteria
 
-- [ ] The workspace and the home page use the window's width on a wide screen (no empty bands beside them); the
+- [x] The workspace and the home page use the window's width on a wide screen (no empty bands beside them); the
       board's columns widen with it.
-- [ ] Dragon is wider at rest on a wide screen (a share of the width with a sensible minimum and maximum), and a
+- [x] Dragon is wider at rest on a wide screen (a share of the width with a sensible minimum and maximum), and a
       width the person dragged is still kept.
-- [ ] Reading pages (settings, budgets, keys) may stay capped for line length, but centred.
-- [ ] Nothing changes below 1600 px; phone and tablet layouts unchanged.
-- [ ] The Playwright smoke still passes; a check at a wide viewport (e.g. 3440×1440) that the workspace fills it.
+- [x] Reading pages (settings, budgets, keys) may stay capped for line length, but centred.
+- [x] Nothing changes below 1600 px; phone and tablet layouts unchanged.
+- [x] The Playwright smoke still passes; a check at a wide viewport (e.g. 3440×1440) that the workspace fills it.
 
 ## Out of scope
 
@@ -55,11 +55,36 @@ Dragon is a fixed 360 px at rest (`project-workspace.ts` ~60, `home-view.ts` ~13
 
 ## Human test plan
 
-- [ ] Chrome full screen on the 3440×1440 monitor: home, a project's Board, Spec and Runs tabs, and Settings. Expected:
+- [x] Chrome full screen on the 3440×1440 monitor: home, a project's Board, Spec and Runs tabs, and Settings. Expected:
       no empty side bands on home and workspace; board cards show their titles; Dragon comfortably wide; settings
       centred.
-- [ ] The same at 1920×1080 and at 1280 px: unchanged from today.
+  - **Failed 2026-12-15:** Dragon at a quarter of the width, at most 640 px, was too narrow for the person; and a
+    scrollbar showed beside Dragon's chat (the dock's 1px border overflowed its column by 2px, on every desktop
+    width). Both fixed in this task: 30%, at most 1000 px, and `box-sizing: border-box` on the dock.
+  - **Passed 2026-12-15:** against a throwaway server (`handoff-users-2`): home 8 cards across, Dragon's column 1000 px;
+    the workspace 3398 px wide, board columns 540 px with full card titles; Spec and Runs fill the width; the project
+    Settings tab's panels and the Settings page are centred; no scrollbar beside Dragon. A width the person dragged
+    (1068 px) was kept.
+- [x] The same below 1600 px (a 1280 px window): unchanged from today. Reworded 2026-12-15 at the person's decision: it
+      read "1920×1080 and 1280 px", but the acceptance criteria start the wide layout at 1600 px, so a 1920 px window
+      takes the full width too, which the person chose over starting it at 2400 px.
+  - **Passed 2026-12-15:** a 1280 px window (1264 px of page) has the tablet layout as before, Dragon the overlay
+    button, the page in its 1400 px column. At 1920×1080 the page takes the full width (1904 px), as now intended.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-276` — leave empty until then._
+A wide screen is a window of 1600 px or more (`WIDE_MEDIA` in `services/layout-mode.ts`); below it every rule here is
+off, so nothing changes there.
+
+1. `app-shell.ts`: on a wide screen set `--b-content-max-width: none` on the shell, except on reading pages
+   (`#/settings…`, `#/profile`, `#/notifications`), which keep Birko's centred 100rem cap. The shell sets a
+   `reading-page` attribute from the hash. No Birko change: the shell already reads the variable.
+2. `home-view.ts`: on a wide screen Dragon's column is `clamp(360px, 30%, 1000px)` (first 25% and 640px; widened at the person's ask on the wide monitor).
+3. `project-workspace.ts`: Dragon's rest width with no width of the person's own is 30% of the split, between 360 and
+   1000 px, on a wide screen; still 360 px below it. `b-split-panel` takes only plain lengths (no `clamp()`), so it is
+   computed in px and recomputed on a window resize. A dragged width is stored and wins, as now.
+4. Settings tab, decision-gate panel, budgets: their capped panels are centred on a wide screen.
+5. The board needs nothing: its columns already have no maximum and widen with the tab.
+6. Playwright `wide-screen.spec.ts`: at 3440×1440 the workspace and home fill the window (no side bands), Dragon is
+   1000 px at rest, a dragged width is kept, a board column is wider than at 1400 px, the settings page stays capped and
+   centred; at 1400 px Dragon is still 360 px. Run the whole e2e suite and the human test on the wide monitor.

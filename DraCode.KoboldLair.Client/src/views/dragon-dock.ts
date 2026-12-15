@@ -58,7 +58,7 @@ export class DragonDock extends KoboldComponent {
   static get styles() {
     return `
       :host {
-        display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%;
+        display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; box-sizing: border-box; /* the border inside its 100%, or the dock column scrolls (TASK-276) */
         background: var(--b-bg-elevated); border: 1px solid var(--b-border); border-radius: var(--b-radius-lg, 0.5rem);
         overflow: hidden;
       }

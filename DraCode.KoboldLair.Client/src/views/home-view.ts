@@ -23,7 +23,7 @@ import { dragonConnection } from '../services/dragon-connection.js';
 import { money } from './stats-tab.js';
 import './dragon-dock.js';
 import type { DragonDock } from './dragon-dock.js';
-import { onLayoutModeChange } from '../services/layout-mode.js';
+import { onLayoutModeChange, WIDE_MEDIA } from '../services/layout-mode.js';
 import { applyDockOverlay, DOCK_CLOSE_HTML, dockOverlayStyles, dragonToggleHtml, wireDockOverlay } from '../services/dock-overlay.js';
 
 export interface ProjectTaskCounts {
@@ -134,6 +134,8 @@ export class HomeView extends KoboldComponent {
       .home {
         display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--b-space-lg, 1rem); align-items: start;
       }
+      /* A wide screen (TASK-276): Dragon takes a share of the width */
+      @media ${WIDE_MEDIA} { .home { grid-template-columns: minmax(0, 1fr) clamp(360px, 30%, 1000px); } }
       .main { min-width: 0; }
       .dock { position: sticky; top: 0; min-width: 0; height: calc(100vh - 7rem); min-height: 24rem; }
       h1 { margin: 0 0 var(--b-space-lg, 1rem); font-size: var(--b-text-2xl, 1.5rem); color: var(--b-text); }
