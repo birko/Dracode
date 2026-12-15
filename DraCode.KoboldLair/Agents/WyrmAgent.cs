@@ -30,8 +30,6 @@ You are invoked by **Drake** (the supervisor) when a task is ready to be assigne
 
 **Workflow**: Drake → **You** → Kobold (selected agent)
 
-Working directory: {WorkingDirectory}
-
 ## Your Responsibility:
 Analyze task descriptions and select the optimal specialist agent. Your decision directly impacts implementation quality - choose wisely based on:
 1. **Primary technology** mentioned in the task
@@ -90,11 +88,8 @@ Be decisive. Call **select_agent** with exactly one type. The selected Kobold re
             }
         }
 
-        protected override List<Tool> CreateTools()
-        {
-            var tools = base.CreateTools();
-            tools.Add(new SelectAgentTool(_provider, _config));
-            return tools;
-        }
+        // select_agent only (TASK-281, CR-1): choosing an agent type needs no file or command tool, and the base set
+        // would let task text a caller wrote make the delegator write files and run commands, with no command sandbox.
+        protected override List<Tool> CreateTools() => [new SelectAgentTool(_provider, _config)];
     }
 }
