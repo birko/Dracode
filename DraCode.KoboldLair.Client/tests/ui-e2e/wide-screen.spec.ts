@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.js';
 import type { Page } from '@playwright/test';
 
 // TASK-276: on a wide screen (1600px and up) the workspace and the home page use the window's width instead of Birko's
-// centred 100rem column, Dragon rests at a quarter of the workspace (360–640px) unless the person dragged a width, and
+// centred 100rem column, Dragon rests at 30% of the workspace (360–1000px) unless the person dragged a width, and
 // reading pages (Settings) keep the centred cap. Below 1600px nothing changes. REST stubbed; Dragon's socket held open.
 
 const WIDE = { width: 3440, height: 1440 };
@@ -40,7 +40,7 @@ async function expectFills(page: Page, locator: ReturnType<Page['locator']>): Pr
 const dragonWidth = (page: Page) => workspace(page).locator('aside.dock').evaluate((el) => Math.round(el.getBoundingClientRect().width));
 const columnWidth = (page: Page) => workspace(page).locator('b-kanban .column').first().evaluate((el) => el.getBoundingClientRect().width);
 
-test('on a wide screen the workspace fills the window, Dragon rests at 640px and the board\'s columns widen', async ({ page }) => {
+test('on a wide screen the workspace fills the window, Dragon rests at 1000px and the board\'s columns widen', async ({ page }) => {
   await serve(page);
   await page.setViewportSize(DESKTOP);
   await page.goto('/#/projects/p-1/board');
@@ -50,7 +50,7 @@ test('on a wide screen the workspace fills the window, Dragon rests at 640px and
 
   await page.setViewportSize(WIDE);
   await expectFills(page, workspace(page));
-  await expect.poll(() => dragonWidth(page)).toBe(640);
+  await expect.poll(() => dragonWidth(page)).toBe(1000);
   await expect.poll(() => columnWidth(page)).toBeGreaterThan(narrowColumn * 1.5);
 });
 
@@ -65,13 +65,13 @@ test('a width the person dragged is kept on a wide screen', async ({ page }) => 
   await expect.poll(() => dragonWidth(page)).toBe(500);
 });
 
-test('on a wide screen the home page fills the window and Dragon\'s column widens to 640px', async ({ page }) => {
+test('on a wide screen the home page fills the window and Dragon\'s column widens to 1000px', async ({ page }) => {
   await serve(page);
   await page.setViewportSize(WIDE);
   await page.goto('/#/');
   await expect(home(page).locator('.project-card')).toHaveCount(1);
   await expectFills(page, home(page));
-  await expect.poll(() => home(page).locator('aside.dock').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(640);
+  await expect.poll(() => home(page).locator('aside.dock').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(1000);
 });
 
 test('below 1600px the page keeps its centred column and Dragon its 360px', async ({ page }) => {

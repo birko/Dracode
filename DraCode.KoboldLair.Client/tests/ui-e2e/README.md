@@ -41,7 +41,7 @@ says to start a project with Dragon; signed out it asks to sign in and requests 
 - A server without previews says so and offers no button.
 - A phone shows the link only.
 
-`wide-screen.spec.ts` (TASK-276): at 3440×1440 the workspace and the home page fill the window, Dragon rests at 640px
+`wide-screen.spec.ts` (TASK-276): at 3440×1440 the workspace and the home page fill the window, Dragon rests at 1000px
 and the board's columns widen; a dragged width is kept; Settings stays capped and centred; at 1599px Dragon is still
 360px.
 

@@ -62,9 +62,9 @@ const WIDE_SIZES: SplitSizes = { master: '1fr', detail: '60%' };
 /** The narrowest Dragon a drag leaves, and the least room it leaves the tabs. */
 const MIN_DRAGON_PX = 280;
 const MIN_TABS_PX = 320;
-/** Dragon at rest on a wide screen (TASK-276): a quarter of the workspace, from TASK-152's 360px up to 640px. */
-const WIDE_REST_SHARE = 0.25;
-const WIDE_REST_MAX_PX = 640;
+/** Dragon at rest on a wide screen (TASK-276): 30% of the workspace, from TASK-152's 360px up to 1000px. */
+const WIDE_REST_SHARE = 0.3;
+const WIDE_REST_MAX_PX = 1000;
 
 /** A panel width as px: `px`, or `rem`/`em` at the root font size; null for anything else (`1fr`). */
 function toPx(length: string): number | null {
@@ -356,7 +356,7 @@ export class ProjectWorkspace extends KoboldComponent {
   }
 
   /**
-   * Dragon's width at rest: the person's, else 360px; on a wide screen a quarter of the workspace, 360–640px, in px since
+   * Dragon's width at rest: the person's, else 360px; on a wide screen 30% of the workspace, 360–1000px, in px since
    * b-split-panel takes plain lengths only (TASK-276).
    */
   private get restSizes(): SplitSizes {
