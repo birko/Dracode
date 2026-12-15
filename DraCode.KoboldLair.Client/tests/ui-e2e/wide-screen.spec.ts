@@ -52,6 +52,12 @@ test('on a wide screen the workspace fills the window, Dragon rests at 1000px an
   await expectFills(page, workspace(page));
   await expect.poll(() => dragonWidth(page)).toBe(1000);
   await expect.poll(() => columnWidth(page)).toBeGreaterThan(narrowColumn * 1.5);
+  // The dock fits its column: its border overflowed it by 2px, and the column scrolled, a scrollbar beside the chat
+  const overflow = () => workspace(page).locator('b-split-panel').evaluate((el) => {
+    const detail = el.shadowRoot!.querySelector('.detail')!;
+    return detail.scrollHeight - detail.clientHeight;
+  });
+  await expect.poll(overflow).toBe(0);
 });
 
 test('a width the person dragged is kept on a wide screen', async ({ page }) => {
