@@ -3,7 +3,7 @@ id: TASK-279
 parent: EPIC-001
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: in-progress
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -59,4 +59,16 @@ Setting `KoboldLair__Network__ClientOrigins=http://localhost:57088` worked aroun
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-279` — leave empty until then._
+Settled (criterion 2): the redirect decides the allowed origin only when GitHub sign-in is on. It is GitHub's setting,
+and it names where a GitHub sign-in lands; with GitHub sign-in off it describes nothing, and the shipped value (the
+server's own port) shows a value left at its default should not choose the CORS origin. The shipped default itself is
+left alone: it is GitHub sign-in's business, compose already overrides it, and changing it is outside this task.
+
+1. `PublicAccess.AllowedOrigins`: fall back to `PostLoginRedirectUri`'s origin only when `gitHub.Enabled`.
+2. Tests in `PublicAccessTests`: the shipped defaults (GitHub off, redirect `https://localhost:57085/`) allow
+   `http://localhost:57088` and refuse a non-loopback origin; GitHub on with no client origins still allows the
+   redirect's origin only; the existing tests keep passing (the redirect test sets `Enabled`).
+3. A host-level check: a test server with sign-in on and the shipped GitHub section answers a preflight from
+   `http://localhost:57088` with `Access-Control-Allow-Origin`, if an existing CORS host test makes that cheap.
+4. CLAUDE.md's CORS line: "the origin of GitHub's `PostLoginRedirectUri`, when GitHub sign-in is on".
+5. Human test: the throwaway container with sign-in on, no `ClientOrigins`, the client on 57088 lists the projects.
