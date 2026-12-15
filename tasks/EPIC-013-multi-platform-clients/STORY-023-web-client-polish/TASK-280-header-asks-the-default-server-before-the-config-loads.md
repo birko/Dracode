@@ -48,12 +48,12 @@ The default local setup hides it, as the configured server is the default addres
 
 ## Acceptance criteria
 
-- [ ] No request to the server (REST, SSE, either WebSocket) leaves before the client host's config has been read; the
+- [x] No request to the server (REST, SSE, either WebSocket) leaves before the client host's config has been read; the
       header's first `needs-you` and `notifications` go to the configured server.
-- [ ] Nothing is ever sent to the built-in default address when the config names another server (a config that fails
+- [x] Nothing is ever sent to the built-in default address when the config names another server (a config that fails
       to load keeps today's fallback to the default, as `configService.init()` documents).
-- [ ] The bell shows the notifications at load, without waiting for its 15 s poll.
-- [ ] A Playwright test with `/api/config` naming another server records no request to `localhost:57087` and fails
+- [x] The bell shows the notifications at load, without waiting for its 15 s poll.
+- [x] A Playwright test with `/api/config` naming another server records no request to `localhost:57087` and fails
       before the fix; the suite passes.
 
 ## Out of scope
