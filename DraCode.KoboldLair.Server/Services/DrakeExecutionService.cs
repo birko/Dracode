@@ -137,6 +137,7 @@ namespace DraCode.KoboldLair.Server.Services
             if (drakesWithNames.Count == 0)
             {
                 _logger.LogWarning("[Drake] No Drakes created for project {ProjectName} - no task files found or all areas complete/blocked", project.Name);
+                ReportUnreadableTaskFiles(project, CountTasksFromAllFiles(project, _logger)); // TASK-291: an unreadable area gets no Drake
                 return;
             }
 
@@ -249,7 +250,16 @@ namespace DraCode.KoboldLair.Server.Services
         private async Task ProcessDrakeTasksAsync(Drake drake, string drakeName, Project project, CancellationToken cancellationToken)
         {
             // Reload tasks from file to get current state (fixes stale Drake reuse bug)
-            await drake.ReloadTasksFromFileAsync();
+            try
+            {
+                await drake.ReloadTasksFromFileAsync();
+            }
+            catch (TaskFileUnreadableException ex)
+            {
+                // TASK-291: this area waits; the completion check below reports it and keeps the project from finishing
+                _logger.LogError(ex, "Drake {DrakeName} skips this cycle: its task file cannot be read", drakeName);
+                return;
+            }
 
             var stats = drake.GetStatistics();
 
@@ -453,10 +463,14 @@ namespace DraCode.KoboldLair.Server.Services
 
             // Count tasks from ALL task files, not just active Drakes
             // This ensures we don't mark a project complete if some areas have no Drake yet
-            var (totalTasks, doneTasks) = CountTasksFromAllFiles(project);
+            var count = CountTasksFromAllFiles(project, _logger);
+            var (totalTasks, doneTasks) = (count.Total, count.Done);
 
-            // Check if entire project is complete
-            if (totalTasks > 0 && doneTasks == totalTasks)
+            if (count.Unreadable.Count > 0)
+            {
+                ReportUnreadableTaskFiles(project, count);
+            }
+            else if (count.AllDone)
             {
                 // Transition to AwaitingVerification instead of Completed
                 _projectService.UpdateProjectStatus(project.Id, ProjectStatus.AwaitingVerification);
@@ -654,27 +668,48 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>
-        /// Counts total and completed tasks from all task files in the project.
-        /// This reads directly from the task files to ensure accurate counts
-        /// even for areas without an active Drake.
+        /// Shows on the project which areas' task files cannot be read (TASK-291, CR-19): an area whose file is missing or
+        /// unreadable is not an area with no tasks, and the project does not finish while one is.
         /// </summary>
-        private (int Total, int Done) CountTasksFromAllFiles(Project project)
+        private void ReportUnreadableTaskFiles(Project project, ProjectTaskCount count)
+        {
+            if (count.Unreadable.Count == 0)
+                return;
+
+            var message = "Task files cannot be read, so the project cannot finish: " +
+                          string.Join("; ", count.Unreadable.Select(u => $"{u.Area} ({u.Reason})"));
+            _logger.LogError("Project {ProjectName}: {Message}", project.Name, message);
+            if (project.Tracking.ErrorMessage != message)
+            {
+                _projectService.UpdateProjectStatus(project.Id, project.Status, message);
+            }
+        }
+
+        /// <summary>
+        /// Counts total and completed tasks from all task files in the project, read directly from the files so an area
+        /// without an active Drake counts too. A file that is missing or cannot be read is listed in
+        /// <see cref="ProjectTaskCount.Unreadable"/> rather than skipped (TASK-291, CR-19): skipped, its area counted as
+        /// empty and the project could finish without its tasks.
+        /// </summary>
+        public static ProjectTaskCount CountTasksFromAllFiles(Project project, ILogger? logger = null)
         {
             var totalTasks = 0;
             var doneTasks = 0;
+            var unreadable = new List<UnreadableTaskFile>();
 
             if (project.Paths.TaskFiles == null || project.Paths.TaskFiles.Count == 0)
             {
-                return (0, 0);
+                return new ProjectTaskCount(0, 0, unreadable);
             }
 
             foreach (var (areaName, taskFilePath) in project.Paths.TaskFiles)
             {
                 var normalizedPath = Path.GetFullPath(taskFilePath);
 
-                if (!File.Exists(normalizedPath))
+                if (!File.Exists(normalizedPath) && !File.Exists(Path.ChangeExtension(normalizedPath, ".json")))
                 {
-                    _logger.LogWarning("Task file not found when checking completion: {Path}", normalizedPath);
+                    logger?.LogWarning("Task file not found when checking completion: {Path}", normalizedPath);
+                    unreadable.Add(new UnreadableTaskFile(areaName, normalizedPath, "file not found"));
                     continue;
                 }
 
@@ -692,13 +727,26 @@ namespace DraCode.KoboldLair.Server.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Failed to read task file {Path} for completion check", normalizedPath);
+                    logger?.LogError(ex, "Failed to read task file {Path} for completion check", normalizedPath);
+                    unreadable.Add(new UnreadableTaskFile(areaName, normalizedPath, ex.Message));
                 }
             }
 
-            return (totalTasks, doneTasks);
+            return new ProjectTaskCount(totalTasks, doneTasks, unreadable);
         }
 
+    }
+
+    /// <summary>An area's task file that could not be read when counting a project's tasks (TASK-291).</summary>
+    public sealed record UnreadableTaskFile(string Area, string Path, string Reason);
+
+    /// <summary>
+    /// A project's tasks counted across its task files (TASK-291). The project is finished only when every file was read
+    /// and every task is done or cancelled.
+    /// </summary>
+    public sealed record ProjectTaskCount(int Total, int Done, IReadOnlyList<UnreadableTaskFile> Unreadable)
+    {
+        public bool AllDone => Unreadable.Count == 0 && Total > 0 && Done == Total;
     }
 
     /// <summary>
