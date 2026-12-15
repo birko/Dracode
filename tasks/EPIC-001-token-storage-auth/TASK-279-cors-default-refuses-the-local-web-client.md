@@ -3,7 +3,7 @@ id: TASK-279
 parent: EPIC-001
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [FIELD-057]
-pr: null
+pr: 196
 github-issue: null
 jira-key: null
 ---
@@ -39,13 +39,13 @@ Setting `KoboldLair__Network__ClientOrigins=http://localhost:57088` worked aroun
 
 ## Acceptance criteria
 
-- [ ] With sign-in on, no `ClientOrigins`, and the shipped `appsettings.json`, a request from `http://localhost:57088`
+- [x] With sign-in on, no `ClientOrigins`, and the shipped `appsettings.json`, a request from `http://localhost:57088`
       (any loopback origin) passes CORS.
-- [ ] GitHub's `PostLoginRedirectUri` decides the allowed origin only when GitHub sign-in is on and it names the client
+- [x] GitHub's `PostLoginRedirectUri` decides the allowed origin only when GitHub sign-in is on and it names the client
       (or the shipped default no longer names the server's own port): settle which, and say why in the task.
-- [ ] `ClientOrigins`, when set, is still the only list allowed; a non-loopback origin is still refused with none set.
-- [ ] Tests in `PublicAccessTests` (or the CORS tests TASK-275 added) for the shipped-defaults case, failing before the fix.
-- [ ] CLAUDE.md's "On a public URL" CORS line matches what the server does.
+- [x] `ClientOrigins`, when set, is still the only list allowed; a non-loopback origin is still refused with none set.
+- [x] Tests in `PublicAccessTests` (or the CORS tests TASK-275 added) for the shipped-defaults case, failing before the fix.
+- [x] CLAUDE.md's "On a public URL" CORS line matches what the server does.
 
 ## Out of scope
 
@@ -54,9 +54,26 @@ Setting `KoboldLair__Network__ClientOrigins=http://localhost:57088` worked aroun
 
 ## Human test plan
 
-- [ ] A throwaway server in Testing with sign-in on and no `ClientOrigins`, the web client on `http://localhost:57088`:
+- [x] A throwaway server in Testing with sign-in on and no `ClientOrigins`, the web client on `http://localhost:57088`:
       the home page lists the projects. Expected: no CORS error in the console.
+  - **Passed 2026-12-15:** a container on this build, sign-in on, the shipped GitHub section, no `ClientOrigins`; the
+    client on 57088. The preflight answers `Access-Control-Allow-Origin: http://localhost:57088`, the startup warning
+    "no client origin is configured" is logged, and the home page lists the 8 projects. Two "Failed to fetch" lines
+    (`needs-you`, `notifications`) appear at page load only; the same requests answer 200 from the page and on every
+    later poll, so they are not CORS.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-279` — leave empty until then._
+Settled (criterion 2): the redirect decides the allowed origin only when GitHub sign-in is on. It is GitHub's setting,
+and it names where a GitHub sign-in lands; with GitHub sign-in off it describes nothing, and the shipped value (the
+server's own port) shows a value left at its default should not choose the CORS origin. The shipped default itself is
+left alone: it is GitHub sign-in's business, compose already overrides it, and changing it is outside this task.
+
+1. `PublicAccess.AllowedOrigins`: fall back to `PostLoginRedirectUri`'s origin only when `gitHub.Enabled`.
+2. Tests in `PublicAccessTests`: the shipped defaults (GitHub off, redirect `https://localhost:57085/`) allow
+   `http://localhost:57088` and refuse a non-loopback origin; GitHub on with no client origins still allows the
+   redirect's origin only; the existing tests keep passing (the redirect test sets `Enabled`).
+3. A host-level check: a test server with sign-in on and the shipped GitHub section answers a preflight from
+   `http://localhost:57088` with `Access-Control-Allow-Origin`, if an existing CORS host test makes that cheap.
+4. CLAUDE.md's CORS line: "the origin of GitHub's `PostLoginRedirectUri`, when GitHub sign-in is on".
+5. Human test: the throwaway container with sign-in on, no `ClientOrigins`, the client on 57088 lists the projects.
