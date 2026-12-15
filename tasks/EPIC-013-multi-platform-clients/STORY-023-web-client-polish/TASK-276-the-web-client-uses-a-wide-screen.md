@@ -55,10 +55,21 @@ Dragon is a fixed 360 px at rest (`project-workspace.ts` ~60, `home-view.ts` ~13
 
 ## Human test plan
 
-- [ ] Chrome full screen on the 3440×1440 monitor: home, a project's Board, Spec and Runs tabs, and Settings. Expected:
+- [x] Chrome full screen on the 3440×1440 monitor: home, a project's Board, Spec and Runs tabs, and Settings. Expected:
       no empty side bands on home and workspace; board cards show their titles; Dragon comfortably wide; settings
       centred.
-- [ ] The same at 1920×1080 and at 1280 px: unchanged from today.
+  - **Failed 2026-12-15:** Dragon at a quarter of the width, at most 640 px, was too narrow for the person; and a
+    scrollbar showed beside Dragon's chat (the dock's 1px border overflowed its column by 2px, on every desktop
+    width). Both fixed in this task: 30%, at most 1000 px, and `box-sizing: border-box` on the dock.
+  - **Passed 2026-12-15:** against a throwaway server (`handoff-users-2`): home 8 cards across, Dragon's column 1000 px;
+    the workspace 3398 px wide, board columns 540 px with full card titles; Spec and Runs fill the width; the project
+    Settings tab's panels and the Settings page are centred; no scrollbar beside Dragon. A width the person dragged
+    (1068 px) was kept.
+- [x] The same below 1600 px (a 1280 px window): unchanged from today. Reworded 2026-12-15 at the person's decision: it
+      read "1920×1080 and 1280 px", but the acceptance criteria start the wide layout at 1600 px, so a 1920 px window
+      takes the full width too, which the person chose over starting it at 2400 px.
+  - **Passed 2026-12-15:** a 1280 px window (1264 px of page) has the tablet layout as before, Dragon the overlay
+    button, the page in its 1400 px column. At 1920×1080 the page takes the full width (1904 px), as now intended.
 
 ## Implementation plan
 
