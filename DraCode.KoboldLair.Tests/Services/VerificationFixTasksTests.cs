@@ -153,7 +153,8 @@ public class VerificationFixTasksTests : IAsyncLifetime
         await File.WriteAllTextAsync(json, unreadable);
 
         var drake = NewDrake(file);
-        (await drake.ReloadTasksFromFileAsync()).Should().Be(0);
+        // TASK-291: an unreadable file is an error, never zero tasks; the save guard still holds after it
+        await drake.Invoking(d => d.ReloadTasksFromFileAsync()).Should().ThrowAsync<TaskFileUnreadableException>();
         await drake.SaveTasksToFileAsync();
 
         (await File.ReadAllTextAsync(json)).Should().Be(unreadable);

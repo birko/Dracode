@@ -1115,6 +1115,11 @@ Then nothing more is filed, the project goes to Failed with a "Gave up" section 
 `verification_failed` notification shows in the bell and in Needs you. Every task file Drake writes goes through
 `WriteTaskFileAsync`, which never saves an empty list over a file that holds tasks (`TaskTracker.FileHoldsTasks`):
 Drake never removes tasks, so that save could only destroy ones it failed to load.
+A task file (its JSON and its markdown) is saved through a temp file swapped in (Birko's `AtomicFile`, TASK-291), so a
+kill mid-save leaves the old file or the new one whole. A JSON that is empty or does not parse is an error
+(`TaskFileUnreadableException`), never zero tasks: its area gets no Drake, and `DrakeExecutionService.CountTasksFromAllFiles`
+lists it (and a missing file) in `ProjectTaskCount.Unreadable`, so the project does not finish and its error message
+names the area.
 
 Verification checks run in the project's code folder (`ProjectWorkspace.For`: an imported project's `SourcePath`, else
 `workspace/`), and a step's `WorkingDirectory` is relative to it (TASK-179). `VerificationShell` runs every step under

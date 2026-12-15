@@ -1,7 +1,7 @@
 ---
 id: STORY-058
 parent: EPIC-021
-status: in-progress
+status: done
 created: 2026-12-15
 theme: security-tenancy
 ---

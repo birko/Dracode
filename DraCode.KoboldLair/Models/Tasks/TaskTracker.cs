@@ -383,7 +383,7 @@ namespace DraCode.KoboldLair.Models.Tasks
 
             // Save markdown (human readable)
             var markdown = GenerateMarkdown(title);
-            File.WriteAllTextAsync(filePath, markdown).GetAwaiter().GetResult();
+            WriteAtomically(filePath, markdown);
         }
 
         /// <summary>
@@ -397,7 +397,7 @@ namespace DraCode.KoboldLair.Models.Tasks
 
             // Save markdown (human readable)
             var markdown = GenerateMarkdown(title);
-            await File.WriteAllTextAsync(filePath, markdown);
+            await WriteAtomicallyAsync(filePath, markdown);
         }
 
         /// <summary>
@@ -408,7 +408,7 @@ namespace DraCode.KoboldLair.Models.Tasks
             lock (_lock)
             {
                 var json = JsonSerializer.Serialize(_tasks, JsonOptions);
-                File.WriteAllTextAsync(jsonPath, json).GetAwaiter().GetResult();
+                WriteAtomically(jsonPath, json);
             }
         }
 
@@ -423,8 +423,16 @@ namespace DraCode.KoboldLair.Models.Tasks
                 tasksCopy = new List<TaskRecord>(_tasks);
             }
             var json = JsonSerializer.Serialize(tasksCopy, JsonOptions);
-            await File.WriteAllTextAsync(jsonPath, json);
+            await WriteAtomicallyAsync(jsonPath, json);
         }
+
+        // TASK-291 (CR-18): a temp file swapped in, so a kill mid-write leaves the old file or the new one whole, never
+        // a truncated one. File.WriteAllText truncated the file in place first.
+        private static void WriteAtomically(string path, string content) =>
+            Birko.Helpers.AtomicFile.Write(path, s => s.Write(Encoding.UTF8.GetBytes(content)));
+
+        private static Task WriteAtomicallyAsync(string path, string content) =>
+            Birko.Helpers.AtomicFile.WriteAsync(path, s => s.WriteAsync(Encoding.UTF8.GetBytes(content)).AsTask());
 
         /// <summary>
         /// Whether the task file at <paramref name="markdownPath"/> holds tasks on disk, readable or not (TASK-178): its JSON
@@ -529,6 +537,7 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// <summary>
         /// Loads tasks from a JSON file (preferred method, no data loss)
         /// </summary>
+        /// <exception cref="TaskFileUnreadableException">The file is empty or does not parse.</exception>
         public int LoadFromJsonFile(string jsonPath)
         {
             if (!File.Exists(jsonPath))
@@ -537,12 +546,13 @@ namespace DraCode.KoboldLair.Models.Tasks
             }
 
             var json = File.ReadAllTextAsync(jsonPath).GetAwaiter().GetResult();
-            return LoadFromJson(json);
+            return LoadFromJsonOrThrow(json, jsonPath);
         }
 
         /// <summary>
         /// Loads tasks from a JSON file asynchronously
         /// </summary>
+        /// <exception cref="TaskFileUnreadableException">The file is empty or does not parse.</exception>
         public async Task<int> LoadFromJsonFileAsync(string jsonPath)
         {
             if (!File.Exists(jsonPath))
@@ -551,7 +561,34 @@ namespace DraCode.KoboldLair.Models.Tasks
             }
 
             var json = await File.ReadAllTextAsync(jsonPath);
-            return LoadFromJson(json);
+            return LoadFromJsonOrThrow(json, jsonPath);
+        }
+
+        // TASK-291 (CR-18): a file that holds no readable list is an error, never zero tasks. A save always writes a
+        // list ("[]" at the least), so an empty file is a cut-off write too.
+        private int LoadFromJsonOrThrow(string json, string jsonPath)
+        {
+            List<TaskRecord>? tasks;
+            try
+            {
+                tasks = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<List<TaskRecord>>(json, JsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                throw new TaskFileUnreadableException(jsonPath, ex);
+            }
+
+            if (tasks == null)
+            {
+                throw new TaskFileUnreadableException(jsonPath);
+            }
+
+            lock (_lock)
+            {
+                _tasks.Clear();
+                _tasks.AddRange(tasks);
+                return tasks.Count;
+            }
         }
 
         /// <summary>
