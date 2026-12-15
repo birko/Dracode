@@ -89,10 +89,53 @@ public class PostTaskVerificationTests : IDisposable
     [Fact]
     public async Task A_step_the_sandbox_refuses_is_not_run_and_not_counted()
     {
-        var marker = Path.Combine(_workspace, "ran.txt");
-        var command = PosixShell ? "touch ran.txt; exit 1" : "New-Item ran.txt; exit 1";
+        // The marker has no extension, so the step names no file and TASK-277's check lets it through to the sandbox
+        var marker = Path.Combine(_workspace, "ran");
+        var command = PosixShell ? "touch ran; exit 1" : "New-Item ran; exit 1";
 
         (await Run(Step(command), requireBoundary: true)).Should().BeTrue();
         File.Exists(marker).Should().BeFalse();
+    }
+
+    // TASK-277: a step covers the whole project, so after an early task it can name a file a later task writes
+
+    [Fact]
+    public async Task A_step_naming_a_file_not_written_yet_is_skipped_not_failed()
+    {
+        // handoff-users-2: the backend finished before the frontend wrote users_page.py
+        File.WriteAllText(Path.Combine(_workspace, "users_api.py"), "x = 1\n");
+        var step = Step(PosixShell ? "touch ran; sh -n users_api.py users_page.py" : "New-Item ran; exit 1");
+
+        (await Run(step)).Should().BeTrue();
+        File.Exists(Path.Combine(_workspace, "ran")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_step_whose_files_all_exist_runs_and_its_failure_counts()
+    {
+        if (!PosixShell) return;
+        File.WriteAllText(Path.Combine(_workspace, "users_api.py"), "if then fi (\n");
+        File.WriteAllText(Path.Combine(_workspace, "users_page.py"), "x=1\n");
+
+        (await Run(Step("sh -n users_api.py users_page.py"))).Should().BeFalse(); // sh -n checks its first file
+    }
+
+    [Theory]
+    [InlineData("python -m py_compile users_api.py users_page.py", false, "users_page.py")]
+    [InlineData("python -m py_compile users_api.py", true, "")]
+    [InlineData("npm run build", true, "")]
+    [InlineData("pytest tests/ -q", true, "")]
+    [InlineData("python -c 'import users.page'", true, "")]
+    [InlineData("pytest --junitxml=report.xml **/*.py > out.log 2>&1", true, "")]
+    [InlineData("curl -s http://localhost:8080/health.json", true, "")]
+    [InlineData("cd web && npx tsc --noEmit app.ts", true, "")]
+    [InlineData("python \"users_page.py\"", false, "users_page.py")]
+    [InlineData("python3.11 users_api.py", true, "")]
+    public void Which_named_files_are_missing(string command, bool applies, string missing)
+    {
+        File.WriteAllText(Path.Combine(_workspace, "users_api.py"), "");
+
+        Drake.VerificationStepApplies(command, _workspace, out var absent).Should().Be(applies);
+        string.Join(",", absent).Should().Be(missing);
     }
 }

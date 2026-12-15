@@ -306,7 +306,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `DrakeFactory.SetTaskPriorityAsync` for a priority change (TASK-154), each for REST and Warden's tool. A change
     made only in the store is overwritten by the next save, or lost on a restart.
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
-  - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations
+  - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations; a step naming a file not
+    written yet (a later task's) is skipped as not yet applicable, never a failure (TASK-277,
+    `Drake.VerificationStepApplies`: tokens with an extension, not options, URLs, globs, redirect targets or `-c` code;
+    a command with `cd` is not checked)
   - **Acceptance check** (TASK-025, FEATURE-031; runs when `KoboldLair:Verification:TaskAcceptanceEnabled` is on, or for
     a project with the lifecycle layer switched on whatever that setting, TASK-237; `Drake.Acceptance`): before
     a finished task's Done reaches the WAL, `TaskAcceptanceService` holds it to what its own description promises —

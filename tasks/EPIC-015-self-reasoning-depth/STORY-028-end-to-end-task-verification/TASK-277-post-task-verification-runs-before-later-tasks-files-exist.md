@@ -3,7 +3,7 @@ id: TASK-277
 parent: STORY-028
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 192
 github-issue: null
 jira-key: null
 ---
@@ -35,11 +35,11 @@ The only relevance check today is for `tsc` (skipped with no `.ts` files or no `
 
 ## Acceptance criteria
 
-- [ ] A Critical step that names a file (a path with an extension in its command) which does not exist in its working
+- [x] A Critical step that names a file (a path with an extension in its command) which does not exist in its working
       directory yet is skipped after a task, logged at Debug as not yet applicable, and never reported as a failure.
-- [ ] A step whose named files all exist runs as today, and its failure is logged as today.
-- [ ] A step that names no file runs as today.
-- [ ] Tests: the `handoff-users-2` case (one of two named files missing) is skipped; with both present a syntax error
+- [x] A step whose named files all exist runs as today, and its failure is logged as today.
+- [x] A step that names no file runs as today.
+- [x] Tests: the `handoff-users-2` case (one of two named files missing) is skipped; with both present a syntax error
       is reported as a failure.
 
 ## Out of scope
