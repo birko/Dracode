@@ -3,7 +3,7 @@ id: TASK-276
 parent: STORY-023
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: in-progress
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -62,4 +62,18 @@ Dragon is a fixed 360 px at rest (`project-workspace.ts` ~60, `home-view.ts` ~13
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-276` — leave empty until then._
+A wide screen is a window of 1600 px or more (`WIDE_MEDIA` in `services/layout-mode.ts`); below it every rule here is
+off, so nothing changes there.
+
+1. `app-shell.ts`: on a wide screen set `--b-content-max-width: none` on the shell, except on reading pages
+   (`#/settings…`, `#/profile`, `#/notifications`), which keep Birko's centred 100rem cap. The shell sets a
+   `reading-page` attribute from the hash. No Birko change: the shell already reads the variable.
+2. `home-view.ts`: on a wide screen Dragon's column is `clamp(360px, 25%, 640px)`.
+3. `project-workspace.ts`: Dragon's rest width with no width of the person's own is 25% of the split, between 360 and
+   640 px, on a wide screen; still 360 px below it. `b-split-panel` takes only plain lengths (no `clamp()`), so it is
+   computed in px and recomputed on a window resize. A dragged width is stored and wins, as now.
+4. Settings tab, decision-gate panel, budgets: their capped panels are centred on a wide screen.
+5. The board needs nothing: its columns already have no maximum and widen with the tab.
+6. Playwright `wide-screen.spec.ts`: at 3440×1440 the workspace and home fill the window (no side bands), Dragon is
+   640 px at rest, a dragged width is kept, a board column is wider than at 1400 px, the settings page stays capped and
+   centred; at 1400 px Dragon is still 360 px. Run the whole e2e suite and the human test on the wide monitor.
