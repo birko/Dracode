@@ -702,7 +702,9 @@ ASPNETCORE_ENVIRONMENT=Development|Production
   - **Allowlist.** `Authentication:GitHub:AllowedGitHubIdsCsv` takes several ids as one comma-separated string,
     added to `AllowedGitHubIds`. A non-number refuses to start.
   - **CORS.** With sign-in off, any origin, as before. With it on, only `KoboldLair:Network:ClientOrigins`; with none
-    set, the origin of GitHub's `PostLoginRedirectUri`; with neither, loopback origins only, with a startup warning.
+    set, the origin of GitHub's `PostLoginRedirectUri` when GitHub sign-in is on (TASK-279: with it off the shipped
+    redirect, the server's own port, refused the local client); with neither, loopback origins only, with a startup
+    warning.
   - **Proxies.** `X-Forwarded-For` and `-Proto` are believed only from `KoboldLair:Network:TrustedProxies` (and
     `Birko:ForwardedHeaders`; Birko's `AddBirkoForwardedHeaders`). Behind a TLS proxy a request is then https, so the
     sign-in cookie is `Secure`. None listed trusts nobody.

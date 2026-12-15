@@ -85,9 +85,21 @@ public class PublicAccessTests
     public void With_no_client_origin_the_post_login_redirect_names_the_client()
     {
         var allowed = PublicAccess.AllowedOrigins(new NetworkOptions(),
-            new GitHubFederationConfiguration { PostLoginRedirectUri = "https://kl.example.com/" });
+            new GitHubFederationConfiguration { Enabled = true, PostLoginRedirectUri = "https://kl.example.com/" });
 
         allowed.Should().Equal("https://kl.example.com");
+    }
+
+    [Fact]
+    public void With_github_sign_in_off_its_post_login_redirect_decides_nothing()
+    {
+        // TASK-279: the shipped appsettings.json names the server's own port here, and the web client was refused
+        var allowed = PublicAccess.AllowedOrigins(new NetworkOptions(),
+            new GitHubFederationConfiguration { Enabled = false, PostLoginRedirectUri = "https://localhost:57085/" });
+
+        allowed.Should().BeEmpty();
+        PublicAccess.IsOriginAllowed("http://localhost:57088", true, allowed).Should().BeTrue();
+        PublicAccess.IsOriginAllowed("https://kl.example.com", true, allowed).Should().BeFalse();
     }
 
     [Fact]
@@ -124,6 +136,17 @@ public class PublicAccessTests
         var http = factory.CreateClient();
 
         (await AllowOriginAsync(http, "https://kl.example.com")).Should().Be("https://kl.example.com");
+        (await AllowOriginAsync(http, "https://evil.example.com")).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task With_sign_in_on_and_the_shipped_settings_the_local_web_client_passes_cors()
+    {
+        // TASK-279: appsettings.json's GitHub section (sign-in off, redirect to the server's own port) stays as shipped
+        using var factory = Host(new() { ["Authentication:Jwt:Enabled"] = "true" });
+        var http = factory.CreateClient();
+
+        (await AllowOriginAsync(http, "http://localhost:57088")).Should().Be("http://localhost:57088");
         (await AllowOriginAsync(http, "https://evil.example.com")).Should().BeNull();
     }
 

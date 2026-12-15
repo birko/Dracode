@@ -62,8 +62,10 @@ public static class PublicAccess
     }
 
     /// <summary>
-    /// The origins CORS allows while sign-in is on: <see cref="NetworkOptions.ClientOrigins"/>, else the origin of
-    /// GitHub's post-login redirect (where the client lives). Empty means loopback origins only.
+    /// The origins CORS allows while sign-in is on: <see cref="NetworkOptions.ClientOrigins"/>, else, with GitHub sign-in
+    /// on, the origin of GitHub's post-login redirect (where the client lives). Empty means loopback origins only. With
+    /// GitHub sign-in off the redirect is not read (TASK-279): the shipped one names the server's own port, and the
+    /// local web client was refused.
     /// </summary>
     public static IReadOnlySet<string> AllowedOrigins(NetworkOptions network, GitHubFederationConfiguration gitHub)
     {
@@ -71,7 +73,7 @@ public static class PublicAccess
         foreach (var entry in SplitList(network.ClientOrigins))
             origins.Add(OriginOf(entry) ?? throw new InvalidOperationException(
                 $"{NetworkOptions.SectionName}:ClientOrigins has '{entry}', which is not an http(s) URL."));
-        if (origins.Count == 0 && OriginOf(gitHub.PostLoginRedirectUri) is { } client)
+        if (origins.Count == 0 && gitHub.Enabled && OriginOf(gitHub.PostLoginRedirectUri) is { } client)
             origins.Add(client);
         return origins;
     }

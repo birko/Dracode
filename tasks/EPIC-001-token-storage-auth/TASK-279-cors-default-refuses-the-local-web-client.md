@@ -39,13 +39,13 @@ Setting `KoboldLair__Network__ClientOrigins=http://localhost:57088` worked aroun
 
 ## Acceptance criteria
 
-- [ ] With sign-in on, no `ClientOrigins`, and the shipped `appsettings.json`, a request from `http://localhost:57088`
+- [x] With sign-in on, no `ClientOrigins`, and the shipped `appsettings.json`, a request from `http://localhost:57088`
       (any loopback origin) passes CORS.
-- [ ] GitHub's `PostLoginRedirectUri` decides the allowed origin only when GitHub sign-in is on and it names the client
+- [x] GitHub's `PostLoginRedirectUri` decides the allowed origin only when GitHub sign-in is on and it names the client
       (or the shipped default no longer names the server's own port): settle which, and say why in the task.
-- [ ] `ClientOrigins`, when set, is still the only list allowed; a non-loopback origin is still refused with none set.
-- [ ] Tests in `PublicAccessTests` (or the CORS tests TASK-275 added) for the shipped-defaults case, failing before the fix.
-- [ ] CLAUDE.md's "On a public URL" CORS line matches what the server does.
+- [x] `ClientOrigins`, when set, is still the only list allowed; a non-loopback origin is still refused with none set.
+- [x] Tests in `PublicAccessTests` (or the CORS tests TASK-275 added) for the shipped-defaults case, failing before the fix.
+- [x] CLAUDE.md's "On a public URL" CORS line matches what the server does.
 
 ## Out of scope
 
@@ -54,8 +54,13 @@ Setting `KoboldLair__Network__ClientOrigins=http://localhost:57088` worked aroun
 
 ## Human test plan
 
-- [ ] A throwaway server in Testing with sign-in on and no `ClientOrigins`, the web client on `http://localhost:57088`:
+- [x] A throwaway server in Testing with sign-in on and no `ClientOrigins`, the web client on `http://localhost:57088`:
       the home page lists the projects. Expected: no CORS error in the console.
+  - **Passed 2026-12-15:** a container on this build, sign-in on, the shipped GitHub section, no `ClientOrigins`; the
+    client on 57088. The preflight answers `Access-Control-Allow-Origin: http://localhost:57088`, the startup warning
+    "no client origin is configured" is logged, and the home page lists the 8 projects. Two "Failed to fetch" lines
+    (`needs-you`, `notifications`) appear at page load only; the same requests answer 200 from the page and on every
+    later poll, so they are not CORS.
 
 ## Implementation plan
 
