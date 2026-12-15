@@ -41,6 +41,10 @@ says to start a project with Dragon; signed out it asks to sign in and requests 
 - A server without previews says so and offers no button.
 - A phone shows the link only.
 
+`config-first.spec.ts` (TASK-280): with `/api/config` slow and naming another server, nothing goes to the default
+`localhost:57087`, the header's first `needs-you` and `notifications` go to the configured server, and the bell shows its
+notification at load.
+
 `wide-screen.spec.ts` (TASK-276): at 3440×1440 the workspace and the home page fill the window, Dragon rests at 1000px
 and the board's columns widen; a dragged width is kept; Settings stays capped and centred; at 1599px Dragon is still
 360px.

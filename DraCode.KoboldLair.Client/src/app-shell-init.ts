@@ -7,7 +7,7 @@
 import 'birko-web-components';
 import { authStore, setAuth, clearAuth, getToken } from './auth-store.js';
 import './module-store.js';
-import './app-shell.js';
+import { defineShell } from './app-shell.js';
 import { startRouter } from './routes.js';
 import { moduleStore, loadModules } from './module-store.js';
 import configService from './services/config.js';
@@ -30,6 +30,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Pull host-provided config (serverUrl/authRequired) from GET /api/config BEFORE anything connects, so
   // the .NET host config is the single source of truth for the default backend address. Non-fatal.
   await configService.init();
+
+  // Only now the shell: its header asks the server as it renders, and must ask the configured one (TASK-280).
+  defineShell();
 
   // A sign-in redirect's tokens go into the store before the router reads the hash (TASK-056).
   startAuth();

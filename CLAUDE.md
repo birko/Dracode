@@ -779,6 +779,11 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   - when the server stops;
   - when its session is cleaned up after its inactivity. Nothing is sent to a session that ended.
 - **No Client localStorage**: Client has no persistent storage for sessions; server is source of truth
+- **The config first** (TASK-280): the web client reads the client host's `/api/config` (the server's address) before
+  anything asks the server. `app-shell-init.ts` defines `<kobold-lair-shell>` (`defineShell()`) only after
+  `configService.init()`, since its header's bell and pill fetch as they render, and they had asked the built-in default
+  `localhost:57087`, the token with them. Birko's `ApiClient` fixes its base URL when made, so a client made earlier
+  keeps the wrong address
 - **Dragon cannot start** (TASK-256): the server sends `error` of type `configuration` ("Dragon could not start: …")
   and closes; the dock stops reconnecting and shows the reason (phase `unavailable`, "not started"); opening a project
   tries again. The dock never sends on a closed socket

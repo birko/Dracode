@@ -196,6 +196,13 @@ class KoboldLairAppShell extends BCoreAppShell {
   }
 }
 
-define('kobold-lair-shell', KoboldLairAppShell);
+/**
+ * Defines `<kobold-lair-shell>`, once. Called after the client host's config is read (TASK-280): the shell's header
+ * (the bell, the "needs you" pill) asks the server as it renders, and before the config it would ask the built-in
+ * default address, the person's token with it.
+ */
+export function defineShell(): void {
+  if (!customElements.get('kobold-lair-shell')) define('kobold-lair-shell', KoboldLairAppShell);
+}
 
 export { KoboldLairAppShell };

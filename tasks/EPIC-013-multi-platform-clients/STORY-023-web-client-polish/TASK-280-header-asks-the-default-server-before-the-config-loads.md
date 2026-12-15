@@ -3,7 +3,7 @@ id: TASK-280
 parent: STORY-023
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [FIELD-058]
-pr: null
+pr: 197
 github-issue: null
 jira-key: null
 ---
@@ -48,12 +48,12 @@ The default local setup hides it, as the configured server is the default addres
 
 ## Acceptance criteria
 
-- [ ] No request to the server (REST, SSE, either WebSocket) leaves before the client host's config has been read; the
+- [x] No request to the server (REST, SSE, either WebSocket) leaves before the client host's config has been read; the
       header's first `needs-you` and `notifications` go to the configured server.
-- [ ] Nothing is ever sent to the built-in default address when the config names another server (a config that fails
+- [x] Nothing is ever sent to the built-in default address when the config names another server (a config that fails
       to load keeps today's fallback to the default, as `configService.init()` documents).
-- [ ] The bell shows the notifications at load, without waiting for its 15 s poll.
-- [ ] A Playwright test with `/api/config` naming another server records no request to `localhost:57087` and fails
+- [x] The bell shows the notifications at load, without waiting for its 15 s poll.
+- [x] A Playwright test with `/api/config` naming another server records no request to `localhost:57087` and fails
       before the fix; the suite passes.
 
 ## Out of scope
@@ -68,4 +68,15 @@ and the console errors it removes are its symptom.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-280` — leave empty until then._
+Only the shell renders before the config is read: the router, the auth session and every view start after
+`configService.init()` in `app-shell-init.ts`, and the stores make their clients when they first refresh. So the fix is
+to define `<kobold-lair-shell>` after the config, not to change how each client finds the server (Birko's `ApiClient`
+fixes its base URL when it is made).
+
+1. `app-shell.ts`: no `define` at import; `defineShell()` defines it (once). `app-shell-init.ts` calls it right after
+   `await configService.init()`. Until then `<kobold-lair-shell>` is an unknown element: nothing renders and nothing
+   fetches; the wait is one local request to the client host.
+2. Playwright `config-first.spec.ts`: `/api/config` names another server; no request goes to `localhost:57087`, the
+   header's first `needs-you` and `notifications` go to the configured server, and the bell shows a stubbed
+   notification at load. Run it on the old client to see it fail; then the whole suite.
+3. CLAUDE.md: one line on the start-up order (the shell after the config).
