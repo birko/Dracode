@@ -1,7 +1,7 @@
 ---
 id: STORY-057
 parent: EPIC-014
-status: in-progress
+status: done
 created: 2026-12-01
 ---
 
@@ -29,3 +29,6 @@ its work.
 
 - TASK-245: A boundary for `run_command`
 - TASK-246: Sandbox mode enforced, or removed
+- TASK-270: Commits need a committer identity
+- TASK-273: `run_command` fails before the workspace folder exists
+- TASK-278: Post-task verification bypasses the command sandbox
