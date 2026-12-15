@@ -1530,9 +1530,21 @@ namespace DraCode.KoboldLair.Orchestrators
             if (string.IsNullOrEmpty(workspacePath) || !Directory.Exists(workspacePath))
                 return true;
 
+            return await RunVerificationStepsAsync(verificationSteps, workspacePath,
+                CommandSandboxFor(task.ProjectId ?? _projectId), _logger);
+        }
+
+        /// <summary>
+        /// Runs each step in <paramref name="sandbox"/> (TASK-278: the steps are Wyrm's commands, and ran with the
+        /// server's environment and reach). False when a step's success criterion fails; a timeout, or a step the
+        /// sandbox refuses, is logged and not counted as a failure.
+        /// </summary>
+        internal static async Task<bool> RunVerificationStepsAsync(IEnumerable<VerificationStepDefinition> steps,
+            string workspacePath, Birko.AI.Tools.ICommandSandbox sandbox, ILogger? logger, CancellationToken cancellationToken = default)
+        {
             var allPassed = true;
 
-            foreach (var step in verificationSteps)
+            foreach (var step in steps)
             {
                 try
                 {
@@ -1555,41 +1567,34 @@ namespace DraCode.KoboldLair.Orchestrators
                         if (!File.Exists(Path.Combine(workDir, "tsconfig.json"))) continue;
                     }
 
-                    _logger?.LogDebug("Running verification: {Description} ({Command}) in {WorkDir}",
+                    logger?.LogDebug("Running verification: {Description} ({Command}) in {WorkDir}",
                         step.Description, step.Command, workDir);
 
-                    var psi = new System.Diagnostics.ProcessStartInfo
+                    Birko.Helpers.ProcessRunResult result;
+                    try
                     {
-                        FileName = OperatingSystem.IsWindows() ? "cmd" : "sh",
-                        Arguments = OperatingSystem.IsWindows() ? $"/c {step.Command}" : $"-c \"{step.Command}\"",
-                        WorkingDirectory = workDir,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-
-                    using var process = System.Diagnostics.Process.Start(psi);
-                    if (process == null) continue;
-
-                    var timeoutMs = step.TimeoutSeconds > 0 ? step.TimeoutSeconds * 1000 : 60000;
-                    var exited = process.WaitForExit(timeoutMs);
-
-                    if (!exited)
+                        result = await Services.VerificationShell.RunAsync(sandbox, step.Command, workDir,
+                            step.TimeoutSeconds > 0 ? step.TimeoutSeconds : 60, cancellationToken);
+                    }
+                    catch (InvalidOperationException refused)
                     {
-                        process.Kill();
-                        _logger?.LogWarning("Verification timed out: {Description}", step.Description);
+                        logger?.LogWarning("Verification not run: {Description} — {Reason}", step.Description, refused.Message);
+                        continue;
+                    }
+
+                    if (result.TimedOut)
+                    {
+                        logger?.LogWarning("Verification timed out: {Description}", step.Description);
                         continue; // Don't fail on timeout — just skip
                     }
 
-                    var stdout = await process.StandardOutput.ReadToEndAsync();
-                    var stderr = await process.StandardError.ReadToEndAsync();
-
+                    var stdout = result.StandardOutput;
+                    var stderr = result.StandardError;
                     var success = step.SuccessCriteria switch
                     {
-                        "exit_code_0" => process.ExitCode == 0,
+                        "exit_code_0" => result.ExitCode == 0,
                         var s when s.StartsWith("contains:") => (stdout + stderr).Contains(s["contains:".Length..]),
-                        _ => process.ExitCode == 0
+                        _ => result.ExitCode == 0
                     };
 
                     if (!success)
@@ -1597,18 +1602,22 @@ namespace DraCode.KoboldLair.Orchestrators
                         allPassed = false;
                         var errorOutput = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
                         var truncated = errorOutput.Length > 500 ? errorOutput[..500] + "..." : errorOutput;
-                        _logger?.LogWarning(
+                        logger?.LogWarning(
                             "Verification FAILED: {Description}\n  Command: {Command}\n  Exit code: {ExitCode}\n  Output: {Output}",
-                            step.Description, step.Command, process.ExitCode, truncated);
+                            step.Description, step.Command, result.ExitCode, truncated);
                     }
                     else
                     {
-                        _logger?.LogDebug("Verification PASSED: {Description}", step.Description);
+                        logger?.LogDebug("Verification PASSED: {Description}", step.Description);
                     }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogDebug(ex, "Verification step skipped due to error: {Description}", step.Description);
+                    logger?.LogDebug(ex, "Verification step skipped due to error: {Description}", step.Description);
                     // Don't fail the task for verification infrastructure errors
                 }
             }

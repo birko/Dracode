@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Birko.Helpers;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Services;
@@ -65,12 +64,8 @@ namespace DraCode.KoboldLair.Server.Services
             CancellationToken stoppingToken)
         {
             // A step is an LLM's command like a Kobold's: it runs in the project's sandbox (TASK-245)
-            var request = VerificationShell.CreateRequest(command, workingDir) with
-            {
-                Timeout = timeoutSeconds > 0 ? TimeSpan.FromSeconds(timeoutSeconds) : null,
-            };
-            var result = await ProcessRunner.RunAsync(ProjectCommandSandbox.For(project, requireCommandSandbox).Prepare(request),
-                stoppingToken);
+            var result = await VerificationShell.RunAsync(ProjectCommandSandbox.For(project, requireCommandSandbox), command,
+                workingDir, timeoutSeconds, stoppingToken);
 
             var output = string.Join("\n", new[] { result.StandardOutput, result.StandardError }.Where(o => o.Length > 0));
             if (result.TimedOut)

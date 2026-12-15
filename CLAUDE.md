@@ -1008,8 +1008,10 @@ Unified format combining project metadata and agent configuration:
 Granting a path to a project in `workspace` mode moves it to `relaxed` (the reply says so). At startup, a project already
 holding grants in `workspace` mode moves to `relaxed` once (`ProjectService.RelaxProjectsWithGrantedPathsAsync`).
 
-**Commands** (TASK-245): a Kobold's `run_command` (`Kobold.Agent.CommandSandbox`, set by Drake) and a verification step
-(`VerificationCheckRunner`) run in `ProjectCommandSandbox`, on Birko's `ICommandSandbox` (Birko TASK-1076):
+**Commands** (TASK-245): a Kobold's `run_command` (`Kobold.Agent.CommandSandbox`, set by Drake), a verification step
+(`VerificationCheckRunner`) and Drake's check after each task (`Drake.RunVerificationStepsAsync`, TASK-278) run in
+`ProjectCommandSandbox`, on Birko's `ICommandSandbox` (Birko TASK-1076); both checks start a step through
+`VerificationShell.RunAsync`:
 - **Every OS.** A clean environment (`CommandEnvironment`): PATH, locale and what a Windows process needs, none of the
   server's variables or secrets. HOME, TEMP and every package cache (npm, NuGet, pip, dotnet) are in the project's
   `<Paths.Output>/.sandbox`, never shared between projects.

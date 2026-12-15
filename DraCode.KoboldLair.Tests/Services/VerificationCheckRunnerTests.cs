@@ -1,6 +1,7 @@
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Server.Services;
+using DraCode.KoboldLair.Services;
 using FluentAssertions;
 
 namespace DraCode.KoboldLair.Tests.Services;
