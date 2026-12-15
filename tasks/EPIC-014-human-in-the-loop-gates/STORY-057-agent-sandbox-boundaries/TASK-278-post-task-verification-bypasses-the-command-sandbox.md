@@ -3,7 +3,7 @@ id: TASK-278
 parent: STORY-057
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: done
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 191
 github-issue: null
 jira-key: null
 ---
@@ -41,14 +41,14 @@ The same code has two smaller faults that going through the runner removes:
 
 ## Acceptance criteria
 
-- [ ] Post-task verification runs each step through the project's command sandbox, as `VerificationCheckRunner` does
+- [x] Post-task verification runs each step through the project's command sandbox, as `VerificationCheckRunner` does
       (`VerificationShell.CreateRequest`, `ProcessRunner`, `ProjectCommandSandbox` from `Drake.CommandSandboxFor`), with
       the step's timeout and the run's cancellation.
-- [ ] Under `RequireCommandSandbox` with no boundary available, the step is refused as a Kobold's command is, and
+- [x] Under `RequireCommandSandbox` with no boundary available, the step is refused as a Kobold's command is, and
       logged; it is not run unsandboxed.
-- [ ] A step containing double quotes runs as written; a step with large output does not hang.
-- [ ] Success criteria (`exit_code_0`, `contains:`, `not_contains:`) read as before, and a failure is logged as before.
-- [ ] Tests: the step's process request is the sandbox's prepared one (clean environment: a server variable is not
+- [x] A step containing double quotes runs as written; a step with large output does not hang.
+- [x] Success criteria (`exit_code_0`, `contains:`, `not_contains:`) read as before, and a failure is logged as before.
+- [x] Tests: the step's process request is the sandbox's prepared one (clean environment: a server variable is not
       visible to the step); quotes; large output; refusal under `RequireCommandSandbox`.
 
 ## Out of scope
@@ -58,10 +58,15 @@ The same code has two smaller faults that going through the runner removes:
 
 ## Human test plan
 
-- [ ] On Linux (the server image, bubblewrap active): a project whose Wyrm recommendation has a Critical step that
+- [x] On Linux (the server image, bubblewrap active): a project whose Wyrm recommendation has a Critical step that
       prints an environment variable the server has (for example `echo $KoboldLair__DefaultProvider`) and writes a file
       outside the project folder. Expected: the log shows the step ran, the variable is empty, and the write outside
       the project fails.
+  - **Passed 2026-12-15:** project `sandbox-check-278` in the server image, bubblewrap active (no "NOT sandboxed"
+    warning in this run). Wyrm copied the step verbatim. After the task, Drake logged "Verification FAILED" (the step
+    exits 1 on purpose) with the output `PROVIDER=[]` while the container has the variable set, and `WROTE-OUTSIDE`:
+    the `touch /data/outside278.txt` succeeded inside the sandbox's throwaway root, and the file never appeared on the
+    real `/data`. So the write did not reach anything outside the project, as for a Kobold's command (TASK-245).
 
 ## Implementation plan
 

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace DraCode.KoboldLair.Server.Services
+namespace DraCode.KoboldLair.Services
 {
     /// <summary>
     /// How a verification step's command is started (TASK-179). Steps are written for a POSIX shell (Wyrm's and the
@@ -48,6 +48,22 @@ namespace DraCode.KoboldLair.Server.Services
         {
             var info = CreateStartInfo(command, workingDirectory);
             return new Birko.Helpers.ProcessRunRequest(info.FileName, info.ArgumentList.ToList()) { WorkingDirectory = workingDirectory };
+        }
+
+        /// <summary>
+        /// Runs a step's command in <paramref name="sandbox"/> (TASK-245, TASK-278): the project-wide verification and
+        /// Drake's check after each task alike, so no step runs with the server's environment or reach.
+        /// <see cref="ProcessRunner"/> drains both pipes and kills the tree on a timeout. A sandbox that refuses the
+        /// command throws <see cref="InvalidOperationException"/>.
+        /// </summary>
+        public static Task<Birko.Helpers.ProcessRunResult> RunAsync(Birko.AI.Tools.ICommandSandbox sandbox, string command,
+            string workingDirectory, int timeoutSeconds, CancellationToken cancellationToken = default)
+        {
+            var request = CreateRequest(command, workingDirectory) with
+            {
+                Timeout = timeoutSeconds > 0 ? TimeSpan.FromSeconds(timeoutSeconds) : null,
+            };
+            return Birko.Helpers.ProcessRunner.RunAsync(sandbox.Prepare(request), cancellationToken);
         }
 
         /// <summary>The shell a step runs under on this machine, for the report and the log.</summary>
