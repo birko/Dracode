@@ -39,13 +39,13 @@ Dragon is a fixed 360 px at rest (`project-workspace.ts` ~60, `home-view.ts` ~13
 
 ## Acceptance criteria
 
-- [ ] The workspace and the home page use the window's width on a wide screen (no empty bands beside them); the
+- [x] The workspace and the home page use the window's width on a wide screen (no empty bands beside them); the
       board's columns widen with it.
-- [ ] Dragon is wider at rest on a wide screen (a share of the width with a sensible minimum and maximum), and a
+- [x] Dragon is wider at rest on a wide screen (a share of the width with a sensible minimum and maximum), and a
       width the person dragged is still kept.
-- [ ] Reading pages (settings, budgets, keys) may stay capped for line length, but centred.
-- [ ] Nothing changes below 1600 px; phone and tablet layouts unchanged.
-- [ ] The Playwright smoke still passes; a check at a wide viewport (e.g. 3440×1440) that the workspace fills it.
+- [x] Reading pages (settings, budgets, keys) may stay capped for line length, but centred.
+- [x] Nothing changes below 1600 px; phone and tablet layouts unchanged.
+- [x] The Playwright smoke still passes; a check at a wide viewport (e.g. 3440×1440) that the workspace fills it.
 
 ## Out of scope
 

@@ -9,6 +9,7 @@
 import { define, escapeHtml } from 'birko-web-core';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
+import { WIDE_MEDIA } from '../services/layout-mode.js';
 import './decision-gate-panel.js';
 
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'loaded'; enabled: boolean; commits: boolean; sandboxMode: string; commandSandbox: string };
@@ -31,6 +32,7 @@ export class SettingsTab extends KoboldComponent {
       .message { color: var(--b-text-secondary); }
       .panel { max-width: 44rem; padding: var(--b-space-md, 0.75rem) var(--b-space-lg, 1rem);
         background: var(--b-bg-elevated); border: 1px solid var(--b-border); border-radius: var(--b-radius-lg, 0.5rem); }
+      @media ${WIDE_MEDIA} { .panel { margin-inline: auto; } } /* centred on a wide screen (TASK-276) */
       .head { display: flex; align-items: center; justify-content: space-between; gap: var(--b-space-md, 0.75rem); }
       h3 { margin: 0; font-size: var(--b-text-base, 0.9375rem); }
       .state { font-size: var(--b-text-sm, 0.8125rem); color: var(--b-text-secondary); min-width: 2rem; text-align: right; }

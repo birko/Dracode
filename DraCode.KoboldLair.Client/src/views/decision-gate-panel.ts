@@ -8,6 +8,7 @@
 import { define, escapeHtml } from 'birko-web-core';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
+import { WIDE_MEDIA } from '../services/layout-mode.js';
 
 type Knobs = {
   personDecidesFromPriority: string | null;
@@ -76,6 +77,7 @@ export class DecisionGatePanel extends KoboldComponent {
       :host { display: block; min-width: 0; color: var(--b-text); }
       .panel { max-width: 44rem; margin-top: var(--b-space-md, 0.75rem); padding: var(--b-space-md, 0.75rem) var(--b-space-lg, 1rem);
         background: var(--b-bg-elevated); border: 1px solid var(--b-border); border-radius: var(--b-radius-lg, 0.5rem); }
+      @media ${WIDE_MEDIA} { .panel { margin-inline: auto; } } /* centred on a wide screen (TASK-276) */
       h3 { margin: 0; font-size: var(--b-text-base, 0.9375rem); }
       p.what, .row small { font-size: var(--b-text-sm, 0.8125rem); color: var(--b-text-secondary); }
       p.what { margin: var(--b-space-sm, 0.5rem) 0 0; }

@@ -1176,6 +1176,11 @@ The web client picks a layout by window width (`services/layout-mode.ts`).
     and API keys are not offered.
 - **Tablet (900–1279px):** the desktop layout, with Dragon as an overlay over the page (`services/dock-overlay.ts`).
 - **Desktop (1280px and wider):** Dragon docked.
+- **Wide (1600px and wider, TASK-276):** still the desktop layout (`WIDE_MEDIA`). The pages drop Birko.Web.Shell's centred
+  100rem column (`--b-content-max-width: none` on the shell), except reading pages (`#/settings`, `#/profile`,
+  `#/notifications`, the shell's `reading-page` attribute), which keep it. Dragon rests at a quarter of the workspace or
+  home page, 360–640px (the workspace computes it in px, as `b-split-panel` takes plain lengths only, and only while the
+  person has not dragged a width of their own; a saved layout keeps only a dragged width). Capped settings panels centre.
 
 Anything new that is desktop-only should check `layoutMode()` and re-render on `onLayoutModeChange`.
 

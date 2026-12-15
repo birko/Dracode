@@ -13,6 +13,7 @@ import type { BForm, FormSchema } from 'birko-web-components/inputs';
 import { toast } from 'birko-web-components/feedback';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
+import { WIDE_MEDIA } from '../services/layout-mode.js';
 import { money } from './stats-tab.js';
 
 export interface Budgets {
@@ -37,6 +38,7 @@ export class BudgetsTab extends KoboldComponent {
   static get styles() {
     return `
       :host { display: block; min-width: 0; max-width: 48rem; }
+      @media ${WIDE_MEDIA} { :host { margin-inline: auto; } } /* centred on a wide screen (TASK-276) */
       h2 { margin: 0 0 var(--b-space-xs, 0.25rem); font-size: var(--b-text-lg, 1rem); color: var(--b-text); }
       .hint { margin: 0 0 var(--b-space-md, 0.75rem); font-size: var(--b-text-sm, 0.8125rem); color: var(--b-text-secondary); }
       .budgets { display: flex; flex-direction: column; gap: var(--b-space-sm, 0.5rem); margin-bottom: var(--b-space-xl, 1.5rem); }

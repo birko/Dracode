@@ -6,6 +6,8 @@
  *   workspace read only and without Git, no Settings or API keys.
  * - **Tablet**, 900–1279px: the desktop layout, with Dragon opening as an overlay instead of docking.
  * - **Desktop**, 1280px and wider: Dragon docked.
+ * - **Wide**, 1600px and wider (TASK-276), still the desktop layout: the pages use the window's width and Dragon rests
+ *   wider. Only stylesheets and Dragon's rest width read it ({@link WIDE_MEDIA}); it is no layout mode of its own.
  *
  * Components' stylesheets use {@link PHONE_MEDIA} and {@link TABLET_MEDIA}; what CSS cannot do (which tabs and menu
  * items exist, whether the board takes moves) reads {@link layoutMode} and re-renders on {@link onLayoutModeChange}.
@@ -15,6 +17,7 @@ export type LayoutMode = 'phone' | 'tablet' | 'desktop';
 
 export const PHONE_MEDIA = '(max-width: 899.98px)';
 export const TABLET_MEDIA = '(min-width: 900px) and (max-width: 1279.98px)';
+export const WIDE_MEDIA = '(min-width: 1600px)';
 
 export function layoutMode(): LayoutMode {
   if (window.matchMedia(PHONE_MEDIA).matches) return 'phone';
