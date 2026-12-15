@@ -3,7 +3,7 @@ id: TASK-280
 parent: STORY-023
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: in-progress
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -68,4 +68,15 @@ and the console errors it removes are its symptom.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-280` — leave empty until then._
+Only the shell renders before the config is read: the router, the auth session and every view start after
+`configService.init()` in `app-shell-init.ts`, and the stores make their clients when they first refresh. So the fix is
+to define `<kobold-lair-shell>` after the config, not to change how each client finds the server (Birko's `ApiClient`
+fixes its base URL when it is made).
+
+1. `app-shell.ts`: no `define` at import; `defineShell()` defines it (once). `app-shell-init.ts` calls it right after
+   `await configService.init()`. Until then `<kobold-lair-shell>` is an unknown element: nothing renders and nothing
+   fetches; the wait is one local request to the client host.
+2. Playwright `config-first.spec.ts`: `/api/config` names another server; no request goes to `localhost:57087`, the
+   header's first `needs-you` and `notifications` go to the configured server, and the bell shows a stubbed
+   notification at load. Run it on the old client to see it fail; then the whole suite.
+3. CLAUDE.md: one line on the start-up order (the shell after the config).
