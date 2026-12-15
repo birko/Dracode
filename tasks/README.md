@@ -1,20 +1,20 @@
 # Tasks — DraCode
 
-_Generated 2026-12-12 12:35. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
+_Generated 2026-12-15 15:52. Run `/tasks triage` to refresh. **Do not hand-edit** — changes will be overwritten._
 
 ## Counts
 
 | Status       | Epics              | Stories            | Tasks               |
 |--------------|--------------------|--------------------|---------------------|
-| planned      | 9                  | 23                 | —                   |
-| todo         | —                  | —                  | 34                  |
-| in-progress  | 5                  | 3                  | 0                   |
+| planned      | 8                  | 27                 | —                   |
+| todo         | —                  | —                  | 65                  |
+| in-progress  | 7                  | 3                  | 0                   |
 | verify       | —                  | —                  | 1                   |
 | blocked      | —                  | —                  | 18 (18 also counted in their own state) |
-| done         | 4                  | 27                 | 224                 |
+| done         | 4                  | 30                 | 235                 |
 | cancelled    | 0                  | 0                  | 6                   |
 
-`todo` by priority: 9× P1 · 19× P2 · 6× P3.
+`todo` by priority: 5× P0 · 21× P1 · 33× P2 · 6× P3.
 
 ## In progress now
 
@@ -22,7 +22,7 @@ _None_
 
 ## Awaiting verification
 
-- [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) — Lightweight re-plan check when a step is revised/failed (P2, ai)
+- [TASK-275](EPIC-001-token-storage-auth/TASK-275-sign-in-on-a-public-url.md) — Sign-in on a public URL (P1, agent)
 
 ## Tree
 
@@ -171,7 +171,7 @@ _None_
   - STORY-030 Budget- and cost-aware reflection — building (1/1 done)
     - [x] [TASK-027](EPIC-015-self-reasoning-depth/STORY-030-budget-aware-reflection/TASK-027-budget-aware-reflection.md) Surface real token/cost spend into reflect tool & monitor · FEATURE-033
   - STORY-031 Cross-step coherence re-plan check — building (0/1 done)
-    - [ ] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed 🔍 verify · FEATURE-034
+    - [x] [TASK-028](EPIC-015-self-reasoning-depth/STORY-031-cross-step-replan-check/TASK-028-cross-step-coherence-check.md) Lightweight re-plan check when a step is revised/failed · FEATURE-034
 - **EPIC-016 Database-backed agent working state** — in-progress (9/9 tasks done)
   - STORY-032 Migrate remaining file-based working artifacts to the database — done (2/2 done)
     - [x] [TASK-094](EPIC-016-db-backed-agent-state/STORY-032-migrate-remaining-artifacts/TASK-094-remove-project-configs-json.md) Remove project-configs.json — the database is the only store for per-project agent settings
@@ -230,6 +230,43 @@ _None_
   - STORY-056 FEATURE-078's deferred decisions taken up — planned (0/2 done)
     - [ ] [TASK-241](EPIC-020-project-lifecycle-in-koboldlair/STORY-056-deferred-decisions-taken-up/TASK-241-dragon-shows-the-roadmap-and-flags-drift.md) Dragon's progress view shows the roadmap across features and tasks, and flags drift · FEATURE-078
     - [ ] [TASK-242](EPIC-020-project-lifecycle-in-koboldlair/STORY-056-deferred-decisions-taken-up/TASK-242-acceptance-criteria-become-test-work.md) Each acceptance criterion becomes test work, cheapest layer first, and the verify gate checks it · FEATURE-078
+- **EPIC-021 KoboldLair orchestration review 2026-12** — planned (0/32 tasks done)
+  - STORY-058 Security & tenancy — planned (0/1 done)
+    - [ ] [TASK-281](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-058-security-tenancy/TASK-281-wyrm-delegator-holds-write-and-command-tools.md) The Wyrm delegator, which only chooses an agent type, holds file-writing and command tools
+  - STORY-059 Correctness & invariants — planned (0/22 done)
+    - [ ] [TASK-282](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-282-kobold-run-ends-done-without-evidence.md) A Kobold's run ends Done on failed steps or an unfinished run, and Failed on the word "provider"
+    - [ ] [TASK-285](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-285-failed-critical-verification-leaves-task-done.md) A failed Critical post-task verification step leaves the task Done
+    - [ ] [TASK-287](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-287-blocked-area-loses-its-drake.md) An area whose tasks are all blocked loses its Drake, so its failed task is never retried
+    - [ ] [TASK-288](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-288-no-per-task-attempt-budget.md) A task can loop for ever through fix tasks, escalation revisions and reruns: nothing counts them together
+    - [ ] [TASK-291](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-291-task-file-save-not-atomic.md) A task file cut off mid-write reads as an area with no tasks, and the project goes on without it
+    - [ ] [TASK-283](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-283-auto-advance-completes-steps-whose-files-exist.md) A plan step is completed when its files merely exist, so a reopened task's steps finish without work
+    - [ ] [TASK-284](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-284-planner-with-no-plan-yields-one-step-fallback.md) A planner that returns no plan, even on a failed model call, yields a one-step "Execute task" plan
+    - [ ] [TASK-286](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-286-completion-paths-skip-commit-and-tracker.md) Orphan recovery, a failed commit and WAL replay each finish a task outside the one completion path
+    - [ ] [TASK-289](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-289-stuck-sweep-crosses-projects.md) A Drake's stuck-Kobold sweep fails other projects' Kobolds, and never stops the stuck run
+    - [ ] [TASK-290](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-290-cycle-awaits-every-run-across-projects.md) One execution cycle waits for every Kobold run of every project, so a slow run delays new work everywhere
+    - [ ] [TASK-292](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-292-reload-swaps-task-records-under-handlers.md) A Drake's reload replaces its task objects while handlers still hold the old ones, and a removed Drake keeps saving
+    - [ ] [TASK-294](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-294-malformed-tool-call-json-fails-run.md) One tool call with malformed JSON arguments fails the whole run
+    - [ ] [TASK-295](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-295-truncated-output-ends-run-unhandled.md) A reply cut at the output limit drops its write and ends the run with nothing said to the model
+    - [ ] [TASK-296](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-296-no-context-management-in-a-run.md) A run's conversation is never trimmed and tool output is uncapped, so a large read fails the task
+    - [ ] [TASK-297](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-297-specification-version-check-on-kobold-runs.md) A Kobold's specification check drops the constraints on one path and never runs on the others
+    - [ ] [TASK-298](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-298-select-agent-result-is-process-wide.md) select_agent keeps its result in one process-wide field, so two selections at once can swap
+    - [ ] [TASK-299](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-299-wyrm-pre-analysis-empty-reply-accepted.md) Wyrm's pre-analysis accepts an empty or broken reply as a recommendation with no constraints
+    - [ ] [TASK-293](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-293-store-copy-unordered-wal-checkpoint.md) The task store's copy can land out of order, and a WAL checkpoint can drop an entry
+    - [ ] [TASK-300](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-300-kobolds-told-to-use-ask-user.md) Kobolds are told to confirm with ask_user, a tool that always answers with an error on the server
+    - [ ] [TASK-301](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-301-plan-tools-reject-numeric-strings.md) update_plan_step and reflect answer a number sent as text with a raw .NET type error
+    - [ ] [TASK-302](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-302-iteration-budget-is-ten-per-step.md) A plan run's iteration limit is ten per step whatever the configured maximum
+    - [ ] [TASK-303](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-059-correctness-invariants/TASK-303-parallel-batches-lose-escalations.md) In parallel mode a batch's reflections and escalations are not saved, and a plan may never complete
+  - STORY-060 Contract drift — planned (0/1 done)
+    - [ ] [TASK-304](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-060-contract-drift/TASK-304-agent-type-list-typed-in-four-prompts.md) The valid agent types are typed out in four prompts, and the lists already disagree
+  - STORY-061 Reuse & dead code — planned (0/8 done)
+    - [ ] [TASK-305](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-305-web-project-defaults-in-every-prompt.md) Wyvern, the planner and Kobolds are given web-project file rules whatever the project's stack
+    - [ ] [TASK-306](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-306-kobold-prompt-repeats-protocol-blocks.md) The Kobold prompt repeats its protocols and asks for an ERROR ANALYSIS block nothing reads
+    - [ ] [TASK-307](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-307-split-warden-into-operations-and-admin.md) Warden holds about 33 tools while its prompt says about 20; split it into operations and administration
+    - [ ] [TASK-308](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-308-planner-has-no-read-tools.md) The Kobold planner cannot read the files it plans to change
+    - [ ] [TASK-309](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-309-wyvern-returns-whole-breakdown-in-one-reply.md) Wyvern returns a project's whole task breakdown as one JSON reply, which a large specification can cut
+    - [ ] [TASK-310](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-310-drake-seams.md) Drake.cs is 5,167 lines: split it along its completion, acceptance, escalation, decision and state seams
+    - [ ] [TASK-311](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-311-kobold-seams.md) Kobold.cs is 2,762 lines with three run paths that each decide Done: split it along its seams
+    - [ ] [TASK-312](EPIC-021-koboldlair-orchestration-review-2026-12/STORY-061-reuse-dead-code/TASK-312-kobold-file-tools-gaps.md) A Kobold cannot read part of a file, delete or move one, and run_command's split arguments trip small models
 
 ## Loose tasks
 
