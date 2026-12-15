@@ -1567,6 +1567,14 @@ namespace DraCode.KoboldLair.Orchestrators
                         if (!File.Exists(Path.Combine(workDir, "tsconfig.json"))) continue;
                     }
 
+                    // A step covers the whole project; after an early task, a file a later task writes is missing
+                    if (!VerificationStepApplies(step.Command, workDir, out var missing))
+                    {
+                        logger?.LogDebug("Verification not yet applicable: {Description} — {Missing} not written yet",
+                            step.Description, string.Join(", ", missing));
+                        continue;
+                    }
+
                     logger?.LogDebug("Running verification: {Description} ({Command}) in {WorkDir}",
                         step.Description, step.Command, workDir);
 
@@ -1623,6 +1631,68 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             return allPassed;
+        }
+
+        private static readonly HashSet<string> RedirectTokens = [">", ">>", "1>", "2>", "1>>", "2>>", "&>", "tee"];
+
+        /// <summary>
+        /// False, with the files in <paramref name="missing"/>, when <paramref name="command"/> names a file (a token
+        /// with an extension holding a letter) that is not in <paramref name="workDir"/> yet (TASK-277). Options, URLs,
+        /// globs, variables and redirect targets are not read as files; a command that changes directory is not
+        /// checked, since its paths are relative to another folder.
+        /// </summary>
+        internal static bool VerificationStepApplies(string command, string workDir, out IReadOnlyList<string> missing)
+        {
+            var absent = new List<string>();
+            missing = absent;
+            var tokens = ShellWords(command);
+            if (tokens.Any(t => t is "cd" or "pushd")) return true;
+
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                var token = tokens[i];
+                // A redirect's target is written by the step; -c / -e take inline code, not a file
+                if (RedirectTokens.Contains(token) || token is "-c" or "-e" or "--eval") { i++; continue; }
+                if (token.Length == 0 || token[0] is '-' or '>' or '<' || token.Contains("://")
+                    || token.IndexOfAny([' ', '*', '?', '[', '$', '=', '{', '>', '<', '`']) >= 0)
+                    continue;
+
+                var extension = Path.GetExtension(token);
+                if (extension.Length < 2 || extension.Length > 6 || !extension.Skip(1).Any(char.IsLetter)
+                    || Path.GetFileNameWithoutExtension(token).Length == 0)
+                    continue;
+
+                var path = Path.Combine(workDir, token);
+                if (!File.Exists(path) && !Directory.Exists(path)) absent.Add(token);
+            }
+
+            return absent.Count == 0;
+        }
+
+        /// <summary>Splits a shell command into words, a quoted part kept as one word, at blanks and ; | &amp; ( ).</summary>
+        private static List<string> ShellWords(string command)
+        {
+            var words = new List<string>();
+            var word = new System.Text.StringBuilder();
+            var started = false;
+            char quote = '\0';
+            foreach (var c in command)
+            {
+                if (quote != '\0')
+                {
+                    if (c == quote) quote = '\0'; else word.Append(c);
+                }
+                else if (c is '"' or '\'') { quote = c; started = true; }
+                else if (char.IsWhiteSpace(c) || c is ';' or '|' or '&' or '(' or ')')
+                {
+                    if (started) words.Add(word.ToString());
+                    word.Clear();
+                    started = false;
+                }
+                else { word.Append(c); started = true; }
+            }
+            if (started) words.Add(word.ToString());
+            return words;
         }
 
         /// <summary>

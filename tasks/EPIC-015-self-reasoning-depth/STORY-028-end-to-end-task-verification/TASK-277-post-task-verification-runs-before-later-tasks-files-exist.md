@@ -35,11 +35,11 @@ The only relevance check today is for `tsc` (skipped with no `.ts` files or no `
 
 ## Acceptance criteria
 
-- [ ] A Critical step that names a file (a path with an extension in its command) which does not exist in its working
+- [x] A Critical step that names a file (a path with an extension in its command) which does not exist in its working
       directory yet is skipped after a task, logged at Debug as not yet applicable, and never reported as a failure.
-- [ ] A step whose named files all exist runs as today, and its failure is logged as today.
-- [ ] A step that names no file runs as today.
-- [ ] Tests: the `handoff-users-2` case (one of two named files missing) is skipped; with both present a syntax error
+- [x] A step whose named files all exist runs as today, and its failure is logged as today.
+- [x] A step that names no file runs as today.
+- [x] Tests: the `handoff-users-2` case (one of two named files missing) is skipped; with both present a syntax error
       is reported as a failure.
 
 ## Out of scope
