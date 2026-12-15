@@ -156,6 +156,12 @@ namespace DraCode.KoboldLair.Factories
         public IPlanCoherenceCheck? CoherenceCheck { get; set; }
 
         /// <summary>
+        /// The handoff note writer (TASK-274), set at startup on the planner's model; handed to Drakes only while
+        /// <c>Planning:HandoffNotes</c> is on.
+        /// </summary>
+        public Agents.IHandoffNoteWriter? HandoffNotes { get; set; }
+
+        /// <summary>
         /// The task-spend reader (project, task, baseline) Drakes hand their Kobolds (TASK-027): null unless <c>Reflection:SpendAware</c> and cost
         /// tracking are both on and there is a cost tracker, so with either off nothing changes.
         /// </summary>
@@ -341,7 +347,8 @@ namespace DraCode.KoboldLair.Factories
                 RequireCommandSandbox = _koboldLairConfig.Security?.RequireCommandSandbox ?? false,
                 ReflectionConfig = _koboldLairConfig.Reflection,
                 SpendReader = SpendReaderFor(_koboldLairConfig, _costTracker),
-                CoherenceCheck = _koboldLairConfig.Planning?.CoherenceCheck == true ? CoherenceCheck : null
+                CoherenceCheck = _koboldLairConfig.Planning?.CoherenceCheck == true ? CoherenceCheck : null,
+                HandoffNotes = _koboldLairConfig.Planning?.HandoffNotes != false ? HandoffNotes : null
             };
 
             // The project's lifecycle layer switch, read live so turning it on or off reaches a running Drake (TASK-211)

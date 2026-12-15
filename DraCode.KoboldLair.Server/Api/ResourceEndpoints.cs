@@ -552,7 +552,9 @@ public static class ResourceEndpoints
         assignedAgent = t.AssignedAgent,
         featureId = t.FeatureId,
         errorMessage = t.ErrorMessage,
-        commitFailed = t.CommitFailed
+        commitFailed = t.CommitFailed,
+        // What the finished task left for the tasks that depend on it (TASK-274)
+        handoffNote = t.HandoffNote
     };
 
     private static object PlanSummary(KoboldImplementationPlan p) => new

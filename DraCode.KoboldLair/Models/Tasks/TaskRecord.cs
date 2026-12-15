@@ -133,5 +133,11 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// Code output exists in workspace but was never committed to the repository.
         /// </summary>
         public bool CommitFailed { get; set; }
+
+        /// <summary>
+        /// What the task left for the tasks that depend on it, written when it was done (TASK-274): its interface, choices,
+        /// what is unfinished or fragile, what not to redo. Null: none was written.
+        /// </summary>
+        public string? HandoffNote { get; set; }
     }
 }

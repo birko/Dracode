@@ -411,6 +411,18 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Mandatory execution rules**: Read-before-write, no duplicate declarations, import consistency
   - **Integration task protocol**: Tasks with 4+ dependencies force reading all dependency files before writing
   - **Constraints display**: Project constraints shown prominently to prevent spec violations
+  - **Handoff notes** (TASK-274, `Planning:HandoffNotes`, on by default): one Kobold per task stays. When a task is
+    Done, before its commit (so the diff is its own), one tool-less call on the planner's model (`HandoffNoteWriter`,
+    tracked as `handoff-note` under the task's id) writes `TaskRecord.HandoffNote` in four sections: `## Interface`
+    (routes with request and response shapes, exported names, formats), `## Choices`, `## Unfinished or fragile` and
+    `## Do not redo` (`HandoffNote.Parse`, 4,000 characters). A failure leaves no note; the task stays Done.
+    - **Who reads it.** A task's dependency context (`BuildDependencyContextAsync`) carries each Done dependency's note.
+      The dependencies of those dependencies give only their interface section (`HandoffNote.Interface`), once each.
+      The whole context is capped at 12,000 characters.
+    - **Other areas.** Dependencies are looked up in the task's own area and then in the project's other areas, so a
+      frontend task waiting on a backend one hears about it.
+    - **Where it shows.** It is stored with the task (tracker JSON, `tasks` table) and shown in `view_task_details`
+      and the REST task view (`handoffNote`).
 
 **Note:** Wyrm also has a task delegation mode (WyrmAgent) used by Drake for selecting specialized agent types during execution.
 

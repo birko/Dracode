@@ -611,6 +611,28 @@ public class ResourceEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_task_view_carries_its_handoff_note()
+    {
+        // TASK-274: what a finished task left for the tasks that depend on it is shown with it
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var projectId = await CreateProject(client, token, "Handoff");
+        var taskRepo = factory.Services.GetRequiredService<ITaskRepository>();
+        var taskId = await taskRepo.AddTaskAsync(projectId, "backend", new TaskRecord
+        {
+            Task = "[api-1] Users API", ProjectId = projectId, Status = TaskStatus.Done,
+            HandoffNote = "## Interface\n- GET /api/users"
+        });
+
+        var view = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/tasks/{taskId}", token));
+
+        view.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(await view.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("handoffNote").GetString().Should().Be("## Interface\n- GET /api/users");
+    }
+
+    [Fact]
     public async Task Retry_resets_a_failed_task_and_priority_override_persists()
     {
         using var factory = CreateFactory();

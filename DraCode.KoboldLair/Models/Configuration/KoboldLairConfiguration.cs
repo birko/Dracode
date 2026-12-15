@@ -169,6 +169,13 @@ namespace DraCode.KoboldLair.Models.Configuration
         public bool CoherenceCheck { get; set; }
 
         /// <summary>
+        /// Handoff notes (TASK-274): when a task is done, one short call on the planner's model writes what the tasks that
+        /// depend on it should know (its interface, choices, what is unfinished, what not to redo); they read it in their
+        /// dependency context. On by default.
+        /// </summary>
+        public bool HandoffNotes { get; set; } = true;
+
+        /// <summary>
         /// Whether to use enhanced execution with automatic step completion detection and auto-advancement (Phase 2).
         /// When enabled, Kobolds automatically detect completed steps even if agent doesn't explicitly mark them.
         /// (default: true)

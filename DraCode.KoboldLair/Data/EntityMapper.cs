@@ -210,6 +210,7 @@ namespace DraCode.KoboldLair.Data
                 NextRetryAt = task.NextRetryAt,
                 Provider = task.Provider,
                 Description = task.Description,
+                HandoffNote = task.HandoffNote,
                 CommitFailed = task.CommitFailed,
                 DependenciesJson = JsonSerializer.Serialize(task.Dependencies, JsonOptions),
                 TriedAgentTypesJson = JsonSerializer.Serialize(task.TriedAgentTypes, JsonOptions),
@@ -246,6 +247,7 @@ namespace DraCode.KoboldLair.Data
                 NextRetryAt = entity.NextRetryAt,
                 Provider = entity.Provider,
                 Description = entity.Description,
+                HandoffNote = entity.HandoffNote,
                 CommitFailed = entity.CommitFailed,
                 Dependencies = DeserializeOrDefault(entity.DependenciesJson, new List<string>()),
                 TriedAgentTypes = DeserializeOrDefault(entity.TriedAgentTypesJson, new List<string>()),
@@ -283,6 +285,7 @@ namespace DraCode.KoboldLair.Data
             entity.NextRetryAt = task.NextRetryAt;
             entity.Provider = task.Provider;
             entity.Description = task.Description;
+            entity.HandoffNote = task.HandoffNote;
             entity.CommitFailed = task.CommitFailed;
             entity.DependenciesJson = JsonSerializer.Serialize(task.Dependencies, JsonOptions);
             entity.TriedAgentTypesJson = JsonSerializer.Serialize(task.TriedAgentTypes, JsonOptions);

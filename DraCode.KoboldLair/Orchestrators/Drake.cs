@@ -344,6 +344,9 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>The cross-step coherence check its Kobolds run (TASK-028); null when <c>Planning:CoherenceCheck</c> is off.</summary>
         public IPlanCoherenceCheck? CoherenceCheck { get; set; }
 
+        /// <summary>Writes a finished task's handoff note (TASK-274); null when <c>Planning:HandoffNotes</c> is off.</summary>
+        public Agents.IHandoffNoteWriter? HandoffNotes { get; set; }
+
         /// <summary>The Kobolds' reader: the task's spend since it was last reshaped (TASK-027).</summary>
         private Func<string, string, CancellationToken, Task<SpendSnapshot?>>? KoboldSpendReader() =>
             SpendReader is { } read
@@ -1487,6 +1490,9 @@ namespace DraCode.KoboldLair.Orchestrators
                         "Post-task verification FAILED for task {TaskId} - task remains Done but verification errors were logged",
                         task.Id[..Math.Min(8, task.Id.Length)]);
                 }
+
+                // Written while the task's changes are still uncommitted, so the diff it reads is the task's (TASK-274)
+                await WriteHandoffNoteAsync(task, kobold);
 
                 // CommitTaskCompletionAsync may demote task.Status to Failed on commit failure (Option 1).
                 await CommitTaskCompletionAsync(kobold, task, worktreePath);
@@ -4754,6 +4760,35 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
+        /// Stores what the finished task leaves for the tasks that depend on it (TASK-274). A note that cannot be written
+        /// leaves none; the task stays Done.
+        /// </summary>
+        private async Task WriteHandoffNoteAsync(TaskRecord task, Kobold kobold)
+        {
+            if (HandoffNotes == null)
+                return;
+            var workspace = kobold.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : ResolveWorkspacePath();
+            if (string.IsNullOrEmpty(workspace))
+                return;
+            try
+            {
+                var projectId = _projectId ?? task.ProjectId ?? "";
+                var plan = _planService == null || projectId.Length == 0 ? null : await _planService.LoadPlanAsync(projectId, task.Id);
+                var planned = plan?.Steps.SelectMany(s => s.FilesToCreate.Concat(s.FilesToModify)).Distinct().ToList() ?? [];
+                var outputs = plan?.Steps.Where(s => !string.IsNullOrWhiteSpace(s.Output))
+                    .Select(s => $"Step {s.Index} ({s.Title}): {s.Output}").ToList() ?? [];
+                task.HandoffNote = await HandoffNotes.WriteAsync(
+                    new Services.Checks.TaskCheckInput(task, workspace, projectId, planned), outputs);
+                if (task.HandoffNote != null)
+                    _logger?.LogInformation("📝 Handoff note for task {TaskId}:\n{Note}", task.Id[..Math.Min(8, task.Id.Length)], task.HandoffNote);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "No handoff note for task {TaskId}", task.Id[..Math.Min(8, task.Id.Length)]);
+            }
+        }
+
+        /// <summary>
         /// Builds dependency context information from completed dependency tasks.
         /// Includes task descriptions, files created, and execution insights.
         /// CONTEXT SLIPPING FIX: Now includes error patterns and complexity indicators from dependency plans.
@@ -4792,15 +4827,20 @@ namespace DraCode.KoboldLair.Orchestrators
             sb.AppendLine("The following tasks were completed before this one. Reuse their outputs instead of recreating:");
             sb.AppendLine();
 
-            // Get all tasks to look up dependencies
-            var allTasks = _taskTracker.GetAllTasks();
+            // The dependencies are looked up in this area, then in the project's others (TASK-274: a frontend task
+            // waiting on a backend one heard nothing about it)
+            var ownTasks = _taskTracker.GetAllTasks();
+            List<TaskRecord>? otherAreas = null;
+            TaskRecord? DoneTask(string tag) =>
+                ownTasks.FirstOrDefault(t => TaskTags.Is(t.Task, tag) && t.Status == TaskStatus.Done)
+                ?? (otherAreas ??= LoadTasksFromOtherAreas()).FirstOrDefault(t => TaskTags.Is(t.Task, tag) && t.Status == TaskStatus.Done);
+            var direct = new List<TaskRecord>();
+            var notesCarried = new List<string>();
 
             foreach (var depId in dependencyIds)
             {
                 // Find the dependency task by looking for [dep-id] in task description
-                var depTask = allTasks.FirstOrDefault(t =>
-                    TaskTags.Is(t.Task, depId) &&
-                    t.Status == TaskStatus.Done);
+                var depTask = DoneTask(depId);
 
                 if (depTask != null)
                 {
@@ -4809,6 +4849,8 @@ namespace DraCode.KoboldLair.Orchestrators
                         depTask.Task, @"^\[id:[a-f0-9-]+\]\s*", "");
                     cleanTask = System.Text.RegularExpressions.Regex.Replace(
                         cleanTask, @"\s*\(depends on:[^)]+\)\s*", "");
+                    // The heading names the tag already
+                    cleanTask = System.Text.RegularExpressions.Regex.Replace(cleanTask, @"^\[[^\]]+\]\s*", "");
 
                     sb.AppendLine($"### [{depId}] {cleanTask}");
                     sb.AppendLine($"- **Agent**: {depTask.AssignedAgent}");
@@ -4887,11 +4929,69 @@ namespace DraCode.KoboldLair.Orchestrators
                         sb.AppendLine("- *(No output files tracked)*");
                     }
 
+                    if (!string.IsNullOrWhiteSpace(depTask.HandoffNote) && sb.Length < MaxDependencyContextChars)
+                    {
+                        sb.AppendLine().AppendLine($"#### Handoff note from [{depId}]");
+                        sb.AppendLine(depTask.HandoffNote.Replace("## ", "##### "));
+                        notesCarried.Add(depId);
+                    }
+
                     sb.AppendLine();
+                    direct.Add(depTask);
                 }
             }
 
+            // What the dependencies' own dependencies built, their interface only, once each (TASK-274: a frontend task
+            // linked to an API client still learns the backend's response shapes)
+            var directTags = new HashSet<string>(dependencyIds, StringComparer.OrdinalIgnoreCase);
+            var earlier = new List<(string Tag, TaskRecord Task, string Interface)>();
+            var interfacesCarried = new List<string>();
+            foreach (var tag in direct.SelectMany(DependencyTags).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (directTags.Contains(tag) || DoneTask(tag) is not { } before
+                    || Agents.HandoffNote.Interface(before.HandoffNote) is not { } shape)
+                    continue;
+                earlier.Add((tag, before, shape));
+            }
+            if (earlier.Count > 0)
+            {
+                sb.AppendLine("### What those tasks build on");
+                sb.AppendLine("The interfaces of the tasks your dependencies depend on:");
+                sb.AppendLine();
+                foreach (var (tag, before, shape) in earlier)
+                {
+                    if (sb.Length >= MaxDependencyContextChars)
+                    {
+                        sb.AppendLine($"- *(more not shown: [{tag}] and after)*");
+                        break;
+                    }
+                    sb.AppendLine($"#### [{tag}] {TaskLabel(before)}").AppendLine(shape).AppendLine();
+                    interfacesCarried.Add(tag);
+                }
+            }
+
+            // Which notes a task was given, so a run shows it without the prompt being logged (TASK-274)
+            if (notesCarried.Count > 0 || interfacesCarried.Count > 0)
+                _logger?.LogInformation(
+                    "📎 Dependency context for {Task}: handoff notes from [{Notes}]; interfaces from [{Interfaces}]; {Chars} chars",
+                    TaskTags.Of(taskDescription) ?? taskDescription[..Math.Min(60, taskDescription.Length)],
+                    string.Join(", ", notesCarried), string.Join(", ", interfacesCarried), sb.Length);
+
             return sb.ToString();
+        }
+
+        /// <summary>The most of the dependency context the notes may grow it to (TASK-274).</summary>
+        public const int MaxDependencyContextChars = 12_000;
+
+        /// <summary>The tags a task depends on: its stored list, else its "(depends on: …)" clause.</summary>
+        private static IEnumerable<string> DependencyTags(TaskRecord task)
+        {
+            if (task.Dependencies.Count > 0)
+                return task.Dependencies;
+            var match = System.Text.RegularExpressions.Regex.Match(task.Task, @"\(depends on:\s*([^)]+)\)");
+            return match.Success
+                ? match.Groups[1].Value.Split(',').Select(d => d.Trim()).Where(d => d.Length > 0)
+                : [];
         }
 
         /// <summary>
