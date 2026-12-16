@@ -170,7 +170,8 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// only text goes through <see cref="Services.ErrorClassifier"/>. A transient one is retried no sooner than a
         /// minute after the first failure, nor sooner than the provider's Retry-After.
         /// </summary>
-        public void SetError(TaskRecord task, string errorMessage, LlmFailure? failure = null)
+        public void SetError(TaskRecord task, string errorMessage, LlmFailure? failure = null,
+            Services.ErrorClassifier.ErrorCategory? category = null)
         {
             lock (_lock)
             {
@@ -178,7 +179,7 @@ namespace DraCode.KoboldLair.Models.Tasks
                 task.ErrorMessage = errorMessage;
                 task.UpdatedAt = now;
 
-                var category = failure != null
+                category ??= failure != null
                     ? (failure.IsTransient ? Services.ErrorClassifier.ErrorCategory.Transient : Services.ErrorClassifier.ErrorCategory.Permanent)
                     : Services.ErrorClassifier.Classify(errorMessage);
                 task.ErrorCategory = category.ToString();
