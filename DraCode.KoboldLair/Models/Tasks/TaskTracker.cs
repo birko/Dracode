@@ -486,6 +486,51 @@ namespace DraCode.KoboldLair.Models.Tasks
         }
 
         /// <summary>
+        /// Reloads the tasks from <paramref name="filePath"/> in place (TASK-292, CR-20): a task already tracked keeps
+        /// its <see cref="TaskRecord"/> object, with every stored property taken from the file, so a handler holding it
+        /// across an await still changes the tracked task. New tasks are added, tasks no longer in the file are dropped,
+        /// in the file's order, all under the lock: the tracker is never empty in between, and a file that cannot be
+        /// read leaves it as it was.
+        /// </summary>
+        public async Task<int> ReloadFromFileAsync(string filePath)
+        {
+            var fresh = new TaskTracker();
+            var count = await fresh.LoadFromFileAsync(filePath);
+            MergeFrom(fresh.GetAllTasks());
+            return count;
+        }
+
+        private static readonly System.Reflection.PropertyInfo[] StoredProperties = typeof(TaskRecord)
+            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0)
+            .ToArray();
+
+        private void MergeFrom(IReadOnlyList<TaskRecord> loaded)
+        {
+            lock (_lock)
+            {
+                var tracked = _tasks.ToDictionary(t => t.Id);
+                var merged = new List<TaskRecord>(loaded.Count);
+                foreach (var record in loaded)
+                {
+                    if (tracked.TryGetValue(record.Id, out var existing))
+                    {
+                        foreach (var property in StoredProperties)
+                            property.SetValue(existing, property.GetValue(record));
+                        merged.Add(existing);
+                    }
+                    else
+                    {
+                        merged.Add(record);
+                    }
+                }
+
+                _tasks.Clear();
+                _tasks.AddRange(merged);
+            }
+        }
+
+        /// <summary>
         /// Loads tasks from file. Prefers JSON file if it exists (source of truth),
         /// falls back to markdown parsing for backwards compatibility.
         /// </summary>

@@ -85,6 +85,11 @@ namespace DraCode.KoboldLair.Orchestrators
         private readonly Channel<bool> _saveChannel;
         private readonly Task _saveTask;
         private readonly TimeSpan _debounceInterval = TimeSpan.FromSeconds(2);
+        // TASK-292: a debounced save is waiting (a reload writes it before reading), and the Drake was removed or shut
+        // down (it writes its task file no more, so a handler still running on it cannot write over its successor's)
+        private int _savePending;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _completionGates = new();
+        private volatile bool _closed;
         private readonly TaskStateWal _wal;
 
         /// <summary>
@@ -1348,7 +1353,23 @@ namespace DraCode.KoboldLair.Orchestrators
             if (!kobold.TaskId.HasValue)
                 return;
 
-            var task = _taskTracker.GetTaskById(kobold.TaskId.Value.ToString());
+            // One sync at a time per task (TASK-292, CR-22): the monitor and the executor's final sync could both enter
+            // the Done path for one Kobold, running the acceptance check twice or committing in the wrong folder
+            var gate = _completionGates.GetOrAdd(kobold.TaskId.Value.ToString(), _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
+            try
+            {
+                await SyncTaskFromKoboldCoreAsync(kobold, worktreePath);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        private async Task SyncTaskFromKoboldCoreAsync(Kobold kobold, string? worktreePath)
+        {
+            var task = _taskTracker.GetTaskById(kobold.TaskId!.Value.ToString());
             if (task == null)
                 return;
 
@@ -1373,6 +1394,10 @@ namespace DraCode.KoboldLair.Orchestrators
                 KoboldStatus.Failed => TaskStatus.Failed,
                 _ => task.Status // Keep current if unknown
             };
+
+            // Already synced to this Kobold's end: a second sync would repeat its WAL entry, events and breaker count
+            if (previousStatus == taskStatus && taskStatus is TaskStatus.Done or TaskStatus.Failed)
+                return;
 
             // Wyrm's Critical verification steps, then the acceptance check, decide before Done reaches the WAL, the event
             // bus or the circuit breaker (TASK-285, TASK-025): a failed step reopens the task like an unmet promise
@@ -2641,6 +2666,10 @@ namespace DraCode.KoboldLair.Orchestrators
                     var kobold = _koboldFactory.GetKobold(koboldId);
                     if (kobold != null)
                     {
+                        // A live run finishes its own task, with its worktree path (TASK-292, CR-22)
+                        if (_runCancellations.ContainsKey(task.Id) && kobold.Status is KoboldStatus.Done or KoboldStatus.Failed)
+                            continue;
+
                         // Sync task status from Kobold's current state
                         await SyncTaskFromKoboldAsync(kobold);
                     }
@@ -4226,6 +4255,14 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         private async Task WriteTaskFileAsync()
         {
+            if (_closed)
+            {
+                _logger?.LogWarning("Not saving {Path}: this Drake was closed, and the file is its successor's", _outputMarkdownPath);
+                return;
+            }
+
+            Interlocked.Exchange(ref _savePending, 0);
+
             if (_taskTracker.GetAllTasks().Count == 0 && TaskTracker.FileHoldsTasks(_outputMarkdownPath))
             {
                 _logger?.LogWarning("Not saving an empty task list over {Path}: the file holds tasks this Drake could not load",
@@ -4250,6 +4287,7 @@ namespace DraCode.KoboldLair.Orchestrators
         private void SaveTasksToFile()
         {
             // Queue a save request (non-blocking, drops if already queued)
+            Interlocked.Exchange(ref _savePending, 1);
             _saveChannel.Writer.TryWrite(true);
         }
 
@@ -4353,6 +4391,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 // One final immediate save to capture any last state changes
                 await WriteTaskFileAsync();
+                _closed = true;
 
                 _logger?.LogInformation("Drake flushed and closed successfully for {Path}", _outputMarkdownPath);
             }
@@ -4363,22 +4402,14 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
-        /// Reloads tasks from the markdown file, refreshing in-memory state.
-        /// Preserves active Kobold mappings but updates task statuses from file.
-        /// Should be called before processing tasks to ensure state is current.
+        /// Closes the Drake without a final save (TASK-292): its project is being re-analysed, cancelled or deleted, so
+        /// its tasks are not written back. A save already queued is dropped, and every later write is refused.
         /// </summary>
-        /// <returns>Number of tasks loaded from file</returns>
-        public int ReloadTasksFromFile()
+        public async Task CloseWithoutSavingAsync()
         {
-            _logger?.LogDebug("🔄 Reloading tasks from {FilePath}", _outputMarkdownPath);
-
-            // Clear and reload from file
-            _taskTracker.Clear();
-            var tasksLoaded = _taskTracker.LoadFromFile(_outputMarkdownPath);
-
-            _logger?.LogDebug("📂 Reloaded {Count} task(s) from file", tasksLoaded);
-
-            return tasksLoaded;
+            _closed = true;
+            _saveChannel.Writer.TryComplete();
+            await Task.WhenAny(_saveTask, Task.Delay(5000));
         }
 
         /// <summary>
@@ -4392,9 +4423,11 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             _logger?.LogDebug("🔄 Reloading tasks from {FilePath}", _outputMarkdownPath);
 
-            // Clear and reload from file
-            _taskTracker.Clear();
-            var tasksLoaded = await _taskTracker.LoadFromFileAsync(_outputMarkdownPath);
+            // A change still waiting in the debounce is written first, then the file is read back in place (TASK-292):
+            // tracked tasks keep their objects, so a handler holding one across a model call changes the tracked task
+            if (Volatile.Read(ref _savePending) == 1)
+                await WriteTaskFileAsync();
+            var tasksLoaded = await _taskTracker.ReloadFromFileAsync(_outputMarkdownPath);
 
             _logger?.LogDebug("📂 Reloaded {Count} task(s) from file", tasksLoaded);
 

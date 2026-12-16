@@ -706,15 +706,21 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
-        /// Removes a Drake
+        /// Removes a Drake, then flushes its pending task-file save and closes it (TASK-292, CR-21): its save loop used to
+        /// run on, and a late debounced save could write over the file its successor had loaded.
         /// </summary>
-        public bool RemoveDrake(string drakeName)
+        public async Task<bool> RemoveDrakeAsync(string drakeName)
         {
+            Drake? drake;
             lock (_lock)
             {
                 _drakeProjectIds.Remove(drakeName);
-                return _drakes.Remove(drakeName);
+                if (!_drakes.Remove(drakeName, out drake))
+                    return false;
             }
+
+            await drake.FlushAndCloseAsync();
+            return true;
         }
 
         /// <summary>
@@ -735,7 +741,10 @@ namespace DraCode.KoboldLair.Factories
                 foreach (var drakeName in drakeNames)
                 {
                     _drakeProjectIds.Remove(drakeName);
-                    _drakes.Remove(drakeName);
+                    // The project is being reset, so its tasks are not written back; closing refuses any later write
+                    // at once, before the first await (TASK-292)
+                    if (_drakes.Remove(drakeName, out var drake))
+                        _ = drake.CloseWithoutSavingAsync();
                 }
 
                 return drakeNames.Count;

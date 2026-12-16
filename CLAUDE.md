@@ -305,6 +305,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     when no Drake holds it — `DrakeFactory.RetryFailedTaskAsync` does this for a retry and
     `DrakeFactory.SetTaskPriorityAsync` for a priority change (TASK-154), each for REST and Warden's tool. A change
     made only in the store is overwritten by the next save, or lost on a restart.
+    A Drake's reload (`ReloadTasksFromFileAsync`, every cycle) writes a save still in its 2 s debounce first and then
+    updates its tracked records in place (`TaskTracker.ReloadFromFileAsync`), so a handler holding a task across a model
+    call changes the tracked task; an unreadable file leaves them as they were. A removed Drake is flushed and closed
+    (`DrakeFactory.RemoveDrakeAsync`; a project reset closes them without writing) and writes its file no more. One
+    completion sync runs at a time per task, and the monitor leaves a live run's finish to that run (TASK-292)
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations,
     before the acceptance check and before Done is written: a failed step reopens the task with the step's output as

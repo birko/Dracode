@@ -396,7 +396,7 @@ namespace DraCode.KoboldLair.Server.Services
             }
             catch
             {
-                _drakeFactory.RemoveDrake(drakeName);
+                await _drakeFactory.RemoveDrakeAsync(drakeName);
                 throw;
             }
 
@@ -426,7 +426,7 @@ namespace DraCode.KoboldLair.Server.Services
                 }
                 finally
                 {
-                    _drakeFactory.RemoveDrake(drakeName);
+                    await _drakeFactory.RemoveDrakeAsync(drakeName);
                 }
             }, CancellationToken.None);
 

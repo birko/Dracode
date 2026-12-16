@@ -307,14 +307,15 @@ namespace DraCode.KoboldLair.Server.Services
             
             if (tasksToExecute.Count == 0)
             {
-                // Check if Drake has unassigned tasks but none are ready (all blocked by dependencies)
-                if (stats.UnassignedTasks > 0)
+                // Check if Drake has unassigned tasks but none are ready (all blocked by dependencies). Not while a run is
+                // working: a removed Drake writes its task file no more, so the run's end would not reach it (TASK-292)
+                if (stats.UnassignedTasks > 0 && stats.WorkingTasks == 0)
                 {
                     _logger.LogInformation(
                         "🔄 Drake {DrakeName} for project {ProjectName} has {UnassignedCount} unassigned task(s) but all are blocked by dependencies. Unloading Drake to free up resources.",
                         drakeName, project.Name, stats.UnassignedTasks);
                     
-                    var removed = _drakeFactory.RemoveDrake(drakeName);
+                    var removed = await _drakeFactory.RemoveDrakeAsync(drakeName);
                     if (removed)
                     {
                         _logger.LogInformation(
@@ -442,7 +443,7 @@ namespace DraCode.KoboldLair.Server.Services
             // Remove completed Drakes to free up resources
             foreach (var drakeName in drakesToRemove)
             {
-                var removed = _drakeFactory.RemoveDrake(drakeName);
+                var removed = await _drakeFactory.RemoveDrakeAsync(drakeName);
                 if (removed)
                 {
                     var remainingCount = _drakeFactory.GetActiveDrakeCountForProject(project.Id);
