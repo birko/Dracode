@@ -709,10 +709,11 @@ You are working on a task that is part of a larger project. Below is the project
                 _logger?.LogDebug("[Kobold] LLM call completed in {Duration}ms | {KoboldId}",
                     llmDuration.TotalMilliseconds.ToString("F0"), Id.ToString()[..8]);
 
-                // Check if execution encountered errors
-                var executionError = ExtractErrorFromMessages(messages);
-                if (executionError != null)
+                // How the run ended decides, never words in the reply (TASK-282)
+                var verdict = RunOutcomePolicy.Decide(run.Outcome, run.Detail, run.StopReason, plan: null, parked: false, messages);
+                if (verdict.Kind != RunVerdictKind.Done)
                 {
+                    var executionError = verdict.Error ?? "The run ended before the model finished.";
                     ErrorMessage = executionError;
                     Status = KoboldStatus.Failed;
                     CompletedAt = DateTime.UtcNow;
@@ -1047,11 +1048,12 @@ You are working on a task that is part of a larger project. Below is the project
 
                 // Execute the task through the underlying agent
                 List<Message> messages;
+                AgentRunResult run;
                 var hooks = new RunHooks(this, planService, detectSteps: false) { StopRun = runStop.Cancel };
                 Agent.Hooks = hooks;
                 try
                 {
-                    var run = await Agent.RunWithOutcomeAsync(fullTaskPrompt, effectiveMaxIterations, cancellationToken);
+                    run = await Agent.RunWithOutcomeAsync(fullTaskPrompt, effectiveMaxIterations, cancellationToken);
                     messages = run.Conversation;
                     Failure = run.Failure;
                 }
@@ -1073,10 +1075,11 @@ You are working on a task that is part of a larger project. Below is the project
                     return messages;
                 }
 
-                // Check if execution encountered errors
-                var planExecutionError = ExtractErrorFromMessages(messages);
-                if (planExecutionError != null)
+                // How the run ended and the plan's steps decide, never words in the reply (TASK-282)
+                var verdict = RunOutcomePolicy.Decide(run.Outcome, run.Detail, run.StopReason, ImplementationPlan, parked: false, messages);
+                if (verdict.Kind == RunVerdictKind.Failed)
                 {
+                    var planExecutionError = verdict.Error!;
                     ErrorMessage = planExecutionError;
                     Status = KoboldStatus.Failed;
                     CompletedAt = DateTime.UtcNow;
@@ -1106,14 +1109,7 @@ You are working on a task that is part of a larger project. Below is the project
                     await ValidateAndLogStepCompletionAsync(ImplementationPlan);
                 }
 
-                // Check if we have a plan and if all steps are complete
-                bool allStepsComplete = ImplementationPlan == null || 
-                    ImplementationPlan.Steps.All(s =>
-                        s.Status == StepStatus.Completed ||
-                        s.Status == StepStatus.Skipped ||
-                        s.Status == StepStatus.Failed);
-
-                if (allStepsComplete)
+                if (verdict.Kind == RunVerdictKind.Done)
                 {
                     // Task completed successfully - transition to Done
                     Status = KoboldStatus.Done;
@@ -1275,7 +1271,7 @@ You are working on a task that is part of a larger project. Below is the project
                     "Kobold {KoboldId} using enhanced execution with step-aware budget: {PerStepBudget} per step × {TotalSteps} steps = {TotalBudget} iterations",
                     Id.ToString()[..8], perStepBudget, totalSteps, effectiveMaxIterations);
 
-                var messages = await RunPlanStepsAsync(fullTaskPrompt, effectiveMaxIterations, planService, cancellationToken);
+                var (messages, run) = await RunPlanStepsAsync(fullTaskPrompt, effectiveMaxIterations, planService, cancellationToken);
 
                 // Stopped for a person: the plan and the conversation are saved, and the run is neither finished nor
                 // failed, whatever its last turn did to the plan (TASK-171, D10, D11)
@@ -1289,10 +1285,12 @@ You are working on a task that is part of a larger project. Below is the project
                     return messages;
                 }
 
-                // Check if execution encountered errors
-                var enhancedExecutionError = ExtractErrorFromMessages(messages);
-                if (enhancedExecutionError != null)
+                // How the run ended and the plan's steps decide, never words in the reply (TASK-282); a cancelled run
+                // brings no outcome, and its plan decides
+                var verdict = RunOutcomePolicy.Decide(run?.Outcome, run?.Detail, run?.StopReason, ImplementationPlan, parked: false, messages);
+                if (verdict.Kind == RunVerdictKind.Failed)
                 {
+                    var enhancedExecutionError = verdict.Error!;
                     ErrorMessage = enhancedExecutionError;
                     Status = KoboldStatus.Failed;
                     CompletedAt = DateTime.UtcNow;
@@ -1319,13 +1317,7 @@ You are working on a task that is part of a larger project. Below is the project
                 // Perform file validation on incomplete steps (advisory logging only)
                 await ValidateAndLogStepCompletionAsync(ImplementationPlan);
 
-                // Check if we have a plan and if all steps are complete
-                bool allStepsComplete = ImplementationPlan.Steps.All(s =>
-                    s.Status == StepStatus.Completed ||
-                    s.Status == StepStatus.Skipped ||
-                    s.Status == StepStatus.Failed);
-
-                if (allStepsComplete)
+                if (verdict.Kind == RunVerdictKind.Done)
                 {
                     // Task completed successfully - transition to Done
                     Status = KoboldStatus.Done;
@@ -1404,7 +1396,7 @@ You are working on a task that is part of a larger project. Below is the project
         /// (TASK-125). Resumes from a saved conversation checkpoint when the plan is past its first step. On cancellation
         /// the plan and a resumable checkpoint are saved and the conversation so far is returned, leaving the Kobold Working.
         /// </summary>
-        private async Task<List<Message>> RunPlanStepsAsync(
+        private async Task<(List<Message> Conversation, AgentRunResult? Run)> RunPlanStepsAsync(
             string initialPrompt,
             int maxIterations,
             KoboldPlanService? planService,
@@ -1479,7 +1471,7 @@ You are working on a task that is part of a larger project. Below is the project
             {
                 var conversation = hooks.ConsistentConversation();
                 await SaveStateOnShutdownAsync(planService, conversation);
-                return conversation;
+                return (conversation, null);
             }
             finally
             {
@@ -1494,7 +1486,7 @@ You are working on a task that is part of a larger project. Below is the project
             if (WaitsOnPerson)
             {
                 await SaveStateOnShutdownAsync(planService, result.Conversation);
-                return result.Conversation;
+                return (result.Conversation, result);
             }
 
             // A resumed run that failed before finishing a step was most likely failed BY the checkpoint (e.g. a message
@@ -1509,7 +1501,7 @@ You are working on a task that is part of a larger project. Below is the project
                 await planService.DeleteConversationCheckpointAsync(ProjectId, TaskId.Value.ToString());
             }
 
-            return result.Conversation;
+            return (result.Conversation, result);
         }
 
         /// <summary>
@@ -2564,11 +2556,8 @@ You are working on a task that is part of a larger project. Below is the project
                 _logger?.LogDebug("Kobold {KoboldId} plan step status summary: {StatusSummary} at {Timestamp:o}", 
                     Id.ToString()[..8], statusSummary, DateTime.UtcNow);
 
-                // Only mark the plan as completed if all steps are actually done
-                var allStepsFinished = ImplementationPlan.Steps.All(s =>
-                    s.Status == StepStatus.Completed ||
-                    s.Status == StepStatus.Skipped ||
-                    s.Status == StepStatus.Failed);
+                // Only mark the plan as completed if all steps succeeded (TASK-282: a failed step fails the run instead)
+                var allStepsFinished = ImplementationPlan.Steps.All(RunOutcomePolicy.Succeeded);
 
                 if (allStepsFinished)
                 {
@@ -2607,50 +2596,6 @@ You are working on a task that is part of a larger project. Below is the project
                 // Flush to ensure final state is saved immediately (bypasses debouncing)
                 await planService.FlushPlanAsync(ProjectId, ImplementationPlan.TaskId);
             }
-        }
-
-        /// <summary>
-        /// Checks if the agent's message history contains errors (stop reason "error" or "NotConfigured").
-        /// Returns the actual error message if found, null otherwise.
-        /// </summary>
-        private string? ExtractErrorFromMessages(List<Message> messages)
-        {
-            // Check the last assistant message for error indicators
-            var lastAssistantMsg = messages.LastOrDefault(m => m.Role == "assistant");
-            if (lastAssistantMsg == null) return null;
-
-            // Check if the conversation ended with an error stop reason
-            // Look for error messages in the message content
-            if (lastAssistantMsg.Content is IEnumerable<ContentBlock> blocks)
-            {
-                foreach (var block in blocks)
-                {
-                    if (block.Type == "text" && block.Text != null)
-                    {
-                        var text = block.Text.ToLowerInvariant();
-                        // Check for common error indicators
-                        if (text.Contains("error: llm request failed:") ||
-                            text.Contains("error occurred during llm request") ||
-                            text.Contains("error:") && text.Contains("llm request") ||
-                            text.Contains("provider") && text.Contains("not properly configured") ||
-                            text.Contains("error:") && text.Contains("provider"))
-                        {
-                            // Return the actual error text (not lowercased) for display
-                            return block.Text;
-                        }
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>
-        /// Checks if the agent's message history contains errors (stop reason "error" or "NotConfigured")
-        /// </summary>
-        private bool HasErrorInMessages(List<Message> messages)
-        {
-            return ExtractErrorFromMessages(messages) != null;
         }
 
         /// <summary>
