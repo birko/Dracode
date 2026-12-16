@@ -3,7 +3,7 @@ id: TASK-275
 parent: EPIC-001
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: verify
+status: done
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -64,9 +64,19 @@ Gaps for a public URL:
 
 ## Human test plan
 
-- [ ] On a non-loopback address with sign-in on, behind a TLS proxy: a signed-out browser goes to `/login`; a GitHub
+- [x] On a non-loopback address with sign-in on, behind a TLS proxy: a signed-out browser goes to `/login`; a GitHub
       account not on the allowlist is refused; one on it gets in and lands on the client URL; the binding cookie is
       `Secure`.
+  - **Passed 2026-12-16:** `docker compose` (server and client images built from this checkout, server on `0.0.0.0:8080`
+    in its container) behind Caddy with its local certificate (`https://localhost:8443` → server,
+    `https://localhost:8444` → client), `KOBOLDLAIR_TRUSTED_PROXIES=172.16.0.0/12` (the compose network was
+    `172.22.0.0/16`), a dedicated GitHub OAuth app. Signed out, the client sent the browser to its sign-in page; the
+    protected API answered 401. With the allowlist `1`, signing in as `birko` (id 1064302) was refused:
+    `{"error":"forbidden","detail":"GitHub user birko (id 1064302) is not permitted to sign in."}`. With the allowlist
+    `1064302` (server recreated), the same sign-in got in and landed on `https://localhost:8444/`. `/auth/github/login`
+    through the proxy redirected to GitHub with `redirect_uri=https://localhost:8443/auth/github/callback` and set
+    `kl_github_signin` with `secure; samesite=lax; httponly`; the same request straight to the server port (no
+    forwarded headers believed) set it without `secure`.
 - [x] The same server with sign-in off refuses to start, naming the setting.
   - **Passed 2026-12-14:** a throwaway server (Testing, scratch projects folder) on `--urls http://0.0.0.0:57999` with
     sign-in off logged "Refusing to run: …", naming `Authentication:Jwt:Enabled` and
@@ -108,5 +118,5 @@ Gaps for a public URL:
   and CORS tests fail with the change taken out. Behind-a-proxy forwarding is tested on a host with
   `AddKoboldLairForwardedHeaders` (a test host's settings arrive after `Program` registers it); the cookie's `Secure`
   follows `IsHttps`, tested on `/auth/github/login` over https.
-- The first human step needs a real GitHub OAuth app, a TLS proxy and an address beyond loopback: the godzilla
-  setup (TASK-253) is where it runs.
+- The first human step needs a real GitHub OAuth app, a TLS proxy and an address beyond loopback. It ran locally in
+  Docker on 2026-12-16 (above), so it no longer waits on the godzilla setup (TASK-253).
