@@ -1374,7 +1374,12 @@ namespace DraCode.KoboldLair.Orchestrators
                 _ => task.Status // Keep current if unknown
             };
 
-            // The acceptance check decides before Done reaches the WAL, the event bus or the circuit breaker (TASK-025)
+            // Wyrm's Critical verification steps, then the acceptance check, decide before Done reaches the WAL, the event
+            // bus or the circuit breaker (TASK-285, TASK-025): a failed step reopens the task like an unmet promise
+            if (previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
+                && !await PassesPostTaskVerificationAsync(task, kobold, worktreePath))
+                return;
+
             if (Acceptance != null && previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
                 && !await PassesAcceptanceAsync(task, kobold, worktreePath))
                 return;
@@ -1483,14 +1488,6 @@ namespace DraCode.KoboldLair.Orchestrators
             // status with no commit in git history and no recovery trigger.
             if (previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess)
             {
-                var verificationPassed = await RunPostTaskVerificationAsync(kobold, task, worktreePath);
-                if (!verificationPassed)
-                {
-                    _logger?.LogWarning(
-                        "Post-task verification FAILED for task {TaskId} - task remains Done but verification errors were logged",
-                        task.Id[..Math.Min(8, task.Id.Length)]);
-                }
-
                 // Written while the task's changes are still uncommitted, so the diff it reads is the task's (TASK-274)
                 await WriteHandoffNoteAsync(task, kobold);
 
@@ -1512,37 +1509,71 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
-        /// Runs post-task verification checks (build, lint, etc.) after a task completes.
-        /// Uses verification steps from Wyrm recommendations if available.
-        /// Returns true if verification passes (or no verification steps configured).
+        /// Runs Wyrm's Critical verification steps on a finished task (TASK-285): true lets Done through. A failed step
+        /// reopens the task with the step's output as its finding, through the acceptance check's route and attempt count
+        /// (escalated or failed past <c>MaxAcceptanceReopens</c>), whether or not the acceptance check is on.
         /// </summary>
-        private async Task<bool> RunPostTaskVerificationAsync(Kobold kobold, TaskRecord task, string? worktreePath = null)
+        private async Task<bool> PassesPostTaskVerificationAsync(TaskRecord task, Kobold kobold, string? worktreePath)
         {
-            // Get verification steps from Wyrm recommendations
+            var failures = await PostTaskVerificationFailuresAsync(kobold, task, worktreePath);
+            if (failures.Count == 0)
+                return true;
+
+            _logger?.LogWarning("Post-task verification failed for task {TaskId}: {Failures}",
+                task.Id[..Math.Min(8, task.Id.Length)], string.Join(" ", failures));
+            ReleaseFinishedKobold(task, kobold, "post-task verification failed");
+            await ReopenOrEscalateAsync(task, failures, kobold, worktreePath);
+            return false;
+        }
+
+        /// <summary>
+        /// Lets go of the Kobold whose Done was refused, so it is not synced again; the early return skips the sync path's
+        /// unregister, and a Kobold left registered would hold its files "in use".
+        /// </summary>
+        private void ReleaseFinishedKobold(TaskRecord task, Kobold? kobold, string reason)
+        {
+            _taskToKoboldMap.TryRemove(task.Id, out _);
+            if (kobold != null && !string.IsNullOrEmpty(_projectId) && _sharedPlanningContext != null)
+                _ = _sharedPlanningContext.UnregisterAgentAsync(kobold.Id.ToString(), false, reason);
+        }
+
+        /// <summary>
+        /// The failures of Wyrm's Critical verification steps (a build, a type check) in the task's workspace: empty when
+        /// every step passed, none is configured, or there is no workspace.
+        /// </summary>
+        private async Task<IReadOnlyList<string>> PostTaskVerificationFailuresAsync(Kobold kobold, TaskRecord task, string? worktreePath)
+        {
             var verificationSteps = _wyrmRecommendation?.VerificationSteps?
                 .Where(v => v.Priority == "Critical")
                 .ToList();
 
             if (verificationSteps == null || !verificationSteps.Any())
-                return true;
+                return [];
 
-            var workspacePath = worktreePath ?? ResolveWorkspacePath();
+            var workspacePath = worktreePath
+                ?? (kobold.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : ResolveWorkspacePath());
             if (string.IsNullOrEmpty(workspacePath) || !Directory.Exists(workspacePath))
-                return true;
+                return [];
 
-            return await RunVerificationStepsAsync(verificationSteps, workspacePath,
+            return await VerificationFailuresAsync(verificationSteps, workspacePath,
                 CommandSandboxFor(task.ProjectId ?? _projectId), _logger);
         }
 
+        /// <summary>True when no step of <paramref name="steps"/> fails (see <see cref="VerificationFailuresAsync"/>).</summary>
+        internal static async Task<bool> RunVerificationStepsAsync(IEnumerable<VerificationStepDefinition> steps,
+            string workspacePath, Birko.AI.Tools.ICommandSandbox sandbox, ILogger? logger, CancellationToken cancellationToken = default) =>
+            (await VerificationFailuresAsync(steps, workspacePath, sandbox, logger, cancellationToken)).Count == 0;
+
         /// <summary>
         /// Runs each step in <paramref name="sandbox"/> (TASK-278: the steps are Wyrm's commands, and ran with the
-        /// server's environment and reach). False when a step's success criterion fails; a timeout, or a step the
-        /// sandbox refuses, is logged and not counted as a failure.
+        /// server's environment and reach) and returns one finding per step whose success criterion failed, naming the
+        /// step, its command, its exit code and the start of its output. A timeout, or a step the sandbox refuses, is
+        /// logged and not counted as a failure.
         /// </summary>
-        internal static async Task<bool> RunVerificationStepsAsync(IEnumerable<VerificationStepDefinition> steps,
+        internal static async Task<IReadOnlyList<string>> VerificationFailuresAsync(IEnumerable<VerificationStepDefinition> steps,
             string workspacePath, Birko.AI.Tools.ICommandSandbox sandbox, ILogger? logger, CancellationToken cancellationToken = default)
         {
-            var allPassed = true;
+            var failures = new List<string>();
 
             foreach (var step in steps)
             {
@@ -1607,9 +1638,10 @@ namespace DraCode.KoboldLair.Orchestrators
 
                     if (!success)
                     {
-                        allPassed = false;
                         var errorOutput = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
                         var truncated = errorOutput.Length > 500 ? errorOutput[..500] + "..." : errorOutput;
+                        failures.Add($"Verification step failed: {step.Description} (`{step.Command}`, exit code {result.ExitCode}): "
+                            + truncated.Trim());
                         logger?.LogWarning(
                             "Verification FAILED: {Description}\n  Command: {Command}\n  Exit code: {ExitCode}\n  Output: {Output}",
                             step.Description, step.Command, result.ExitCode, truncated);
@@ -1630,7 +1662,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 }
             }
 
-            return allPassed;
+            return failures;
         }
 
         private static readonly HashSet<string> RedirectTokens = [">", ">>", "1>", "2>", "1>>", "2>>", "&>", "tee"];
@@ -3684,10 +3716,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 return true;
             }
 
-            _taskToKoboldMap.TryRemove(task.Id, out _);
-            // The early return skips the sync path's unregister; a Kobold left registered would hold its files "in use"
-            if (kobold != null && !string.IsNullOrEmpty(_projectId) && _sharedPlanningContext != null)
-                _ = _sharedPlanningContext.UnregisterAgentAsync(kobold.Id.ToString(), false, "acceptance check did not pass");
+            ReleaseFinishedKobold(task, kobold, "acceptance check did not pass");
             if (result.Unmet.Count > 0)
             {
                 await ReopenOrEscalateAsync(task, result.Unmet, kobold, worktreePath, advisory: result.AdvisoryFindings);
