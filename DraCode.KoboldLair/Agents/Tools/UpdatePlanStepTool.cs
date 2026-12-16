@@ -428,7 +428,12 @@ Progress: {completedCount}/{totalSteps} steps ({progress}%)";
                             var pendingCount = _currentPlan.Steps.Count(s => s.Status == StepStatus.Pending);
                             if (pendingCount == 0)
                             {
-                                nextStepInfo = "\n\nAll steps finished! Plan execution complete (some steps may have failed or been skipped).";
+                                // A failed step fails the task (TASK-282): say so, rather than "complete"
+                                var unsucceeded = _currentPlan.Steps.Where(s => !RunOutcomePolicy.Succeeded(s)).Select(s => s.Index).ToList();
+                                nextStepInfo = unsucceeded.Count == 0
+                                    ? "\n\nAll steps finished! Plan execution complete."
+                                    : $"\n\nNo step is left to run, but step(s) {string.Join(", ", unsucceeded)} did not succeed, so the task will end as failed. " +
+                                      "If you can still do that work, do it and mark the step completed.";
                             }
                         }
                     }

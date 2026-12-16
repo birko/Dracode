@@ -408,6 +408,12 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     a step it revised before is never revised again, and that, or more than half of the remaining steps, escalates
     WrongApproach (`Plan coherence: …`). A healthy step nothing depends on costs no call
 - **Kobold**: Executes plans step-by-step → outputs to `workspace/` subfolder
+  - **How a run ends** (TASK-282, `RunOutcomePolicy`): one decision for all three run paths, from Birko's
+    `AgentRunOutcome` and the plan, never from words in the reply. A failed LLM call or unconfigured provider fails the
+    run; with a plan, a `Failed` step or one skipped because a step it depends on failed (`PlanCoherence.BlockedPrefix`)
+    fails it (the plan is marked failed, so the next run plans afresh), an open step leaves it Working to resume, and
+    only then is it Done; without a plan, only `Completed` with a tool call or a non-empty reply is Done, and running out
+    of iterations, a cut reply, a missing tool call or another stop fails it
   - **Self-reflection**: `reflect` tool called every 3 iterations to report progress, confidence, blockers, and decision (continue/pivot/escalate); a blocker written as "None", "n/a", "no blockers" or "None — …" is stored as none, and
     the monitor, notes and cards read an older one so (`ReflectionBlockers`, TASK-261)
   - **Escalation triggers**: Low confidence (<30%), stalled progress (3+ flat reflections), or explicit `escalate` decision
