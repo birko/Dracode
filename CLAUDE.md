@@ -142,7 +142,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     round. `DecisionDesk.AcceptRecommendedAsync` (Warden's `accept_recommended`) answers one or every open decision with
     its recommendation; escalations, approvals and questions asked before this carry none
 - **Drake**: Monitors tasks, summons Kobolds → updates task status, manages git worktrees for feature branches
-  - **DrakeExecutionService** (30s): Picks up analyzed projects, creates Drakes, summons Kobolds
+  - **DrakeExecutionService** (30s): Picks up analyzed projects, creates Drakes, summons Kobolds. An area whose
+    unassigned tasks are none of them ready unloads its Drake only when nothing in it needs one
+    (`MayUnloadIdleDrake`: no failed, parked, running or orphaned task, the rule its creation follows); failure
+    recovery and decision expiry work only through live Drakes (TASK-287: such an area's failed task was never retried)
   - **DrakeMonitoringService** (60s): Monitors stuck Kobolds, handles timeouts
   - **ReasoningMonitorService** (45s): Detects stuck loops, stalled progress, repeated errors, budget exhaustion → creates escalation alerts.
     The same kind again on a task that already had one (`RepeatedKind`) also files a fix task (`monitor-stuck-loop`,

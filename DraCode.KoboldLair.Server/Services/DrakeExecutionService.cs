@@ -307,9 +307,8 @@ namespace DraCode.KoboldLair.Server.Services
             
             if (tasksToExecute.Count == 0)
             {
-                // Check if Drake has unassigned tasks but none are ready (all blocked by dependencies). Not while a run is
-                // working: a removed Drake writes its task file no more, so the run's end would not reach it (TASK-292)
-                if (stats.UnassignedTasks > 0 && stats.WorkingTasks == 0)
+                // Unassigned tasks but none ready: unload only what creation would not have made (TASK-287)
+                if (MayUnloadIdleDrake(drake.GetAllTasks()))
                 {
                     _logger.LogInformation(
                         "🔄 Drake {DrakeName} for project {ProjectName} has {UnassignedCount} unassigned task(s) but all are blocked by dependencies. Unloading Drake to free up resources.",
@@ -527,6 +526,19 @@ namespace DraCode.KoboldLair.Server.Services
         public static bool HasTasksNeedingADrake(IEnumerable<TaskRecord> tasks) =>
             tasks.Any(t => t.Status is TaskStatus.NotInitialized or TaskStatus.Working or TaskStatus.Failed
                 || TaskLifecycle.IsParked(t.Status));
+
+        /// <summary>
+        /// Whether a Drake whose unassigned tasks are none of them ready may be removed: only when nothing in its area
+        /// needs a live Drake (<see cref="HasTasksNeedingADrake"/>), the rule its creation follows. Removing it anyway
+        /// (TASK-287, CR-11) made it live only inside a cycle, so failure recovery and the decision-expiry sweep, which
+        /// work through the live Drakes, never saw a failed task or an overdue decision, and the area stalled silently.
+        /// A running task needs it too: a removed Drake writes its task file no more, so the run's end would be lost (TASK-292).
+        /// </summary>
+        public static bool MayUnloadIdleDrake(IEnumerable<TaskRecord> tasks)
+        {
+            var all = tasks as IReadOnlyCollection<TaskRecord> ?? tasks.ToList();
+            return all.Any(t => t.Status == TaskStatus.Unassigned) && !HasTasksNeedingADrake(all);
+        }
 
         /// <summary>
         /// Checks if all unassigned tasks in an area are blocked by unfulfilled dependencies.

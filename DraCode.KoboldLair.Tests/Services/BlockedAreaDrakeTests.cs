@@ -1,0 +1,175 @@
+using Birko.AI.Resilience.Services;
+using Birko.BackgroundJobs;
+using Birko.VersionControl.Git;
+using DraCode.KoboldLair.Data.Repositories.Sql;
+using DraCode.KoboldLair.Factories;
+using DraCode.KoboldLair.Models.Configuration;
+using DraCode.KoboldLair.Models.Projects;
+using DraCode.KoboldLair.Models.Tasks;
+using DraCode.KoboldLair.Server.Jobs;
+using DraCode.KoboldLair.Server.Services;
+using DraCode.KoboldLair.Services;
+using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using TaskStatus = DraCode.KoboldLair.Models.Tasks.TaskStatus;
+
+namespace DraCode.KoboldLair.Tests.Services;
+
+/// <summary>
+/// TASK-287 (CR-11): an area whose unassigned tasks all wait on a failed or parked task keeps its Drake. The Drake cycle
+/// used to create it (creation asks <see cref="DrakeExecutionService.HasTasksNeedingADrake"/>) and then remove it in the
+/// same cycle because no unassigned task was ready, so failure recovery and the decision-expiry sweep, which work only
+/// through live Drakes, never saw the area: its failed task was never retried and a decision never timed out.
+/// </summary>
+public class BlockedAreaDrakeTests : IAsyncLifetime
+{
+    private string _dir = null!;
+    private SqlProjectRepository _repo = null!;
+    private ProjectService _projects = null!;
+    private DrakeFactory _drakes = null!;
+    private CycleRunner _cycle = null!;
+
+    private sealed class CycleRunner(ProjectService projects, DrakeFactory drakes)
+        : DrakeExecutionService(NullLogger<DrakeExecutionService>.Instance, projects, drakes)
+    {
+        public Task RunAsync() => ExecuteCycleAsync(CancellationToken.None);
+    }
+
+    public async Task InitializeAsync()
+    {
+        _dir = Path.Combine(Path.GetTempPath(), $"dracode_blockedarea_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_dir);
+
+        _repo = new SqlProjectRepository(Path.Combine(_dir, "koboldlair.db"));
+        await _repo.InitializeAsync();
+
+        // A provider must exist to build a Drake; nothing here sends a request to it
+        var config = new KoboldLairConfiguration
+        {
+            ProjectsPath = _dir,
+            DefaultProvider = "ollama",
+            Providers = new()
+            {
+                new ProviderConfig
+                {
+                    Name = "ollama", Type = "ollama", DefaultModel = "m1",
+                    IsEnabled = true, RequiresApiKey = false, CompatibleAgents = new() { "all" },
+                    Configuration = new()
+                }
+            }
+        };
+        var providerConfig = new ProviderConfigurationService(
+            NullLogger<ProviderConfigurationService>.Instance, Options.Create(config), Path.Combine(_dir, "user-settings.json"));
+        var kobolds = new KoboldFactory(_repo, NullLoggerFactory.Instance, config);
+        _drakes = new DrakeFactory(kobolds, providerConfig, config, NullLoggerFactory.Instance, projectRepository: _repo);
+        _projects = new ProjectService(_repo, new WyvernFactory(providerConfig, _repo, config),
+            NullLogger<ProjectService>.Instance, new GitService(), config);
+        _cycle = new CycleRunner(_projects, _drakes);
+    }
+
+    public Task DisposeAsync()
+    {
+        foreach (var project in _projects.GetAllProjects())
+            _drakes.RemoveAllDrakesForProject(project.Id);
+        try { Directory.Delete(_dir, recursive: true); } catch { }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>api-1 as given, api-2 blocked by its failure, api-3 waiting on api-2: no unassigned task is ready.</summary>
+    private async Task<(Project Project, string TaskFile)> ProjectWithApi1(Action<TaskTracker, TaskRecord> shapeApi1)
+    {
+        var specPath = Path.Combine(_dir, "p", "specification.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(specPath)!);
+        await File.WriteAllTextAsync(specPath, "# p");
+
+        var taskFile = Path.Combine(_dir, "p", "tasks", "api-tasks.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(taskFile)!);
+        var tracker = new TaskTracker();
+        var api1 = tracker.AddTask("[api-1] build the users endpoint");
+        var api2 = tracker.AddTask("[api-2] build the orders endpoint (depends on: api-1)");
+        tracker.AddTask("[api-3] build the reports endpoint (depends on: api-2)");
+        shapeApi1(tracker, api1);
+        tracker.UpdateTask(api2, TaskStatus.BlockedByFailure);
+        tracker.SaveToFile(taskFile);
+
+        var project = new Project
+        {
+            Name = "p",
+            OwnerId = Guid.NewGuid().ToString(),
+            Status = ProjectStatus.InProgress,
+            ExecutionState = ProjectExecutionState.Running,
+            Paths = { Specification = specPath, TaskFiles = { ["api"] = taskFile } }
+        };
+        await _repo.AddAsync(project);
+        await _repo.SetAgentEnabledAsync(project.Id, "drake", true);
+        return (project, taskFile);
+    }
+
+    private static TaskRecord Read(string taskFile, string tag)
+    {
+        var tracker = new TaskTracker();
+        tracker.LoadFromFile(taskFile);
+        return tracker.GetAllTasks().Single(t => TaskTags.Of(t.Task) == tag);
+    }
+
+    [Fact]
+    public async Task A_failed_task_in_an_area_whose_other_tasks_wait_on_it_is_retried_after_its_backoff()
+    {
+        var (project, taskFile) = await ProjectWithApi1((tracker, api1) =>
+        {
+            tracker.UpdateTask(api1, TaskStatus.Failed);
+            tracker.SetError(api1, "connection reset by peer", category: ErrorClassifier.ErrorCategory.Transient);
+            api1.NextRetryAt = DateTime.UtcNow.AddSeconds(-1); // the backoff has passed
+        });
+
+        await _cycle.RunAsync();
+        _drakes.GetDrakesByProject(project.Id).Should().ContainSingle("the area has a failed task to retry");
+
+        var job = new FailureRecoveryJob(NullLogger<FailureRecoveryJob>.Instance, _repo, _projects,
+            new ProviderCircuitBreaker(), _drakes);
+        await job.ExecuteAsync(new JobContext(Guid.NewGuid(), 1, DateTime.UtcNow));
+
+        var api1 = Read(taskFile, "api-1");
+        api1.Status.Should().Be(TaskStatus.Unassigned);
+        api1.RetryCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_area_whose_tasks_wait_on_a_parked_task_keeps_the_Drake_that_expires_its_decision()
+    {
+        var (project, _) = await ProjectWithApi1((tracker, api1) => tracker.UpdateTask(api1, TaskStatus.AwaitingHumanDecision));
+
+        await _cycle.RunAsync();
+        await _cycle.RunAsync();
+
+        // DrakeMonitoringService expires overdue decisions only through GetDrakesByProject
+        _drakes.GetDrakesByProject(project.Id).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void An_area_whose_tasks_only_wait_on_another_areas_task_may_still_unload_its_Drake()
+    {
+        var tracker = new TaskTracker();
+        tracker.AddTask("[api-1] build the users endpoint (depends on: db-1)");
+        tracker.AddTask("[api-2] build the orders endpoint (depends on: api-1)");
+
+        DrakeExecutionService.MayUnloadIdleDrake(tracker.GetAllTasks()).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(TaskStatus.Failed)]
+    [InlineData(TaskStatus.AwaitingHumanDecision)]
+    [InlineData(TaskStatus.Verify)]
+    [InlineData(TaskStatus.Working)]
+    [InlineData(TaskStatus.NotInitialized)]
+    public void A_Drake_is_not_unloaded_while_a_task_needs_it(TaskStatus status)
+    {
+        var tracker = new TaskTracker();
+        var first = tracker.AddTask("[a-1] first");
+        tracker.AddTask("[a-2] second (depends on: a-1)");
+        tracker.UpdateTask(first, status);
+
+        DrakeExecutionService.MayUnloadIdleDrake(tracker.GetAllTasks()).Should().BeFalse();
+    }
+}
