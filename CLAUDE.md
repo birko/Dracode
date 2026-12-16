@@ -341,7 +341,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     that will not parse, a name found only in another file) parks the task on an `Approval` decision after committing
     its work: an answer starting "Approve" marks it Done (any
     remark kept on the decision), anything else rejects it with that text as the unmet criterion. A review card never
-    times out, and the feature is not offered for merging while a task waits. Orphan recovery runs the same check.
+    times out, and the feature is not offered for merging while a task waits. Orphan recovery finishes a task whose plan
+    completed the way a run's end does (TASK-286): the verification steps, this check, Done through the WAL, the handoff
+    note and the commit, in its feature worktree; it used to set Done directly and leave its work uncommitted.
     **Checkers** (TASK-217, FEATURE-078 D8, D10, D30): after its own checks, and only when those found no broken
     promise, the check runs `Drake.TaskChecks` (`DrakeFactory.TaskChecks`, a `TaskCheckRunner` over `ITaskChecker`s)
     on every task, cheapest `Cost` first, every checker every time (TASK-266: stopping at the first with findings
@@ -596,7 +598,9 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
     `ErrorCategory` and retries no sooner than Retry-After (the later of it and the backoff). Text alone (tool output,
     exceptions, timeouts) goes through `ErrorClassifier`, which reads network, timeout, auth, config and syntax words,
     but no longer HTTP codes, rate limits or quotas; unrecognised text is transient. The recovery job reads the stored
-    category
+    category. A failed commit is a permanent error, written through the WAL (TASK-286). A landed commit is recorded in
+    the WAL too, so a replay after a crash before the save keeps the task Done with its commit; a project with no
+    repository keeps a replayed Done, and only a git project's Done with no commit is demoted for a rerun
   - Background service runs every 5 minutes (`FailureRecoveryJob`, on Birko's `AddBackgroundJobs` /
     `AddRecurringJob<T>` since TASK-136; each run resolves the job from its own DI scope)
   - **Fix tasks** (TASK-223, FEATURE-078 D14): when recovery gives up on a task — a permanent error, or its retries used

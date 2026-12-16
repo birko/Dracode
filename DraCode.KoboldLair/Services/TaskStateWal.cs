@@ -15,7 +15,11 @@ namespace DraCode.KoboldLair.Services
         string NewStatus,
         string? AssignedAgent = null,
         string? ErrorMessage = null,
-        LlmFailure? Failure = null);
+        LlmFailure? Failure = null,
+        // TASK-286: an error's category when the caller set it (a git failure is permanent), and the commit a Done
+        // landed, so a replay after a crash between the commit and the next save keeps both
+        string? ErrorCategory = null,
+        string? CommitSha = null);
 
     /// <summary>
     /// Write-Ahead Log for task state changes to prevent data loss during crashes.
