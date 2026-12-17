@@ -112,6 +112,9 @@ namespace DraCode.KoboldLair.Services
         /// <summary>How a task the acceptance check failed for good is described (TASK-025); always permanent.</summary>
         public const string AcceptanceFailurePrefix = "acceptance check failed";
 
+        /// <summary>How a task that used its automatic attempts is described (TASK-288); always permanent, and no fix task.</summary>
+        public const string AttemptsSpentPrefix = "automatic attempts used up";
+
         public static ErrorCategory Classify(string? errorMessage)
         {
             if (string.IsNullOrWhiteSpace(errorMessage))
@@ -123,7 +126,8 @@ namespace DraCode.KoboldLair.Services
 
             // The acceptance check's own failure (TASK-025): its text quotes criteria and notes, which may name any
             // transient word, and rerunning the same work cannot meet them
-            if (lowerError.StartsWith(AcceptanceFailurePrefix, StringComparison.Ordinal))
+            if (lowerError.StartsWith(AcceptanceFailurePrefix, StringComparison.Ordinal)
+                || lowerError.StartsWith(AttemptsSpentPrefix, StringComparison.Ordinal))
             {
                 return ErrorCategory.Permanent;
             }

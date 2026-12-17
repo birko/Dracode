@@ -168,7 +168,7 @@ public class KoboldRunHooksTests : IDisposable
 
         await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
 
-        provider.Requests.Should().HaveCount(3, "nothing completed the step, so the run went on");
+        provider.Requests.Should().HaveCount(4, "nothing completed the step, so the run went on, and its ending turn was nudged once (TASK-288)");
         var step = kobold.ImplementationPlan!.Steps[0];
         step.Status.Should().NotBe(StepStatus.Completed);
         step.Metrics.AutoCompleted.Should().BeFalse();
@@ -204,7 +204,7 @@ public class KoboldRunHooksTests : IDisposable
 
         static bool EndsWithReminder(List<Message> request) =>
             request[^1].Role == "user" && request[^1].Content is string text && text.Contains("REFLECTION REQUIRED");
-        provider.Requests.Select(EndsWithReminder).Should().Equal(false, false, true, false);
+        provider.Requests.Select(EndsWithReminder).Should().Equal(false, false, true, false, false); // the last: the open-steps nudge (TASK-288)
     }
 
     [Fact]
@@ -366,7 +366,7 @@ public class KoboldRunHooksTests : IDisposable
 
         await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
 
-        provider.Requests.Should().HaveCount(2, "the model hears 'not asked' and goes on");
+        provider.Requests.Should().HaveCount(3, "the model hears 'not asked' and goes on, and its ending turn is nudged once (TASK-288)");
     }
 
     [Fact]

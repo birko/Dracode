@@ -204,6 +204,8 @@ namespace DraCode.KoboldLair.Data
                 FeatureId = task.FeatureId,
                 RetryCount = task.RetryCount,
                 AcceptanceAttempts = task.AcceptanceAttempts,
+                AutomaticAttempts = task.AutomaticAttempts,
+                AttemptHistoryJson = JsonSerializer.Serialize(task.AttemptHistory, JsonOptions),
                 FixesTaskId = task.FixesTaskId,
                 FixKind = task.FixKind,
                 LastRetryAttempt = task.LastRetryAttempt,
@@ -241,6 +243,8 @@ namespace DraCode.KoboldLair.Data
                 FeatureId = entity.FeatureId,
                 RetryCount = entity.RetryCount,
                 AcceptanceAttempts = entity.AcceptanceAttempts,
+                AutomaticAttempts = entity.AutomaticAttempts,
+                AttemptHistory = DeserializeOrDefault(entity.AttemptHistoryJson, new List<string>()),
                 FixesTaskId = entity.FixesTaskId,
                 FixKind = entity.FixKind,
                 LastRetryAttempt = entity.LastRetryAttempt,
@@ -279,6 +283,8 @@ namespace DraCode.KoboldLair.Data
             entity.FeatureId = task.FeatureId;
             entity.RetryCount = task.RetryCount;
             entity.AcceptanceAttempts = task.AcceptanceAttempts;
+            entity.AutomaticAttempts = task.AutomaticAttempts;
+            entity.AttemptHistoryJson = JsonSerializer.Serialize(task.AttemptHistory, JsonOptions);
             entity.FixesTaskId = task.FixesTaskId;
             entity.FixKind = task.FixKind;
             entity.LastRetryAttempt = task.LastRetryAttempt;
