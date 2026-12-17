@@ -2802,9 +2802,8 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <returns>Number of Kobolds unsummoned</returns>
         public int UnsummonCompletedKobolds()
         {
-            var completedKobolds = _koboldFactory.GetKoboldsByStatus(KoboldStatus.Done)
-                .Concat(_koboldFactory.GetKoboldsByStatus(KoboldStatus.Failed))
-                .ToList();
+            var completedKobolds = OwnKobolds(_koboldFactory.GetKoboldsByStatus(KoboldStatus.Done)
+                .Concat(_koboldFactory.GetKoboldsByStatus(KoboldStatus.Failed)), k => k);
             int count = 0;
 
             foreach (var kobold in completedKobolds)
@@ -2849,7 +2848,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 }
             }
             
-            var stuckKobolds = _koboldFactory.GetStuckKobolds(effectiveTimeout);
+            var stuckKobolds = OwnKobolds(_koboldFactory.GetStuckKobolds(effectiveTimeout), x => x.Kobold);
             var result = new List<(Guid KoboldId, string? TaskId, TimeSpan WorkingDuration)>();
 
             foreach (var (kobold, workingDuration) in stuckKobolds)
@@ -2888,7 +2887,12 @@ namespace DraCode.KoboldLair.Orchestrators
                     idleTimeInfo,
                     taskPreview);
 
-                // Mark the Kobold as stuck (transitions to Done with error)
+                // Stop the run first (TASK-289, CR-16): a call that truly hangs would otherwise go on, and keep the
+                // execution cycle waiting on it. A cancelled run leaves the Kobold's status as it is, so it stays Failed
+                if (kobold.TaskId.HasValue)
+                    CancelRun(kobold.TaskId.Value.ToString());
+
+                // Mark the Kobold as stuck (transitions to Failed with error)
                 kobold.MarkAsStuck(workingDuration, effectiveTimeout);
 
                 // Save plan progress so it can be resumed on retry
@@ -2957,10 +2961,19 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <returns>List of stuck Kobolds with their working duration</returns>
         public IReadOnlyCollection<(Kobold Kobold, TimeSpan WorkingDuration)> GetStuckKobolds(TimeSpan timeout)
         {
-            return _koboldFactory.GetStuckKobolds(timeout)
+            return OwnKobolds(_koboldFactory.GetStuckKobolds(timeout), x => x.Kobold)
                 .Select(x => (x.Kobold, x.WorkingDuration))
                 .ToList();
         }
+
+        /// <summary>
+        /// The Kobolds working on this Drake's own tasks. The Kobold factory is the server's, shared by every Drake of
+        /// every project (TASK-289, CR-15): a Drake that swept all of it failed other projects' Kobolds by its own
+        /// project's timeout, and counted and unsummoned Kobolds that were never its own.
+        /// </summary>
+        private List<T> OwnKobolds<T>(IEnumerable<T> items, Func<T, Kobold> kobold) =>
+            items.Where(item => kobold(item).TaskId is { } taskId && _taskTracker.GetTaskById(taskId.ToString()) != null)
+                .ToList();
 
         #region Parked tasks (TASK-019)
 
@@ -4279,17 +4292,17 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         public DrakeStatistics GetStatistics()
         {
-            var koboldStats = _koboldFactory.GetStatistics();
+            var kobolds = OwnKobolds(_koboldFactory.GetAllKobolds(), k => k);
             var allTasks = _taskTracker.GetAllTasks().ToList();
 
             return new DrakeStatistics
             {
-                TotalKobolds = koboldStats.Total,
-                UnassignedKobolds = koboldStats.Unassigned,
-                AssignedKobolds = koboldStats.Assigned,
-                WorkingKobolds = koboldStats.Working,
-                DoneKobolds = koboldStats.Done,
-                FailedKobolds = koboldStats.Failed,
+                TotalKobolds = kobolds.Count,
+                UnassignedKobolds = kobolds.Count(k => k.Status == KoboldStatus.Unassigned),
+                AssignedKobolds = kobolds.Count(k => k.Status == KoboldStatus.Assigned),
+                WorkingKobolds = kobolds.Count(k => k.Status == KoboldStatus.Working),
+                DoneKobolds = kobolds.Count(k => k.Status == KoboldStatus.Done),
+                FailedKobolds = kobolds.Count(k => k.Status == KoboldStatus.Failed),
                 TotalTasks = allTasks.Count,
                 UnassignedTasks = allTasks.Count(t => t.Status == TaskStatus.Unassigned),
                 WorkingTasks = allTasks.Count(t => t.Status == TaskStatus.Working),

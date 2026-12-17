@@ -146,7 +146,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     unassigned tasks are none of them ready unloads its Drake only when nothing in it needs one
     (`MayUnloadIdleDrake`: no failed, parked, running or orphaned task, the rule its creation follows); failure
     recovery and decision expiry work only through live Drakes (TASK-287: such an area's failed task was never retried)
-  - **DrakeMonitoringService** (60s): Monitors stuck Kobolds, handles timeouts
+  - **DrakeMonitoringService** (60s): Monitors stuck Kobolds, handles timeouts. The Kobold factory is the server's,
+    shared by every Drake; a Drake sweeps, counts and unsummons only the Kobolds of its own tasks (`Drake.OwnKobolds`,
+    TASK-289: one project's short timeout failed another project's runs), and cancels a stuck run before failing it
   - **ReasoningMonitorService** (45s): Detects stuck loops, stalled progress, repeated errors, budget exhaustion → creates escalation alerts.
     The same kind again on a task that already had one (`RepeatedKind`) also files a fix task (`monitor-stuck-loop`,
     `monitor-stalled`, `monitor-repeated-blocker`, `monitor-budget`; TASK-223)
