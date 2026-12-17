@@ -185,6 +185,15 @@ Returns: Confirmation of the update with current plan progress.";
                     var wasResetForRetry = false;
 
                     // Update step status
+                    // A step naming files is completed only when they are there and hold something (TASK-283): the
+                    // model's word alone completed steps whose files were missing or empty
+                    if (newStatus == StepStatus.Completed
+                        && StepFileEvidence.Problems(step, workingDirectory, writtenThisRun: false) is { Count: > 0 } missing)
+                    {
+                        return $"Error: Step {stepIndex} is not completed: {string.Join("; ", missing)}. Write the step's " +
+                               "files first, or mark it failed or skipped with the reason.";
+                    }
+
                     switch (newStatus)
                     {
                         case StepStatus.Completed:

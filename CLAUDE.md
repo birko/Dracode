@@ -427,6 +427,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     fails it (the plan is marked failed, so the next run plans afresh), an open step leaves it Working to resume, and
     only then is it Done; without a plan, only `Completed` with a tool call or a non-empty reply is Done, and running out
     of iterations, a cut reply, a missing tool call or another stop fails it
+  - **A step's files are its evidence** (TASK-283, `StepFileEvidence`): a step naming files is auto-advanced (the model
+    did not mark it) only when the validators pass and each file was written during the step (its `StartedAt`, less
+    `ClockSlack`; a step never started has no evidence) and is not empty; `update_plan_step completed` is refused while
+    a named file is missing or empty, naming it. A reopened task's existing files no longer complete its steps
   - **Self-reflection**: `reflect` tool called every 3 iterations to report progress, confidence, blockers, and decision (continue/pivot/escalate); a blocker written as "None", "n/a", "no blockers" or "None — …" is stored as none, and
     the monitor, notes and cards read an older one so (`ReflectionBlockers`, TASK-261)
   - **Escalation triggers**: Low confidence (<30%), stalled progress (3+ flat reflections), or explicit `escalate` decision
