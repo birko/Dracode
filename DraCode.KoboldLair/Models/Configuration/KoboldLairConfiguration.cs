@@ -288,6 +288,12 @@ namespace DraCode.KoboldLair.Models.Configuration
 
         /// <summary>How often a task is reopened on a failed check before it fails with a fix task (default: 2, D3).</summary>
         public int MaxAcceptanceReopens { get; set; } = 2;
+
+        /// <summary>
+        /// How many automatic attempts of any kind a task gets before it goes to a person (TASK-288): reruns after an
+        /// incomplete run, reopens, fix rounds, plan revisions and refinements together (default: 8).
+        /// </summary>
+        public int MaxAutomaticAttempts { get; set; } = 8;
     }
 
     public class ReflectionConfiguration

@@ -59,6 +59,7 @@ namespace DraCode.KoboldLair.Data.Entities
         [UtcField]
         public DateTime? LastRetryAttempt { get; set; }
         public int AcceptanceAttempts { get; set; } = 0;
+        public int AutomaticAttempts { get; set; } = 0;
         [MaxLengthField(36)]
         public string? FixesTaskId { get; set; }
         [MaxLengthField(40)]
@@ -83,6 +84,7 @@ namespace DraCode.KoboldLair.Data.Entities
         // List fields stored as JSON
         public string DependenciesJson { get; set; } = "[]";
         public string TriedAgentTypesJson { get; set; } = "[]";
+        public string AttemptHistoryJson { get; set; } = "[]";
         public string OutputFilesJson { get; set; } = "[]";
 
         public override AbstractModel CopyTo(AbstractModel? clone = null)
@@ -106,6 +108,8 @@ namespace DraCode.KoboldLair.Data.Entities
             target.FeatureId = FeatureId;
             target.RetryCount = RetryCount;
             target.AcceptanceAttempts = AcceptanceAttempts;
+            target.AutomaticAttempts = AutomaticAttempts;
+            target.AttemptHistoryJson = AttemptHistoryJson;
             target.FixesTaskId = FixesTaskId;
             target.FixKind = FixKind;
             target.LastRetryAttempt = LastRetryAttempt;

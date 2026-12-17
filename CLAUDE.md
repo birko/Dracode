@@ -1117,8 +1117,19 @@ Kobold Planner creates implementation plans before execution:
 ### Acceptance Check Configuration (TASK-025)
 
 ```json
-{ "KoboldLair": { "Verification": { "TaskAcceptanceEnabled": false, "MaxAcceptanceReopens": 2, "MaxFixRounds": 3 } } }
+{ "KoboldLair": { "Verification": { "TaskAcceptanceEnabled": false, "MaxAcceptanceReopens": 2, "MaxFixRounds": 3,
+  "MaxAutomaticAttempts": 8 } } }
 ```
+
+**One budget per task** (TASK-288, `Drake.Attempts.cs`): every automatic attempt counts on `TaskRecord.AutomaticAttempts`
+(with `AttemptHistory`, what each was): a rerun after a run ended unfinished (orphan recovery), an acceptance reopen, a
+fix round, a WrongApproach plan revision and a Wyvern refinement. Nothing automatic clears it, a fix task finishing
+included. At `MaxAutomaticAttempts` the next attempt is not made: the task waits on a card (an escalation card with no
+escalation, its question opening `Drake.AttemptBudgetMarker` and listing the attempts) that never times out; instructions
+clear the count and rerun it, "Handle it automatically" fails it for good. With no decision store it fails with
+`ErrorClassifier.AttemptsSpentPrefix`, permanent, and recovery files no fix task for it. A split part (`-sN` tag) is not
+split again without a person, and a plan run whose model ended its turn with steps open is told once which steps are open
+(`Kobold.OpenStepsNudge`) before it ends unfinished.
 
 The same `Verification` section holds the toolchain settings `WyvernVerificationService` reads (`Enabled`,
 `TimeoutSeconds`, `AutoCreateFixTasks`, …). `SqlTaskRepository` adds a column an older `tasks` table lacks at startup.

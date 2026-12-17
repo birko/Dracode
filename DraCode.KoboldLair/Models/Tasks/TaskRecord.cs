@@ -88,6 +88,16 @@ namespace DraCode.KoboldLair.Models.Tasks
         public int AcceptanceAttempts { get; set; } = 0;
 
         /// <summary>
+        /// Every automatic attempt at this task since a person last let it go on (TASK-288, CR-12..CR-14): a rerun after an
+        /// incomplete run, an acceptance reopen, a fix round, a plan revision, a refinement. Nothing automatic clears it (a
+        /// fix task finishing included); at <c>Verification:MaxAutomaticAttempts</c> the task goes to a person.
+        /// </summary>
+        public int AutomaticAttempts { get; set; } = 0;
+
+        /// <summary>What each counted attempt was, oldest first (the newest <c>Drake.AttemptHistoryKept</c>): the card lists it.</summary>
+        public List<string> AttemptHistory { get; set; } = new();
+
+        /// <summary>
         /// On a fix task (TASK-223, FEATURE-078 D14): the id of the task whose failure it fixes. When the fix is Done the
         /// failed task runs again.
         /// </summary>

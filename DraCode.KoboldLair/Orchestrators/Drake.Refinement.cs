@@ -60,6 +60,15 @@ namespace DraCode.KoboldLair.Orchestrators
             if (proposal.Action == RefinementAction.NoChange)
                 return $"Wyvern refinement: no change — {proposal.Problem ?? proposal.Reason}";
 
+            // A part of a split is not split again without a person (TASK-288, CR-13): parts of parts never end
+            if (proposal.Action == RefinementAction.Split && disposition == null && IsSplitPart(task))
+            {
+                const string why = "the task is already a part of a split, and a part is not split again without a person";
+                if (await AskPersonAfterFailureAsync(alert, why))
+                    return null;
+                return $"Wyvern refinement: no change — {why}";
+            }
+
             // Escalations only: a change made for a person's own answer or a timeout is not sent back to them (TASK-255)
             if (disposition == null && ApprovalFor(task).TaskRefinements
                 && await ProposeAsync(task, alert, RefinementProposal(task, proposal)))
@@ -67,6 +76,11 @@ namespace DraCode.KoboldLair.Orchestrators
 
             return await ApplyRefinementAsync(task, alert, proposal);
         }
+
+        private static readonly System.Text.RegularExpressions.Regex SplitPartTag = new(@"-s\d+$");
+
+        /// <summary>Whether the task is a part a split made (its tag ends <c>-sN</c>).</summary>
+        private static bool IsSplitPart(TaskRecord task) => TaskToken(task.Task) is { } tag && SplitPartTag.IsMatch(tag);
 
         /// <summary>Asks Wyvern how to refine the task, with the task's text and its area's tasks; changes nothing.</summary>
         private Task<WyvernRefinementResult> ProposeRefinementAsync(TaskRecord task, EscalationAlert alert)
@@ -203,6 +217,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var previous = task.Status;
             TakeTaskFromItsKobolds(task);
             _taskTracker.ClearError(task);
+            CountAttempt(task, $"refined by Wyvern after {alert.Type}: {what}"); // an automatic attempt (TASK-288)
             if (freshPlan)
                 await ResetSpendCountAsync(task); // new work on a fresh plan, measured from here (TASK-027)
             await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);

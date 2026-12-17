@@ -1054,6 +1054,10 @@ You are working on a task that is part of a larger project. Below is the project
                 try
                 {
                     run = await Agent.RunWithOutcomeAsync(fullTaskPrompt, effectiveMaxIterations, cancellationToken);
+                    // Steps left open by a turn that ended without a tool call: asked once to go on (TASK-288, CR-14)
+                    if (run.Outcome == AgentRunOutcome.Completed && !WaitsOnPerson
+                        && ImplementationPlan != null && OpenStepsNudge(ImplementationPlan) is { } nudge)
+                        run = await Agent.ContinueWithOutcomeAsync(run.Conversation, nudge, effectiveMaxIterations, cancellationToken);
                     messages = run.Conversation;
                     Failure = run.Failure;
                 }
@@ -1478,6 +1482,27 @@ You are working on a task that is part of a larger project. Below is the project
                 Agent.Hooks = null;
             }
 
+            // Steps left open by a turn that ended without a tool call (a text-only or empty reply): the model is asked
+            // once to go on before the run ends unfinished and is rerun (TASK-288, CR-14)
+            if (result.Outcome == AgentRunOutcome.Completed && !WaitsOnPerson && OpenStepsNudge(plan) is { } nudge)
+            {
+                Agent.Hooks = hooks;
+                try
+                {
+                    result = await Agent.ContinueWithOutcomeAsync(result.Conversation, nudge, maxIterations, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    var conversation = hooks.ConsistentConversation();
+                    await SaveStateOnShutdownAsync(planService, conversation);
+                    return (conversation, null);
+                }
+                finally
+                {
+                    Agent.Hooks = null;
+                }
+            }
+
             Failure = result.Failure;
             if (result.Outcome == AgentRunOutcome.MaxIterationsReached)
                 await hooks.CompleteAsync(result.Conversation);
@@ -1502,6 +1527,22 @@ You are working on a task that is part of a larger project. Below is the project
             }
 
             return (result.Conversation, result);
+        }
+
+        /// <summary>
+        /// What a run whose model ended its turn with steps still open is told, once (TASK-288, CR-14): which steps are
+        /// open, and to call a tool. Null when no step is open or one failed (the run's verdict settles those).
+        /// </summary>
+        internal static string? OpenStepsNudge(ImplementationPlan plan)
+        {
+            if (RunOutcomePolicy.FromPlan(plan).Kind != RunVerdictKind.Incomplete)
+                return null;
+            var open = plan.Steps.Where(s => s.Status is StepStatus.Pending or StepStatus.InProgress).ToList();
+            var which = open.Count == 1
+                ? $"Step {open[0].Index} ({open[0].Title}) is"
+                : $"Steps {open[0].Index}..{open[^1].Index} are";
+            return $"{which} still open, but your turn ended without a tool call. Call a tool to work on step " +
+                   $"{open[0].Index} now, and mark each step with update_plan_step when it is done.";
         }
 
         /// <summary>

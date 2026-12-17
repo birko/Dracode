@@ -991,10 +991,29 @@ namespace DraCode.KoboldLair.Orchestrators
             }
         }
 
+        /// <summary>How an acceptance reopen's revision escalation opens: the reopen counted the attempt (TASK-288).</summary>
+        private const string AcceptanceReopenSummary = "Acceptance check failed: ";
+
+        /// <summary>Whether an escalation's automatic route revises or refines the task: an automatic attempt (TASK-288, CR-13).</summary>
+        private static bool ReshapesTask(EscalationAlert alert) =>
+            alert.Type is EscalationType.WrongApproach or EscalationType.TaskInfeasible or EscalationType.NeedsSplit
+                or EscalationType.MissingDependency
+            && !alert.Summary.StartsWith(AcceptanceReopenSummary, StringComparison.Ordinal);
+
         private async Task SettleEscalationAsync(EscalationAlert alert, EscalationDisposition? disposition)
         {
             if (await TryRouteToHumanAsync(alert, disposition))
                 return;
+
+            // The task used its automatic attempts: a person decides, before any model is asked (TASK-288)
+            if (ReshapesTask(alert) && _taskTracker.GetTaskById(alert.TaskId ?? "") is { } budgeted && !AttemptsLeft(budgeted))
+            {
+                alert.Status = EscalationStatus.Resolved;
+                alert.Resolution = "Automatic attempts used up: the task went to a person";
+                alert.ResolvedAt = DateTime.UtcNow;
+                await GiveUpAttemptsAsync(budgeted, $"{alert.Type}: {alert.Summary}");
+                return;
+            }
 
             alert.Status = EscalationStatus.InProgress;
             var resolution = "";
@@ -1061,6 +1080,11 @@ namespace DraCode.KoboldLair.Orchestrators
                                     }
                                     // Now, not debounced: the task is rerun at once and its next run loads this plan (TASK-267)
                                     await _planService.SavePlanAsync(currentPlan);
+                                    if (ReshapesTask(alert) && _taskTracker.GetTaskById(alert.TaskId ?? "") is { } revised)
+                                    {
+                                        CountAttempt(revised, $"plan revised after {alert.Type}: {alert.Summary}");
+                                        SaveTasksToFile();
+                                    }
                                     resolution = $"Plan revised with {revisedPlan.Steps.Count(s => s.Status == StepStatus.Pending)} new/revised steps";
                                 }
                                 else
@@ -3196,6 +3220,14 @@ namespace DraCode.KoboldLair.Orchestrators
                 return DecisionAnswerResult.Resolved;
             }
 
+            // A task that used its automatic attempts: a person lets it run again or stops it (TASK-288)
+            if (IsAttemptBudgetCard(decision))
+            {
+                await AnswerAttemptBudgetAsync(task, answer);
+                RaiseDecisionCallback(_onDecisionResolved, decision);
+                return DecisionAnswerResult.Resolved;
+            }
+
             if (answer == PendingDecisionNotification.HandleAutomatically && decision.Escalation != null)
             {
                 await RunAutomaticRouteAsync(decision);
@@ -3915,6 +3947,16 @@ namespace DraCode.KoboldLair.Orchestrators
                 await EscalateAcceptanceAsync(task, unmet, kobold, worktreePath, max);
                 return;
             }
+            // A reopen is an automatic attempt (TASK-288); a person's note sending it back is not
+            if (!byPerson)
+            {
+                if (!AttemptsLeft(task))
+                {
+                    await GiveUpAttemptsAsync(task, $"reopen after its checks found: {summary}");
+                    return;
+                }
+                CountAttempt(task, $"reopened after its checks found: {summary}");
+            }
 
             var previous = task.Status;
             task.AcceptanceAttempts++;
@@ -3926,7 +3968,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 AgentType = task.AssignedAgent,
                 WorkerId = kobold?.Id.ToString() ?? "",
                 Type = EscalationType.WrongApproach,
-                Summary = $"Acceptance check failed: {summary}"
+                Summary = $"{AcceptanceReopenSummary}{summary}"
             };
             try
             {
@@ -4042,16 +4084,24 @@ namespace DraCode.KoboldLair.Orchestrators
 
         /// <summary>
         /// Sends each failed task whose fix finished since it failed back to run, with its retries cleared (TASK-223).
-        /// Returns whether any went back.
+        /// Each such rerun is an automatic attempt, which the fix does not clear (TASK-288, CR-12): a task whose attempts
+        /// are used up is not reopened but returned in <c>Spent</c>, for the caller to give up on.
         /// </summary>
-        private bool ReopenFixedTasks()
+        private (bool Reopened, List<TaskRecord> Spent) ReopenFixedTasks()
         {
             var all = _taskTracker.GetAllTasks();
             var reopened = false;
+            var spent = new List<TaskRecord>();
             foreach (var failed in all.Where(t => t.Status == TaskStatus.Failed))
             {
                 if (!all.Any(f => f.FixesTaskId == failed.Id && f.Status == TaskStatus.Done && f.UpdatedAt >= failed.UpdatedAt))
                     continue;
+                if (!AttemptsLeft(failed))
+                {
+                    spent.Add(failed);
+                    continue;
+                }
+                CountAttempt(failed, $"rerun after its fix task was done (it had failed: {failed.ErrorMessage})");
                 failed.RetryCount = 0;
                 failed.AcceptanceAttempts = 0;
                 failed.NextRetryAt = null;
@@ -4061,7 +4111,17 @@ namespace DraCode.KoboldLair.Orchestrators
                 reopened = true;
                 _logger?.LogInformation("Task {TaskId} runs again: its fix task is done", failed.Id[..Math.Min(8, failed.Id.Length)]);
             }
-            return reopened;
+            return (reopened, spent);
+        }
+
+        /// <summary>The fix rounds, from the reload: a task whose attempts are used up goes to a person (TASK-288).</summary>
+        internal async Task ReopenFixedTasksAsync()
+        {
+            var (reopened, spent) = ReopenFixedTasks();
+            foreach (var task in spent)
+                await GiveUpAttemptsAsync(task, "rerun after its fix task was done");
+            if (reopened && spent.Count == 0)
+                await SaveTasksToFileAsync();
         }
 
         /// <summary>
@@ -4475,6 +4535,8 @@ namespace DraCode.KoboldLair.Orchestrators
                 await SaveTasksToFileAsync();
             }
 
+            await ReopenFixedTasksAsync();
+
             return tasksLoaded;
         }
 
@@ -4552,6 +4614,16 @@ namespace DraCode.KoboldLair.Orchestrators
                         recovered++;
                         continue;
                     }
+
+                    // Another run of an unfinished task is an automatic attempt (TASK-288, CR-14)
+                    var rerun = $"rerun after its run ended unfinished (it was {TaskLifecycle.State(task.Status)})";
+                    if (!AttemptsLeft(task))
+                    {
+                        await GiveUpAttemptsAsync(task, rerun);
+                        recovered++;
+                        continue;
+                    }
+                    CountAttempt(task, rerun);
 
                     if (newStatus == TaskStatus.Unassigned)
                     {
@@ -4689,7 +4761,7 @@ namespace DraCode.KoboldLair.Orchestrators
         public List<(TaskRecord Task, string AgentType)> GetUnassignedTasks()
         {
             var result = new List<(TaskRecord, string)>();
-            if (ReopenFixedTasks())
+            if (ReopenFixedTasks().Reopened)
                 SaveTasksToFile();
             var allTasks = _taskTracker.GetAllTasks();
             var doneTasks = allTasks.Where(t => t.Status == TaskStatus.Done).Select(t => t.Task).ToHashSet();
