@@ -186,6 +186,8 @@ namespace DraCode.KoboldLair.Models.Agents
 
             // The model did not mark the step, but its files validate: complete it on the model's behalf. A step with no
             // files has nothing to validate, so only the model completes it (TASK-272: a failed install read as done).
+            // Each file must also be written during this step and not be empty (TASK-283): on a reopened or resumed task
+            // the files already exist, and existence alone completed a step per read-only turn.
             private async Task AutoAdvanceIfValidatedAsync()
             {
                 var currentStep = Plan.Steps[CurrentStepIndex];
@@ -196,6 +198,8 @@ namespace DraCode.KoboldLair.Models.Agents
 
                 var (isComplete, _) = await _kobold.ValidateStepCompletionAsync(currentStep);
                 if (!isComplete) return;
+                if (StepFileEvidence.Problems(currentStep, _kobold.Agent.Options.WorkingDirectory, writtenThisRun: true).Count > 0)
+                    return;
 
                 _kobold._logger?.LogWarning(
                     "⚠️ AUTO-ADVANCE: Step {StepIndex} validated as complete but agent didn't mark it. Auto-advancing.\n" +

@@ -31,7 +31,13 @@ public class PlanCoherenceTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), $"dracode_coherence_{Guid.NewGuid():N}");
 
-    public PlanCoherenceTests() => Directory.CreateDirectory(_dir);
+    public PlanCoherenceTests()
+    {
+        Directory.CreateDirectory(_dir);
+        // The plan's files exist, so a step the model marks completed is accepted (TASK-283)
+        foreach (var file in new[] { "config.py", "parser.py", "README.md", "cli.py", "test_cli.py" })
+            KoboldRunHooksTests.WrittenAnHourAgo(Path.Combine(_dir, file));
+    }
 
     public void Dispose()
     {

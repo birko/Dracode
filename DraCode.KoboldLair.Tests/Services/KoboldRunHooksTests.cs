@@ -75,6 +75,12 @@ public class KoboldRunHooksTests : IDisposable
         Content = new List<ContentBlock> { new() { Type = "tool_use", Id = Guid.NewGuid().ToString("N"), Name = name, Input = input } }
     };
 
+    internal static void WrittenAnHourAgo(string path)
+    {
+        File.WriteAllText(path, "written before the step");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-1));
+    }
+
     private static LlmResponse CompleteStep(int index) =>
         ToolUse("update_plan_step", new Dictionary<string, object> { ["step_index"] = index, ["status"] = "completed" });
 
@@ -87,12 +93,15 @@ public class KoboldRunHooksTests : IDisposable
         Content = new List<ContentBlock> { new() { Type = "text", Text = "done" } }
     };
 
-    // Steps expect files nobody writes, so the auto-advance validation never completes them by accident.
+    // Steps name files nobody writes during the run, so the auto-advance validation never completes them by accident. The
+    // files exist from an hour before (CreateKobold writes them), so the model's own "completed" is accepted (TASK-283).
     private static ImplementationStep Step(int index, string file) =>
         new() { Index = index, Title = $"step {index}", FilesToCreate = [file] };
 
     private (Kobold Kobold, CodingAgent Agent, TouchTool Touch) CreateKobold(ILlmProvider provider, params ImplementationStep[] steps)
     {
+        foreach (var file in steps.SelectMany(s => s.FilesToCreate.Concat(s.FilesToModify)))
+            WrittenAnHourAgo(Path.Combine(_dir, file));
         var agent = new CodingAgent(provider, new AgentOptions { WorkingDirectory = _dir, Verbose = false });
         var touch = new TouchTool();
         agent.AddTool(touch);
@@ -417,6 +426,8 @@ public class KoboldRunHooksTests : IDisposable
         var agent = new CodingAgent(provider, new AgentOptions { WorkingDirectory = _dir, Verbose = false });
         var touch = new TouchTool();
         agent.AddTool(touch);
+        foreach (var file in plan.Steps.SelectMany(s => s.FilesToCreate.Concat(s.FilesToModify)))
+            WrittenAnHourAgo(Path.Combine(_dir, file)); // so the model's "completed" is accepted (TASK-283)
         var kobold = new Kobold(agent, "coding");
         kobold.AssignTask(taskId, "work the plan", AnswerProject);
         kobold.ImplementationPlan = plan;
