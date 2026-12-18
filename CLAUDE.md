@@ -1191,7 +1191,8 @@ longer than that covers (`Kobold.PlanIterationBudget`, TASK-302); a step's `refl
 fix round, a WrongApproach plan revision and a Wyvern refinement. Nothing automatic clears it, a fix task finishing
 included. At `MaxAutomaticAttempts` the next attempt is not made: the task waits on a card (an escalation card with no
 escalation, its question opening `Drake.AttemptBudgetMarker` and listing the attempts) that never times out; instructions
-clear the count and rerun it, "Handle it automatically" fails it for good. With no decision store it fails with
+clear the count and rerun it, "Handle it automatically" fails it for good, also when answered with no Drake holding the
+task (its Drake's reconcile applies the stored answer so, TASK-317). With no decision store it fails with
 `ErrorClassifier.AttemptsSpentPrefix`, permanent, and recovery files no fix task for it. A split part (`-sN` tag) is not
 split again without a person, and a plan run whose model ended its turn with steps open is told once which steps are open
 (`Kobold.OpenStepsNudge`) before it ends unfinished; a parallel batch is told only of its own steps (`BatchSteps`,
