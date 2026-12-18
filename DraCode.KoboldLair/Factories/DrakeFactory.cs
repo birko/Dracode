@@ -228,6 +228,7 @@ namespace DraCode.KoboldLair.Factories
             var taskTracker = new TaskTracker
             {
                 Repository = _taskRepository,
+                Logger = _loggerFactory?.CreateLogger<TaskTracker>(),
                 ProjectId = projectId,
                 AreaName = ExtractAreaName(taskFilePath)
             };
@@ -611,6 +612,7 @@ namespace DraCode.KoboldLair.Factories
                 if (task.Status == TaskStatus.Unassigned || TaskLifecycle.IsParked(task.Status))
                     return;
                 tracker.Repository = _taskRepository;
+                tracker.Logger = _loggerFactory?.CreateLogger<TaskTracker>();
                 tracker.ProjectId = projectId;
                 tracker.AreaName = ExtractAreaName(filePath);
                 tracker.UpdateTask(task, TaskStatus.Unassigned);
@@ -913,6 +915,7 @@ namespace DraCode.KoboldLair.Factories
                     return new TaskCancel(TaskCancelOutcome.NotCancellable, task.Status);
                 // Attached after loading, so the load adds no rows and only this change reaches the store
                 tracker.Repository = _taskRepository;
+                tracker.Logger = _loggerFactory?.CreateLogger<TaskTracker>();
                 tracker.ProjectId = project.Id;
                 tracker.AreaName = ExtractAreaName(filePath);
                 tracker.UpdateTask(task, TaskStatus.Cancelled);
@@ -966,6 +969,7 @@ namespace DraCode.KoboldLair.Factories
                     return new TaskRetry(TaskRetryOutcome.NotFailed, task.Status);
                 // Attached after loading, so the load adds no rows and only this change reaches the store.
                 tracker.Repository = _taskRepository;
+                tracker.Logger = _loggerFactory?.CreateLogger<TaskTracker>();
                 tracker.ProjectId = project.Id;
                 tracker.AreaName = ExtractAreaName(filePath);
                 tracker.UpdateTask(task, TaskStatus.Unassigned);

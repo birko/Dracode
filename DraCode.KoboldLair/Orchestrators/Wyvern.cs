@@ -1063,6 +1063,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     if (TaskRepository != null && !string.IsNullOrEmpty(ProjectId))
                     {
                         tracker.Repository = TaskRepository;
+                        tracker.Logger = _logger;
                         tracker.ProjectId = ProjectId;
                         tracker.AreaName = sanitizedAreaName;
                         try

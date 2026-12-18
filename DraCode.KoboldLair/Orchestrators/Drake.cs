@@ -91,6 +91,8 @@ namespace DraCode.KoboldLair.Orchestrators
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _completionGates = new();
         private volatile bool _closed;
         private readonly TaskStateWal _wal;
+        // A logged change (its WAL entry and the tracker update) against a save's WAL mark and snapshot (TASK-293)
+        private readonly SemaphoreSlim _walGate = new(1, 1);
 
         /// <summary>
         /// Maps TaskId to KoboldId for tracking active assignments
@@ -299,8 +301,24 @@ namespace DraCode.KoboldLair.Orchestrators
         private async Task UpdateTaskWithWalAsync(TaskRecord task, TaskStatus newStatus, string? assignedAgent = null, string? errorMessage = null,
             LlmFailure? failure = null, ErrorClassifier.ErrorCategory? category = null)
         {
+            // The entry and the change it logs are one step against a save's mark and snapshot (TASK-293): a save between
+            // them held neither, and its checkpoint deleted the entry
+            await _walGate.WaitAsync();
+            try
+            {
+                await AppendAndUpdateAsync(task, newStatus, assignedAgent, errorMessage, failure, category);
+            }
+            finally
+            {
+                _walGate.Release();
+            }
+        }
+
+        private async Task AppendAndUpdateAsync(TaskRecord task, TaskStatus newStatus, string? assignedAgent, string? errorMessage,
+            LlmFailure? failure, ErrorClassifier.ErrorCategory? category)
+        {
             var previousStatus = task.Status.ToString();
-            
+
             // Log to WAL before updating in-memory state
             await _wal.AppendAsync(new WalEntry(
                 DateTime.UtcNow,
@@ -4325,8 +4343,20 @@ namespace DraCode.KoboldLair.Orchestrators
                 return;
             }
 
-            await _taskTracker.SaveToFileAsync(_outputMarkdownPath, "Drake Task Report");
-            await _wal.CheckpointAsync();
+            // The mark and the snapshot are taken together, between logged changes (TASK-293), so the checkpoint clears
+            // exactly the entries this save holds and keeps any appended after it
+            long mark;
+            await _walGate.WaitAsync();
+            try
+            {
+                mark = await _wal.MarkAsync();
+                await _taskTracker.SaveToFileAsync(_outputMarkdownPath, "Drake Task Report");
+            }
+            finally
+            {
+                _walGate.Release();
+            }
+            await _wal.CheckpointAsync(mark);
 
             if (OnTasksSaved != null)
             {
