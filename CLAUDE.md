@@ -415,6 +415,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     plan, "resumed from step 9/8" and done nothing); resumed after a revision, it is told so, not "the server restarted".
     The reasoning monitor counts "no step progress" from no earlier than the run's start (`LastProgress`), and a revision
     is dropped when a step finished while it was planned
+  - **Written whole** (TASK-314): the plan files, `plan-index.json`, the conversation checkpoints and
+    `planning-context.json` are written through a temp file swapped in (`AtomicText`, Birko's `AtomicFile`, shared with
+    the task files). An unreadable index is rebuilt from the `*-plan.json` files, never read as empty (the next save
+    writes it back); an unreadable `planning-context.json` is kept as `planning-context.json.unreadable` and started
+    afresh
   - **Conversation checkpoints** (TASK-133): each task's conversation is saved beside its plan
     (`kobold-plans/{plan}-context.json`, `TaskConversationCheckpoint`) in Birko's checkpoint format
     (`ConversationCheckpoint.Serialize`). It is trimmed to 50 messages by Birko's `ConversationTrimmer`, which keeps the
