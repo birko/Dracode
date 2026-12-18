@@ -3117,6 +3117,15 @@ namespace DraCode.KoboldLair.Orchestrators
                         changed = true;
                         continue;
                     }
+                    // A budget card is answered as its Drake would (TASK-317): instructions clear the count and rerun the
+                    // task, "Handle it automatically" fails it for good. Unparked generically, it went straight back to
+                    // a card on its next attempt
+                    if (answered is { ResolutionKind: PendingDecisionResolution.Answered } && IsAttemptBudgetCard(answered))
+                    {
+                        await AnswerAttemptBudgetAsync(task, answered.Resolution ?? "");
+                        changed = true;
+                        continue;
+                    }
                     if (answered is { ResolutionKind: PendingDecisionResolution.Answered }
                         && answered.Resolution == PendingDecisionNotification.HandleAutomatically)
                         await RunAutomaticRouteAsync(answered);
