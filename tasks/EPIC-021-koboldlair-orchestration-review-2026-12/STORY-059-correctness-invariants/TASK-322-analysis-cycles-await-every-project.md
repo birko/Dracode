@@ -18,8 +18,8 @@ jira-key: null
 
 ## Context
 
-Filed after TASK-290, which stopped the execution cycle from waiting on every project's runs. The two analysis
-services still do what it did:
+Filed after TASK-290, which stopped the execution cycle from waiting on every project's runs. Three services
+still do what it did:
 
 - `WyrmProcessingService.ExecuteCycleAsync` (`DraCode.KoboldLair.Server/Services/WyrmProcessingService.cs`, about line
   52) awaits `Task.WhenAll` of every New project's pre-analysis.
