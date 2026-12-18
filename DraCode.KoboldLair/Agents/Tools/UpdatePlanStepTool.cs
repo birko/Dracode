@@ -110,29 +110,9 @@ Returns: Confirmation of the update with current plan progress.";
         {
             try
             {
-                // Get step index
-                if (!arguments.TryGetValue("step_index", out var stepIndexObj))
-                {
-                    return "Error: 'step_index' parameter is required";
-                }
-
-                int stepIndex;
-                if (stepIndexObj is JsonElement jsonElement)
-                {
-                    stepIndex = jsonElement.GetInt32();
-                }
-                else if (stepIndexObj is int intVal)
-                {
-                    stepIndex = intVal;
-                }
-                else if (stepIndexObj is long longVal)
-                {
-                    stepIndex = (int)longVal;
-                }
-                else if (!int.TryParse(stepIndexObj?.ToString(), out stepIndex))
-                {
-                    return "Error: 'step_index' must be an integer";
-                }
+                // 3, 3.0 and "3" alike (TASK-301)
+                if (ToolArguments.ReadWholeNumber(arguments, "step_index", out var stepIndex) is { } stepIndexError)
+                    return stepIndexError;
 
                 // Get status
                 if (!arguments.TryGetValue("status", out var statusObj) || statusObj == null)
