@@ -427,13 +427,10 @@ namespace DraCode.KoboldLair.Models.Tasks
             await WriteAtomicallyAsync(jsonPath, json);
         }
 
-        // TASK-291 (CR-18): a temp file swapped in, so a kill mid-write leaves the old file or the new one whole, never
-        // a truncated one. File.WriteAllText truncated the file in place first.
-        private static void WriteAtomically(string path, string content) =>
-            Birko.Helpers.AtomicFile.Write(path, s => s.Write(Encoding.UTF8.GetBytes(content)));
+        // TASK-291 (CR-18): a temp file swapped in, so a kill mid-write leaves the old file or the new one whole
+        private static void WriteAtomically(string path, string content) => Services.AtomicText.Write(path, content);
 
-        private static Task WriteAtomicallyAsync(string path, string content) =>
-            Birko.Helpers.AtomicFile.WriteAsync(path, s => s.WriteAsync(Encoding.UTF8.GetBytes(content)).AsTask());
+        private static Task WriteAtomicallyAsync(string path, string content) => Services.AtomicText.WriteAsync(path, content);
 
         /// <summary>
         /// Whether the task file at <paramref name="markdownPath"/> holds tasks on disk, readable or not (TASK-178): its JSON

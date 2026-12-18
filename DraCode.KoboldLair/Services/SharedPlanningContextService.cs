@@ -815,10 +815,17 @@ public class SharedPlanningContextService
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Failed to load planning context from {Path}", path);
+            // Kept aside (TASK-314): the context is rebuilt empty, and its next save would write over what was there
+            _logger?.LogWarning(ex, "Planning context {Path} is unreadable; kept as {Aside} and started afresh", path,
+                path + UnreadableSuffix);
+            try { File.Move(path, path + UnreadableSuffix, overwrite: true); }
+            catch (Exception moveEx) { _logger?.LogWarning(moveEx, "Could not set {Path} aside", path); }
             return null;
         }
     }
+
+    /// <summary>What an unreadable <c>planning-context.json</c> is renamed to (TASK-314).</summary>
+    internal const string UnreadableSuffix = ".unreadable";
 
     private async Task PersistProjectContextAsync(string projectId)
     {
@@ -843,7 +850,7 @@ public class SharedPlanningContextService
             }
 
             var json = JsonSerializer.Serialize(context, _jsonOptions);
-            await File.WriteAllTextAsync(path, json);
+            await AtomicText.WriteAsync(path, json);
 
             _logger?.LogDebug("Persisted planning context for project {ProjectId}", projectId);
         }

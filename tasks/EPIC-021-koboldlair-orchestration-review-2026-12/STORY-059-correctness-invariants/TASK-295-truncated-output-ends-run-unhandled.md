@@ -90,8 +90,7 @@ ends as it is: Drake's escalation route splits the step rather than the task loo
 **Flagged, not fixed.**
 - **Birko.AI:** Claude's non-streaming parse (`Birko.AI.Providers/Providers/ClaudeProvider.cs`, about line 148) keeps
   a tool call cut by `max_tokens`; Birko TASK-716 fixed only the streaming path. Worked around here by dropping the
-  call; the fix belongs in Birko and is not yet filed there (Birko.Framework holds other uncommitted work; raised with
-  the user).
+  call; the fix belongs in Birko → Birko.Framework TASK-1098 (filed 2026-12-18, `findings: [FIELD-1093]`).
 - The planless path (`StartWorkingAsync`) uses the same helper and is covered by the build, not by its own test.
 
 ## Progress log

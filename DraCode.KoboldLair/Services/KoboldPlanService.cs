@@ -228,14 +228,39 @@ namespace DraCode.KoboldLair.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning(ex, "Failed to load plan index from {Path}", indexPath);
-                    return new Dictionary<string, string>();
+                    // Never "no plans" (TASK-314): the next save writes the index back, and an empty one would lose every
+                    // other task's entry, and with it the lookup of its conversation checkpoint
+                    _logger?.LogWarning(ex, "Plan index {Path} is unreadable; rebuilding it from the plan files", indexPath);
+                    return RebuildPlanIndex(Path.GetDirectoryName(indexPath)!);
                 }
             }
             finally
             {
                 _indexLock.Release();
             }
+        }
+
+        /// <summary>
+        /// The index read from the plan files themselves (TASK-314): each <c>{name}-plan.json</c> carries its task id. A
+        /// file that does not read is left out, and logged.
+        /// </summary>
+        private Dictionary<string, string> RebuildPlanIndex(string plansDirectory)
+        {
+            var index = new Dictionary<string, string>();
+            foreach (var file in Directory.EnumerateFiles(plansDirectory, "*-plan.json"))
+            {
+                try
+                {
+                    var plan = LegacyPlanJson.Deserialize(File.ReadAllText(file), _jsonOptions);
+                    if (!string.IsNullOrEmpty(plan?.TaskId))
+                        index[plan.TaskId] = Path.GetFileName(file)[..^"-plan.json".Length];
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Plan file {Path} is unreadable; left out of the rebuilt index", file);
+                }
+            }
+            return index;
         }
 
         /// <summary>
@@ -248,7 +273,7 @@ namespace DraCode.KoboldLair.Services
             {
                 var indexPath = GetPlanIndexPath(projectId);
                 var json = JsonSerializer.Serialize(index, _jsonOptions);
-                await File.WriteAllTextAsync(indexPath, json);
+                await AtomicText.WriteAsync(indexPath, json);
             }
             finally
             {
@@ -386,12 +411,12 @@ namespace DraCode.KoboldLair.Services
             // Save JSON with human-readable filename
             var jsonPath = GetPlanJsonPath(plan.ProjectId, plan.PlanFilename);
             var json = JsonSerializer.Serialize(plan, _jsonOptions);
-            await File.WriteAllTextAsync(jsonPath, json);
+            await AtomicText.WriteAsync(jsonPath, json);
 
             // Save Markdown with human-readable filename
             var mdPath = GetPlanMarkdownPath(plan.ProjectId, plan.PlanFilename);
             var markdown = GeneratePlanMarkdown(plan);
-            await File.WriteAllTextAsync(mdPath, markdown);
+            await AtomicText.WriteAsync(mdPath, markdown);
 
             // Update index
             var index = await LoadPlanIndexAsync(plan.ProjectId);
@@ -746,7 +771,7 @@ namespace DraCode.KoboldLair.Services
 
                 var checkpointPath = GetCheckpointPath(plan.ProjectId, plan.PlanFilename);
                 var json = JsonSerializer.Serialize(checkpoint, _jsonOptions);
-                await File.WriteAllTextAsync(checkpointPath, json);
+                await AtomicText.WriteAsync(checkpointPath, json);
 
                 _logger?.LogDebug(
                     "Saved conversation checkpoint for task {TaskId} at step {StepIndex} ({MessageCount} messages)",
