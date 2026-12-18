@@ -49,7 +49,11 @@ namespace DraCode.KoboldLair.Server.Services
                 _logger.LogDebug("Skipping project {ProjectName} - execution state: {State}", p.Name, p.ExecutionState);
             }
 
-            await Task.WhenAll(projects.Select(p => RunWyrmAsync(p, stoppingToken)));
+            // Each project's pre-analysis goes on past this cycle (TASK-322): one slow model call no longer holds up another
+            // project's, and a project still being pre-analysed is not started again
+            foreach (var project in projects)
+                if (!ProjectWork.TryStart(project.Id, () => RunWyrmAsync(project, stoppingToken)))
+                    _logger.LogDebug("[Wyrm] {ProjectName} is still being pre-analysed", project.Name);
         }
 
         /// <summary>Makes the project's pre-analysis agent; a test gives its own.</summary>

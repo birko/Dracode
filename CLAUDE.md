@@ -148,7 +148,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **DrakeExecutionService** (30s): Picks up analyzed projects, creates Drakes, summons Kobolds. A cycle starts each
     project's work and does not wait for it (TASK-290: one cycle awaited every run of every project); a project still
     working from an earlier cycle is skipped, so nothing within a project overlaps itself, and `StopAsync` waits for
-    every project's runs to save and end before the flush (TASK-121). An area whose
+    every project's runs to save and end before the flush (TASK-121). Wyrm's, Wyvern's (analyses and re-analyses)
+    and the verification cycles do the same (TASK-322): each project's work goes through `ProjectWork`, held by
+    `PeriodicBackgroundService`, whose `StopAsync` waits for it; each service keeps its `MaxConcurrentProjects`. An area whose
     unassigned tasks are none of them ready unloads its Drake only when nothing in it needs one
     (`MayUnloadIdleDrake`: no failed, parked, running or orphaned task, the rule its creation follows); failure
     recovery and decision expiry work only through live Drakes (TASK-287: such an area's failed task was never retried).

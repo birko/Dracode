@@ -70,26 +70,10 @@ namespace DraCode.KoboldLair.Server.Services
             if (projectsNeedingAnalysis.Count > 0)
             {
                 _logger.LogInformation("🔍 Analyzing {Count} project(s) (max {Max} concurrent)", projectsNeedingAnalysis.Count, MaxConcurrentProjects);
-                var analysisTasks = projectsNeedingAnalysis.Select(async project =>
-                {
-                    if (cancellationToken.IsCancellationRequested)
-                        return;
-
-                    await _projectThrottle.WaitAsync(cancellationToken);
-                    try
-                    {
-                        await AnalyzeProjectAsync(project);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Failed to analyze project: {ProjectId}", project.Id);
-                    }
-                    finally
-                    {
-                        _projectThrottle.Release();
-                    }
-                });
-                await Task.WhenAll(analysisTasks);
+                // Each analysis goes on past this cycle (TASK-322): one slow analysis no longer holds up another project's
+                foreach (var project in projectsNeedingAnalysis)
+                    if (!ProjectWork.TryStart(project.Id, () => ThrottledAsync(project, AnalyzeProjectAsync, "analyze", cancellationToken)))
+                        _logger.LogDebug("[Wyvern] {ProjectName} is still being analysed", project.Name);
             }
 
             // Process projects with modified specifications (in parallel)
@@ -128,26 +112,10 @@ namespace DraCode.KoboldLair.Server.Services
             if (projectsWithModifiedSpecs.Count > 0)
             {
                 _logger.LogInformation("🔄 Reanalyzing {Count} modified project(s) (max {Max} concurrent)", projectsWithModifiedSpecs.Count, MaxConcurrentProjects);
-                var reanalysisTasks = projectsWithModifiedSpecs.Select(async project =>
-                {
-                    if (cancellationToken.IsCancellationRequested)
-                        return;
-
-                    await _projectThrottle.WaitAsync(cancellationToken);
-                    try
-                    {
-                        await ReanalyzeModifiedProjectAsync(project);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Failed to reanalyze modified project: {ProjectId}", project.Id);
-                    }
-                    finally
-                    {
-                        _projectThrottle.Release();
-                    }
-                });
-                await Task.WhenAll(reanalysisTasks);
+                // A re-analysis no longer waits for this cycle's first analyses (TASK-322)
+                foreach (var project in projectsWithModifiedSpecs)
+                    if (!ProjectWork.TryStart(project.Id, () => ThrottledAsync(project, ReanalyzeModifiedProjectAsync, "reanalyze", cancellationToken)))
+                        _logger.LogDebug("[Wyvern] {ProjectName} is still being analysed", project.Name);
             }
 
             // Detect stuck projects in intermediate states
@@ -191,10 +159,28 @@ namespace DraCode.KoboldLair.Server.Services
             }
         }
 
+        /// <summary>One project's analysis or re-analysis, within the service's concurrency limit.</summary>
+        private async Task ThrottledAsync(Project project, Func<Project, Task> analyse, string what, CancellationToken cancellationToken)
+        {
+            await _projectThrottle.WaitAsync(cancellationToken);
+            try
+            {
+                await analyse(project);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to {What} project: {ProjectId}", what, project.Id);
+            }
+            finally
+            {
+                _projectThrottle.Release();
+            }
+        }
+
         /// <summary>
         /// Runs Wyvern analysis on a project with timing
         /// </summary>
-        private async Task AnalyzeProjectAsync(Project project)
+        protected virtual async Task AnalyzeProjectAsync(Project project)
         {
             _logger.LogInformation("[Wyvern] START {ProjectName} | Beginning analysis", project.Name);
 
@@ -217,7 +203,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// Reanalyzes a project whose specification was modified.
         /// First transitions back to WyvernAssigned, then runs normal analysis.
         /// </summary>
-        private async Task ReanalyzeModifiedProjectAsync(Project project)
+        protected virtual async Task ReanalyzeModifiedProjectAsync(Project project)
         {
             _logger.LogInformation("[Wyvern] REANALYZE {ProjectName} | Starting reanalysis", project.Name);
 
