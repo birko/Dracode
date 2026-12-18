@@ -54,6 +54,22 @@ public class ReopenedPlanTests : IDisposable
 
     private static IEnumerable<string> Titles(KoboldImplementationPlan? plan) => plan!.Steps.Select(s => s.Title);
 
+    /// <summary>
+    /// Whether <paramref name="condition"/> came true within a generous deadline (TASK-323): a debounced write lands in
+    /// milliseconds alone, but a 2-second window was exceeded under a full parallel suite and read as a lost write.
+    /// </summary>
+    private static async Task<bool> EventuallyAsync(Func<Task<bool>> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await condition())
+                return true;
+            await Task.Delay(50);
+        }
+        return await condition();
+    }
+
     [Fact]
     public async Task A_revision_of_the_loaded_saved_plan_is_what_the_next_load_returns()
     {
@@ -80,12 +96,7 @@ public class ReopenedPlanTests : IDisposable
         await plans.SavePlanDebouncedAsync(Revised(Finished(taskId)));
 
         // Nothing flushes after a reopen: the queue must write it on its own (a fresh service reads the store)
-        var written = false;
-        for (var i = 0; i < 40 && !written; i++)
-        {
-            await Task.Delay(50);
-            written = (await NewService().LoadPlanAsync(ProjectId, taskId))?.Steps.Count == 3;
-        }
+        var written = await EventuallyAsync(async () => (await NewService().LoadPlanAsync(ProjectId, taskId))?.Steps.Count == 3);
         written.Should().BeTrue("a flushed queue used to stay dead, and the revision after it was never written");
     }
 
@@ -108,8 +119,8 @@ public class ReopenedPlanTests : IDisposable
         var plans = NewService();
         var saved = Revised(Finished(taskId));
         await plans.SavePlanDebouncedAsync(saved);
-        for (var i = 0; i < 40 && (await NewService().LoadPlanAsync(ProjectId, taskId)) == null; i++)
-            await Task.Delay(50);
+        (await EventuallyAsync(async () => await NewService().LoadPlanAsync(ProjectId, taskId) != null))
+            .Should().BeTrue("the debounced save is written");
 
         var loaded = await plans.LoadPlanAsync(ProjectId, taskId);
 
