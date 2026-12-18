@@ -597,6 +597,10 @@ Located in `DraCode.KoboldLair/Agents/Tools/`:
 - `modify_plan` - Suggest plan modifications during execution (if enabled)
 - `ask_human` - Ask a person a question on a plan run; parks the task until answered (TASK-021). Kobold only
 
+`update_plan_step`'s `step_index` and `reflect`'s `progress_percent` / `confidence_percent` take `3`, `3.0` or `"3"`
+(`ToolArguments.ReadWholeNumber`, TASK-301); anything else, or a missing one, is refused naming the argument. `reflect`
+used to read an unreadable value as 0, a confidence under the escalation threshold.
+
 ### Shared Planning Context Service (NEW - 2026-02-09)
 
 Located in `DraCode.KoboldLair/Services/`:

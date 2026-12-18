@@ -132,8 +132,12 @@ Returns: Guidance on remaining budget, escalation status, and next steps.";
         {
             try
             {
-                var progressPercent = ParseInt(arguments, "progress_percent");
-                var confidencePercent = ParseInt(arguments, "confidence_percent");
+                // 80, 80.0 and "80" alike; anything else is refused, never read as 0, which as a confidence under the
+                // threshold escalated (TASK-301)
+                if (ToolArguments.ReadWholeNumber(arguments, "progress_percent", out var progressPercent) is { } progressError)
+                    return progressError;
+                if (ToolArguments.ReadWholeNumber(arguments, "confidence_percent", out var confidencePercent) is { } confidenceError)
+                    return confidenceError;
                 var decisionStr = ParseString(arguments, "decision") ?? "continue";
                 var blockers = ParseString(arguments, "blockers");
                 var escalationTypeStr = ParseString(arguments, "escalation_type");
@@ -357,16 +361,6 @@ Continue working on your current step. Call `update_plan_step` when complete.";
             {
                 return $"Error recording reflection: {ex.Message}";
             }
-        }
-
-        private static int ParseInt(Dictionary<string, object> arguments, string key)
-        {
-            if (!arguments.TryGetValue(key, out var val)) return 0;
-            if (val is JsonElement je) return je.GetInt32();
-            if (val is int i) return i;
-            if (val is long l) return (int)l;
-            if (int.TryParse(val?.ToString(), out var parsed)) return parsed;
-            return 0;
         }
 
         private static string? ParseString(Dictionary<string, object> arguments, string key)
