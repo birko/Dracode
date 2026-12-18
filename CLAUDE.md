@@ -291,8 +291,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     iteration, the run still stops as parked (Kobold Working, plan not Completed, conversation saved), and a finished
     plan resumes past its last step rather than from step 1. In parallel mode (D10) every batch Kobold stops at its turn
     boundary once the task is parked (`Kobold.IsTaskParked`), no further group starts, a batch's plan copy
-    (`BatchSteps`) saves by merging its own steps and log entries into the stored plan, and only the asking batch keeps
-    the checkpoint, resumed only by a batch with the same steps.
+    (`BatchSteps`) saves by merging its own steps, log entries, reflections and escalations into the stored plan, and
+    only the asking batch keeps the checkpoint, resumed only by a batch with the same steps. The stored plan is marked
+    Completed once every step succeeded (no single copy sees that), and a parallel run whose plan completed finishes its
+    task as orphan recovery does (`CompleteOrphanedTaskAsync`; TASK-303).
   - **Answers on resume** (TASK-022): Drake hands each summoned Kobold its task's answered and timed-out decisions
     (`Kobold.HumanAnswers`, oldest first). The Kobold hears each as a user message written as from a person and opening
     with `[Human answer — decision <id>]`, never as a tool result. A run resumed from its checkpoint gets only answers

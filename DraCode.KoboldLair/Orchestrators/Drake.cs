@@ -2599,8 +2599,17 @@ namespace DraCode.KoboldLair.Orchestrators
                     messageCallback?.Invoke("info", IsTaskParked(task.Id)
                         ? "⏸️ Task waits on a person's decision - parallel execution stopped"
                         : "⏹️ Run stopped - parallel execution ended");
-                    break;
+                    return allMessages;
                 }
+            }
+
+            // Every batch finished its steps, and the merged plan is Completed (TASK-303): the task is finished as a run's
+            // end finishes it. No batch's Kobold sees the whole plan done, so it was left Working with no Kobold, and
+            // orphan recovery reran it as an unfinished run before it was Done
+            if (plan.Status == PlanStatus.Completed && task.Status is TaskStatus.NotInitialized or TaskStatus.Working)
+            {
+                messageCallback?.Invoke("success", "✓ Every step of the plan is done");
+                await CompleteOrphanedTaskAsync(task);
             }
 
             return allMessages;
@@ -4642,7 +4651,8 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
-        /// Finishes an orphaned task whose plan completed (TASK-286, CR-8) through the steps a live run's end takes: the
+        /// Finishes a task whose plan completed with no live Kobold to do it (orphan recovery, TASK-286, CR-8; a parallel
+        /// run's last group, TASK-303) through the steps a live run's end takes: the
         /// Critical verification steps and the acceptance check (either may reopen, fail or park it), then Done through the
         /// WAL, the handoff note and the commit, in its feature worktree. It used to be set Done directly, leaving its work
         /// uncommitted for a later task's <c>git add -A</c>.
