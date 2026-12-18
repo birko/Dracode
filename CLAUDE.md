@@ -67,7 +67,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     one only with a reason and never deletes; a record left out stays, and one whose quote is not in the specification is
     dropped. Saved as `project-conventions.json` (what the conventions checker, TASK-219, reads) with `conventions.md`
     rendered from it; kept out of `wyrm-recommendation.json`, and kept by a project reset
-  - **WyrmProcessingService** (60s): Monitors New projects, runs Wyrm pre-analysis, transitions to WyrmAssigned
+  - **WyrmProcessingService** (60s): Monitors New projects, runs Wyrm pre-analysis, transitions to WyrmAssigned.
+    An unusable pre-analysis (`WyrmPreAnalysisAgent.RecommendAsync`: an empty reply, JSON still broken after one repair
+    with the parser's error, no `AnalysisSummary`, a failed model call) leaves the project New with the reason in its
+    error message, retried next cycle; no default recommendation stands in for it (TASK-299)
 - **Wyvern**: Reads specs + Wyrm recommendations, breaks into tasks → creates `{area}-tasks.md` files, persists `analysis.json`
   - WyvernAnalysis includes `Constraints`, `OutOfScope`, and `RequirementsCoverage` (maps spec requirements to task IDs)
   - **Decision ledger** (TASK-214, FEATURE-078 D6; lifecycle layer on): each feature keeps `Feature.Decisions`

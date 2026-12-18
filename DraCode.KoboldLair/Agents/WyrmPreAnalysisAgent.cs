@@ -2,6 +2,8 @@ using Birko.AI;
 using Birko.AI.Agents;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Models.Agents;
+using System.Text.Json;
 
 namespace DraCode.KoboldLair.Agents
 {
@@ -146,10 +148,61 @@ Response must be pure JSON - no code blocks or explanations.";
             var lastMessage = messages.LastOrDefault(m => m.Role == "assistant");
             var content = ExtractTextFromContent(lastMessage?.Content);
 
-            if (string.IsNullOrWhiteSpace(content))
-                content = "{}";
-
+            // An empty reply throws here: read as {} it was a recommendation with no constraints (TASK-299)
             return ExtractJson(content);
         }
+
+        /// <summary>
+        /// Asks Wyrm once to repair a reply that is not valid JSON, given the parser's error (TASK-299, as Wyvern's
+        /// TASK-265). Returns the extracted JSON; throws as <see cref="AnalyzeSpecificationAsync"/> does.
+        /// </summary>
+        public async Task<string> RepairJsonAsync(string broken, string parserError, CancellationToken cancellationToken = default)
+        {
+            var prompt = $@"Your reply below is not valid JSON. The parser says: {parserError}
+
+Return the same content as valid JSON and nothing else. Change only what makes it valid, never what it says. A common
+cause: a double quote inside a string must be written \"" (a quoted phrase from the specification too).
+
+{broken}";
+            var messages = await RunAsync(prompt, maxIterations: 1, cancellationToken);
+            return ExtractJson(ExtractTextFromContent(messages.LastOrDefault(m => m.Role == "assistant")?.Content));
+        }
+
+        /// <summary>
+        /// Runs the pre-analysis and returns a usable recommendation, or throws <see cref="InvalidOperationException"/>
+        /// (TASK-299): an empty reply, JSON that still does not parse after one repair, or a recommendation with no
+        /// <see cref="WyrmRecommendation.AnalysisSummary"/>. Never a default in its place: Wyrm's constraints are what
+        /// Kobolds are held to.
+        /// </summary>
+        public async Task<WyrmRecommendation> RecommendAsync(string specificationContent, string? crossProjectContext = null,
+            string? recordsSection = null, CancellationToken cancellationToken = default)
+        {
+            var json = await AnalyzeSpecificationAsync(specificationContent, crossProjectContext, recordsSection);
+            WyrmRecommendation? recommendation;
+            try
+            {
+                recommendation = JsonSerializer.Deserialize<WyrmRecommendation>(json, JsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                json = await RepairJsonAsync(json, ex.Message, cancellationToken);
+                try
+                {
+                    recommendation = JsonSerializer.Deserialize<WyrmRecommendation>(json, JsonOptions);
+                }
+                catch (JsonException again)
+                {
+                    throw new InvalidOperationException($"Wyrm's reply is not valid JSON, even after a repair: {again.Message}");
+                }
+            }
+
+            if (recommendation == null)
+                throw new InvalidOperationException("Wyrm's reply holds no recommendation.");
+            if (string.IsNullOrWhiteSpace(recommendation.AnalysisSummary))
+                throw new InvalidOperationException("Wyrm's recommendation has no analysis summary.");
+            return recommendation;
+        }
+
+        private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     }
 }

@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Agents;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Services;
@@ -51,6 +52,9 @@ namespace DraCode.KoboldLair.Server.Services
             await Task.WhenAll(projects.Select(p => RunWyrmAsync(p, stoppingToken)));
         }
 
+        /// <summary>Makes the project's pre-analysis agent; a test gives its own.</summary>
+        protected virtual WyrmPreAnalysisAgent CreateAgent(Project project) => _wyrmFactory.CreateWyrmPreAnalysisAgent(project);
+
         private async Task RunWyrmAsync(Project project, CancellationToken stoppingToken)
         {
             await _projectThrottle.WaitAsync(stoppingToken);
@@ -60,7 +64,7 @@ namespace DraCode.KoboldLair.Server.Services
 
                 var wyrmStart = DateTime.UtcNow;
 
-                var wyrmAgent = _wyrmFactory.CreateWyrmPreAnalysisAgent(project);
+                var wyrmAgent = CreateAgent(project);
                 var spec = File.Exists(project.Paths.Specification)
                     ? await File.ReadAllTextAsync(project.Paths.Specification, stoppingToken)
                     : "";
@@ -108,47 +112,22 @@ namespace DraCode.KoboldLair.Server.Services
                     ? ProjectConventions.PromptSection(await ProjectConventions.LoadAsync(project.Paths.Output))
                     : null;
 
-                // Try to parse Wyrm's response
-                WyrmRecommendation? rec = null;
-                try
+                // An unusable pre-analysis (an empty reply, JSON that will not parse after one repair, no summary, a
+                // failed model call) throws, and the project stays New for the next cycle: no default recommendation, which
+                // carries no constraints, takes Wyrm's place (TASK-299)
+                var rec = await wyrmAgent.RecommendAsync(spec, crossProjectContext, recordsSection, stoppingToken);
+                rec.ProjectId = project.Id;
+                rec.ProjectName = project.Name;
+                if (project.LifecycleEnabled &&
+                    await ProjectConventions.ApplyAsync(project.Paths.Output, spec, rec, DateTime.UtcNow) is { } records)
+                    _logger.LogInformation("[Wyrm] {ProjectName}: {Active} active project record(s), {Retired} retired",
+                        project.Name, records.Entries.Count(e => e.Status == ProjectConventions.Active),
+                        records.Entries.Count(e => e.Status == ProjectConventions.Retired));
+                else
                 {
-                    var jsonText = await wyrmAgent.AnalyzeSpecificationAsync(spec, crossProjectContext, recordsSection);
-                    rec = JsonSerializer.Deserialize<WyrmRecommendation>(jsonText, new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
-                    
-                    if (rec != null)
-                    {
-                        rec.ProjectId = project.Id;
-                        rec.ProjectName = project.Name;
-                        if (project.LifecycleEnabled &&
-                            await ProjectConventions.ApplyAsync(project.Paths.Output, spec, rec, DateTime.UtcNow) is { } records)
-                            _logger.LogInformation("[Wyrm] {ProjectName}: {Active} active project record(s), {Retired} retired",
-                                project.Name, records.Entries.Count(e => e.Status == ProjectConventions.Active),
-                                records.Entries.Count(e => e.Status == ProjectConventions.Retired));
-                        else
-                        {
-                            rec.Records = null; // a project without the layer keeps no records (TASK-211)
-                            rec.RetiredRecords = null;
-                        }
-                    }
+                    rec.Records = null; // a project without the layer keeps no records (TASK-211)
+                    rec.RetiredRecords = null;
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to parse Wyrm response for {Name}, using fallback", project.Name);
-                }
-                
-                // Fallback to default values if parsing failed
-                rec ??= new WyrmRecommendation { 
-                    ProjectId = project.Id,
-                    ProjectName = project.Name,
-                    RecommendedLanguages = new List<string> { "general" }, 
-                    RecommendedAgentTypes = new Dictionary<string, string> { { "general", "coding" } }, 
-                    TechnicalStack = new List<string>(), 
-                    SuggestedAreas = new List<string> { "general" }, 
-                    Complexity = "Medium" 
-                };
 
                 // The guide's conventions block follows Wyrm's records (TASK-213)
                 if (project.LifecycleEnabled)
@@ -162,6 +141,7 @@ namespace DraCode.KoboldLair.Server.Services
 
                 var wyrmDuration = DateTime.UtcNow - wyrmStart;
 
+                RecordError(project.Id, null);
                 _projectService.UpdateProjectStatus(project.Id, ProjectStatus.WyrmAssigned);
                 _logger.LogInformation("[Wyrm] COMPLETE {ProjectName} | Duration: {Duration}ms", project.Name, wyrmDuration.TotalMilliseconds.ToString("F0"));
 
@@ -174,9 +154,21 @@ namespace DraCode.KoboldLair.Server.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[Wyrm] FAILED {ProjectName} | Analysis failed", project.Name);
+                _logger.LogError(ex, "[Wyrm] FAILED {ProjectName} | Pre-analysis failed; the project stays New and is retried",
+                    project.Name);
+                if (!stoppingToken.IsCancellationRequested)
+                    RecordError(project.Id, $"Wyrm pre-analysis failed: {ex.Message}");
             }
             finally { _projectThrottle.Release(); }
+        }
+
+        /// <summary>Sets the project's error message on its stored copy, which the run may not hold any more.</summary>
+        private void RecordError(string projectId, string? message)
+        {
+            var current = _projectService.GetProject(projectId);
+            if (current == null || current.Tracking.ErrorMessage == message) return;
+            current.Tracking.ErrorMessage = message;
+            _projectService.UpdateProject(current);
         }
 
 
