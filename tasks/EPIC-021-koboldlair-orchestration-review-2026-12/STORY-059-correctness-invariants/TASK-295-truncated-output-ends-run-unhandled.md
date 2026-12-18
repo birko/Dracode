@@ -10,7 +10,7 @@ created: 2026-12-15
 depends-on: []
 blocks: []
 findings: [CR-26]
-pr: null
+pr: 216
 github-issue: null
 jira-key: null
 ---
@@ -101,6 +101,6 @@ ends as it is: Drake's escalation route splits the step rather than the task loo
 - step 3b — planned: drafted inline in the plan verb's shape, --no-grill (several files, three criteria)
 - step 4 — layer: local (Kobold's handling of the outcome); the Claude non-streaming parse keeping a cut call is Birko.AI's, worked around here by dropping it
 - step 5 — fix in Models/Agents/Kobold.cs; tests in DraCode.KoboldLair.Tests/Agents/TruncatedReplyTests.cs; 5/5 targeted green
-- step 6 — mutations: no continuation 4/5, cut calls kept 2/5, no escalation 1/5, progress ignored 1/5 failed; fix-dependent = all five tests; contract pins = none; full suite 1601/1601
+- step 6 — mutations: no continuation 4/5, cut calls kept 2/5, no escalation 1/5, progress ignored 1/5 failed; fix-dependent = all five tests; contract pins = none; full suite 1601/1601 before the gate narrowed escalation to runs with a plan (planless path only), then TruncatedReplyTests + KoboldRunVerdictTests 19/19
 - step 7 — no usable spec map — run `/specs init` to bootstrap the spec layer
 - step 8 — handed to /tasks close --unattended; outcome in status:, commit in git log
