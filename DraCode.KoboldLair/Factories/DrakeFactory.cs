@@ -44,6 +44,7 @@ namespace DraCode.KoboldLair.Factories
         private readonly bool _filterFilesByPlan;
         private readonly Dictionary<string, Drake> _drakes;
         private readonly Dictionary<string, string?> _drakeProjectIds; // Maps drake name to project ID
+        private readonly HashSet<string> _workSlotHolders = new(); // Drakes doing work, bounded per project (TASK-316)
         private readonly object _lock = new object();
 
         /// <summary>
@@ -392,13 +393,47 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
-        /// Checks if a new drake can be created for the specified project based on the parallel limit
+        /// Lets a Drake start work when the project's Drake limit allows it (TASK-316). The limit
+        /// (<c>MaxParallelDrakes</c>, or the project's <c>drake.maxParallel</c>) bounds the Drakes doing work, not the Drakes
+        /// that exist: an area waiting on a failed or parked task keeps its Drake (TASK-287) without holding a slot, so it
+        /// no longer keeps another area's ready work from starting. True when the Drake holds a slot already or one is free.
         /// </summary>
-        public bool CanCreateDrakeForProject(string? projectId)
+        public bool TryHoldWorkSlot(string drakeName)
         {
-            var currentCount = GetActiveDrakeCountForProject(projectId);
+            string? projectId;
+            lock (_lock)
+            {
+                if (_workSlotHolders.Contains(drakeName))
+                    return true;
+                if (!_drakeProjectIds.TryGetValue(drakeName, out projectId))
+                    return false;
+            }
+
             var maxAllowed = AgentLimitResolver.GetMaxParallel(_projectRepository, _koboldLairConfig.Limits, projectId, "drake");
-            return currentCount < maxAllowed;
+            lock (_lock)
+            {
+                if (_workSlotHolders.Contains(drakeName))
+                    return true;
+                var held = _workSlotHolders.Count(n => _drakeProjectIds.TryGetValue(n, out var p) && p == projectId);
+                if (held >= maxAllowed || !_drakeProjectIds.ContainsKey(drakeName))
+                    return false;
+                _workSlotHolders.Add(drakeName);
+                return true;
+            }
+        }
+
+        /// <summary>Frees a Drake's work slot: it has nothing running and nothing ready (TASK-316).</summary>
+        public void ReleaseWorkSlot(string drakeName)
+        {
+            lock (_lock)
+                _workSlotHolders.Remove(drakeName);
+        }
+
+        /// <summary>Whether a Drake holds one of its project's work slots (TASK-316).</summary>
+        public bool HoldsWorkSlot(string drakeName)
+        {
+            lock (_lock)
+                return _workSlotHolders.Contains(drakeName);
         }
 
         /// <summary>
@@ -717,6 +752,7 @@ namespace DraCode.KoboldLair.Factories
             lock (_lock)
             {
                 _drakeProjectIds.Remove(drakeName);
+                _workSlotHolders.Remove(drakeName);
                 if (!_drakes.Remove(drakeName, out drake))
                     return false;
             }
@@ -743,6 +779,7 @@ namespace DraCode.KoboldLair.Factories
                 foreach (var drakeName in drakeNames)
                 {
                     _drakeProjectIds.Remove(drakeName);
+                    _workSlotHolders.Remove(drakeName);
                     // The project is being reset, so its tasks are not written back; closing refuses any later write
                     // at once, before the first await (TASK-292)
                     if (_drakes.Remove(drakeName, out var drake))

@@ -258,13 +258,9 @@ namespace DraCode.KoboldLair.Server.Services
                     continue;
                 }
 
-                // Check if we can create a new Drake
-                if (!_drakeFactory.CanCreateDrakeForProject(project.Id))
-                {
-                    _logger.LogDebug("Cannot create Drake for {DrakeName} - project at Drake limit (current: {Current})", 
-                        drakeName, currentDrakeCount);
-                    continue;
-                }
+                // No count check here (TASK-316): the project's Drake limit bounds the Drakes doing work, which take a
+                // work slot before they start tasks (ProcessDrakeTasksAsync). Checked here, an area that needed its Drake
+                // only to wait took the one slot, and an area with ready work behind it got no Drake
 
                 try
                 {
@@ -306,6 +302,14 @@ namespace DraCode.KoboldLair.Server.Services
             }
 
             var stats = drake.GetStatistics();
+
+            // A Drake with nothing running and nothing ready frees its work slot for another area (TASK-316); one with a
+            // task running keeps it
+            var running = drake.GetAllTasks().Any(t => t.Status is TaskStatus.NotInitialized or TaskStatus.Working);
+            if (running)
+                _drakeFactory.TryHoldWorkSlot(drakeName);
+            else if (GetReadyTasks(drake).Count == 0)
+                _drakeFactory.ReleaseWorkSlot(drakeName);
 
             _logger.LogDebug(
                 "Drake stats for project {ProjectName}\n" +
@@ -370,6 +374,14 @@ namespace DraCode.KoboldLair.Server.Services
                 {
                     _logger.LogDebug("No ready tasks to execute (all unassigned tasks have unmet dependencies)");
                 }
+                return;
+            }
+
+            // Work starts only in a work slot (TASK-316): the project's Drake limit bounds the Drakes doing work
+            if (!_drakeFactory.TryHoldWorkSlot(drakeName))
+            {
+                _logger.LogDebug("Drake {DrakeName} has {Count} ready task(s) and waits for a work slot: the project's other " +
+                    "Drakes are working at its Drake limit", drakeName, tasksToExecute.Count);
                 return;
             }
 

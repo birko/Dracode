@@ -151,7 +151,12 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     every project's runs to save and end before the flush (TASK-121). An area whose
     unassigned tasks are none of them ready unloads its Drake only when nothing in it needs one
     (`MayUnloadIdleDrake`: no failed, parked, running or orphaned task, the rule its creation follows); failure
-    recovery and decision expiry work only through live Drakes (TASK-287: such an area's failed task was never retried)
+    recovery and decision expiry work only through live Drakes (TASK-287: such an area's failed task was never retried).
+    The project's Drake limit (`MaxParallelDrakes`, or its `drake.maxParallel`) bounds the Drakes **doing work**, not the
+    Drakes that exist (TASK-316): every area that is not complete and not fully blocked gets its Drake, and a Drake
+    starts ready tasks only holding a work slot (`DrakeFactory.TryHoldWorkSlot`), freed when it has nothing running and
+    nothing ready, or is removed. An area only waiting (a failed task awaiting retry, a parked one) holds no slot, so it
+    no longer keeps another area's ready work from starting
   - **DrakeMonitoringService** (60s): Monitors stuck Kobolds, handles timeouts. The Kobold factory is the server's,
     shared by every Drake; a Drake sweeps, counts and unsummons only the Kobolds of its own tasks (`Drake.OwnKobolds`,
     TASK-289: one project's short timeout failed another project's runs), and cancels a stuck run before failing it
