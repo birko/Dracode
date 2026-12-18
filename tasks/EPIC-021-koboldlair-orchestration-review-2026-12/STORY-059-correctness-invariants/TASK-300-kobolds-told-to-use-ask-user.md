@@ -80,7 +80,7 @@ decided alone. Now:
 - Without plan runs the note forbids the new location rather than staying silent: the model would otherwise decide
   alone, which is the defect.
 
-**Flagged, not fixed.** The Drake-side choice of note has no test → TASK-324, whose seam lets a test summon a Kobold through a Drake.
+**Flagged, not fixed.** The Drake-side choice of note had no test → TASK-324 made it testable, TASK-326 tested it.
 
 ## Progress log
 
