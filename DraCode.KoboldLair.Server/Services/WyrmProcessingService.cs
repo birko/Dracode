@@ -16,6 +16,15 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly SemaphoreSlim _projectThrottle;
         private const int MaxConcurrentProjects = 5;
 
+        /// <summary>
+        /// Pre-analyses in a row that may fail for a reason other than a failed model call before the project goes to
+        /// Failed (TASK-319). Each failed one was retried every cycle without end, a model call or two a minute.
+        /// </summary>
+        public const int MaxUnusablePreAnalyses = 3;
+
+        // Each project's failed pre-analyses in a row, failed model calls not counted; a restart starts afresh (TASK-319)
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _unusableInARow = new();
+
         protected override ILogger Logger => _logger;
 
         public WyrmProcessingService(
@@ -145,6 +154,7 @@ namespace DraCode.KoboldLair.Server.Services
 
                 var wyrmDuration = DateTime.UtcNow - wyrmStart;
 
+                _unusableInARow.TryRemove(project.Id, out _);
                 RecordError(project.Id, null);
                 _projectService.UpdateProjectStatus(project.Id, ProjectStatus.WyrmAssigned);
                 _logger.LogInformation("[Wyrm] COMPLETE {ProjectName} | Duration: {Duration}ms", project.Name, wyrmDuration.TotalMilliseconds.ToString("F0"));
@@ -156,12 +166,30 @@ namespace DraCode.KoboldLair.Server.Services
                         project.Name, wyrmDuration.TotalSeconds.ToString("F1"));
                 }
             }
-            catch (Exception ex)
+            catch (ModelCallFailedException ex)
             {
-                _logger.LogError(ex, "[Wyrm] FAILED {ProjectName} | Pre-analysis failed; the project stays New and is retried",
+                // No reply to judge (an outage, a rate limit): retried next cycle, and not counted (TASK-319)
+                _logger.LogWarning(ex, "[Wyrm] FAILED {ProjectName} | Its model call failed; the project stays New and is retried",
                     project.Name);
                 if (!stoppingToken.IsCancellationRequested)
                     RecordError(project.Id, $"Wyrm pre-analysis failed: {ex.Message}");
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                var inARow = _unusableInARow.AddOrUpdate(project.Id, 1, (_, n) => n + 1);
+                if (inARow >= MaxUnusablePreAnalyses)
+                {
+                    _unusableInARow.TryRemove(project.Id, out _);
+                    _logger.LogError(ex, "[Wyrm] FAILED {ProjectName} | Pre-analysis failed {Count} times in a row; the project goes to Failed",
+                        project.Name, inARow);
+                    _projectService.UpdateProjectStatus(project.Id, ProjectStatus.Failed,
+                        $"Wyrm pre-analysis failed {inARow} times in a row: {ex.Message} Change the specification or the " +
+                        "provider, then retry the analysis (retry_analysis).");
+                    return;
+                }
+                _logger.LogError(ex, "[Wyrm] FAILED {ProjectName} | Pre-analysis failed ({Count} of {Max} in a row); the project stays New and is retried",
+                    project.Name, inARow, MaxUnusablePreAnalyses);
+                RecordError(project.Id, $"Wyrm pre-analysis failed: {ex.Message}");
             }
             finally { _projectThrottle.Release(); }
         }
