@@ -3,8 +3,35 @@ using DraCode.KoboldLair.Services;
 
 namespace DraCode.KoboldLair.Agents.Tools
 {
+    /// <summary>
+    /// The Wyrm delegator's one tool. A selection goes to the delegator run that opened the current <see cref="Capture"/>
+    /// (TASK-298): two tasks sent over <c>/wyvern</c> at once run two delegators, so the result is held per run, never in
+    /// process-wide state, as <see cref="CreateImplementationPlanTool"/> holds its plan.
+    /// </summary>
     public class SelectAgentTool : Tool
     {
+        /// <summary>The agent type one delegator run selected; null until the model calls the tool.</summary>
+        public sealed class SelectionCapture : IDisposable
+        {
+            private readonly SelectionCapture? _outer;
+
+            internal SelectionCapture(SelectionCapture? outer) => _outer = outer;
+
+            public string? AgentType { get; internal set; }
+            public string? Reasoning { get; internal set; }
+            public string? DelegatedTask { get; internal set; }
+
+            public void Dispose() => _current.Value = _outer;
+        }
+
+        private static readonly AsyncLocal<SelectionCapture?> _current = new();
+
+        /// <summary>
+        /// Starts collecting the selection for the calling run. It flows with the run's awaits into the tool call, and a
+        /// run started at the same time gets its own.
+        /// </summary>
+        public static SelectionCapture Capture() => _current.Value = new SelectionCapture(_current.Value);
+
         private readonly string _provider;
         private readonly Dictionary<string, string>? _config;
 
@@ -82,8 +109,12 @@ Returns: Information about the selected agent and confirmation that it will hand
                 // Normalize to lowercase
                 agentType = agentType.ToLowerInvariant();
 
-                // Store selection metadata for retrieval
-                StoreSelection(agentType, reasoning, task);
+                if (_current.Value is { } capture)
+                {
+                    capture.AgentType = agentType;
+                    capture.Reasoning = reasoning;
+                    capture.DelegatedTask = task;
+                }
 
                 var result = $@"✓ Agent Selection Complete
 
@@ -102,35 +133,6 @@ To execute this selection, the system will now instantiate the {agentType} agent
             catch (Exception ex)
             {
                 return Task.FromResult($"Error selecting agent: {ex.Message}");
-            }
-        }
-
-        private static readonly Dictionary<string, object> _lastSelection = new();
-
-        private static void StoreSelection(string agentType, string reasoning, string task)
-        {
-            lock (_lastSelection)
-            {
-                _lastSelection["agent_type"] = agentType;
-                _lastSelection["reasoning"] = reasoning;
-                _lastSelection["task"] = task;
-                _lastSelection["timestamp"] = DateTime.UtcNow;
-            }
-        }
-
-        public static Dictionary<string, object>? GetLastSelection()
-        {
-            lock (_lastSelection)
-            {
-                return _lastSelection.Count > 0 ? new Dictionary<string, object>(_lastSelection) : null;
-            }
-        }
-
-        public static void ClearSelection()
-        {
-            lock (_lastSelection)
-            {
-                _lastSelection.Clear();
             }
         }
     }
