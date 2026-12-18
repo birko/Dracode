@@ -28,8 +28,15 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>Whether the project's work is still going.</summary>
         public bool IsRunning(string projectId) => _work.TryGetValue(projectId, out var running) && !running.IsCompleted;
 
-        /// <summary>Completes when every project's work started so far has ended.</summary>
-        public Task WhenIdleAsync() => Task.WhenAll(_work.Values);
+        /// <summary>
+        /// Completes when no work is left running, work started meanwhile included: a project's work starts its areas'
+        /// work (TASK-321), which a single snapshot would miss.
+        /// </summary>
+        public async Task WhenIdleAsync()
+        {
+            while (_work.Values.Where(w => !w.IsCompleted).ToArray() is { Length: > 0 } running)
+                await Task.WhenAll(running);
+        }
 
         private async Task RunAsync(string projectId, Func<Task> work)
         {

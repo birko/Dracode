@@ -21,7 +21,7 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly ProjectNotificationService? _notificationService;
         private readonly int _maxKoboldIterations;
 
-        // Throttle concurrent project processing to avoid overwhelming resources
+        // Bounds the areas at work at once, across projects, to avoid overwhelming resources (per project before TASK-321)
         private readonly SemaphoreSlim _projectThrottle;
         private const int MaxConcurrentProjects = 5;
 
@@ -99,8 +99,8 @@ namespace DraCode.KoboldLair.Server.Services
             _logger.LogInformation("🔄 Processing {Count} project(s) (max {Max} concurrent)", projectsToProcess.Count, MaxConcurrentProjects);
 
             // Each project's work goes on past this cycle, so one project's long run never holds up another's next
-            // task (TASK-290). A project whose work is still going is left for a later cycle: nothing within a project
-            // overlaps itself, so a Drake's reload never runs beside its own runs
+            // task (TASK-290); within it, each area's work goes on past it too (TASK-321). A project or area whose work
+            // is still going is left for a later cycle: a Drake's reload never runs beside its own runs
             foreach (var project in projectsToProcess)
             {
                 if (cancellationToken.IsCancellationRequested)
@@ -114,20 +114,28 @@ namespace DraCode.KoboldLair.Server.Services
         {
             try
             {
-                await _projectThrottle.WaitAsync(cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            try
-            {
                 await ProcessProjectAsync(project, cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "❌ Error processing project {ProjectName}", project.Name);
+            }
+        }
+
+        /// <summary>
+        /// One area's work, whole (TASK-321): its Drake's reload, orphan recovery and runs, within the limit of areas at
+        /// work at once. Started per area, so a ready task in one area no longer waits for another area's run.
+        /// </summary>
+        private async Task RunAreaAsync(Drake drake, string drakeName, Project project, CancellationToken cancellationToken)
+        {
+            await _projectThrottle.WaitAsync(cancellationToken);
+            try
+            {
+                await ProcessDrakeTasksAsync(drake, drakeName, project, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "❌ Error processing {DrakeName} of project {ProjectName}", drakeName, project.Name);
             }
             finally
             {
@@ -161,11 +169,11 @@ namespace DraCode.KoboldLair.Server.Services
                 _logger.LogInformation("📋 Project {ProjectName} transitioned to InProgress", project.Name);
             }
 
-            // Process all Drakes in parallel - find unassigned tasks and execute them
-            var drakeTasks = drakesWithNames.Select(item =>
-                ProcessDrakeTasksAsync(item.Drake, item.Name, project, cancellationToken));
-
-            await Task.WhenAll(drakeTasks);
+            // Each area's work goes on past this project's work (TASK-321): an area whose work is still going is not
+            // started again, and a ready task in another area of the project no longer waits for it
+            foreach (var (drake, drakeName) in drakesWithNames)
+                if (!ProjectWork.TryStart(drakeName, () => RunAreaAsync(drake, drakeName, project, cancellationToken)))
+                    _logger.LogDebug("[Drake] {DrakeName} is still working from an earlier cycle", drakeName);
 
             var projectDuration = DateTime.UtcNow - projectStart;
             _logger.LogDebug("[Drake] Project {ProjectName} cycle completed in {Duration}ms", project.Name, projectDuration.TotalMilliseconds.ToString("F0"));
@@ -256,7 +264,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Processes tasks for a single Drake - finds unassigned tasks and starts Kobolds
         /// </summary>
-        private async Task ProcessDrakeTasksAsync(Drake drake, string drakeName, Project project, CancellationToken cancellationToken)
+        protected virtual async Task ProcessDrakeTasksAsync(Drake drake, string drakeName, Project project, CancellationToken cancellationToken)
         {
             // Reload tasks from file to get current state (fixes stale Drake reuse bug)
             try
@@ -451,9 +459,15 @@ namespace DraCode.KoboldLair.Server.Services
         {
             var drakesToRemove = new List<string>();
 
+            // An area still at work is left alone (TASK-321): its Drake is not removed under its own runs, and the project
+            // waits for it, since a task's Done reaches the file before its commit lands
+            var busy = drakesWithNames.Where(d => ProjectWork.IsRunning(d.Name)).Select(d => d.Name).ToHashSet();
+
             // Check active Drakes for cleanup
             foreach (var (drake, drakeName) in drakesWithNames)
             {
+                if (busy.Contains(drakeName))
+                    continue;
                 var stats = drake.GetStatistics();
 
                 // Check if this individual Drake has completed all its tasks
@@ -484,6 +498,13 @@ namespace DraCode.KoboldLair.Server.Services
                         "Failed to remove Drake {DrakeName} for project {ProjectName}", 
                         drakeName, project.Name);
                 }
+            }
+
+            if (busy.Count > 0)
+            {
+                _logger.LogDebug("Project {ProjectName}: {Count} area(s) still at work; its completion is checked later",
+                    project.Name, busy.Count);
+                return;
             }
 
             // Count tasks from ALL task files, not just active Drakes
