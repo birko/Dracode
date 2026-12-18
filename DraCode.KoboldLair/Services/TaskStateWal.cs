@@ -104,17 +104,51 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Clears the WAL after a successful checkpoint (task file save)
+        /// The log's length now (TASK-293): taken before a save snapshots the tasks, it marks the entries that save holds.
         /// </summary>
-        public async Task CheckpointAsync()
+        public async Task<long> MarkAsync()
+        {
+            await _writeLock.WaitAsync();
+            try
+            {
+                return File.Exists(_walPath) ? new FileInfo(_walPath).Length : 0;
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+        }
+
+        /// <summary>
+        /// Clears the entries a successful task file save holds: those before <paramref name="mark"/>
+        /// (<see cref="MarkAsync"/>, taken before the save's snapshot). An entry appended after it is kept, since the save
+        /// may not hold its change (TASK-293: deleting the whole log dropped it). Without a mark the whole log goes.
+        /// </summary>
+        public async Task CheckpointAsync(long? mark = null)
         {
             if (!File.Exists(_walPath)) return;
 
             await _writeLock.WaitAsync();
             try
             {
-                File.Delete(_walPath);
-                _logger?.LogDebug("WAL checkpoint: cleared {Path}", _walPath);
+                var length = new FileInfo(_walPath).Length;
+                if (mark is not { } upTo || length <= upTo)
+                {
+                    File.Delete(_walPath);
+                    _logger?.LogDebug("WAL checkpoint: cleared {Path}", _walPath);
+                    return;
+                }
+
+                byte[] tail;
+                using (var stream = new FileStream(_walPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    stream.Seek(upTo, SeekOrigin.Begin);
+                    tail = new byte[length - upTo];
+                    await stream.ReadExactlyAsync(tail);
+                }
+                await Birko.Helpers.AtomicFile.WriteAsync(_walPath, s => s.WriteAsync(tail).AsTask());
+                _logger?.LogDebug("WAL checkpoint: kept {Bytes} bytes appended after the save's snapshot in {Path}",
+                    tail.Length, _walPath);
             }
             catch (Exception ex)
             {

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DraCode.KoboldLair.Data.Repositories;
+using Microsoft.Extensions.Logging;
 
 namespace DraCode.KoboldLair.Models.Tasks
 {
@@ -32,6 +33,19 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// Area name for database writes (e.g., "frontend", "backend").
         /// </summary>
         public string? AreaName { get; set; }
+
+        /// <summary>Logs a store write that failed, with the task's id (TASK-293). Optional.</summary>
+        public ILogger? Logger { get; set; }
+
+        // The store writes, one after another in the order the changes were made (TASK-293)
+        private Task _syncTail = Task.CompletedTask;
+        private readonly object _syncLock = new();
+
+        /// <summary>Completes when every store write queued so far has ended.</summary>
+        internal Task StoreWritesSettled
+        {
+            get { lock (_syncLock) return _syncTail; }
+        }
 
         // JSON serialization options
         private static readonly JsonSerializerOptions JsonOptions = new()
@@ -874,34 +888,37 @@ namespace DraCode.KoboldLair.Models.Tasks
         }
 
         /// <summary>
-        /// Syncs a task record to the database repository (fire-and-forget).
-        /// Called internally after each mutation. Failures are swallowed to avoid
-        /// breaking in-memory operations — JSON file saves remain the safety net.
+        /// Writes a task's change to the store copy, without the caller waiting (the tracker and its file are what Drake
+        /// works from, TASK-153). TASK-293 (CR-23): the record is copied as it is now and the write queued behind this
+        /// tracker's earlier ones, so a task's changes reach the store in the order they were made; each used to start
+        /// its own unordered write of the live record, and two quick changes could leave the older one stored. A failed
+        /// write is logged with the task's id and does not stop the writes behind it.
         /// </summary>
         private void SyncToRepository(TaskRecord task, bool isNew = false)
         {
-            if (Repository == null || string.IsNullOrEmpty(ProjectId) || string.IsNullOrEmpty(AreaName))
+            if (Repository is not { } repository || ProjectId is not { Length: > 0 } projectId
+                || AreaName is not { Length: > 0 } areaName)
                 return;
 
-            // Fire-and-forget: database write should not block the caller
-            _ = Task.Run(async () =>
+            var copy = JsonSerializer.Deserialize<TaskRecord>(JsonSerializer.Serialize(task, JsonOptions), JsonOptions)!;
+            lock (_syncLock)
             {
-                try
+                _syncTail = _syncTail.ContinueWith(async _ =>
                 {
-                    if (isNew)
+                    try
                     {
-                        await Repository.AddTaskAsync(ProjectId, AreaName, task);
+                        if (isNew)
+                            await repository.AddTaskAsync(projectId, areaName, copy);
+                        else
+                            await repository.UpdateTaskAsync(copy);
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        await Repository.UpdateTaskAsync(task);
+                        Logger?.LogWarning(ex, "Could not write task {TaskId} to the task store; its file holds the change",
+                            copy.Id);
                     }
-                }
-                catch
-                {
-                    // Swallow: JSON file save is the safety net during transition
-                }
-            });
+                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+            }
         }
 
         #endregion

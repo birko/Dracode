@@ -312,7 +312,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (Server) raises and retires the cards' notifications: an answered decision's `decision_resolved` is kept read (the
     person did it), a timed-out one unread.
   - **Task state is Drake's** (TASK-153): a Drake's `TaskTracker` and the area's task file are what Drake works from;
-    the task store (`ITaskRepository`) holds a copy the tracker writes to. Change a task through its Drake, or its file
+    the task store (`ITaskRepository`) holds a copy the tracker writes to, in the order the changes were made, each with
+    the record as it was then, a failed write logged with the task id (TASK-293). A save's WAL checkpoint clears only the
+    entries before the mark it took with its snapshot (`TaskStateWal.MarkAsync`; a logged change and its tracker update
+    are one step against it, `Drake._walGate`), so an entry logged while the save was writing is kept. Change a task through its Drake, or its file
     when no Drake holds it — `DrakeFactory.RetryFailedTaskAsync` does this for a retry and
     `DrakeFactory.SetTaskPriorityAsync` for a priority change (TASK-154), each for REST and Warden's tool. A change
     made only in the store is overwritten by the next save, or lost on a restart.
