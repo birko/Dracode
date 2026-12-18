@@ -57,7 +57,8 @@ public class WyrmPreAnalysisTests : IAsyncLifetime
         : WyrmProcessingService(NullLogger<WyrmProcessingService>.Instance, projects, wyrms)
     {
         protected override WyrmPreAnalysisAgent CreateAgent(Project project) => new(model, new Birko.AI.AgentOptions());
-        public Task RunAsync() => ExecuteCycleAsync(CancellationToken.None);
+        // A cycle starts each project's pre-analysis and returns (TASK-322); the test reads its result once it ended
+        public async Task RunAsync() { await ExecuteCycleAsync(CancellationToken.None); await WhenIdleAsync(); }
     }
 
     public async Task InitializeAsync()

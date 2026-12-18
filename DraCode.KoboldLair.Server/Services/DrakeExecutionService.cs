@@ -25,9 +25,6 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly SemaphoreSlim _projectThrottle;
         private const int MaxConcurrentProjects = 5;
 
-        /// <summary>Each project's work started by a cycle and still going, by project id (TASK-290)</summary>
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task> _projectWork = new();
-
         protected override ILogger Logger => _logger;
 
         public DrakeExecutionService(
@@ -104,20 +101,12 @@ namespace DraCode.KoboldLair.Server.Services
             // Each project's work goes on past this cycle, so one project's long run never holds up another's next
             // task (TASK-290). A project whose work is still going is left for a later cycle: nothing within a project
             // overlaps itself, so a Drake's reload never runs beside its own runs
-            foreach (var (id, work) in _projectWork)
-                if (work.IsCompleted)
-                    _projectWork.TryRemove(new KeyValuePair<string, Task>(id, work));
-
             foreach (var project in projectsToProcess)
             {
                 if (cancellationToken.IsCancellationRequested)
                     return;
-                if (_projectWork.ContainsKey(project.Id))
-                {
+                if (!ProjectWork.TryStart(project.Id, () => RunProjectAsync(project, cancellationToken)))
                     _logger.LogDebug("[Drake] {ProjectName} is still working from an earlier cycle", project.Name);
-                    continue;
-                }
-                _projectWork[project.Id] = RunProjectAsync(project, cancellationToken);
             }
         }
 
@@ -143,26 +132,6 @@ namespace DraCode.KoboldLair.Server.Services
             finally
             {
                 _projectThrottle.Release();
-            }
-        }
-
-        /// <summary>Completes when every project's work started so far has ended.</summary>
-        internal Task WhenIdleAsync() => Task.WhenAll(_projectWork.Values);
-
-        /// <summary>
-        /// Stops the cycles, then waits for every project's work: its runs were given the stopping token, so each saves
-        /// its plan and ends before the host goes on to flush the task files (TASK-121, TASK-290).
-        /// </summary>
-        public override async Task StopAsync(CancellationToken cancellationToken)
-        {
-            await base.StopAsync(cancellationToken);
-            try
-            {
-                await WhenIdleAsync().WaitAsync(cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                _logger.LogWarning("Shutdown budget ran out while project work was still ending");
             }
         }
 

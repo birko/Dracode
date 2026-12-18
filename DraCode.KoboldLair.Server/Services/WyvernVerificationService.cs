@@ -52,11 +52,14 @@ namespace DraCode.KoboldLair.Server.Services
             var projects = _projectService.GetProjectsByStatus(ProjectStatus.AwaitingVerification)
                 .Where(p => p.ExecutionState == ProjectExecutionState.Running)
                 .ToList();
-            if (!projects.Any()) return;
-            await Task.WhenAll(projects.Select(p => RunVerificationAsync(p, stoppingToken)));
+            // Each verification goes on past this cycle (TASK-322): one project's build or test suite, up to its timeout, no
+            // longer holds up another project's verification
+            foreach (var project in projects)
+                if (!ProjectWork.TryStart(project.Id, () => RunVerificationAsync(project, stoppingToken)))
+                    _logger.LogDebug("{Name} is still being verified", project.Name);
         }
 
-        internal async Task RunVerificationAsync(Project project, CancellationToken stoppingToken)
+        protected internal virtual async Task RunVerificationAsync(Project project, CancellationToken stoppingToken)
         {
             await _projectThrottle.WaitAsync(stoppingToken);
             try
