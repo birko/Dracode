@@ -184,6 +184,18 @@ namespace DraCode.KoboldLair.Models.Agents
         public LlmFailure? Failure { get; private set; }
 
         /// <summary>
+        /// Ends this Kobold's turn before any work, failed with the planner's reason (TASK-284): a planning that gave no
+        /// plan fails the task, carrying a failed model call's classification for failure recovery.
+        /// </summary>
+        public void FailPlanning(string error, LlmFailure? failure)
+        {
+            ErrorMessage = error;
+            Failure = failure;
+            Status = KoboldStatus.Failed;
+            CompletedAt = DateTime.UtcNow;
+        }
+
+        /// <summary>
         /// Implementation plan for this task (optional, for resumability)
         /// </summary>
         public KoboldImplementationPlan? ImplementationPlan { get; internal set; }

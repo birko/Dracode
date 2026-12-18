@@ -170,82 +170,80 @@ After analyzing the task, use the create_implementation_plan tool to output your
             // Build the prompt
             var prompt = BuildPlanningPrompt(taskDescription, specificationContext, projectStructure, workspaceFiles, filesInUse, fileMetadata, relatedPlans, similarTaskInsights, bestPractices, moduleApis, projectConstraints, taskName, taskPriority, taskComplexity, taskDependencies);
 
-            // Run the agent to generate the plan
-            await RunAsync(prompt, maxIterations);
+            // A failed model call is a failure, and an answer without a plan is asked once more; neither becomes a
+            // stand-in plan (TASK-284: a one-step "Execute task" plan hid both and the run started anyway)
+            var run = await RunWithOutcomeAsync(prompt, maxIterations);
+            ThrowIfModelFailed(run);
 
-            // Retrieve the generated plan
             var plan = capture.Plan;
-
             if (plan == null)
             {
-                // Create a fallback single-step plan if no plan was generated
-                plan = new KoboldImplementationPlan
+                run = await ContinueWithOutcomeAsync(run.Conversation, NoPlanReminder, maxIterations);
+                ThrowIfModelFailed(run);
+                plan = capture.Plan ?? throw new PlanningFailedException(
+                    "The planner answered without a plan twice: it never called create_implementation_plan.");
+            }
+
+            // GAP FIX 1: Embed specification context in the plan
+            plan.ProjectId = projectId;
+            plan.TaskId = taskId;
+            plan.TaskDescription = taskDescription;
+            plan.FeatureId = featureId;
+            plan.FeatureName = featureName;
+            plan.FeatureDescription = featureDescription;
+            plan.SpecificationVersion = specification?.Version ?? 1;
+            plan.SpecificationContentHash = specification?.ContentHash ?? string.Empty;
+            plan.SpecificationContext = specificationContext;
+
+            // Phase 4: Intelligently reorder steps based on dependencies
+            var analyzer = new Birko.AI.Orchestration.Services.StepDependencyAnalyzer();
+
+            // First, check for dependency violations
+            var violations = analyzer.ValidateOrdering(plan);
+            if (violations.Count > 0)
+            {
+                // Log violations to the plan
+                plan.AddLogEntry($"Found {violations.Count} dependency violation(s):");
+                foreach (var violation in violations)
                 {
-                    ProjectId = projectId,
-                    TaskId = taskId,
-                    TaskDescription = taskDescription,
-                    FeatureId = featureId,
-                    FeatureName = featureName,
-                    FeatureDescription = featureDescription,
-                    SpecificationVersion = specification?.Version ?? 1,
-                    SpecificationContentHash = specification?.ContentHash ?? string.Empty,
-                    SpecificationContext = specificationContext,
-                    Status = PlanStatus.Ready,
-                    Steps = new List<ImplementationStep>
-                    {
-                        new ImplementationStep
-                        {
-                            Index = 1,
-                            Title = "Execute task",
-                            Description = taskDescription
-                        }
-                    }
-                };
+                    plan.AddLogEntry($"  - {violation}");
+                }
+
+                // Reorder the steps to fix violations
+                bool wasReordered = analyzer.Reorder(plan);
+                if (wasReordered)
+                {
+                    plan.AddLogEntry("Steps were intelligently reordered based on file dependencies");
+                }
             }
             else
             {
-                // GAP FIX 1: Embed specification context in the plan
-                plan.ProjectId = projectId;
-                plan.TaskId = taskId;
-                plan.TaskDescription = taskDescription;
-                plan.FeatureId = featureId;
-                plan.FeatureName = featureName;
-                plan.FeatureDescription = featureDescription;
-                plan.SpecificationVersion = specification?.Version ?? 1;
-                plan.SpecificationContentHash = specification?.ContentHash ?? string.Empty;
-                plan.SpecificationContext = specificationContext;
-
-                // Phase 4: Intelligently reorder steps based on dependencies
-                var analyzer = new Birko.AI.Orchestration.Services.StepDependencyAnalyzer();
-
-                // First, check for dependency violations
-                var violations = analyzer.ValidateOrdering(plan);
-                if (violations.Count > 0)
-                {
-                    // Log violations to the plan
-                    plan.AddLogEntry($"Found {violations.Count} dependency violation(s):");
-                    foreach (var violation in violations)
-                    {
-                        plan.AddLogEntry($"  - {violation}");
-                    }
-
-                    // Reorder the steps to fix violations
-                    bool wasReordered = analyzer.Reorder(plan);
-                    if (wasReordered)
-                    {
-                        plan.AddLogEntry("Steps were intelligently reordered based on file dependencies");
-                    }
-                }
-                else
-                {
-                    plan.AddLogEntry("Plan step ordering validated - no dependency violations found");
-                }
+                plan.AddLogEntry("Plan step ordering validated - no dependency violations found");
             }
 
             plan.Status = PlanStatus.Ready;
             plan.AddLogEntry("Plan created by KoboldPlannerAgent");
 
             return plan;
+        }
+
+        /// <summary>What the planner is told when it answered without calling the plan tool.</summary>
+        internal const string NoPlanReminder =
+            "You answered without a plan. Call create_implementation_plan now with the plan's steps; a plan is the only answer this task takes.";
+
+        /// <summary>A planning run that ended on a failed or unconfigured model call throws, with the provider's classification.</summary>
+        private static void ThrowIfModelFailed(AgentRunResult run)
+        {
+            switch (run.Outcome)
+            {
+                case AgentRunOutcome.LlmFailed:
+                    throw new PlanningFailedException(
+                        $"The planner's model call failed: {run.Detail ?? "unknown LLM error"}", run.Failure ?? LlmFailure.Unknown);
+                case AgentRunOutcome.NotConfigured:
+                    throw new PlanningFailedException(
+                        $"The planner's provider is not configured{(string.IsNullOrWhiteSpace(run.Detail) ? "." : $": {run.Detail}")}",
+                        run.Failure ?? LlmFailure.Unknown);
+            }
         }
 
         /// <summary>
