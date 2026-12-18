@@ -662,7 +662,10 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
 - **Specification Version Tracking** (added 2026-02-26)
   - Specifications track version number and SHA-256 content hash
   - Kobolds capture spec version when assigned, detect changes before execution
-  - Automatic reload of specification context when version changes
+  - Automatic reload of specification context when version changes: every run path checks before its first model
+    call, against the specification text the Kobold was given (`Kobold.AssignTask`'s `specificationText`), and a
+    change replaces only that text, keeping the constraints block and everything else Drake put around it; the plan's
+    file list (`Drake.UpdateKoboldSpecificationWithPlan`) replaces only the structure section (TASK-297)
   - Tasks record which spec version they were created for
   - Features file (`specification.features.json`) stores version metadata:
     ```json

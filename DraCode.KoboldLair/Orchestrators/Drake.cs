@@ -523,12 +523,14 @@ namespace DraCode.KoboldLair.Orchestrators
 
             // Load specification context if available
             string? specificationContext = null;
+            string? specificationText = null; // the file's own text, which the Kobold's check compares (TASK-297)
             int specificationVersion = 1;
             if (!string.IsNullOrEmpty(_specificationPath) && File.Exists(_specificationPath))
             {
                 try
                 {
                     specificationContext = File.ReadAllTextAsync(_specificationPath).GetAwaiter().GetResult();
+                    specificationText = specificationContext;
 
                     // Read specification version from features file (wrapped format)
                     var featuresPath = Path.Combine(Path.GetDirectoryName(_specificationPath) ?? "", "specification.features.json");
@@ -675,70 +677,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                     // Append project structure information if available
                     if (_wyvern?.Analysis?.Structure != null)
-                    {
-                        var structure = _wyvern.Analysis.Structure;
-                        var structureInfo = new System.Text.StringBuilder();
-
-                        structureInfo.AppendLine();
-                        structureInfo.AppendLine("---");
-                        structureInfo.AppendLine();
-                        structureInfo.AppendLine("## Project Structure Context");
-                        structureInfo.AppendLine();
-
-                        if (!string.IsNullOrEmpty(structure.ArchitectureNotes))
-                        {
-                            structureInfo.AppendLine("### Architecture Notes");
-                            structureInfo.AppendLine(structure.ArchitectureNotes);
-                            structureInfo.AppendLine();
-                        }
-
-                        if (structure.DirectoryPurposes.Any())
-                        {
-                            structureInfo.AppendLine("### Directory Organization");
-                            foreach (var kvp in structure.DirectoryPurposes)
-                            {
-                                structureInfo.AppendLine($"- `{kvp.Key}`: {kvp.Value}");
-                            }
-                            structureInfo.AppendLine();
-                        }
-
-                        if (structure.FileLocationGuidelines.Any())
-                        {
-                            structureInfo.AppendLine("### File Location Guidelines");
-                            foreach (var kvp in structure.FileLocationGuidelines)
-                            {
-                                structureInfo.AppendLine($"- {kvp.Key} files → `{kvp.Value}`");
-                            }
-                            structureInfo.AppendLine();
-                        }
-
-                        if (structure.NamingConventions.Any())
-                        {
-                            structureInfo.AppendLine("### Naming Conventions");
-                            foreach (var kvp in structure.NamingConventions)
-                            {
-                                structureInfo.AppendLine($"- {kvp.Key}: {kvp.Value}");
-                            }
-                            structureInfo.AppendLine();
-                        }
-
-                        if (structure.ExistingFiles.Any())
-                        {
-                            structureInfo.AppendLine($"### Existing Files ({structure.ExistingFiles.Count} files)");
-                            structureInfo.AppendLine("```");
-                            foreach (var file in structure.ExistingFiles.Take(50))
-                            {
-                                structureInfo.AppendLine(file);
-                            }
-                            if (structure.ExistingFiles.Count > 50)
-                            {
-                                structureInfo.AppendLine($"... and {structure.ExistingFiles.Count - 50} more files");
-                            }
-                            structureInfo.AppendLine("```");
-                        }
-
-                        specificationContext += structureInfo.ToString();
-                    }
+                        specificationContext += StructureSection(_wyvern.Analysis.Structure, relevantFiles: null);
                 }
                 catch (Exception ex)
                 {
@@ -819,7 +758,8 @@ namespace DraCode.KoboldLair.Orchestrators
                 specificationContext,
                 projectStructure,
                 specificationVersion,
-                _specificationPath);
+                _specificationPath,
+                specificationText);
 
             // Pass combined project constraints to Kobold for constraint-aware planning
             var combinedConstraints = CombinedConstraints();
@@ -1212,93 +1152,86 @@ namespace DraCode.KoboldLair.Orchestrators
                 return; // No files to filter
             }
 
-            // Load original specification if available
-            string? baseSpecification = null;
-            if (!string.IsNullOrEmpty(_specificationPath) && File.Exists(_specificationPath))
-            {
-                try
-                {
-                    baseSpecification = File.ReadAllTextAsync(_specificationPath).GetAwaiter().GetResult();
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogWarning(ex, "Could not reload specification from {Path}", _specificationPath);
-                    return; // Can't update without base spec
-                }
-            }
-
             // Filter files based on plan
             var filteredFiles = _fileFilterService.FilterRelevantFiles(structure.ExistingFiles, kobold.ImplementationPlan);
-            
+
             _logger?.LogDebug(
                 "Updated file list for kobold {KoboldId} with plan: {OriginalCount} → {FilteredCount} files",
                 kobold.Id.ToString()[..8], structure.ExistingFiles.Count, filteredFiles.Count);
 
-            // Rebuild structure info with filtered files
+            // Only the structure section changes: the rest of the context Drake gave the Kobold (Wyrm's guidance with the
+            // constraints, the analysis, external paths, dependencies) stays (TASK-297)
+            var context = kobold.SpecificationContext ?? "";
+            var allFiles = StructureSection(structure, relevantFiles: null);
+            var relevant = StructureSection(structure, filteredFiles);
+            var index = context.IndexOf(allFiles, StringComparison.Ordinal);
+            kobold.UpdateSpecificationContext(index >= 0
+                ? context[..index] + relevant + context[(index + allFiles.Length)..]
+                : context + relevant);
+        }
+
+        /// <summary>
+        /// The project structure section of a Kobold's context: every existing file (<paramref name="relevantFiles"/>
+        /// null), or those its plan touches.
+        /// </summary>
+        private static string StructureSection(ProjectStructure structure, IReadOnlyList<string>? relevantFiles)
+        {
             var structureInfo = new System.Text.StringBuilder();
-            
+
             structureInfo.AppendLine();
             structureInfo.AppendLine("---");
             structureInfo.AppendLine();
             structureInfo.AppendLine("## Project Structure Context");
             structureInfo.AppendLine();
-            
+
             if (!string.IsNullOrEmpty(structure.ArchitectureNotes))
             {
                 structureInfo.AppendLine("### Architecture Notes");
                 structureInfo.AppendLine(structure.ArchitectureNotes);
                 structureInfo.AppendLine();
             }
-            
+
             if (structure.DirectoryPurposes.Any())
             {
                 structureInfo.AppendLine("### Directory Organization");
                 foreach (var kvp in structure.DirectoryPurposes)
-                {
                     structureInfo.AppendLine($"- `{kvp.Key}`: {kvp.Value}");
-                }
                 structureInfo.AppendLine();
             }
-            
+
             if (structure.FileLocationGuidelines.Any())
             {
                 structureInfo.AppendLine("### File Location Guidelines");
                 foreach (var kvp in structure.FileLocationGuidelines)
-                {
                     structureInfo.AppendLine($"- {kvp.Key} files → `{kvp.Value}`");
-                }
                 structureInfo.AppendLine();
             }
-            
+
             if (structure.NamingConventions.Any())
             {
                 structureInfo.AppendLine("### Naming Conventions");
                 foreach (var kvp in structure.NamingConventions)
-                {
                     structureInfo.AppendLine($"- {kvp.Key}: {kvp.Value}");
-                }
                 structureInfo.AppendLine();
             }
-            
-            if (filteredFiles.Any())
+
+            var files = relevantFiles ?? structure.ExistingFiles;
+            if (files.Any())
             {
-                structureInfo.AppendLine($"### Relevant Files ({filteredFiles.Count} of {structure.ExistingFiles.Count} total)");
-                structureInfo.AppendLine("*(Filtered to show only files relevant to your implementation plan)*");
+                structureInfo.AppendLine(relevantFiles == null
+                    ? $"### Existing Files ({structure.ExistingFiles.Count} files)"
+                    : $"### Relevant Files ({relevantFiles.Count} of {structure.ExistingFiles.Count} total)");
+                if (relevantFiles != null)
+                    structureInfo.AppendLine("*(Filtered to show only files relevant to your implementation plan)*");
                 structureInfo.AppendLine("```");
-                foreach (var file in filteredFiles.Take(50))
-                {
+                foreach (var file in files.Take(50))
                     structureInfo.AppendLine(file);
-                }
-                if (filteredFiles.Count > 50)
-                {
-                    structureInfo.AppendLine($"... and {filteredFiles.Count - 50} more files");
-                }
+                if (files.Count > 50)
+                    structureInfo.AppendLine($"... and {files.Count - 50} more files");
                 structureInfo.AppendLine("```");
             }
-            
-            // Update kobold's specification context
-            var updatedContext = (baseSpecification ?? "") + structureInfo.ToString();
-            kobold.UpdateSpecificationContext(updatedContext);
+
+            return structureInfo.ToString();
         }
 
         /// <summary>

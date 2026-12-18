@@ -131,6 +131,12 @@ namespace DraCode.KoboldLair.Models.Agents
         private string? _assignedSpecificationHash;
 
         /// <summary>
+        /// The specification's own text inside <see cref="SpecificationContext"/>, which a change replaces, keeping what
+        /// Drake put around it (TASK-297)
+        /// </summary>
+        private string? _assignedSpecificationText;
+
+        /// <summary>
         /// Path to specification file for version checking
         /// </summary>
         private string? _specificationPath;
@@ -418,6 +424,7 @@ namespace DraCode.KoboldLair.Models.Agents
         /// <param name="projectStructure">Project structure guidelines</param>
         /// <param name="specificationVersion">Specification version when task was created</param>
         /// <param name="specificationPath">Path to specification file for version checking</param>
+        /// <param name="specificationText">The specification file's text as read for <paramref name="specificationContext"/></param>
         public void AssignTask(
             Guid taskId,
             string taskDescription,
@@ -425,7 +432,8 @@ namespace DraCode.KoboldLair.Models.Agents
             string? specificationContext = null,
             ProjectStructure? projectStructure = null,
             int specificationVersion = 1,
-            string? specificationPath = null)
+            string? specificationPath = null,
+            string? specificationText = null)
         {
             if (Status != KoboldStatus.Unassigned)
             {
@@ -438,6 +446,10 @@ namespace DraCode.KoboldLair.Models.Agents
             SpecificationContext = specificationContext;
             ProjectStructure = projectStructure;
             _assignedSpecificationVersion = specificationVersion;
+            _assignedSpecificationText = specificationText;
+            _assignedSpecificationHash = specificationText == null
+                ? null
+                : DraCode.KoboldLair.Models.Projects.Specification.ComputeHash(specificationText);
             _specificationPath = specificationPath;
             Status = KoboldStatus.Assigned;
             AssignedAt = DateTime.UtcNow;
@@ -613,6 +625,14 @@ namespace DraCode.KoboldLair.Models.Agents
                     catch { }
                 }
 
+                // Nothing recorded at assignment to compare with: the file as it is now is the baseline
+                if (_assignedSpecificationHash == null)
+                {
+                    _assignedSpecificationHash = currentHash;
+                    _assignedSpecificationVersion = persistedVersion;
+                    return;
+                }
+
                 // Detect changes by version number OR content hash (handles downgrades and edits without version bump)
                 var contentChanged = !string.Equals(currentHash, _assignedSpecificationHash, StringComparison.OrdinalIgnoreCase);
                 var versionChanged = persistedVersion != _assignedSpecificationVersion;
@@ -623,7 +643,16 @@ namespace DraCode.KoboldLair.Models.Agents
                         "Kobold {KoboldId}: Specification changed (version: {OldVersion} → {NewVersion}, content hash changed: {HashChanged}). Reloading context.",
                         Id.ToString()[..8], _assignedSpecificationVersion, persistedVersion, contentChanged);
 
-                    SpecificationContext = currentContent;
+                    // Only the specification's own text is replaced: the constraints block and everything else Drake
+                    // put around it stay (TASK-297)
+                    var context = SpecificationContext ?? "";
+                    var at = string.IsNullOrEmpty(_assignedSpecificationText)
+                        ? -1
+                        : context.IndexOf(_assignedSpecificationText, StringComparison.Ordinal);
+                    SpecificationContext = at >= 0
+                        ? context[..at] + currentContent + context[(at + _assignedSpecificationText!.Length)..]
+                        : context + "\n\n## Project Specification (changed since this task was assigned)\n\n" + currentContent;
+                    _assignedSpecificationText = currentContent;
                     _assignedSpecificationVersion = persistedVersion;
                     _assignedSpecificationHash = currentHash;
                 }
@@ -987,6 +1016,9 @@ You are working on a task that is part of a larger project. Below is the project
             LastLlmResponseAt = DateTime.UtcNow; // Initialize to start time
             PublishRunEvent(new RunStartedEvent()); // a run without a plan emits nothing else until it ends
 
+            // Every run path checks the specification before its first model call (TASK-297)
+            await EnsureCurrentSpecificationAsync();
+
             // If we have a plan, inject the update_plan_step tool and register context
             bool toolInjected = false;
             if (ImplementationPlan != null)
@@ -1223,6 +1255,9 @@ You are working on a task that is part of a larger project. Below is the project
             RunId = ConsumeAssignedRunId();
             StartedAt = DateTime.UtcNow;
             PublishRunEvent(new RunStartedEvent());
+
+            // Every run path checks the specification before its first model call (TASK-297)
+            await EnsureCurrentSpecificationAsync();
 
             // A parallel batch's copy of the plan saves by merging its own steps into the stored plan (TASK-171, D10)
             ImplementationPlan.BatchSteps = IsParallelMode() ? _assignedStepIndices!.ToList() : null;
@@ -2725,6 +2760,9 @@ You are working on a task that is part of a larger project. Below is the project
             TaskDescription = null;
             ProjectId = null;
             SpecificationContext = null;
+            _assignedSpecificationText = null;
+            _assignedSpecificationHash = null;
+            _assignedSpecificationVersion = 1;
             ImplementationPlan = null;
             Status = KoboldStatus.Unassigned;
             AssignedAt = null;
