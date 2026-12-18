@@ -328,6 +328,11 @@ namespace DraCode.KoboldLair.Models.Agents
             CreatedAt = DateTime.UtcNow;
             _logger = logger;
             _validationService = new StepValidationService(logger as ILogger<StepValidationService>);
+
+            // No person reads a Kobold's console (TASK-300): Birko's ask_user always answers with an error on the server,
+            // and display_text shows nothing to anyone. A plan run asks a person through ask_human instead
+            Agent.RemoveTool("ask_user");
+            Agent.RemoveTool("display_text");
             
             // Set up LLM response callback to track activity and prevent false timeouts
             Agent.Options.OnLlmResponseReceived = () =>
