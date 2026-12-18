@@ -1,5 +1,6 @@
 using Birko.AI;
 using Birko.AI.Agents;
+using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
 using DraCode.KoboldLair.Models.Agents;
@@ -143,10 +144,7 @@ Examples:
 
 Response must be pure JSON - no code blocks or explanations.";
 
-            var messages = await RunAsync(prompt, maxIterations: 1);
-
-            var lastMessage = messages.LastOrDefault(m => m.Role == "assistant");
-            var content = ExtractTextFromContent(lastMessage?.Content);
+            var content = await ReplyToAsync(prompt, CancellationToken.None);
 
             // An empty reply throws here: read as {} it was a recommendation with no constraints (TASK-299)
             return ExtractJson(content);
@@ -164,8 +162,21 @@ Return the same content as valid JSON and nothing else. Change only what makes i
 cause: a double quote inside a string must be written \"" (a quoted phrase from the specification too).
 
 {broken}";
-            var messages = await RunAsync(prompt, maxIterations: 1, cancellationToken);
-            return ExtractJson(ExtractTextFromContent(messages.LastOrDefault(m => m.Role == "assistant")?.Content));
+            return ExtractJson(await ReplyToAsync(prompt, cancellationToken));
+        }
+
+        /// <summary>
+        /// Wyrm's reply to one prompt. A failed or unconfigured model call throws <see cref="ModelCallFailedException"/>
+        /// with the provider's classification (TASK-319): it used to come back as "Error: …" text and fail as an unusable
+        /// reply, so an outage could not be told from a model that cannot answer.
+        /// </summary>
+        private async Task<string> ReplyToAsync(string prompt, CancellationToken cancellationToken)
+        {
+            var run = await RunWithOutcomeAsync(prompt, 1, cancellationToken);
+            if (run.Outcome is AgentRunOutcome.LlmFailed or AgentRunOutcome.NotConfigured)
+                throw new ModelCallFailedException(
+                    $"Wyrm's model call failed: {run.Detail ?? run.Outcome.ToString()}", run.Failure ?? LlmFailure.Unknown);
+            return ExtractTextFromContent(run.Conversation.LastOrDefault(m => m.Role == "assistant")?.Content);
         }
 
         /// <summary>
