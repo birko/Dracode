@@ -1513,6 +1513,8 @@ You are working on a task that is part of a larger project. Below is the project
                               "Do NOT redo already-completed steps.";
                     if (unheardNotes.Count > 0)
                         resumeMessage = EscalationResolutionNote.Compose(unheardNotes) + "\n\n" + resumeMessage;
+                    if (SpecificationChangeNote(restored) is { } specificationNote)
+                        resumeMessage = specificationNote + "\n\n" + resumeMessage;
                     _logger?.LogInformation(
                         "Kobold {KoboldId} resumed with conversation checkpoint ({MessageCount} messages, step {StepIndex}, {Answers} new answer(s))",
                         Id.ToString()[..8], checkpoint.MessageCount, checkpoint.StepIndex, undelivered.Count);
@@ -1582,6 +1584,29 @@ You are working on a task that is part of a larger project. Below is the project
             }
 
             return (result.Conversation, result);
+        }
+
+        /// <summary>
+        /// What a run resumed from its conversation is told when the specification changed since that conversation was
+        /// saved (TASK-320): the restored conversation carries the text it was first given, and a resume used to say
+        /// nothing, so the task carried on against the old one. A run's own check (<see cref="EnsureCurrentSpecificationAsync"/>)
+        /// finds no change, as it is assigned the current text. The specification changed when no user message of the
+        /// conversation holds the text this run was given; a later resume that was told already holds it. Null then, and
+        /// when that text is not inside <see cref="SpecificationContext"/> as it is (nothing to compare).
+        /// </summary>
+        internal string? SpecificationChangeNote(IReadOnlyList<Message> restored)
+        {
+            var text = _assignedSpecificationText;
+            if (string.IsNullOrWhiteSpace(text) || SpecificationContext?.Contains(text, StringComparison.Ordinal) != true)
+                return null;
+            if (restored.Any(m => m.Role == "user" && m.GetText().Contains(text, StringComparison.Ordinal)))
+                return null;
+
+            _logger?.LogInformation("Kobold {KoboldId}: the specification changed while the task was stopped; resuming with the current one",
+                Id.ToString()[..8]);
+            return "# The project specification changed while this task was stopped\n\n" +
+                   "What you read earlier in this conversation is an older version. Work from this one from now on: where " +
+                   "they differ, this one wins.\n\n" + SpecificationContext;
         }
 
         /// <summary>
