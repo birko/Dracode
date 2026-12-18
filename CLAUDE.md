@@ -1194,7 +1194,8 @@ escalation, its question opening `Drake.AttemptBudgetMarker` and listing the att
 clear the count and rerun it, "Handle it automatically" fails it for good. With no decision store it fails with
 `ErrorClassifier.AttemptsSpentPrefix`, permanent, and recovery files no fix task for it. A split part (`-sN` tag) is not
 split again without a person, and a plan run whose model ended its turn with steps open is told once which steps are open
-(`Kobold.OpenStepsNudge`) before it ends unfinished.
+(`Kobold.OpenStepsNudge`) before it ends unfinished; a parallel batch is told only of its own steps (`BatchSteps`,
+TASK-325), while its verdict still reads the whole plan, Drake deciding the task from the merged plan (TASK-303).
 
 The same `Verification` section holds the toolchain settings `WyvernVerificationService` reads (`Enabled`,
 `TimeoutSeconds`, `AutoCreateFixTasks`, …). `SqlTaskRepository` adds a column an older `tasks` table lacks at startup.
