@@ -225,6 +225,18 @@ namespace DraCode.KoboldLair.Orchestrators
         public bool PlanningEnabled => _planningEnabled;
 
         /// <summary>
+        /// What a Kobold of a project with external paths is told about creating a new project or directory outside them
+        /// (TASK-300). It used to name <c>ask_user</c>, which on the server always answers with an error, so the location
+        /// was never confirmed. <c>ask_human</c> asks a person, and is offered on plan runs only.
+        /// </summary>
+        internal static string ExternalLocationNote(bool canAskHuman) => canAskHuman
+            ? "IMPORTANT: If a task requires creating a NEW project or directory outside\n" +
+              "the workspace and referenced projects, use the ask_human tool to confirm\n" +
+              "the location with a person before creating files there."
+            : "IMPORTANT: Do not create a NEW project or directory outside the workspace and\n" +
+              "referenced projects: no one can confirm its location during this run.";
+
+        /// <summary>
         /// Gets the plan service (if configured)
         /// </summary>
         public KoboldPlanService? PlanService => _planService;
@@ -754,9 +766,7 @@ namespace DraCode.KoboldLair.Orchestrators
                         catch { }
                     }
 
-                    extInfo.AppendLine("IMPORTANT: If a task requires creating a NEW project or directory outside");
-                    extInfo.AppendLine("the workspace and referenced projects, use the ask_user tool to confirm");
-                    extInfo.AppendLine("the location with the user before creating files there.");
+                    extInfo.AppendLine(ExternalLocationNote(_planningEnabled && _planService != null && _plannerAgent != null));
                     extInfo.AppendLine();
 
                     specificationContext = (specificationContext ?? "") + extInfo.ToString();
