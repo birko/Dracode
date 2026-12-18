@@ -1603,6 +1603,10 @@ Realignment audit was applied 2026-05-28 — see commit history for `DraCode.Kob
 - `DrakeFactory` (in `Factories/`) - Creates and manages Drake supervisors
 - `WyvernFactory` (in `Factories/`) - Creates Wyvern orchestrators
 - `WyrmFactory` (in `Factories/`) - Creates Wyrm analyzers for specification processing
+- **Scripted models in tests** (TASK-324): `KoboldLairAgentFactory.UseProviders((provider, agentType) => …)` hands a
+  test's `ILlmProvider` in place of the one a provider name builds, for the calling async flow only (an `AsyncLocal`,
+  restored on dispose; internal, nothing in configuration reaches it). It reaches every agent the factories build:
+  Kobolds, the planner, the Wyrm delegator, the KoboldLair agents, `CreateLlmProvider`. `ScriptedModelSeamTests` uses it
 
 ### Configuration Layering
 1. `appsettings.json` - Base config with all providers disabled

@@ -15,6 +15,28 @@ namespace DraCode.KoboldLair.Agents
     /// </summary>
     public static class KoboldLairAgentFactory
     {
+        private static readonly AsyncLocal<Func<string, string, ILlmProvider?>?> _scriptedProviders = new();
+
+        /// <summary>
+        /// Tests only (TASK-324): for the calling async flow, <paramref name="resolve"/> (provider name or type, agent
+        /// type) may hand a provider in place of the one the name would build, so a test can run a Kobold, the planner or
+        /// the Wyrm delegator on a scripted model through the factories that build them. Held per async flow, so tests
+        /// running at once never see each other's; disposing restores the previous one. Nothing in configuration reaches it.
+        /// </summary>
+        internal static IDisposable UseProviders(Func<string, string, ILlmProvider?> resolve)
+        {
+            var outer = _scriptedProviders.Value;
+            _scriptedProviders.Value = resolve;
+            return new ScriptedProvidersScope(outer);
+        }
+
+        private sealed class ScriptedProvidersScope(Func<string, string, ILlmProvider?>? outer) : IDisposable
+        {
+            public void Dispose() => _scriptedProviders.Value = outer;
+        }
+
+        private static ILlmProvider? Scripted(string provider, string? agentType) =>
+            _scriptedProviders.Value?.Invoke(provider, agentType ?? "coding");
         /// <summary>
         /// Create an Agent with a specific provider name and configuration using AgentOptions.
         /// Optionally wraps the LLM provider with rate limiting and cost tracking.
@@ -83,6 +105,8 @@ namespace DraCode.KoboldLair.Agents
                 return AgentFactory.Create(trackedProvider, options, agentType);
             }
 
+            if (Scripted(providerType, agentType) is { } scripted)
+                return AgentFactory.Create(scripted, options, agentType);
             return AgentRegistration.Create(providerType, options, config, agentType);
         }
 
@@ -128,6 +152,9 @@ namespace DraCode.KoboldLair.Agents
         /// </summary>
         private static ILlmProvider CreateBaseProvider(string provider, Dictionary<string, string> config, string? agentType)
         {
+            if (Scripted(provider, agentType) is { } scripted)
+                return scripted;
+
             // Idempotent. Needed here as well as in Create(): Dragon builds its providers through the public
             // CreateLlmProvider, so on a fresh server it can run before any Create() (TASK-088).
             AgentRegistration.RegisterAll();
