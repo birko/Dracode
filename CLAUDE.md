@@ -421,6 +421,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     first user message and never splits a tool call from its result. A resumed run gets back its text, tool calls and
     results. A file saved before TASK-133 is converted on load
   - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness
+  - **No plan is a failure** (TASK-284): `CreatePlanAsync` throws `PlanningFailedException` on a failed or unconfigured
+    model call (with the provider's `LlmFailure`), and on an answer without a plan after one reminder
+    (`NoPlanReminder`); there is no one-step "Execute task" stand-in. Drake fails the task with "Planning failed: …" and
+    that classification (`Kobold.FailPlanning`), so recovery retries a transient cause, and the task does not run; any
+    other exception while planning still runs the task without a plan
   - **Plan revision**: `RevisePlanAsync` revises plans after escalation, preserving completed steps and generating new remaining steps
   - **Coherence check** (TASK-028, `Planning:CoherenceCheck`, off by default): after a step fails for good, is skipped,
     or completes with output a later step uses (`PlanCoherence.ToCheck`), `update_plan_step` asks one tool-less call on

@@ -2312,6 +2312,13 @@ namespace DraCode.KoboldLair.Orchestrators
                         // Update kobold specification context with plan-filtered files
                         UpdateKoboldSpecificationWithPlan(kobold);
                     }
+                    catch (PlanningFailedException ex)
+                    {
+                        // No plan is a failed task, never a run without one (TASK-284); a transient cause is retried
+                        _logger?.LogWarning("Planning failed for task {TaskId}: {Reason}", task.Id, ex.Message);
+                        messageCallback?.Invoke("error", $"✗ Could not plan task {task.Id.ToString()[..8]}: {ex.Message}");
+                        kobold.FailPlanning($"Planning failed: {ex.Message}", ex.Failure);
+                    }
                     catch (Exception ex)
                     {
                         // Log but don't fail - Kobold can still work without a plan
@@ -2325,14 +2332,23 @@ namespace DraCode.KoboldLair.Orchestrators
                 var taskPreview = kobold.TaskDescription?.Length > 80
                     ? kobold.TaskDescription.Substring(0, 80) + "..."
                     : kobold.TaskDescription ?? "unknown task";
-                messageCallback?.Invoke("info",
-                    $"⚡ Kobold {kobold.Id.ToString()[..8]} started working\n" +
-                    $"  Project: {projectInfo}\n" +
-                    $"  Task ID: {task.Id.ToString()[..8]}\n" +
-                    $"  Task: {taskPreview}");
+                var planningFailed = kobold.Status == KoboldStatus.Failed;
+                if (!planningFailed)
+                {
+                    messageCallback?.Invoke("info",
+                        $"⚡ Kobold {kobold.Id.ToString()[..8]} started working\n" +
+                        $"  Project: {projectInfo}\n" +
+                        $"  Task ID: {task.Id.ToString()[..8]}\n" +
+                        $"  Task: {taskPreview}");
+                }
 
+                // A task its planning failed does not run (TASK-284)
+                if (planningFailed)
+                {
+                    messages = new List<Message>();
+                }
                 // Use plan-aware execution if we have a plan
-                if (kobold.ImplementationPlan != null)
+                else if (kobold.ImplementationPlan != null)
                 {
                     // Phase 4: Check if parallel execution mode is enabled
                     bool useParallelExecution = _planningConfig?.ExecutionMode == "parallel" && _useEnhancedExecution;
