@@ -333,7 +333,9 @@ namespace DraCode.KoboldLair.Services
         /// Saves a parallel batch's copy of a plan by merging it into the stored plan (TASK-171, FEATURE-028 D10): the
         /// copy's own steps, the log entries the stored plan lacks, its step assignments, and a failure. The batches of
         /// a task each hold a copy loaded before any of them ran, so writing a copy whole would drop what its siblings
-        /// saved meanwhile — their finished steps and a question's log entry.
+        /// saved meanwhile — their finished steps and a question's log entry. TASK-303: the copy's reflections and
+        /// escalations are merged too (a batch's escalation was never on the plan), and the stored plan is marked
+        /// Completed once every one of its steps succeeded, which no single copy ever sees.
         /// </summary>
         private async Task SaveBatchCopyAsync(KoboldImplementationPlan copy)
         {
@@ -360,6 +362,11 @@ namespace DraCode.KoboldLair.Services
                 foreach (var (worker, steps) in copy.AssignedStepIndices)
                     stored.AssignedStepIndices[worker] = steps;
 
+                var heard = stored.Reflections.Select(r => (r.StepIndex, r.Iteration, r.Timestamp)).ToHashSet();
+                stored.Reflections.AddRange(copy.Reflections.Where(r => !heard.Contains((r.StepIndex, r.Iteration, r.Timestamp))));
+                var raised = stored.Escalations.Select(e => e.Id).ToHashSet();
+                stored.Escalations.AddRange(copy.Escalations.Where(e => !raised.Contains(e.Id)));
+
                 if (copy.Status == PlanStatus.Failed)
                 {
                     stored.Status = PlanStatus.Failed;
@@ -368,6 +375,8 @@ namespace DraCode.KoboldLair.Services
                 else if (stored.Status is not (PlanStatus.Completed or PlanStatus.Failed))
                 {
                     stored.Status = copy.Status;
+                    if (stored.Steps.Count > 0 && stored.Steps.All(RunOutcomePolicy.Succeeded))
+                        stored.MarkCompleted();
                 }
 
                 var next = stored.Steps.FindIndex(s => s.Status is not (StepStatus.Completed or StepStatus.Skipped or StepStatus.Failed));
