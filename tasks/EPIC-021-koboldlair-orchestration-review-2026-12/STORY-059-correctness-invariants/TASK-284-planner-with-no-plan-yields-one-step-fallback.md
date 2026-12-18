@@ -69,7 +69,7 @@ a transient cause after its backoff and Retry-After.
 - One reminder, not more: the criterion names once, and a model that ignores two direct asks is not going to plan.
 
 **Flagged, not fixed.** Drake's catch is covered by the build and by the `Kobold.FailPlanning` test, not by a test
-through `ExecuteTaskAsync`: the Kobold factory has no seam for a scripted model, as earlier tasks found.
+through `ExecuteTaskAsync`: the Kobold factory has no seam for a scripted model, as earlier tasks found → TASK-324 (filed 2026-12-18).
 
 ## Progress log
 

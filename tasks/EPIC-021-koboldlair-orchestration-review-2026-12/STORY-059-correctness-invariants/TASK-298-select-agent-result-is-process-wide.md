@@ -91,7 +91,7 @@ agent type. `GetLastSelection` and `ClearSelection` are gone; nothing else calle
 
 **Flagged, not fixed.** The runner's two methods are covered by the build, not by a test: they build the delegator
 through `KoboldLairAgentFactory` from a provider name, which has no seam for a scripted model (the same gap TASK-284
-recorded for the Kobold factory). The tests drive `WyrmAgent` and the tool directly. The flaky plan-save test →
+recorded for the Kobold factory). The tests drive `WyrmAgent` and the tool directly. The seam → TASK-324 (filed 2026-12-18). The flaky plan-save test →
 TASK-323.
 
 ## Progress log
