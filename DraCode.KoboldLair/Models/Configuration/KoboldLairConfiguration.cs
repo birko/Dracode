@@ -146,6 +146,13 @@ namespace DraCode.KoboldLair.Models.Configuration
         public int MaxPlanningIterations { get; set; } = 5;
 
         /// <summary>
+        /// The turns a plan step is allowed (default: 10), its <c>reflect</c> (every third turn) and
+        /// <c>update_plan_step</c> turns included. A plan run gets <c>Iterations:MaxKoboldIterations</c>, or this many
+        /// turns a step when the plan is longer than that covers (TASK-302). Set on each Kobold's agent options.
+        /// </summary>
+        public int IterationsPerStep { get; set; } = 10;
+
+        /// <summary>
         /// Whether to save plan progress after each step (default: true)
         /// </summary>
         public bool SavePlanProgress { get; set; } = true;

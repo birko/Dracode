@@ -1147,6 +1147,7 @@ Kobold Planner creates implementation plans before execution:
       "PlannerProvider": null,
       "PlannerModel": null,
       "MaxPlanningIterations": 5,
+      "IterationsPerStep": 10,
       "SavePlanProgress": true,
       "ResumeFromPlan": true,
       "ResolutionFeedback": true
@@ -1154,6 +1155,11 @@ Kobold Planner creates implementation plans before execution:
   }
 }
 ```
+
+A plan run may take `Iterations:MaxKoboldIterations` turns (100), or `IterationsPerStep` turns a step when the plan is
+longer than that covers (`Kobold.PlanIterationBudget`, TASK-302); a step's `reflect` (every third turn) and
+`update_plan_step` turns count in it. `KoboldFactory` sets it as each Kobold's `MaxIterationsPerStep`. It used to be
+`min(max / steps + 2, 10) × steps`: a one-step plan had 10 turns, a two-step plan 20, whatever was configured.
 
 ### Acceptance Check Configuration (TASK-025)
 
