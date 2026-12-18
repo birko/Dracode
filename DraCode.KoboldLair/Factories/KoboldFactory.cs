@@ -72,10 +72,13 @@ namespace DraCode.KoboldLair.Factories
             string? projectId = null)
         {
             var trackingLogger = _loggerFactory.CreateLogger<TrackedLlmProvider>();
+            // A copy: the default options are shared by every Kobold (TASK-302 sets the turns a plan step is allowed)
+            var agentOptions = (options ?? _defaultOptions)?.Clone() ?? new AgentOptions();
+            agentOptions.MaxIterationsPerStep = _koboldLairConfig.Planning.IterationsPerStep;
             var agent = KoboldLairAgentFactory.Create(
                 provider,
                 _koboldLairConfig,
-                options ?? _defaultOptions,
+                agentOptions,
                 config ?? _defaultConfig,
                 agentType,
                 _rateLimiter,

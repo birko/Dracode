@@ -1080,16 +1080,11 @@ You are working on a task that is part of a larger project. Below is the project
                 if (ImplementationPlan != null && ImplementationPlan.Steps.Count > 0)
                 {
                     var totalSteps = ImplementationPlan.Steps.Count;
-                    var maxPerStep = Agent.Options.MaxIterationsPerStep;
-                    
-                    // Dynamic budget: give each step a fair share plus buffer
-                    // Formula: min(MaxIterations / totalSteps + 2, MaxIterationsPerStep)
-                    var perStepBudget = Math.Min(maxIterations / totalSteps + 2, maxPerStep);
-                    effectiveMaxIterations = perStepBudget * totalSteps;
-                    
+                    effectiveMaxIterations = PlanIterationBudget(maxIterations, totalSteps, Agent.Options.MaxIterationsPerStep);
+
                     _logger?.LogDebug(
-                        "Kobold {KoboldId} using step-aware iteration budget: {PerStepBudget} per step × {TotalSteps} steps = {TotalBudget} iterations",
-                        Id.ToString()[..8], perStepBudget, totalSteps, effectiveMaxIterations);
+                        "Kobold {KoboldId} using a plan iteration budget of {TotalBudget} for {TotalSteps} step(s)",
+                        Id.ToString()[..8], effectiveMaxIterations, totalSteps);
                 }
 
                 // Execute the task through the underlying agent
@@ -1319,13 +1314,11 @@ You are working on a task that is part of a larger project. Below is the project
 
                 // Calculate step-aware max iterations
                 var totalSteps = ImplementationPlan.Steps.Count;
-                var maxPerStep = Agent.Options.MaxIterationsPerStep;
-                var perStepBudget = Math.Min(maxIterations / totalSteps + 2, maxPerStep);
-                var effectiveMaxIterations = perStepBudget * totalSteps;
+                var effectiveMaxIterations = PlanIterationBudget(maxIterations, totalSteps, Agent.Options.MaxIterationsPerStep);
 
                 _logger?.LogDebug(
-                    "Kobold {KoboldId} using enhanced execution with step-aware budget: {PerStepBudget} per step × {TotalSteps} steps = {TotalBudget} iterations",
-                    Id.ToString()[..8], perStepBudget, totalSteps, effectiveMaxIterations);
+                    "Kobold {KoboldId} using enhanced execution with a plan iteration budget of {TotalBudget} for {TotalSteps} step(s)",
+                    Id.ToString()[..8], effectiveMaxIterations, totalSteps);
 
                 var (messages, run) = await RunPlanStepsAsync(fullTaskPrompt, effectiveMaxIterations, planService, cancellationToken);
 
@@ -1585,6 +1578,16 @@ You are working on a task that is part of a larger project. Below is the project
 
             return (result.Conversation, result);
         }
+
+        /// <summary>
+        /// The turns a plan run may take (TASK-302): the configured maximum (<c>Iterations:MaxKoboldIterations</c>), or
+        /// <paramref name="perStep"/> turns a step (<c>Planning:IterationsPerStep</c>, its <c>reflect</c> and
+        /// <c>update_plan_step</c> turns included) when the plan is longer than that covers. It was
+        /// <c>min(max / steps + 2, perStep) × steps</c>, so a one-step plan had 10 turns and a two-step plan 20 whatever
+        /// the configured maximum, and hard short steps ran out.
+        /// </summary>
+        internal static int PlanIterationBudget(int maxIterations, int steps, int perStep) =>
+            steps <= 0 ? maxIterations : Math.Max(maxIterations, steps * Math.Max(1, perStep));
 
         /// <summary>
         /// What a run resumed from its conversation is told when the specification changed since that conversation was
