@@ -1704,13 +1704,20 @@ You are working on a task that is part of a larger project. Below is the project
 
         /// <summary>
         /// What a run whose model ended its turn with steps still open is told, once (TASK-288, CR-14): which steps are
-        /// open, and to call a tool. Null when no step is open or one failed (the run's verdict settles those).
+        /// open, and to call a tool. Null when no step is open or one failed (the run's verdict settles those). A parallel
+        /// batch reads only its own steps (TASK-325): its copy holds its siblings' as Pending, and a batch whose steps were
+        /// done was sent to work on a sibling's, beside the Kobold doing it.
         /// </summary>
         internal static string? OpenStepsNudge(ImplementationPlan plan)
         {
-            if (RunOutcomePolicy.FromPlan(plan).Kind != RunVerdictKind.Incomplete)
+            IReadOnlyList<ImplementationStep> mine = plan is KoboldImplementationPlan { BatchSteps: { Count: > 0 } batch }
+                ? batch.Where(i => i >= 0 && i < plan.Steps.Count).Select(i => plan.Steps[i]).ToList()
+                : plan.Steps;
+            if (mine.Any(s => s.Status == StepStatus.Failed || RunOutcomePolicy.SkippedForAFailure(s)))
                 return null;
-            var open = plan.Steps.Where(s => s.Status is StepStatus.Pending or StepStatus.InProgress).ToList();
+            var open = mine.Where(s => s.Status is StepStatus.Pending or StepStatus.InProgress).ToList();
+            if (open.Count == 0)
+                return null;
             var which = open.Count == 1
                 ? $"Step {open[0].Index} ({open[0].Title}) is"
                 : $"Steps {open[0].Index}..{open[^1].Index} are";
