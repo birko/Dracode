@@ -33,7 +33,7 @@ public class BlockedAreaDrakeTests : IAsyncLifetime
     private sealed class CycleRunner(ProjectService projects, DrakeFactory drakes)
         : DrakeExecutionService(NullLogger<DrakeExecutionService>.Instance, projects, drakes)
     {
-        public Task RunAsync() => ExecuteCycleAsync(CancellationToken.None);
+        public async Task RunAsync() { await ExecuteCycleAsync(CancellationToken.None); await WhenIdleAsync(); }
     }
 
     public async Task InitializeAsync()

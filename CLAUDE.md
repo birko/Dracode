@@ -145,7 +145,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     round. `DecisionDesk.AcceptRecommendedAsync` (Warden's `accept_recommended`) answers one or every open decision with
     its recommendation; escalations, approvals and questions asked before this carry none
 - **Drake**: Monitors tasks, summons Kobolds → updates task status, manages git worktrees for feature branches
-  - **DrakeExecutionService** (30s): Picks up analyzed projects, creates Drakes, summons Kobolds. An area whose
+  - **DrakeExecutionService** (30s): Picks up analyzed projects, creates Drakes, summons Kobolds. A cycle starts each
+    project's work and does not wait for it (TASK-290: one cycle awaited every run of every project); a project still
+    working from an earlier cycle is skipped, so nothing within a project overlaps itself, and `StopAsync` waits for
+    every project's runs to save and end before the flush (TASK-121). An area whose
     unassigned tasks are none of them ready unloads its Drake only when nothing in it needs one
     (`MayUnloadIdleDrake`: no failed, parked, running or orphaned task, the rule its creation follows); failure
     recovery and decision expiry work only through live Drakes (TASK-287: such an area's failed task was never retried)
