@@ -691,7 +691,10 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   - Automatic reload of specification context when version changes: every run path checks before its first model
     call, against the specification text the Kobold was given (`Kobold.AssignTask`'s `specificationText`), and a
     change replaces only that text, keeping the constraints block and everything else Drake put around it; the plan's
-    file list (`Drake.UpdateKoboldSpecificationWithPlan`) replaces only the structure section (TASK-297)
+    file list (`Drake.UpdateKoboldSpecificationWithPlan`) replaces only the structure section (TASK-297). A run resumed
+    from its conversation checkpoint whose restored user messages hold no copy of the current specification text is
+    told the specification changed, with the current specification context, constraints included, ahead of its resume
+    message (`Kobold.SpecificationChangeNote`, TASK-320); one already told is not told again
   - Tasks record which spec version they were created for
   - Features file (`specification.features.json`) stores version metadata:
     ```json
