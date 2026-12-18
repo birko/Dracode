@@ -440,6 +440,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     fails it (the plan is marked failed, so the next run plans afresh), an open step leaves it Working to resume, and
     only then is it Done; without a plan, only `Completed` with a tool call or a non-empty reply is Done, and running out
     of iterations, a cut reply, a missing tool call or another stop fails it
+  - **A cut reply goes on** (TASK-295, `Kobold.ContinuePastTruncationAsync`): a reply cut off at the output limit (its
+    tool call never runs) is continued on every run path with `TruncationNotice` (write a large file with `write_file`
+    then `append_to_file`), the cut turn's tool calls dropped (`WithoutCutToolCalls`; Claude's non-streaming parse keeps
+    one). A second cut with no plan step finished since raises NeedsSplit (recorded on the plan, saved first; with no plan the cut run fails) and the run
+    ends as it is
   - **A step's files are its evidence** (TASK-283, `StepFileEvidence`): a step naming files is auto-advanced (the model
     did not mark it) only when the validators pass and each file was written during the step (its `StartedAt`, less
     `ClockSlack`; a step never started has no evidence) and is not empty; `update_plan_step completed` is refused while

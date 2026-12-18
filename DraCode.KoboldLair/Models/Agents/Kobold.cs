@@ -742,7 +742,9 @@ You are working on a task that is part of a larger project. Below is the project
                 }
 
                 // Execute the task through the underlying agent in non-interactive mode
-                var run = await Agent.RunWithOutcomeAsync(fullTaskPrompt, maxIterations);
+                var run = await ContinuePastTruncationAsync(
+                    await Agent.RunWithOutcomeAsync(fullTaskPrompt, maxIterations), maxIterations, planService: null,
+                    CancellationToken.None);
                 var messages = run.Conversation;
                 Failure = run.Failure;
 
@@ -1098,10 +1100,13 @@ You are working on a task that is part of a larger project. Below is the project
                 try
                 {
                     run = await Agent.RunWithOutcomeAsync(fullTaskPrompt, effectiveMaxIterations, cancellationToken);
+                    run = await ContinuePastTruncationAsync(run, effectiveMaxIterations, planService, cancellationToken);
                     // Steps left open by a turn that ended without a tool call: asked once to go on (TASK-288, CR-14)
                     if (run.Outcome == AgentRunOutcome.Completed && !WaitsOnPerson
                         && ImplementationPlan != null && OpenStepsNudge(ImplementationPlan) is { } nudge)
-                        run = await Agent.ContinueWithOutcomeAsync(run.Conversation, nudge, effectiveMaxIterations, cancellationToken);
+                        run = await ContinuePastTruncationAsync(
+                            await Agent.ContinueWithOutcomeAsync(run.Conversation, nudge, effectiveMaxIterations, cancellationToken),
+                            effectiveMaxIterations, planService, cancellationToken);
                     messages = run.Conversation;
                     Failure = run.Failure;
                 }
@@ -1517,6 +1522,7 @@ You are working on a task that is part of a larger project. Below is the project
                 {
                     result = await Agent.RunWithOutcomeAsync(WithHumanAnswers(initialPrompt), maxIterations, cancellationToken);
                 }
+                result = await ContinuePastTruncationAsync(result, maxIterations, planService, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -1536,7 +1542,9 @@ You are working on a task that is part of a larger project. Below is the project
                 Agent.Hooks = hooks;
                 try
                 {
-                    result = await Agent.ContinueWithOutcomeAsync(result.Conversation, nudge, maxIterations, cancellationToken);
+                    result = await ContinuePastTruncationAsync(
+                        await Agent.ContinueWithOutcomeAsync(result.Conversation, nudge, maxIterations, cancellationToken),
+                        maxIterations, planService, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -1574,6 +1582,91 @@ You are working on a task that is part of a larger project. Below is the project
             }
 
             return (result.Conversation, result);
+        }
+
+        /// <summary>
+        /// What a run whose reply was cut off at the model's output limit is told (TASK-295, CR-26).
+        /// </summary>
+        internal const string TruncationNotice =
+            "Your last reply was cut off at the output limit, so the tool call in it was not run and nothing in it was " +
+            "written. Write a large file in parts: write_file with the first part, then append_to_file for each further " +
+            "part, each call well under the limit. Then go on with the task.";
+
+        /// <summary>
+        /// A reply cut off at the output limit used to end the run (TASK-295, CR-26): the cut write was lost and the rerun
+        /// tried the same write. The run goes on with <see cref="TruncationNotice"/>. A second cut with no plan step
+        /// finished since the first ends the run as it is: with a plan it raises NeedsSplit, the step being more than one
+        /// reply holds; without one there is no step to split, and the cut run fails (TASK-282).
+        /// </summary>
+        private async Task<AgentRunResult> ContinuePastTruncationAsync(
+            AgentRunResult run, int maxIterations, KoboldPlanService? planService, CancellationToken cancellationToken)
+        {
+            int? finishedAtLastCut = null;
+            while (run.Outcome == AgentRunOutcome.Truncated && !WaitsOnPerson)
+            {
+                var finished = ImplementationPlan?.Steps.Count(s => s.Status is not (StepStatus.Pending or StepStatus.InProgress)) ?? 0;
+                if (finishedAtLastCut == finished)
+                {
+                    if (ImplementationPlan != null)
+                        await RaiseRepeatedTruncationAsync(planService);
+                    return run;
+                }
+                finishedAtLastCut = finished;
+                _logger?.LogWarning("Kobold {KoboldId}: reply cut off at the output limit; asking for the write in parts",
+                    Id.ToString()[..8]);
+                run = await Agent.ContinueWithOutcomeAsync(
+                    WithoutCutToolCalls(run.Conversation), TruncationNotice, maxIterations, cancellationToken);
+            }
+            return run;
+        }
+
+        /// <summary>
+        /// The conversation with the cut turn's tool calls dropped: a provider may keep a cut call (Claude's non-streaming
+        /// parse does), and a tool call with no result is a request the next call is refused for. The turn keeps a text.
+        /// </summary>
+        internal static List<Message> WithoutCutToolCalls(List<Message> conversation)
+        {
+            if (conversation.Count == 0 || conversation[^1] is not { Role: "assistant" } last
+                || last.Content is string text && !string.IsNullOrWhiteSpace(text))
+                return conversation;
+            var kept = (last.Content as IEnumerable<ContentBlock> ?? [])
+                .Where(b => b.Type != "tool_use" && !(b.Type == "text" && string.IsNullOrWhiteSpace(b.Text))).ToList();
+            if (kept.Count == 0)
+                kept.Add(new ContentBlock { Type = "text", Text = "[reply cut off at the output limit]" });
+            return [.. conversation.Take(conversation.Count - 1), new Message { Role = "assistant", Content = kept }];
+        }
+
+        /// <summary>
+        /// Two cuts in a row on one step: the step asks for more output than one reply holds, so it goes to Drake as
+        /// NeedsSplit. Recorded on the plan and saved before Drake hears it, as <c>reflect</c> does.
+        /// </summary>
+        private async Task RaiseRepeatedTruncationAsync(KoboldPlanService? planService)
+        {
+            var plan = ImplementationPlan!;
+            var alert = new EscalationAlert
+            {
+                ProjectId = ProjectId ?? plan.ProjectId ?? "",
+                TaskId = TaskId?.ToString() ?? plan.TaskId,
+                WorkerId = Id.ToString(),
+                AgentType = AgentType,
+                Source = EscalationSource.ReflectionTool,
+                Type = EscalationType.NeedsSplit,
+                Summary = "The model's reply was cut off at its output limit twice in a row with no step finished between: " +
+                          "the work asks for more output than one reply holds. Split it into smaller parts.",
+                ReflectionHistory = plan.Reflections.TakeLast(5).ToList()
+            };
+            _logger?.LogWarning("Kobold {KoboldId}: reply cut off twice with no progress; escalating NeedsSplit", Id.ToString()[..8]);
+            plan.Escalations.Add(alert);
+            if (planService != null && !string.IsNullOrEmpty(ProjectId))
+                await planService.SavePlanAsync(plan);
+            try
+            {
+                OnEscalation?.Invoke(alert);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Error invoking the escalation callback after repeated truncation");
+            }
         }
 
         /// <summary>
