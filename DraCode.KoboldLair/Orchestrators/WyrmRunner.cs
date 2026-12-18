@@ -56,8 +56,8 @@ namespace DraCode.KoboldLair.Orchestrators
                 tracker.SaveToFile(outputMarkdownPath, "KoboldLair Wyrm Task Report");
             }
 
-            // Clear any previous selection
-            SelectAgentTool.ClearSelection();
+            // This run's selection only (TASK-298): another delegator running at the same time has its own
+            using var selection = SelectAgentTool.Capture();
 
             try
             {
@@ -76,9 +76,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 messageCallback?.Invoke("debug", $"[Wyrm] Analysis completed in {wyrmDuration.TotalMilliseconds:F0}ms");
 
-                // Get the agent selection
-                var selection = SelectAgentTool.GetLastSelection();
-                if (selection == null || !selection.TryGetValue("agent_type", out var agentTypeObj))
+                if (selection.AgentType is not { } selectedAgentType)
                 {
                     tracker.SetError(taskRecord, "Wyrm failed to select an agent");
                     if (outputMarkdownPath != null)
@@ -89,9 +87,8 @@ namespace DraCode.KoboldLair.Orchestrators
                     return ("unknown", wyrmConversation, null, tracker);
                 }
 
-                var selectedAgentType = agentTypeObj.ToString()!;
-                var delegatedTask = selection.TryGetValue("task", out var taskObj) ? taskObj.ToString()! : task;
-                var reasoning = selection.TryGetValue("reasoning", out var reasoningObj) ? reasoningObj.ToString() : "No reasoning provided";
+                var delegatedTask = selection.DelegatedTask ?? task;
+                var reasoning = selection.Reasoning ?? "No reasoning provided";
 
                 // Update status: agent assigned
                 tracker.UpdateTask(taskRecord, TaskStatus.NotInitialized, selectedAgentType);
@@ -204,7 +201,8 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             options ??= new AgentOptions();
 
-            SelectAgentTool.ClearSelection();
+            // This run's selection only (TASK-298): two tasks sent over /wyvern at once each get their own
+            using var selection = SelectAgentTool.Capture();
 
             var wyrm = KoboldLairAgentFactory.Create(provider, koboldLairConfig, options, config, "wyrm",
                 rateLimiter, costTracker, trackingLogger);
@@ -215,16 +213,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
             await wyrm.RunAsync(task, maxIterations: 8);
 
-            var selection = SelectAgentTool.GetLastSelection();
-            if (selection == null)
-            {
-                return (null, null);
-            }
-
-            var agentType = selection.TryGetValue("agent_type", out var at) ? at.ToString() : null;
-            var reasoning = selection.TryGetValue("reasoning", out var r) ? r.ToString() : null;
-
-            return (agentType, reasoning);
+            return selection.AgentType == null ? (null, null) : (selection.AgentType, selection.Reasoning);
         }
     }
 }
