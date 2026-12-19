@@ -444,6 +444,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     first user message and never splits a tool call from its result. A resumed run gets back its text, tool calls and
     results. A file saved before TASK-133 is converted on load
   - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness
+  - **Reads before it plans** (TASK-308): it holds `list_files`, `read_file` and `search_code` beside its plan tool (nothing
+    that writes or runs) and `PlannerTurns` (8) turns, and is told to read a file before planning a change to it. Drake's
+    one planner is shared by its tasks, so each plan runs on `InWorkspace(dir, paths)`, a copy reading the task's own
+    workspace: the Kobold's (its feature worktree), and for a revision `Drake.PlannerForAsync` (a live Kobold's, else the
+    feature worktree's, else the project's, with the granted paths)
   - **No plan is a failure** (TASK-284): `CreatePlanAsync` throws `PlanningFailedException` on a failed or unconfigured
     model call (with the provider's `LlmFailure`), and on an answer without a plan after one reminder
     (`NoPlanReminder`); there is no one-step "Execute task" stand-in. Drake fails the task with "Planning failed: …" and
@@ -598,10 +603,11 @@ Located in `DraCode.KoboldLair/Agents/Tools/`:
 - `pending_decisions` - List and answer the decisions agents wait on, for the user's projects (Warden, TASK-024)
 - `batch_task_operations` - Batch task ops: list/reset blocked tasks, reassign agent type (NEW - 2026-03-19)
 
-### Kobold Planner Tool (1)
+### Kobold Planner Tools (1 + 3 read-only)
 
 Located in `DraCode.KoboldLair/Agents/Tools/`:
 - `create_implementation_plan` - Creates structured plans with atomic steps
+- `list_files`, `read_file`, `search_code` - Birko's, read only, in the task's workspace (TASK-308)
 
 ### Kobold Execution Tools (4)
 

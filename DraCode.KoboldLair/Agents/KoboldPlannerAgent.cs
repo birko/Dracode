@@ -24,9 +24,32 @@ namespace DraCode.KoboldLair.Agents
         {
         }
 
+        /// <summary>
+        /// The turns a plan or a revision may take (TASK-308): reading the files it plans to change takes turns before
+        /// the plan, as Wyvern's <see cref="WyvernAgent.OverseerTurns"/>.
+        /// </summary>
+        public const int PlannerTurns = 8;
+
+        /// <summary>
+        /// A planner on the same model reading <paramref name="workingDirectory"/> and <paramref name="allowedPaths"/>
+        /// (TASK-308). Drake holds one planner for all its tasks while a feature task works in its own worktree, and
+        /// Birko's tools read the agent's directory at call time, so each plan runs on its own copy, never on a
+        /// shared planner switched between tasks. No directory keeps this planner's.
+        /// </summary>
+        public KoboldPlannerAgent InWorkspace(string? workingDirectory, IEnumerable<string>? allowedPaths = null)
+        {
+            var options = Options.Clone();
+            if (!string.IsNullOrEmpty(workingDirectory))
+                options.WorkingDirectory = workingDirectory;
+            if (allowedPaths != null)
+                options.AllowedExternalPaths = allowedPaths.ToList();
+            return new KoboldPlannerAgent(Provider, options);
+        }
+
         protected override string SystemPrompt => $@"You are an implementation planner for coding tasks. Your job is to analyze a task and create a detailed implementation plan.
 
-Working directory: {WorkingDirectory}
+You work in {WorkingDirectory}, read only. Before planning a change to a file that exists, read it with read_file;
+use list_files and search_code to find what the task touches. Plan from what the files say, not from their names.
 
 {GetDepthGuidance()}
 
@@ -108,14 +131,18 @@ Planning guidelines:
 
 After analyzing the task, use the create_implementation_plan tool to output your plan.";
 
-        protected override List<Tool> CreateTools()
-        {
-            // Only include the plan creation tool - no file operations
-            return new List<Tool>
-            {
-                new CreateImplementationPlanTool()
-            };
-        }
+        /// <summary>
+        /// The plan tool and the overseer's read-only tools (TASK-308, as Wyvern's TASK-204): the planner names the files
+        /// each step changes and what they should contain, so it reads them. No write, edit, delete, move or command
+        /// tool; KoboldPlannerReadToolsTests fails on one.
+        /// </summary>
+        protected override List<Tool> CreateTools() =>
+        [
+            new CreateImplementationPlanTool(),
+            new ListFilesTool(),
+            new ReadFileTool(),
+            new SearchCodeTool()
+        ];
 
         /// <summary>
         /// GAP FIX 1: Creates an implementation plan for the given task with full specification context
@@ -159,7 +186,7 @@ After analyzing the task, use the create_implementation_plan tool to output your
             string? taskPriority = null,
             string? taskComplexity = null,
             List<string>? taskDependencies = null,
-            int maxIterations = 5)
+            int maxIterations = PlannerTurns)
         {
             // This run's plan, apart from any other run of this planner (TASK-195)
             using var capture = CreateImplementationPlanTool.Capture();
@@ -762,7 +789,7 @@ After analyzing the task, use the create_implementation_plan tool to output your
             prompt.AppendLine();
             prompt.AppendLine("Use the create_implementation_plan tool to submit your revised plan.");
 
-            await RunAsync(prompt.ToString(), Options.MaxIterations > 0 ? Options.MaxIterations : 5);
+            await RunAsync(prompt.ToString(), PlannerTurns);
 
             var revisedPlan = capture.Plan;
             if (revisedPlan == null)

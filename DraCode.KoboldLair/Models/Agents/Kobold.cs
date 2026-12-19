@@ -962,7 +962,8 @@ You are working on a task that is part of a larger project. Below is the project
 
             // Create new plan using the planner agent with workspace awareness and learning context
             // Note: Specification is loaded from project and passed to planner for full feature context
-            var plan = await planner.CreatePlanAsync(
+            // Planned where this run works, its feature worktree included, with its granted paths (TASK-308)
+            var plan = await planner.InWorkspace(Agent.Options.WorkingDirectory, Agent.Options.AllowedExternalPaths).CreatePlanAsync(
                 ProjectId ?? string.Empty,
                 taskIdStr,
                 TaskDescription ?? string.Empty,

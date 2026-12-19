@@ -424,6 +424,24 @@ namespace DraCode.KoboldLair.Orchestrators
             return new Services.ProjectCommandSandbox(folder, [], allowNetwork: true, RequireCommandSandbox);
         }
 
+        /// <summary>
+        /// The planner for a revision of <paramref name="taskId"/>'s plan, reading the task's own workspace (TASK-308): a
+        /// live Kobold's (its feature worktree when it has one), else the feature worktree's workspace, else the
+        /// project's, with the granted paths.
+        /// </summary>
+        internal async Task<KoboldPlannerAgent> PlannerForAsync(string? taskId, Kobold? kobold)
+        {
+            if (kobold != null)
+                return _plannerAgent!.InWorkspace(kobold.Agent.Options.WorkingDirectory, kobold.Agent.Options.AllowedExternalPaths);
+
+            string? workspace = null;
+            if (!string.IsNullOrEmpty(taskId) && _taskTracker.GetTaskById(taskId) is { } task
+                && (await SetupFeatureBranchWorktreeAsync(task)).WorktreePath is { } worktreePath
+                && Directory.Exists(Path.Combine(worktreePath, "workspace")))
+                workspace = Path.Combine(worktreePath, "workspace");
+            return _plannerAgent!.InWorkspace(workspace ?? ResolveWorkspacePath(), GrantedPathsFor(_projectId));
+        }
+
         internal IReadOnlyList<string> GrantedPathsFor(string? projectId) =>
             !string.IsNullOrEmpty(projectId)
             && Models.Configuration.SandboxModes.GrantsExternalPaths(_projectRepository?.GetSandboxMode(projectId))
@@ -1009,7 +1027,8 @@ namespace DraCode.KoboldLair.Orchestrators
                             {
                                 // The planner revises a copy: a revision dropped below leaves the live plan untouched
                                 var finishedBefore = FinishedSteps(currentPlan);
-                                var revisedPlan = await _plannerAgent.RevisePlanAsync(
+                                var planner = await PlannerForAsync(alert.TaskId, kobold);
+                                var revisedPlan = await planner.RevisePlanAsync(
                                     CopyOfPlan(currentPlan),
                                     alert.ReflectionHistory,
                                     alert);
