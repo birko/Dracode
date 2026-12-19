@@ -735,7 +735,7 @@ You are working on a task that is part of a larger project. Below is the project
 
 ## Project Specification
 
-{SpecificationContext}
+{FirstPromptBudget.Specification(SpecificationContext, _assignedSpecificationText)}
 
 ---
 
@@ -854,10 +854,7 @@ You are working on a task that is part of a larger project. Below is the project
                 var workspacePath = Agent.Options.WorkingDirectory;
                 if (Directory.Exists(workspacePath))
                 {
-                    workspaceFiles = Directory.GetFiles(workspacePath, "*.*", SearchOption.AllDirectories)
-                        .Select(f => Path.GetRelativePath(workspacePath, f).Replace('\\', '/'))
-                        .Where(f => !f.StartsWith(".git/") && !f.StartsWith("bin/") && !f.StartsWith("obj/") && !f.StartsWith("node_modules/"))
-                        .ToList();
+                    workspaceFiles = FirstPromptBudget.ListWorkspace(workspacePath);
                 }
 
                 // Get files currently being worked on by other agents
@@ -1607,14 +1604,17 @@ You are working on a task that is part of a larger project. Below is the project
             var text = _assignedSpecificationText;
             if (string.IsNullOrWhiteSpace(text) || SpecificationContext?.Contains(text, StringComparison.Ordinal) != true)
                 return null;
-            if (restored.Any(m => m.Role == "user" && m.GetText().Contains(text, StringComparison.Ordinal)))
+            // A first prompt over its budget carried the specification cut, with its fingerprint (TASK-296)
+            var marker = FirstPromptBudget.Marker(text);
+            if (restored.Any(m => m.Role == "user" && m.GetText() is var said &&
+                                  (said.Contains(text, StringComparison.Ordinal) || said.Contains(marker, StringComparison.Ordinal))))
                 return null;
 
             _logger?.LogInformation("Kobold {KoboldId}: the specification changed while the task was stopped; resuming with the current one",
                 Id.ToString()[..8]);
             return "# The project specification changed while this task was stopped\n\n" +
                    "What you read earlier in this conversation is an older version. Work from this one from now on: where " +
-                   "they differ, this one wins.\n\n" + SpecificationContext;
+                   "they differ, this one wins.\n\n" + FirstPromptBudget.Specification(SpecificationContext!, text);
         }
 
         /// <summary>
@@ -1882,7 +1882,7 @@ You are working on a task that is part of a larger project. Below is the project
             {
                 sb.AppendLine("## Project Specification");
                 sb.AppendLine();
-                sb.AppendLine(SpecificationContext);
+                sb.AppendLine(FirstPromptBudget.Specification(SpecificationContext, _assignedSpecificationText));
                 sb.AppendLine();
                 sb.AppendLine("---");
                 sb.AppendLine();
@@ -2218,15 +2218,8 @@ You are working on a task that is part of a larger project. Below is the project
                     return;
                 }
 
-                // Get existing files
-                var files = Directory.GetFiles(workspacePath, "*.*", SearchOption.AllDirectories)
-                    .Select(f => Path.GetRelativePath(workspacePath, f).Replace('\\', '/'))
-                    .Where(f => !f.StartsWith(".git/") && 
-                               !f.StartsWith("bin/") && 
-                               !f.StartsWith("obj/") && 
-                               !f.StartsWith("node_modules/") &&
-                               !f.StartsWith(".vs/"))
-                    .ToList();
+                // Existing files, never inside .git, node_modules, bin, obj or .vs at any depth (TASK-296)
+                var files = FirstPromptBudget.ListWorkspace(workspacePath);
 
                 if (!files.Any())
                 {
@@ -2248,8 +2241,8 @@ You are working on a task that is part of a larger project. Below is the project
                     sb.AppendLine("**Existing files in workspace:**");
                     sb.AppendLine();
 
-                    // Categorize by type
-                    var filesByCategory = files
+                    // Categorize by type; a list over its budget names the first files and says how many it left out
+                    var filesByCategory = files.Take(FirstPromptBudget.WorkspaceFiles)
                         .GroupBy(f => GetFileCategoryForDisplay(f))
                         .OrderBy(g => g.Key);
 
@@ -2275,6 +2268,11 @@ You are working on a task that is part of a larger project. Below is the project
                             
                             sb.AppendLine($"- {file}{inUseMarker}{purpose}");
                         }
+                        sb.AppendLine();
+                    }
+                    if (files.Count > FirstPromptBudget.WorkspaceFiles)
+                    {
+                        sb.AppendLine(FirstPromptBudget.MoreFiles(files.Count - FirstPromptBudget.WorkspaceFiles));
                         sb.AppendLine();
                     }
 
