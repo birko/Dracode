@@ -2,7 +2,7 @@
 id: TASK-313
 parent: STORY-060
 feature: null
-status: todo
+status: done
 priority: P3
 assignee: agent
 created: 2026-12-15
@@ -12,6 +12,7 @@ findings: [CR-1]
 pr: 237
 github-issue: null
 jira-key: null
+picked-by: fix-next
 ---
 
 # The Wyrm delegator's prompt says Drake invokes it; only `/wyvern`'s task command does
