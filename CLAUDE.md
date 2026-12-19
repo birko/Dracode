@@ -96,7 +96,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     lookup and read as "no JSON"), and an unusable answer is logged with its first 400 characters (`Wyvern.Start`).
     An analysis reply that is not valid JSON is asked to be repaired once with the parser's error
     (`WyvernAgent.RepairJsonAsync`, TASK-265: a quoted phrase of the specification copied unescaped failed whole
-    analyses); a repair still broken fails the analysis as before
+    analyses); a repair still broken fails the analysis as before. A reply cut at the model's output limit (`max_tokens`)
+    is not invalid JSON but unfinished: it fails as `AnalysisCutException` and is never sent for repair, nor is a cut
+    repair accepted (TASK-309). The whole breakdown is one reply: on the configured glm-5.3 (131,072 output tokens) that
+    fits about 260 tasks, on vLLM, SGLang or llama.cpp (8,192) about 15; producing it in parts is TASK-329
   - **Questions** (TASK-170, FEATURE-078 D26): an analysis that may ask (a decision store exists and `IAskHumanPolicy`
     allows it) can return up to three `questions` (the `ask_human` shape) and no tasks. `DrakeFactory.AskProjectQuestionsAsync`
     stores them as decisions on the whole project (empty `TaskId`, `AskHuman`, no timeout) and raises their cards; the
