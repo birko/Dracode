@@ -2,6 +2,7 @@ using Birko.AI;
 using Birko.AI.Agents;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Agents.Tools;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Tasks;
@@ -110,11 +111,7 @@ Wyrm → **You** → Drake → Kobolds. Your output (`analysis.json`) drives eve
 8. Verify requirements traceability: every spec requirement must map to at least one task
 
 ## VALID agentType Values:
-- **Systems**: csharp, cpp, assembler, php, python
-- **Web**: javascript, typescript, html, css, react, angular
-- **Media**: svg, bitmap, image, media
-- **Quality**: debug, test, refactor, documentation
-- **Other**: diagramming, coding (general fallback)
+{AgentTypeValidator.PromptList()}
 
 Area names (Frontend/Backend) are for ORGANIZATION only. `agentType` MUST be a specific tech, NOT an area name.
 - WRONG: agentType: ""frontend""

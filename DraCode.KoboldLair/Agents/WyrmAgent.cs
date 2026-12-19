@@ -2,6 +2,7 @@ using Birko.AI;
 using Birko.AI.Agents;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Agents.Tools;
 
 namespace DraCode.KoboldLair.Agents
@@ -38,35 +39,7 @@ Analyze task descriptions and select the optimal specialist agent. Your decision
 
 ## Available Specialist Agents:
 
-### Systems & Backend:
-- **csharp**: C# and .NET (ASP.NET Core, Entity Framework, Blazor, MAUI, WPF)
-- **cpp**: C++ development (modern C++, STL, CMake, performance optimization)
-- **assembler**: Assembly language (x86/x64, ARM, low-level programming)
-- **php**: PHP development (Laravel, Symfony, WordPress, PSR standards)
-- **python**: Python (Django, Flask, FastAPI, data science, machine learning)
-
-### Web Technologies:
-- **javascript** / **typescript**: Vanilla JS/TS (Node.js, DOM, no frameworks)
-- **react**: React ecosystem (hooks, components, state management, Next.js)
-- **angular**: Angular framework (TypeScript, RxJS, dependency injection)
-- **html**: HTML markup (semantic HTML5, accessibility, SEO, structure)
-- **css**: CSS styling (Grid, Flexbox, animations, responsive design)
-
-### Media & Graphics:
-- **svg**: Scalable vector graphics (icons, illustrations, interactive graphics)
-- **bitmap**: Raster images (JPEG, PNG, WebP, photo editing, compression)
-- **image**: General image tasks (both vector and raster, format conversion)
-- **media**: Multimedia (video, audio, formats, streaming, optimization)
-
-### Quality & Process:
-- **debug**: Debugging and troubleshooting (error investigation, root cause analysis)
-- **test**: Testing and QA (unit tests, integration tests, test automation)
-- **refactor**: Code restructuring (improving design without changing behavior)
-- **documentation**: Technical writing (README, API docs, guides)
-
-### Specialized:
-- **diagramming**: Technical diagrams (UML, ERD, DFD, flowcharts, architecture)
-- **coding**: General-purpose (multi-language, no clear specialization — use only when no specialist fits)
+{Catalogue}
 
 {GetDepthGuidance()}
 
@@ -87,6 +60,39 @@ Analyze task descriptions and select the optimal specialist agent. Your decision
 Be decisive. Call **select_agent** with exactly one type. The selected Kobold receives the task, spec context, file structure guidelines, and implementation plan (if planning is enabled).";
             }
         }
+
+        /// <summary>
+        /// What each agent type is for, the delegator's prose (TASK-304). Which types exist, and their groups, are
+        /// <see cref="AgentTypeValidator.PromptGroups"/>'s; a registered type missing here fails AgentTypePromptTests.
+        /// </summary>
+        internal static readonly IReadOnlyDictionary<string, string> Descriptions = new Dictionary<string, string>
+        {
+            ["csharp"] = "C# and .NET (ASP.NET Core, Entity Framework, Blazor, MAUI, WPF)",
+            ["cpp"] = "C++ development (modern C++, STL, CMake, performance optimization)",
+            ["assembler"] = "Assembly language (x86/x64, ARM, low-level programming)",
+            ["php"] = "PHP development (Laravel, Symfony, WordPress, PSR standards)",
+            ["python"] = "Python (Django, Flask, FastAPI, data science, machine learning)",
+            ["javascript"] = "Vanilla JavaScript (Node.js, DOM, no frameworks)",
+            ["typescript"] = "Vanilla TypeScript (Node.js, DOM, no frameworks)",
+            ["react"] = "React ecosystem (hooks, components, state management, Next.js)",
+            ["angular"] = "Angular framework (TypeScript, RxJS, dependency injection)",
+            ["html"] = "HTML markup (semantic HTML5, accessibility, SEO, structure)",
+            ["css"] = "CSS styling (Grid, Flexbox, animations, responsive design)",
+            ["svg"] = "Scalable vector graphics (icons, illustrations, interactive graphics)",
+            ["bitmap"] = "Raster images (JPEG, PNG, WebP, photo editing, compression)",
+            ["image"] = "General image tasks (both vector and raster, format conversion)",
+            ["media"] = "Multimedia (video, audio, formats, streaming, optimization)",
+            ["debug"] = "Debugging and troubleshooting (error investigation, root cause analysis)",
+            ["test"] = "Testing and QA (unit tests, integration tests, test automation)",
+            ["refactor"] = "Code restructuring (improving design without changing behavior)",
+            ["documentation"] = "Technical writing (README, API docs, guides)",
+            ["diagramming"] = "Technical diagrams (UML, ERD, DFD, flowcharts, architecture)",
+            ["coding"] = "General-purpose (multi-language, no clear specialization — use only when no specialist fits)",
+        };
+
+        private static readonly string Catalogue = string.Join("\n\n", AgentTypeValidator.PromptGroups.Select(g =>
+            $"### {g.Group}:\n" + string.Join("\n", g.Types.Select(t =>
+                $"- **{t}**: {(Descriptions.TryGetValue(t, out var d) ? d : t)}"))));
 
         // select_agent only (TASK-281, CR-1): choosing an agent type needs no file or command tool, and the base set
         // would let task text a caller wrote make the delegator write files and run commands, with no command sandbox.

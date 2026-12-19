@@ -3,6 +3,7 @@ using Birko.AI.Agents;
 using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Models.Agents;
 using System.Text.Json;
 
@@ -55,11 +56,7 @@ Your analysis quality directly impacts every subsequent step. Be thorough and pr
 7. Define verification steps for the detected tech stack
 
 ## VALID Agent Types (use ONLY these for RecommendedAgentTypes):
-- **Systems**: csharp, cpp, assembler, php, python
-- **Web**: javascript, typescript, html, css, react, angular
-- **Media**: svg, bitmap, image, media
-- **Quality**: debug, test, refactor, documentation
-- **Other**: diagramming, coding (general fallback)
+{AgentTypeValidator.PromptList()}
 
 IMPORTANT: Agent types are SPECIFIC technologies, NOT area names.
 - WRONG: ""frontend"", ""backend"", ""database""
@@ -131,11 +128,7 @@ Examples:
 
 1. **AnalysisSummary MUST NOT be empty**. Summarize the project in 2-3 sentences.
 2. **RecommendedLanguages**: List SPECIFIC languages from the spec (typescript, css, html, python, csharp, etc.), NOT ""general"".
-3. **RecommendedAgentTypes**: Map each work area to a VALID agent type:
-   - Systems: csharp, cpp, assembler, php, python
-   - Web: javascript, typescript, html, css, react, angular
-   - Media: svg, bitmap, image, media
-   - Other: diagramming, coding (general fallback), documentation
+3. **RecommendedAgentTypes**: Map each work area to one of the VALID Agent Types in your instructions:
    - Example: {{""typescript-modules"": ""typescript"", ""html-pages"": ""html"", ""styling"": ""css"", ""docs"": ""documentation""}}
    - Do NOT use area names (""frontend"", ""backend"") as agent types.
 4. **TechnicalStack MUST NOT be empty** if the spec mentions ANY technology. Extract build tools, APIs, patterns.
