@@ -72,10 +72,22 @@ Return the same content as valid JSON and nothing else. Change only what makes i
 cause: a double quote inside a string must be written \"" (a quoted phrase from the specification too).
 
 {broken}";
-         var messages = await RunAsync(prompt, maxIterations: OverseerTurns, cancellationToken);
-         var content = ExtractTextFromContent(messages.LastOrDefault(m => m.Role == "assistant")?.Content);
+         return ExtractJson(await JsonReplyAsync(prompt, cancellationToken));
+      }
+
+      /// <summary>
+      /// Runs a prompt whose last reply is JSON, over the overseer's turns, and returns that reply's text. A reply cut at
+      /// the output limit throws <see cref="AnalysisCutException"/> (TASK-309): its JSON is unfinished, and reading it as
+      /// invalid JSON sent it for a repair that could only be cut again.
+      /// </summary>
+      private async Task<string> JsonReplyAsync(string prompt, CancellationToken cancellationToken = default)
+      {
+         var run = await RunWithOutcomeAsync(prompt, OverseerTurns, cancellationToken);
+         var content = ExtractTextFromContent(run.Conversation.LastOrDefault(m => m.Role == "assistant")?.Content);
          LastRawResponse = content;
-         return ExtractJson(content);
+         if (run.Outcome == AgentRunOutcome.Truncated)
+            throw new AnalysisCutException(content?.Length ?? 0);
+         return content;
       }
 
       /// <summary>
@@ -263,14 +275,7 @@ analysis, the task lists and the workspace{(_decisions != null ? "; project_deci
 the specification above leaves something you need open. Your last message is the JSON.";
 
          // Several turns: the overseer may look things up with its read-only tools first (TASK-204); its last reply is the JSON
-         var messages = await RunAsync(prompt, maxIterations: OverseerTurns);
-
-         // Return the last assistant message (should be JSON)
-         var lastMessage = messages.LastOrDefault(m => m.Role == "assistant");
-
-         // Extract text from content blocks (Content is object but contains List<ContentBlock>)
-         var content = ExtractTextFromContent(lastMessage?.Content);
-         LastRawResponse = content;
+         var content = await JsonReplyAsync(prompt);
 
          // Extract JSON from the response if the LLM added extra text; an empty reply throws rather than
          // passing for an analysis with no work in it
