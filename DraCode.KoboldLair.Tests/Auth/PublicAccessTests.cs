@@ -276,31 +276,64 @@ public class PublicAccessTests
         PublicAccess.OpenAccessProblem(false, false, ["http://0.0.0.0:8080"]).Should()
             .Contain("Authentication:Jwt:Enabled").And.Contain("KoboldLair:Network:AllowOpenAccess");
 
+    /// <summary>
+    /// The guard stops the server at <c>ApplicationStarted</c>, so Program's <c>app.Run()</c> returns and disposes the
+    /// host on the app's own thread while <c>StartServer</c> is still reading the bound addresses from it: when the app's
+    /// thread is first, <c>StartServer</c> throws <see cref="ObjectDisposedException"/> (TASK-315: 2 runs in 150, more
+    /// often in a loaded full suite). So the lifetime is taken from the app as it starts, and a host already gone is the
+    /// server having stopped, not a failure.
+    /// </summary>
     [Fact]
     public async Task With_sign_in_off_on_every_interface_the_server_refuses_requests_and_stops()
     {
         var exitCode = Environment.ExitCode;
-        var factory = Kestrel(signIn: false, allowOpen: false, k => k.ListenAnyIP(0));
+        var started = new LifetimeOf();
+        var factory = Factory(new()
+        {
+            ["Authentication:Jwt:Enabled"] = "false",
+            ["KoboldLair:Network:AllowOpenAccess"] = "false",
+        }).WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter>(started)));
+        factory.UseKestrel(k => k.ListenAnyIP(0));
         try
         {
-            var lifetime = factory.Services.GetRequiredService<IHostApplicationLifetime>();
-            lifetime.ApplicationStopping.IsCancellationRequested.Should().BeTrue("the server refuses to run");
+            var stillUp = true;
+            try { factory.StartServer(); }
+            catch (ObjectDisposedException) { stillUp = false; }
+
+            started.Lifetime.Should().NotBeNull("the app started");
+            started.Lifetime!.ApplicationStopping.IsCancellationRequested.Should().BeTrue("the server refuses to run");
             Environment.ExitCode.Should().Be(1);
 
             // Until it has stopped, a request is answered 503 with the reason; after, nothing answers
-            try
+            if (stillUp)
             {
-                var response = await GetRootAsync(factory);
-                response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
-                (await response.Content.ReadAsStringAsync()).Should().Contain("KoboldLair:Network:AllowOpenAccess");
+                try
+                {
+                    var response = await GetRootAsync(factory);
+                    response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+                    (await response.Content.ReadAsStringAsync()).Should().Contain("KoboldLair:Network:AllowOpenAccess");
+                }
+                catch (HttpRequestException) { }
             }
-            catch (HttpRequestException) { }
         }
         finally
         {
             Environment.ExitCode = exitCode;
             Stop(factory);
         }
+    }
+
+    /// <summary>Takes the app's lifetime as its pipeline is built, before the guard can stop and dispose it.</summary>
+    private sealed class LifetimeOf : IStartupFilter
+    {
+        public IHostApplicationLifetime? Lifetime { get; private set; }
+
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            Lifetime = app.ApplicationServices.GetRequiredService<IHostApplicationLifetime>();
+            next(app);
+        };
     }
 
     [Fact]
@@ -350,6 +383,7 @@ public class PublicAccessTests
         try { factory.Dispose(); }
         catch (AggregateException) { }
         catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
     }
 
     // ── Hosts ──
