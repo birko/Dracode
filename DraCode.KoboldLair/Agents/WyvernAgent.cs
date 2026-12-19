@@ -1,3 +1,4 @@
+using System.Text;
 using Birko.AI;
 using Birko.AI.Agents;
 using Birko.AI.Providers;
@@ -162,11 +163,7 @@ Kobolds can escalate back with: `task_infeasible` / `missing_dependency` / `need
 
 ## Required Tasks:
 - ALWAYS include a README.md task (LOW priority, depends on all major implementation tasks so it runs last)
-- ALWAYS organize files into folders:
-  * HTML entry points (index.html) → root
-  * JavaScript/TypeScript → js/ or src/ (NEVER root)
-  * CSS → css/ or styles/ (NEVER root)
-  * Python/C# entry points (main.py, Program.cs) → root or src/
+- ALWAYS organize files into folders by kind, as the project's own stack does (the folder rules are in your user message)
 
 ## Features and Existing Tasks:
 - Every feature under ""New Features to Implement"" gets at least one task, and each such task sets `featureId` to that feature's id exactly as given; tasks that implement no listed feature set `featureId` to null
@@ -184,12 +181,31 @@ The output JSON schema is supplied in your user message. Respond with PURE JSON 
       public string? LastRawResponse { get; private set; }
 
       /// <summary>
+      /// The folder rules for the analysis's user message (TASK-305): every project's, and a web project's file rules
+      /// only for a web project.
+      /// </summary>
+      internal static string FileOrganization(bool webProject)
+      {
+         var text = new StringBuilder();
+         text.AppendLine("- `structure` describes THIS project's stack: its own languages' file kinds, folders and naming conventions");
+         text.AppendLine("- Entry points (Program.cs, main.py, index.html) → root or src/; config files → root; other source files in folders by kind, never loose in the root");
+         if (webProject)
+         {
+            text.AppendLine("- This is a web project:");
+            foreach (var rule in WebStack.FileRules) text.AppendLine($"  * {rule}");
+         }
+         return text.ToString().TrimEnd();
+      }
+
+      /// <summary>
       /// Analyzes a specification and returns organized task structure
       /// </summary>
       /// <param name="specificationContent">Content of the specification file</param>
       /// <returns>JSON string with organized tasks</returns>
       /// <param name="mayAsk">Whether the reply may carry questions for a person instead of tasks (TASK-170).</param>
-      public async Task<string> AnalyzeSpecificationAsync(string specificationContent, bool mayAsk = false)
+      /// <param name="webProject">Whether Wyrm's recommendation names a web stack: only then are the web file rules
+      /// given (TASK-305, <see cref="WebStack"/>).</param>
+      public async Task<string> AnalyzeSpecificationAsync(string specificationContent, bool mayAsk = false, bool webProject = false)
       {
          var questionsField = mayAsk
             ? @"  ""questions"": [{ ""question"": ""What the specification leaves open"", ""options"": [""a choice"", ""another""], ""allowFreeText"": true, ""context"": ""why the task breakdown depends on it"", ""recommended"": ""a choice"", ""recommendedBecause"": ""one line: why you would choose it"" }],
@@ -214,6 +230,10 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
 
 {AgentTypeGuide.Text()}
 
+## FILE ORGANIZATION:
+
+{FileOrganization(webProject)}
+
 ## OUTPUT FORMAT (JSON only, no markdown, no preamble):
 
 {{
@@ -222,24 +242,13 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
   ""outOfScope"": [""features explicitly excluded or marked as future work""],
   ""structure"": {{
     ""namingConventions"": {{
-      ""js-files"": ""camelCase"",
-      ""css-files"": ""kebab-case"",
-      ""html-files"": ""kebab-case"",
-      ""csharp-classes"": ""PascalCase""
+      ""<kind of file or name, in this project's languages>"": ""<the convention its stack uses>""
     }},
     ""directoryPurposes"": {{
-      ""js/"": ""JavaScript modules and scripts"",
-      ""css/"": ""Stylesheets"",
-      ""assets/"": ""Static resources"",
-      ""components/"": ""Reusable UI components""
+      ""<folder>/"": ""<what it holds>""
     }},
     ""fileLocationGuidelines"": {{
-      ""javascript"": ""js/ (NEVER in root)"",
-      ""typescript"": ""src/ or js/ (NEVER in root)"",
-      ""stylesheet"": ""css/ (NEVER in root)"",
-      ""html"": ""root (index.html) or html/"",
-      ""image"": ""assets/images/"",
-      ""component"": ""components/""
+      ""<kind of file>"": ""<the folder it goes in>""
     }},
     ""architectureNotes"": ""Architecture overview and organization patterns""
   }},
