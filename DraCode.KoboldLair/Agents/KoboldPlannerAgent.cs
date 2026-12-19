@@ -78,14 +78,6 @@ Planning guidelines:
 - Place files in appropriate directories based on file location guidelines
 - Don't forget test files if applicable
 
-**Default Web Project Structure (use if no specific guidelines provided):**
-- HTML entry point: root folder (index.html only)
-- JavaScript/TypeScript: ALWAYS in js/ or src/ folder (e.g., js/app.js, js/utils.js) - NEVER in root
-- CSS/Stylesheets: ALWAYS in css/ folder (e.g., css/styles.css) - NEVER in root
-- Images/Assets: assets/ or assets/images/ folder
-- Components: components/ folder for reusable UI pieces
-- CRITICAL: .js, .ts, .css files must NEVER be placed in the root folder
-
 **Dependencies:**
 - Order steps so dependencies come first
 - If step B depends on step A, A must come before B
@@ -186,7 +178,8 @@ After analyzing the task, use the create_implementation_plan tool to output your
             string? taskPriority = null,
             string? taskComplexity = null,
             List<string>? taskDependencies = null,
-            int maxIterations = PlannerTurns)
+            int maxIterations = PlannerTurns,
+            string? agentType = null)
         {
             // This run's plan, apart from any other run of this planner (TASK-195)
             using var capture = CreateImplementationPlanTool.Capture();
@@ -195,7 +188,7 @@ After analyzing the task, use the create_implementation_plan tool to output your
             var specificationContext = BuildSpecificationContext(specification, featureId, featureName, featureDescription);
 
             // Build the prompt
-            var prompt = BuildPlanningPrompt(taskDescription, specificationContext, projectStructure, workspaceFiles, filesInUse, fileMetadata, relatedPlans, similarTaskInsights, bestPractices, moduleApis, projectConstraints, taskName, taskPriority, taskComplexity, taskDependencies);
+            var prompt = BuildPlanningPrompt(taskDescription, specificationContext, projectStructure, workspaceFiles, filesInUse, fileMetadata, relatedPlans, similarTaskInsights, bestPractices, moduleApis, projectConstraints, taskName, taskPriority, taskComplexity, taskDependencies, agentType);
 
             // A failed model call is a failure, and an answer without a plan is asked once more; neither becomes a
             // stand-in plan (TASK-284: a one-step "Execute task" plan hid both and the run started anyway)
@@ -344,7 +337,7 @@ After analyzing the task, use the create_implementation_plan tool to output your
             return context.Length > 0 ? context.ToString() : null;
         }
 
-        private string BuildPlanningPrompt(
+        internal string BuildPlanningPrompt(
             string taskDescription,
             string? specificationContext,
             ProjectStructure? projectStructure,
@@ -359,7 +352,8 @@ After analyzing the task, use the create_implementation_plan tool to output your
             string? taskName = null,
             string? taskPriority = null,
             string? taskComplexity = null,
-            List<string>? taskDependencies = null)
+            List<string>? taskDependencies = null,
+            string? agentType = null)
         {
             var prompt = new System.Text.StringBuilder();
             prompt.AppendLine("Please create an implementation plan for the following task.");
@@ -572,19 +566,18 @@ After analyzing the task, use the create_implementation_plan tool to output your
                 prompt.AppendLine();
                 prompt.AppendLine("No specific project structure was provided. Use these standard conventions:");
                 prompt.AppendLine();
-                prompt.AppendLine("**Web Projects (HTML/JS/CSS):**");
-                prompt.AppendLine("- `index.html` → root folder (ONLY HTML entry point goes in root)");
-                prompt.AppendLine("- JavaScript/TypeScript files → `js/` or `src/` folder (e.g., `js/app.js`) - NEVER in root");
-                prompt.AppendLine("- CSS/Stylesheets → `css/` folder (e.g., `css/styles.css`) - NEVER in root");
-                prompt.AppendLine("- Images/Assets → `assets/` or `assets/images/` folder");
-                prompt.AppendLine("- Components → `components/` folder for reusable UI pieces");
-                prompt.AppendLine();
-                prompt.AppendLine("**Backend Projects:**");
-                prompt.AppendLine("- Source code → `src/` folder");
-                prompt.AppendLine("- Tests → `tests/` folder");
-                prompt.AppendLine("- Configuration → `config/` folder");
-                prompt.AppendLine();
-                prompt.AppendLine("**CRITICAL**: .js, .ts, and .css files must NEVER be placed in the root folder. Only config files (package.json, tsconfig.json) and HTML entry points (index.html) belong in root.");
+                // A web project's rules only for a web task (TASK-305)
+                if (WebStack.IsWebAgentType(agentType))
+                {
+                    prompt.AppendLine("**Web Project (HTML/JS/CSS):**");
+                    foreach (var rule in WebStack.FileRules) prompt.AppendLine($"- {rule}");
+                }
+                else
+                {
+                    prompt.AppendLine("- Source code → `src/` folder");
+                    prompt.AppendLine("- Tests → `tests/` folder");
+                    prompt.AppendLine("- Configuration → `config/` folder");
+                }
                 prompt.AppendLine();
             }
 

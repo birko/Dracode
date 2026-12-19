@@ -88,6 +88,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Requirements traceability**: Every spec requirement must map to at least one task
   - **Rich task descriptions**: Task descriptions must include acceptance criteria, target files, and public API signatures
   - **Task granularity guidelines**: Avoids shared dump files, splits large integration tasks
+  - **Web file rules only for a web stack** (TASK-305, `WebStack`): "JavaScript → js/", "CSS → css/" and the rest
+    (`WebStack.FileRules`) reach Wyvern's analysis only when Wyrm's recommendation names a web language, stack or agent
+    type (`WebStack.Names`), and the planner's and the Kobold's default rules only for a web agent type
+    (`WebStack.IsWebAgentType`); Wyvern's `structure` example uses placeholder keys. Before, every project got them, and an
+    analysis of a .NET project could copy the example's `js/` and `css/`
   - **WyvernProcessingService** (60s): Monitors WyrmAssigned projects, runs detailed analysis, transitions to Analyzed
   - **Overseer** (TASK-204, FEATURE-078 D25): `WyvernAgent` works from the project folder with read-only tools only
     (`list_files`, `read_file`, `search_code`, and `project_decisions` when `WyvernFactory.ProjectDecisions` is set), and

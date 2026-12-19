@@ -983,7 +983,8 @@ You are working on a task that is part of a larger project. Below is the project
                 taskName: TaskName,
                 taskPriority: TaskPriority,
                 taskComplexity: TaskComplexity,
-                taskDependencies: TaskDependencies);
+                taskDependencies: TaskDependencies,
+                agentType: AgentType);
 
             // Gap 4 fix: Store module APIs on Kobold for use during execution
             if (moduleApis != null && moduleApis.Count > 0)
@@ -1845,7 +1846,7 @@ You are working on a task that is part of a larger project. Below is the project
             AppendIntegrationProtocol(sb);
 
             // Add file location guidelines - CRITICAL for correct file placement
-            AppendFileLocationGuidelines(sb);
+            AppendFileLocationGuidelines(sb, ProjectStructure, AgentType);
 
             // Add workspace state section - CRITICAL for execution context
             await AppendWorkspaceStateAsync(sb, sharedPlanningContext);
@@ -2561,43 +2562,45 @@ You are working on a task that is part of a larger project. Below is the project
         }
 
         /// <summary>
-        /// Appends file location guidelines to ensure files are created in correct directories
+        /// Appends file location guidelines to ensure files are created in correct directories. A web project's rules
+        /// are given only to a web agent type (TASK-305): a C# or Python task was told where its .js and .css files go.
         /// </summary>
-        private void AppendFileLocationGuidelines(System.Text.StringBuilder sb)
+        internal static void AppendFileLocationGuidelines(System.Text.StringBuilder sb, ProjectStructure? structure, string agentType)
         {
+            var web = WebStack.IsWebAgentType(agentType);
             sb.AppendLine("## File Location Guidelines");
             sb.AppendLine();
 
             // Use project-specific structure if available
-            var hasProjectGuidelines = ProjectStructure != null &&
-                (ProjectStructure.DirectoryPurposes.Any() || ProjectStructure.FileLocationGuidelines.Any());
+            var hasProjectGuidelines = structure != null &&
+                (structure.DirectoryPurposes.Any() || structure.FileLocationGuidelines.Any());
 
-            if (hasProjectGuidelines && ProjectStructure != null)
+            if (hasProjectGuidelines && structure != null)
             {
-                if (ProjectStructure.NamingConventions.Any())
+                if (structure.NamingConventions.Any())
                 {
                     sb.AppendLine("**Naming Conventions:**");
-                    foreach (var convention in ProjectStructure.NamingConventions)
+                    foreach (var convention in structure.NamingConventions)
                     {
                         sb.AppendLine($"- {convention.Key}: {convention.Value}");
                     }
                     sb.AppendLine();
                 }
 
-                if (ProjectStructure.DirectoryPurposes.Any())
+                if (structure.DirectoryPurposes.Any())
                 {
                     sb.AppendLine("**Directory Organization:**");
-                    foreach (var dir in ProjectStructure.DirectoryPurposes)
+                    foreach (var dir in structure.DirectoryPurposes)
                     {
                         sb.AppendLine($"- `{dir.Key}`: {dir.Value}");
                     }
                     sb.AppendLine();
                 }
 
-                if (ProjectStructure.FileLocationGuidelines.Any())
+                if (structure.FileLocationGuidelines.Any())
                 {
                     sb.AppendLine("**File Placement Rules (MUST FOLLOW):**");
-                    foreach (var guideline in ProjectStructure.FileLocationGuidelines)
+                    foreach (var guideline in structure.FileLocationGuidelines)
                     {
                         sb.AppendLine($"- {guideline.Key} files → `{guideline.Value}`");
                     }
@@ -2609,23 +2612,26 @@ You are working on a task that is part of a larger project. Below is the project
                 // Default file location guidelines when no project-specific structure is provided
                 sb.AppendLine("**Default File Placement Rules (MUST FOLLOW):**");
                 sb.AppendLine();
-                sb.AppendLine("**Web Projects (HTML/JS/CSS):**");
-                sb.AppendLine("- `index.html` → root folder (ONLY the main HTML entry point goes in root)");
-                sb.AppendLine("- JavaScript/TypeScript files → `js/` or `src/` folder (e.g., `js/app.js`) - **NEVER in root**");
-                sb.AppendLine("- CSS/Stylesheets → `css/` folder (e.g., `css/styles.css`) - **NEVER in root**");
-                sb.AppendLine("- Images/Assets → `assets/` or `assets/images/` folder");
-                sb.AppendLine("- Components → `components/` folder for reusable UI pieces");
-                sb.AppendLine();
-                sb.AppendLine("**Backend Projects:**");
-                sb.AppendLine("- Source code → `src/` folder");
-                sb.AppendLine("- Tests → `tests/` folder");
-                sb.AppendLine("- Configuration → `config/` folder");
+                if (web)
+                {
+                    sb.AppendLine("**Web Project (HTML/JS/CSS):**");
+                    foreach (var rule in WebStack.FileRules) sb.AppendLine($"- {rule}");
+                }
+                else
+                {
+                    sb.AppendLine("- Source code → `src/` folder");
+                    sb.AppendLine("- Tests → `tests/` folder");
+                    sb.AppendLine("- Configuration → `config/` folder");
+                }
                 sb.AppendLine();
             }
 
-            sb.AppendLine("**CRITICAL**: `.js`, `.ts`, and `.css` files must **NEVER** be placed in the root folder.");
-            sb.AppendLine("Only config files (package.json, tsconfig.json) and HTML entry points (index.html) belong in root.");
-            sb.AppendLine();
+            if (web && hasProjectGuidelines)
+            {
+                sb.AppendLine("**CRITICAL**: `.js`, `.ts`, and `.css` files must **NEVER** be placed in the root folder.");
+                sb.AppendLine("Only config files (package.json, tsconfig.json) and HTML entry points (index.html) belong in root.");
+                sb.AppendLine();
+            }
             sb.AppendLine("---");
             sb.AppendLine();
         }

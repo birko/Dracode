@@ -604,17 +604,13 @@ SPECIFICATION:
 Respond with ONLY valid JSON (no markdown, no explanations):
 {{
   ""namingConventions"": {{
-    ""csharp-classes"": ""PascalCase"",
-    ""js-modules"": ""camelCase"",
-    ""config-files"": ""kebab-case""
+    ""<kind of file or name, in this project's languages>"": ""<the convention its stack uses>""
   }},
   ""directoryPurposes"": {{
-    ""src/"": ""Main source code"",
-    ""tests/"": ""Unit and integration tests""
+    ""<folder>/"": ""<what it holds>""
   }},
   ""fileLocationGuidelines"": {{
-    ""controller"": ""src/controllers/"",
-    ""model"": ""src/models/""
+    ""<kind of file>"": ""<the folder it goes in>""
   }},
   ""architectureNotes"": ""Brief notes about project architecture and organization""
 }}";
@@ -768,7 +764,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             string analysisJson;
             try
             {
-                analysisJson = await _analyzerAgent.AnalyzeSpecificationAsync(prompt, mayAsk);
+                analysisJson = await _analyzerAgent.AnalyzeSpecificationAsync(prompt, mayAsk, WebStack.Names(wyrmRecommendation));
             }
             catch (InvalidOperationException ex)
             {
