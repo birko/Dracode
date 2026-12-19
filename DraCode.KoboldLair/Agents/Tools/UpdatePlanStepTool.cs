@@ -354,15 +354,7 @@ Returns: Confirmation of the update with current plan progress.";
 Retry attempt: {step.RetryCount}/{step.MaxRetries}
 Error: {step.ErrorMessage ?? "Unknown error"}
 
-**ERROR ANALYSIS REQUIRED** before retrying:
-```
-ERROR ANALYSIS:
-- What happened: [describe the specific failure]
-- Root cause: [why did this fail?]
-- Strategy adjustment: [what will you do differently?]
-```
-
-After analyzing, retry Step {stepIndex} ({step.Title}) with your adjusted approach.
+Find out why it failed and change your approach, then retry Step {stepIndex} ({step.Title}).
 
 Progress: {completedCount}/{totalSteps} steps ({progress}%)";
                     }

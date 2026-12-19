@@ -512,7 +512,7 @@ The `reflect` tool is injected alongside `update_plan_step` in both `StartWorkin
 ### Prompt Integration
 
 - The **CHECKPOINT** prompt (injected at intervals during plan execution) now says **"REFLECTION REQUIRED"** and instructs the Kobold to call the `reflect` tool before proceeding to the next step.
-- The **SELF-REFLECTION PROTOCOL** section in `BuildFullPromptWithPlanAsync` is updated for both sequential and parallel execution modes, telling the Kobold when and how to reflect.
+- The plan prompt's **Working the Plan** section (`Kobold.PlanProtocol`, one builder for sequential and parallel runs, TASK-306) tells the Kobold to call `reflect` every 3 iterations; the tool documents its own arguments.
 
 ### Auto-Escalation Rules
 
