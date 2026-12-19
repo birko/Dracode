@@ -3,8 +3,9 @@ id: TASK-315
 parent: EPIC-001
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: in-progress
 priority: P3
+picked-by: fix-next
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
 created: 2026-12-16
@@ -49,3 +50,7 @@ N/A — fully covered by automated tests.
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-315` — leave empty until then._
+
+## Progress log
+
+- step 2 — picked at the user's request ("ok do 315"); it failed in 3 of the last 4 full runs, so every close works around it
