@@ -2,7 +2,7 @@
 id: TASK-306
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
 priority: P2
 assignee: agent
 created: 2026-12-15
@@ -10,6 +10,7 @@ depends-on: []
 blocks: []
 findings: [CR-38]
 pr: null
+picked-by: fix-next
 github-issue: null
 jira-key: null
 ---
@@ -48,3 +49,7 @@ N/A — fully covered by automated tests.
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-306` — leave empty until then._
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-312 because it costs output tokens on every Kobold error and every run reads the duplicated protocol (a live cost on the hot path), where 312 adds tool capability and 307/310/311 are structural splits; keys 1-5 otherwise even (all P2 clean-ups, self-contained)
