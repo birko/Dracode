@@ -501,6 +501,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `KoboldToolNamesTests` fails when a Kobold's prompt names a tool its run is not offered
   - **Mandatory execution rules**: Read-before-write, no duplicate declarations, import consistency
   - **Integration task protocol**: Tasks with 4+ dependencies force reading all dependency files before writing
+  - **One plan section** (TASK-306): a run of the whole plan and a parallel batch get the same "Working the Plan"
+    protocol (`Kobold.PlanProtocol`) through one builder (`Kobold.AppendPlan`); each instruction is said once, the tools
+    keep their own argument lists, and no "ERROR ANALYSIS" block is asked for (nothing read it). `KoboldPromptTests` pins it
   - **Constraints display**: Project constraints shown prominently to prevent spec violations
   - **Handoff notes** (TASK-274, `Planning:HandoffNotes`, on by default): one Kobold per task stays. When a task is
     Done, before its commit (so the diff is its own), one tool-less call on the planner's model (`HandoffNoteWriter`,

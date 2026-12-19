@@ -359,6 +359,7 @@ public class PlanCoherenceTests : IDisposable
         var reply = await tool.ExecuteAsync(_dir, Update(2, "failed", "connection timed out"));
 
         reply.Should().Contain("RETRY SCHEDULED");
+        reply.Should().NotContain("ERROR ANALYSIS", "nothing reads such a block (TASK-306)");
         check.Calls.Should().BeEmpty();
     }
 

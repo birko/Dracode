@@ -1824,7 +1824,7 @@ You are working on a task that is part of a larger project. Below is the project
         /// <param name="useProgressiveReveal">Whether to use progressive detail reveal (default: true)</param>
         /// <param name="mediumDetailCount">Number of upcoming steps to show medium details for (default: 2)</param>
         /// <param name="sharedPlanningContext">Optional shared planning context for workspace awareness</param>
-        private async Task<string> BuildFullPromptWithPlanAsync(
+        internal async Task<string> BuildFullPromptWithPlanAsync(
             bool useProgressiveReveal = true,
             int mediumDetailCount = 2,
             SharedPlanningContextService? sharedPlanningContext = null)
@@ -1893,264 +1893,7 @@ You are working on a task that is part of a larger project. Below is the project
             // Add plan context if available
             if (ImplementationPlan != null && ImplementationPlan.Steps.Count > 0)
             {
-                // Phase 4: Check if this is parallel execution mode (assigned steps subset)
-                bool isParallelMode = _assignedStepIndices != null && _assignedStepIndices.Count > 0
-                    && _assignedStepIndices.Count < ImplementationPlan.Steps.Count;
-
-                if (isParallelMode)
-                {
-                    // Parallel execution mode - show only assigned steps
-                    sb.AppendLine("## Implementation Plan (Parallel Execution Mode)");
-                    sb.AppendLine();
-                    sb.AppendLine($"You are executing a SUBSET of steps from a larger implementation plan.");
-                    sb.AppendLine($"Your assigned steps: {_assignedStepIndices!.Count} out of {ImplementationPlan.Steps.Count} total steps.");
-                    sb.AppendLine();
-                    sb.AppendLine("**CRITICAL**: After completing each step, you MUST call the `update_plan_step` tool to mark it as completed.");
-                    sb.AppendLine("This saves your progress and allows the task to be resumed if interrupted.");
-                    sb.AppendLine();
-
-                    // Self-Reflection Protocol (parallel mode)
-                    sb.AppendLine("## SELF-REFLECTION PROTOCOL");
-                    sb.AppendLine();
-                    sb.AppendLine("You MUST call the `reflect` tool every 3 iterations to report your status. This is mandatory.");
-                    sb.AppendLine("The reflect tool captures your assessment and can trigger escalation if you're stuck.");
-                    sb.AppendLine();
-
-                    // Show only assigned steps in summary
-                    sb.AppendLine("**Your Assigned Steps:**");
-                    foreach (var step in stepsToDisplay)
-                    {
-                        var statusIcon = step.Status switch
-                        {
-                            StepStatus.Completed => "[x]",
-                            StepStatus.InProgress => "[>]",
-                            StepStatus.Failed => "[!]",
-                            StepStatus.Skipped => "[-]",
-                            _ => "[ ]"
-                        };
-                        sb.AppendLine($"{statusIcon} Step {step.Index}: {step.Title}");
-                    }
-                    sb.AppendLine();
-                }
-                else
-                {
-                    // Sequential mode - show full plan
-                    sb.AppendLine("## Implementation Plan");
-                    sb.AppendLine();
-                    sb.AppendLine("You have an implementation plan to follow. Execute each step in order.");
-                    sb.AppendLine();
-                    sb.AppendLine("**CRITICAL**: After completing each step, you MUST call the `update_plan_step` tool to mark it as completed.");
-                    sb.AppendLine("This saves your progress and allows the task to be resumed if interrupted.");
-                    sb.AppendLine();
-
-                    // Self-Reflection Protocol (tool-based)
-                    sb.AppendLine("## SELF-REFLECTION PROTOCOL");
-                    sb.AppendLine();
-                    sb.AppendLine("You MUST call the `reflect` tool every 3 iterations to report your status. This is mandatory.");
-                    sb.AppendLine("The reflect tool captures your assessment and can trigger escalation if you're stuck.");
-                    sb.AppendLine();
-                    sb.AppendLine("When prompted for reflection, call `reflect` with:");
-                    sb.AppendLine("- `progress_percent`: 0-100 estimate of step completion");
-                    sb.AppendLine("- `confidence_percent`: 0-100 confidence this approach will succeed");
-                    sb.AppendLine("- `decision`: \"continue\", \"pivot\" (change approach), or \"escalate\" (need upstream help)");
-                    sb.AppendLine("- `blockers`: any obstacles (optional)");
-                    sb.AppendLine("- `escalation_type`: if escalating - \"task_infeasible\", \"missing_dependency\", \"needs_split\", \"wrong_approach\", \"wrong_agent_type\"");
-                    sb.AppendLine();
-                    sb.AppendLine("## ERROR HANDLING PROTOCOL");
-                    sb.AppendLine();
-                    sb.AppendLine("When encountering errors, output an ERROR ANALYSIS block:");
-                    sb.AppendLine();
-                    sb.AppendLine("```");
-                    sb.AppendLine("ERROR ANALYSIS:");
-                    sb.AppendLine("- What happened: [specific error]");
-                    sb.AppendLine("- Root cause: [code issue|external service|config|missing dependency]");
-                    sb.AppendLine("- Strategy adjustment: [what to change before retry]");
-                    sb.AppendLine("```");
-                    sb.AppendLine();
-                    sb.AppendLine("**CRITICAL**: After completing each step, call `update_plan_step` immediately.");
-                    sb.AppendLine("Before marking complete, verify:");
-                    sb.AppendLine("1. Did I create/modify the files specified?");
-                    sb.AppendLine("2. Does the code actually work (no obvious errors)?");
-                    sb.AppendLine("3. Is the step truly complete?");
-                    sb.AppendLine();
-
-                    // Show plan summary
-                    foreach (var step in ImplementationPlan.Steps)
-                    {
-                        var statusIcon = step.Status switch
-                        {
-                            StepStatus.Completed => "[x]",
-                            StepStatus.InProgress => "[>]",
-                            StepStatus.Failed => "[!]",
-                            StepStatus.Skipped => "[-]",
-                            _ => "[ ]"
-                        };
-                        sb.AppendLine($"{statusIcon} Step {step.Index}: {step.Title}");
-                    }
-                    sb.AppendLine();
-
-                    // Show current step details if resuming
-                    if (ImplementationPlan.CurrentStepIndex > 0)
-                    {
-                        sb.AppendLine($"**Resume from Step {ImplementationPlan.CurrentStepIndex + 1}**");
-                        sb.AppendLine();
-                    }
-
-                    // Phase 3: Progressive detail reveal
-                    if (useProgressiveReveal && ImplementationPlan.Steps.Count > 3)
-                    {
-                        sb.AppendLine("### Step Details (Progressive)");
-                        sb.AppendLine();
-
-                        var currentIndex = ImplementationPlan.CurrentStepIndex;
-
-                        // Full details for current step
-                        if (currentIndex < ImplementationPlan.Steps.Count)
-                        {
-                            var currentStep = ImplementationPlan.Steps[currentIndex];
-                            sb.AppendLine($"**CURRENT STEP {currentStep.Index}: {currentStep.Title}** ⭐");
-                            sb.AppendLine();
-                            sb.AppendLine(currentStep.Description);
-                            sb.AppendLine();
-
-                            if (currentStep.FilesToCreate.Count > 0)
-                            {
-                                sb.AppendLine("Files to create:");
-                                foreach (var file in currentStep.FilesToCreate)
-                                {
-                                    sb.AppendLine($"- {file}");
-                                }
-                                sb.AppendLine();
-                            }
-
-                            if (currentStep.FilesToModify.Count > 0)
-                            {
-                                sb.AppendLine("Files to modify:");
-                                foreach (var file in currentStep.FilesToModify)
-                                {
-                                    sb.AppendLine($"- {file}");
-                                }
-                                sb.AppendLine();
-                            }
-                        }
-
-                        // Medium details for next N steps
-                        for (int i = currentIndex + 1; i < Math.Min(currentIndex + 1 + mediumDetailCount, ImplementationPlan.Steps.Count); i++)
-                        {
-                            var step = ImplementationPlan.Steps[i];
-                            sb.AppendLine($"**Upcoming Step {step.Index}: {step.Title}**");
-                            sb.AppendLine();
-                            sb.AppendLine(step.Description);
-                            sb.AppendLine();
-                        }
-
-                        // Summary only for remaining steps
-                        if (currentIndex + 1 + mediumDetailCount < ImplementationPlan.Steps.Count)
-                        {
-                            sb.AppendLine("**Later Steps (Summary):**");
-                            for (int i = currentIndex + 1 + mediumDetailCount; i < ImplementationPlan.Steps.Count; i++)
-                            {
-                                var step = ImplementationPlan.Steps[i];
-                                var statusIcon = step.Status switch
-                                {
-                                    StepStatus.Completed => "[x]",
-                                    StepStatus.Failed => "[!]",
-                                    StepStatus.Skipped => "[-]",
-                                    _ => "[ ]"
-                                };
-                                sb.AppendLine($"{statusIcon} Step {step.Index}: {step.Title}");
-                            }
-                            sb.AppendLine();
-                        }
-                    }
-                    else
-                    {
-                        // Original behavior: Show full details for all pending/in-progress steps
-                        sb.AppendLine("### Step Details");
-                        sb.AppendLine();
-                        foreach (var step in ImplementationPlan.Steps.Where(s => s.Status == StepStatus.Pending || s.Status == StepStatus.InProgress))
-                        {
-                            sb.AppendLine($"**Step {step.Index}: {step.Title}**");
-                            sb.AppendLine();
-                            sb.AppendLine(step.Description);
-                            sb.AppendLine();
-
-                            if (step.FilesToCreate.Count > 0)
-                            {
-                                sb.AppendLine("Files to create:");
-                                foreach (var file in step.FilesToCreate)
-                                {
-                                    sb.AppendLine($"- {file}");
-                                }
-                                sb.AppendLine();
-                            }
-
-                            if (step.FilesToModify.Count > 0)
-                            {
-                                sb.AppendLine("Files to modify:");
-                                foreach (var file in step.FilesToModify)
-                                {
-                                    sb.AppendLine($"- {file}");
-                                }
-                                sb.AppendLine();
-                            }
-                        }
-                    }
-                }
-
-                // Phase 4: For parallel mode, show details of assigned steps
-                if (IsParallelMode())
-                {
-                    sb.AppendLine("### Your Assigned Step Details");
-                    sb.AppendLine();
-                    sb.AppendLine("Execute the following steps in order. Each step is independent and can be worked on separately.");
-                    sb.AppendLine();
-
-                    var firstPending = stepsToDisplay.FirstOrDefault(s => s.Status == StepStatus.Pending);
-                    if (firstPending != null)
-                    {
-                        sb.AppendLine($"**START WITH: Step {firstPending.Index}: {firstPending.Title}** ⭐");
-                        sb.AppendLine();
-                        sb.AppendLine(firstPending.Description);
-                        sb.AppendLine();
-
-                        if (firstPending.FilesToCreate.Count > 0)
-                        {
-                            sb.AppendLine("Files to create:");
-                            foreach (var file in firstPending.FilesToCreate)
-                            {
-                                sb.AppendLine($"- {file}");
-                            }
-                            sb.AppendLine();
-                        }
-
-                        if (firstPending.FilesToModify.Count > 0)
-                        {
-                            sb.AppendLine("Files to modify:");
-                            foreach (var file in firstPending.FilesToModify)
-                            {
-                                sb.AppendLine($"- {file}");
-                            }
-                            sb.AppendLine();
-                        }
-
-                        // Show remaining assigned steps
-                        var remainingSteps = stepsToDisplay.Where(s => s != firstPending && (s.Status == StepStatus.Pending || s.Status == StepStatus.InProgress)).ToList();
-                        if (remainingSteps.Count > 0)
-                        {
-                            sb.AppendLine("**Remaining Steps:**");
-                            foreach (var step in remainingSteps)
-                            {
-                                sb.AppendLine($"- Step {step.Index}: {step.Title}");
-                                sb.AppendLine($"  {step.Description}");
-                                sb.AppendLine();
-                            }
-                        }
-                    }
-                }
-
-                sb.AppendLine("---");
-                sb.AppendLine();
+                AppendPlan(sb, stepsToDisplay, useProgressiveReveal, mediumDetailCount);
             }
 
             // Add task description
@@ -2159,36 +1902,159 @@ You are working on a task that is part of a larger project. Below is the project
             sb.AppendLine(TaskDescription ?? "");
             sb.AppendLine();
 
-            if (ImplementationPlan != null)
-            {
-                if (IsParallelMode())
-                {
-                    // Instructions for parallel mode
-                    sb.AppendLine("**Important**: You are executing in PARALLEL MODE.");
-                    sb.AppendLine("1. Work ONLY on your assigned steps listed above");
-                    sb.AppendLine("2. Complete each step and call `update_plan_step` with status \"completed\"");
-                    sb.AppendLine("3. If a step fails, call `update_plan_step` with status \"failed\" and explain why");
-                    sb.AppendLine("4. Other Kobolds are working on different steps - do NOT modify files outside your assigned steps");
-                }
-                else
-                {
-                    // Instructions for sequential mode
-                    sb.AppendLine("**Important**: Follow the implementation plan above. For each step:");
-                    sb.AppendLine("1. Complete the step's work (create/modify files as specified)");
-                    sb.AppendLine("2. Verify your work is correct");
-                    sb.AppendLine("3. Call `update_plan_step` with the step number and status \"completed\"");
-                    sb.AppendLine("4. Move to the next step");
-                    sb.AppendLine();
-                    sb.AppendLine("If a step fails, call `update_plan_step` with status \"failed\" and explain why.");
-                    sb.AppendLine("If a step should be skipped, call `update_plan_step` with status \"skipped\" and explain why.");
-                }
-            }
-            else if (!string.IsNullOrEmpty(SpecificationContext))
+            if (ImplementationPlan == null && !string.IsNullOrEmpty(SpecificationContext))
             {
                 sb.AppendLine("**Important**: Keep the project specification in mind while completing this task. Ensure your implementation aligns with the overall project requirements and architecture described above.");
             }
 
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// How a plan is worked, said once for a run of the whole plan and a parallel batch alike (TASK-306): each step
+        /// marked with <c>update_plan_step</c> when done, failed or skipped, and <c>reflect</c> every third turn. The
+        /// tools document their own arguments. There is no "ERROR ANALYSIS" block to write: nothing read it, and it
+        /// cost output tokens on every error.
+        /// </summary>
+        internal static readonly string[] PlanProtocol =
+        [
+            "## Working the Plan",
+            "",
+            "- When a step is done, call `update_plan_step` with status \"completed\" at once: it saves your progress, so the task can resume if it is interrupted. First check that the step's files exist and hold what the step asked for.",
+            "- A step that fails: status \"failed\", saying why. A step that should not run: status \"skipped\", saying why.",
+            "- After a failure, find out why before trying again, and change what you do: the same attempt fails the same way.",
+            "- Call `reflect` every 3 iterations; it can escalate when you are stuck.",
+        ];
+
+        /// <summary>
+        /// The plan section, one builder for both modes (TASK-306): the header says which steps are this run's, then
+        /// <see cref="PlanProtocol"/>, the step list and the step details.
+        /// </summary>
+        private void AppendPlan(System.Text.StringBuilder sb, List<ImplementationStep> stepsToDisplay,
+            bool useProgressiveReveal, int mediumDetailCount)
+        {
+            var plan = ImplementationPlan!;
+            var parallel = IsParallelMode();
+
+            sb.AppendLine("## Implementation Plan");
+            sb.AppendLine();
+            if (parallel)
+            {
+                sb.AppendLine($"You are executing {stepsToDisplay.Count} of the plan's {plan.Steps.Count} steps; other Kobolds work on the rest at the same time.");
+                sb.AppendLine("Work only on your steps, in order, and do not change files outside them.");
+            }
+            else
+            {
+                sb.AppendLine("Execute each step in order.");
+            }
+            sb.AppendLine();
+            foreach (var line in PlanProtocol)
+            {
+                sb.AppendLine(line);
+            }
+            sb.AppendLine();
+
+            foreach (var step in stepsToDisplay)
+            {
+                sb.AppendLine($"{StatusIcon(step.Status)} Step {step.Index}: {step.Title}");
+            }
+            sb.AppendLine();
+
+            if (parallel)
+            {
+                var open = stepsToDisplay.Where(s => s.Status == StepStatus.Pending || s.Status == StepStatus.InProgress).ToList();
+                if (open.Count > 0)
+                {
+                    sb.AppendLine("### Step Details");
+                    sb.AppendLine();
+                    AppendStepDetail(sb, $"**START WITH: Step {open[0].Index}: {open[0].Title}** ⭐", open[0], withFiles: true);
+                    foreach (var step in open.Skip(1))
+                    {
+                        AppendStepDetail(sb, $"**Then Step {step.Index}: {step.Title}**", step, withFiles: false);
+                    }
+                }
+            }
+            else
+            {
+                if (plan.CurrentStepIndex > 0)
+                {
+                    sb.AppendLine($"**Resume from Step {plan.CurrentStepIndex + 1}**");
+                    sb.AppendLine();
+                }
+
+                if (useProgressiveReveal && plan.Steps.Count > 3)
+                {
+                    sb.AppendLine("### Step Details (Progressive)");
+                    sb.AppendLine();
+
+                    var currentIndex = plan.CurrentStepIndex;
+                    if (currentIndex < plan.Steps.Count)
+                    {
+                        var current = plan.Steps[currentIndex];
+                        AppendStepDetail(sb, $"**CURRENT STEP {current.Index}: {current.Title}** ⭐", current, withFiles: true);
+                    }
+
+                    for (int i = currentIndex + 1; i < Math.Min(currentIndex + 1 + mediumDetailCount, plan.Steps.Count); i++)
+                    {
+                        var step = plan.Steps[i];
+                        AppendStepDetail(sb, $"**Upcoming Step {step.Index}: {step.Title}**", step, withFiles: false);
+                    }
+
+                    if (currentIndex + 1 + mediumDetailCount < plan.Steps.Count)
+                    {
+                        sb.AppendLine("**Later Steps (Summary):**");
+                        for (int i = currentIndex + 1 + mediumDetailCount; i < plan.Steps.Count; i++)
+                        {
+                            var step = plan.Steps[i];
+                            sb.AppendLine($"{StatusIcon(step.Status)} Step {step.Index}: {step.Title}");
+                        }
+                        sb.AppendLine();
+                    }
+                }
+                else
+                {
+                    sb.AppendLine("### Step Details");
+                    sb.AppendLine();
+                    foreach (var step in plan.Steps.Where(s => s.Status == StepStatus.Pending || s.Status == StepStatus.InProgress))
+                    {
+                        AppendStepDetail(sb, $"**Step {step.Index}: {step.Title}**", step, withFiles: true);
+                    }
+                }
+            }
+
+            sb.AppendLine("---");
+            sb.AppendLine();
+        }
+
+        private static string StatusIcon(StepStatus status) => status switch
+        {
+            StepStatus.Completed => "[x]",
+            StepStatus.InProgress => "[>]",
+            StepStatus.Failed => "[!]",
+            StepStatus.Skipped => "[-]",
+            _ => "[ ]"
+        };
+
+        private static void AppendStepDetail(System.Text.StringBuilder sb, string heading, ImplementationStep step, bool withFiles)
+        {
+            sb.AppendLine(heading);
+            sb.AppendLine();
+            sb.AppendLine(step.Description);
+            sb.AppendLine();
+            if (!withFiles) return;
+            AppendFiles(sb, "Files to create:", step.FilesToCreate);
+            AppendFiles(sb, "Files to modify:", step.FilesToModify);
+        }
+
+        private static void AppendFiles(System.Text.StringBuilder sb, string label, List<string> files)
+        {
+            if (files.Count == 0) return;
+            sb.AppendLine(label);
+            foreach (var file in files)
+            {
+                sb.AppendLine($"- {file}");
+            }
+            sb.AppendLine();
         }
 
         /// <summary>
@@ -2497,7 +2363,6 @@ You are working on a task that is part of a larger project. Below is the project
             sb.AppendLine("When modifying shared files (types, configs, entry points):");
             sb.AppendLine("- If an interface, class, function, or type ALREADY EXISTS in the file, do NOT declare a second copy");
             sb.AppendLine("- Instead: EXTEND or UPDATE the existing declaration");
-            sb.AppendLine("- After writing, mentally verify: no duplicate `interface`, `class`, `function`, `type`, or `enum` names");
             sb.AppendLine();
             sb.AppendLine("### 3. Import Consistency (MANDATORY)");
             sb.AppendLine("- When importing from other modules, use the ACTUAL exported names (read the target file if unsure)");
@@ -2552,7 +2417,6 @@ You are working on a task that is part of a larger project. Below is the project
                 sb.AppendLine("1. **Read EVERY file** you will import from — use `read_file` on each dependency module");
                 sb.AppendLine("2. **Note the EXACT** function signatures, constructor parameters, exported types, and interface shapes");
                 sb.AppendLine("3. **Only then** start implementing, using the ACTUAL APIs you discovered");
-                sb.AppendLine("4. **After writing**, verify: every import resolves, every function call matches its signature");
                 sb.AppendLine();
                 sb.AppendLine("Do NOT assume what a module exports — READ IT FIRST. API assumptions are the #1 cause of integration bugs.");
                 sb.AppendLine();
