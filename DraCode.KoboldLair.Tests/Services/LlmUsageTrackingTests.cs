@@ -89,12 +89,11 @@ public class LlmUsageTrackingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Wyrm_and_Wyrm_pre_analysis_call_through_tracked_providers()
+    public async Task Wyrm_pre_analysis_calls_through_a_tracked_provider()
     {
         var project = await ProjectAsync();
         var wyrms = new WyrmFactory(_repo, _providers, costTracker: _costs);
 
-        ShouldBeTracked(wyrms.CreateWyrm(project).Provider, "wyrm", ProjectId);
         ShouldBeTracked(wyrms.CreateWyrmPreAnalysisAgent(project).Provider, "wyrm-preanalysis", ProjectId);
     }
 

@@ -54,7 +54,7 @@ dotnet run --project DraCode.AppHost
 - **Autonomous Agent System**: Multi-turn conversations with iterative problem solving
 - **Tool System**: 7 built-in tools + 23 Dragon-specific tools + 1 Planner tool
   - **Built-in**: `list_files`, `read_file`, `write_file`, `search_code`, `run_command`, `ask_user`, `display_text`
-  - **Dragon Tools**: `git_status`, `git_diff`, `git_commit`, `git_merge`, `manage_specification`, `manage_features`, `delete_feature`, `view_specification_history`, `approve_specification`, `list_projects`, `add_existing_project`, `select_agent`, `manage_external_paths`, `retry_analysis`, `agent_status`, `retry_failed_task`, `set_task_priority`, `view_task_details`, `project_progress`, `view_workspace`, `delete_project`, `pause_project`, `resume_project`, `suspend_project`, `cancel_project`
+  - **Dragon Tools**: `git_status`, `git_diff`, `git_commit`, `git_merge`, `manage_specification`, `manage_features`, `delete_feature`, `view_specification_history`, `approve_specification`, `list_projects`, `add_existing_project`, `manage_external_paths`, `retry_analysis`, `agent_status`, `retry_failed_task`, `set_task_priority`, `view_task_details`, `project_progress`, `view_workspace`, `delete_project`, `pause_project`, `resume_project`, `suspend_project`, `cancel_project`
   - **Planner Tool**: `create_implementation_plan`
 - **Shared Planning Context**: Cross-agent coordination, file conflict detection, learning from past executions (v2.6.0)
 - **GitHub Copilot OAuth**: Integrated device flow authentication
@@ -358,7 +358,7 @@ DraCode/
 │   │   └── Tools/              # 23 Dragon tools (Git, Spec, Features, Progress, Workspace)
 │   ├── Factories/               # KoboldFactory, DrakeFactory, WyvernFactory
 │   ├── Models/                  # Data models (Agents, Config, Projects, Tasks)
-│   ├── Orchestrators/           # Drake, Wyvern, WyrmRunner
+│   ├── Orchestrators/           # Drake, Wyvern
 │   └── Services/                # GitService, ProjectService, ProviderConfigurationService
 ├── DraCode.KoboldLair.Server/    # Multi-agent WebSocket server
 │   ├── Services/                # DragonService, DrakeMonitoringService, WyvernProcessingService

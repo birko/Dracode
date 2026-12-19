@@ -381,7 +381,6 @@ Dragon coordinates through its council. Direct Dragon tools:
 | **Sentinel** | `git_merge` | Merge feature branches with conflict detection |
 | **Warden** | `manage_external_paths` | Add/remove allowed external paths for a project |
 | **Warden** | `agent_configuration` | Configure agent providers and models |
-| **Warden** | `select_agent` | Select agent type for specific tasks |
 | **Warden** | `retry_analysis` | Retry failed Wyvern analysis (list/retry/status) |
 
 ### Tool Details

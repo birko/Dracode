@@ -440,7 +440,6 @@ public class WyvernService
 DraCode.KoboldLair/                    # Core Library
 ├── Agents/                            # Agent Implementations
 │   ├── DragonAgent.cs                 # Interactive requirements gathering
-│   ├── WyrmAgent.cs                   # Project analyzer
 │   └── WyvernAgent.cs                 # Task delegator
 ├── Factories/                         # Factory Pattern - Resource Creation
 │   ├── KoboldFactory.cs               # Creates Kobolds with parallel limits
@@ -449,7 +448,6 @@ DraCode.KoboldLair/                    # Core Library
 │   └── WyrmFactory.cs                 # Creates Wyrm analyzers
 ├── Orchestrators/                     # High-Level Orchestration
 │   ├── Drake.cs                       # Task supervisor
-│   ├── WyrmRunner.cs                  # Task running orchestrator
 │   └── Wyvern.cs                      # Task delegation orchestrator
 ├── Models/                            # Data Models (Organized by Domain)
 │   ├── Agents/                        # Agent-related models

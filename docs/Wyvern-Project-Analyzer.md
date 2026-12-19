@@ -609,7 +609,6 @@ DraCode.KoboldLair/                    # Core Library
 │   └── WyrmFactory.cs                 # Creates Wyrm analyzers
 ├── Orchestrators/
 │   ├── Wyvern.cs                      # Main orchestration class
-│   └── WyrmRunner.cs                  # Task running orchestrator
 ├── Models/
 │   ├── Tasks/
 │   │   ├── TaskRecord.cs              # Individual task record

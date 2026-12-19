@@ -50,7 +50,7 @@ public class KoboldToolNamesTests : IDisposable
 
     /// <summary>Every tool name a Kobold's prompt could mention: Birko's default set and KoboldLair's run tools.</summary>
     private static readonly HashSet<string> KnownToolNames = BirkoDefaultToolNames()
-        .Concat(["update_plan_step", "reflect", "modify_plan", "ask_human", "create_implementation_plan", "select_agent"])
+        .Concat(["update_plan_step", "reflect", "modify_plan", "ask_human", "create_implementation_plan"])
         .ToHashSet();
 
     private static IEnumerable<string> BirkoDefaultToolNames() =>

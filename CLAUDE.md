@@ -502,9 +502,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     - **Where it shows.** It is stored with the task (tracker JSON, `tasks` table) and shown in `view_task_details`
       and the REST task view (`handoffNote`).
 
-**Note:** Wyrm also has a task delegation mode (`WyrmAgent`, through `WyrmRunner.GetRecommendationAsync`), reached only from `/wyvern`'s `submit_task`, which no client sends any more: it recommends a specialized agent type and starts no agent (its prompt says so since TASK-313). It is to be retired, its per-type descriptions and selection rules going to the agent-type choosers (TASK-328). It holds `select_agent` only, no file or command tool (TASK-281). Its choice goes to the run that opened the current `SelectAgentTool.Capture()`, never to process-wide state, so two tasks sent at once each get their own (TASK-298).
+**Choosing an agent type** (TASK-328): `AgentTypeGuide.Text()` gives what each registered type is for (`AgentTypeGuide.Descriptions`) and the selection rules in order (technology named, file extension, goal, quality work, the main technology of several, `coding` last). It goes in the user message of the three places that choose one: Wyvern's analysis (every task's `agentType`), `Wyvern.ChooseAgentTypeAsync` (with the tried types left out) and Wyrm's pre-analysis (`RecommendedAgentTypes`). It came from the Wyrm task delegator (`WyrmAgent`, `WyrmRunner`, `select_agent`), retired with `/wyvern`'s `submit_task`, `get_tasks`, `get_task` and `get_markdown`, which no client sent since 7cb5e3c.
 
-### Agent Types (23 total)
+### Agent Types (21 total)
 
 **Base Classes**:
 - `Agent` - Abstract base for all agents
@@ -537,7 +537,6 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
 
 **Specialized Agents**:
 - `diagramming` - UML, ERD, flowcharts
-- `wyrm` - Task delegation orchestrator
 
 ### LLM Providers (10)
 
@@ -569,7 +568,7 @@ Located in `DraCode.Agent/Tools/`:
 - `ask_user` - User interaction
 - `display_text` - Output display
 
-### Dragon Tools (23)
+### Dragon Tools (22)
 
 Located in `DraCode.KoboldLair/Agents/Tools/`:
 - `list_projects` - List all registered projects
@@ -583,7 +582,6 @@ Located in `DraCode.KoboldLair/Agents/Tools/`:
   project lookup; a merge through `git_merge` records the feature in the CHANGELOG (TASK-216) through its after-merge
   hook
 - `manage_external_paths` - Add/remove allowed external paths
-- `select_agent` - Select agent type for tasks
 - `retry_analysis` - Retry failed Wyvern analysis (list/retry/status actions)
 - `agent_status` - View running agents (Drakes, Kobolds) per project
 - `retry_failed_task` - Retry failed tasks by resetting to Unassigned
@@ -809,7 +807,7 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 
 ### WebSocket Endpoints
 
-- `/wyvern` - Wyvern task delegation endpoint, and the web client's commands (TASK-137): `{ type: "command", id, command,
+- `/wyvern` - the web client's commands (TASK-137; its task delegation commands were retired by TASK-328), and `ping`: `{ type: "command", id, command,
   data }`, on Birko's `WebSocketCommandRouter`. Every reply carries the request's id. A handler's expected error
   (`WebSocketCommandException`) is sent as written; an unexpected one only as "failed unexpectedly (error ref XXXXXXXX)",
   and the server log carries the full exception under the same reference
@@ -1597,7 +1595,7 @@ All agents in `DraCode.KoboldLair/Agents/` and `DraCode.Agent/Agents/` follow th
 - 🚫 Prompts over ~80 lines — attention dilutes; split into SystemPrompt (role + rules) + user message (data + format)
 - 🚫 Plain `@"..."` when the prompt needs `{WorkingDirectory}` or any helper interpolation
 - 🚫 Unreachable instructions like "test in different browsers" when the agent has no browser — write only steps the available tools can actually perform
-- 🚫 A hand-typed list of agent types: render it with `AgentTypeValidator.PromptList()` / `PromptGroups` (TASK-304), the registry's types in the prompts' groups; the delegator's per-type prose is `WyrmAgent.Descriptions`, and `AgentTypePromptTests` fails when a prompt names a type the registry lacks or leaves one out
+- 🚫 A hand-typed list of agent types: render it with `AgentTypeValidator.PromptList()` / `PromptGroups` (TASK-304), the registry's types in the prompts' groups; how to choose among them is `AgentTypeGuide` (TASK-328), whose `Descriptions` must cover every registered type; `AgentTypePromptTests` fails when a prompt names a type the registry lacks or leaves one out
 
 **Inheritance**:
 - `OrchestratorAgent` for agents that route or coordinate (Dragon, Wyrm, Wyvern) — gets `GetOrchestratorGuidance()`, `ExtractTextFromContent()`, `ExtractJson()`
@@ -1616,7 +1614,7 @@ Realignment audit was applied 2026-05-28 — see commit history for `DraCode.Kob
 - **Scripted models in tests** (TASK-324): `KoboldLairAgentFactory.UseProviders((provider, agentType) => …)` hands a
   test's `ILlmProvider` in place of the one a provider name builds, for the calling async flow only (an `AsyncLocal`,
   restored on dispose; internal, nothing in configuration reaches it). It reaches every agent the factories build:
-  Kobolds, the planner, the Wyrm delegator, the KoboldLair agents, `CreateLlmProvider`. `ScriptedModelSeamTests` uses it
+  Kobolds, the planner, the KoboldLair agents, `CreateLlmProvider`. `ScriptedModelSeamTests` uses it
 
 ### Configuration Layering
 1. `appsettings.json` - Base config with all providers disabled

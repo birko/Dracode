@@ -138,6 +138,23 @@ public class WyvernLookupAnswerTests : IDisposable
         provider.Prompts.Should().HaveCount(2).And.OnlyContain(p => p.Contains("look things up first with your read-only tools"));
     }
 
+    /// <summary>
+    /// TASK-328: the reassignment gets the agent-type guide (what each type is for, the selection rules) with the tried
+    /// types left out; it used to get a bare comma list.
+    /// </summary>
+    [Fact]
+    public void The_agent_type_question_carries_the_guide_without_the_tried_types()
+    {
+        var provider = new RecordingProvider();
+
+        WyvernOn(provider).ChooseAgentTypeAsync("[api-1] auth.py", "not TypeScript", ["typescript"]).GetAwaiter().GetResult();
+
+        var prompt = provider.Prompts.Single();
+        prompt.Should().Contain(AgentTypeGuide.Text(exclude: ["typescript"]));
+        prompt.Should().NotContain("- **typescript**:");
+        prompt.Should().Contain("Already tried, never choose: typescript");
+    }
+
     private sealed class RecordingProvider : ILlmProvider
     {
         public List<string> Prompts { get; } = new();

@@ -109,27 +109,7 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
-        /// Creates a new Wyrm task delegation agent (used by Drake for agent type selection).
-        /// </summary>
-        /// <param name="project">Project to analyze</param>
-        /// <param name="options">Optional agent options override</param>
-        /// <returns>Configured Wyrm agent</returns>
-        public Agent CreateWyrm(Project project, AgentOptions? options = null)
-        {
-            var (providerType, config, agentOptions) = GetProviderSettings(project, options);
-            var koboldLairConfig = BuildKoboldLairConfig(providerType);
-
-            var wyrm = KoboldLairAgentFactory.Create(providerType, koboldLairConfig, agentOptions, config, "wyrm",
-                _rateLimiter, _costTracker, _trackingLogger, project.Id);
-
-            RegisterWyrm(project.Id);
-
-            return wyrm;
-        }
-
-        /// <summary>
         /// Creates a new Wyrm pre-analysis agent for specification analysis (JSON output).
-        /// This is distinct from CreateWyrm which creates the task delegation agent used by Drake.
         /// </summary>
         /// <param name="project">Project to analyze</param>
         /// <param name="options">Optional agent options override</param>
@@ -156,23 +136,6 @@ namespace DraCode.KoboldLair.Factories
 
             var finalOptions = options ?? agentOptions;
             return (providerType, config, finalOptions);
-        }
-
-        private static KoboldLairConfiguration BuildKoboldLairConfig(string providerType)
-        {
-            return new KoboldLairConfiguration
-            {
-                DefaultProvider = providerType,
-                Providers = new List<ProviderConfig>
-                {
-                    new ProviderConfig
-                    {
-                        Name = providerType,
-                        Type = providerType,
-                        IsEnabled = true
-                    }
-                }
-            };
         }
     }
 }

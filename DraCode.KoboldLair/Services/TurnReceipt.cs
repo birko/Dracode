@@ -92,7 +92,7 @@ namespace DraCode.KoboldLair.Services
         {
             "delete_feature", "approve_specification", "git_commit", "git_merge", "cancel_project", "delete_project",
             "pause_project", "resume_project", "suspend_project", "reset_project", "cancel_task", "skip_verification",
-            "set_task_priority", "select_agent"
+            "set_task_priority"
         };
 
         /// <summary>Tools that neither change anything nor carry a report: Dragon's own reading and its delegation.</summary>

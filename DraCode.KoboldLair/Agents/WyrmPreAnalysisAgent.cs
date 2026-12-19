@@ -14,7 +14,7 @@ namespace DraCode.KoboldLair.Agents
     /// Reads specifications and produces structured JSON recommendations (wyrm-recommendation.json)
     /// that guide downstream agents (Wyvern, Drake, Kobolds).
     ///
-    /// This is distinct from WyrmAgent, which is used by Drake for task delegation (agent type selection).
+    /// Agent types are chosen with AgentTypeGuide here, in Wyvern's analysis and in its reassignment (TASK-328).
     /// </summary>
     public class WyrmPreAnalysisAgent : OrchestratorAgent
     {
@@ -128,12 +128,16 @@ Examples:
 
 1. **AnalysisSummary MUST NOT be empty**. Summarize the project in 2-3 sentences.
 2. **RecommendedLanguages**: List SPECIFIC languages from the spec (typescript, css, html, python, csharp, etc.), NOT ""general"".
-3. **RecommendedAgentTypes**: Map each work area to one of the VALID Agent Types in your instructions:
+3. **RecommendedAgentTypes**: Map each work area to one of the VALID Agent Types in your instructions, chosen as CHOOSING AGENT TYPES below says:
    - Example: {{""typescript-modules"": ""typescript"", ""html-pages"": ""html"", ""styling"": ""css"", ""docs"": ""documentation""}}
    - Do NOT use area names (""frontend"", ""backend"") as agent types.
 4. **TechnicalStack MUST NOT be empty** if the spec mentions ANY technology. Extract build tools, APIs, patterns.
 5. **Constraints**: Extract EVERY restriction (""no frameworks"", ""vanilla only"", ""no server"", etc.). This is critical - downstream agents will use these to avoid spec violations.
 6. **OutOfScope**: Extract features explicitly excluded. Downstream agents must NOT implement these.
+
+## CHOOSING AGENT TYPES:
+
+{AgentTypeGuide.Text()}
 
 Response must be pure JSON - no code blocks or explanations.";
 

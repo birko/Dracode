@@ -4,7 +4,5 @@ namespace DraCode.KoboldLair.Server.Models.WebSocket
     {
         public string? Action { get; set; }
         public string? Command { get; set; }
-        public string? Task { get; set; }
-        public string? TaskId { get; set; }
     }
 }
