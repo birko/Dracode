@@ -198,6 +198,10 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
 
 {specificationContent}
 
+## CHOOSING agentType (one per task):
+
+{AgentTypeGuide.Text()}
+
 ## OUTPUT FORMAT (JSON only, no markdown, no preamble):
 
 {{

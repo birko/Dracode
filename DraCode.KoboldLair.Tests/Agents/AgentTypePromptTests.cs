@@ -107,37 +107,49 @@ public class AgentTypePromptTests
         TypesListedIn(Section(prompt, "## VALID agentType Values")).Should().BeEquivalentTo(Registered);
     }
 
+    /// <summary>
+    /// TASK-328: the retired delegator's descriptions and selection rules are <see cref="AgentTypeGuide"/>, given to the
+    /// places that choose an agent type. Every registered type is described, and every type a rule routes to exists.
+    /// </summary>
     [Fact]
-    public void The_delegator_describes_every_registered_type_and_names_no_other()
+    public void The_guide_describes_every_registered_type_and_routes_only_to_registered_ones()
     {
-        var prompt = SystemPromptOf(new WyrmAgent(new RecordingProvider(), Options));
+        var guide = AgentTypeGuide.Text();
 
-        TypesListedIn(Section(prompt, "## Available Specialist Agents")).Should().BeEquivalentTo(Registered);
-        WyrmAgent.Descriptions.Keys.Should().BeEquivalentTo(Registered, "every type has its description, and only those");
+        TypesListedIn(guide).Should().BeEquivalentTo(Registered);
+        AgentTypeGuide.Descriptions.Keys.Should().BeEquivalentTo(Registered, "every type has its description, and only those");
 
-        // The selection rules are prose; each type they send a task to must still exist.
-        var routedTo = Regex.Matches(Section(prompt, "## Selection Rules"), @"\*\*(?<t>[a-z]+)\*\*")
+        var routedTo = Regex.Matches(AgentTypeGuide.Rules, @"\*\*(?<t>[a-z]+)\*\*")
             .Select(m => m.Groups["t"].Value).ToHashSet();
         routedTo.Should().NotBeEmpty();
         routedTo.Should().BeSubsetOf(Registered);
     }
 
-    /// <summary>
-    /// TASK-313 (CR-1): the delegator's prompt said Drake invokes it and that the chosen Kobold then receives the task.
-    /// Its only caller is /wyvern's submit_task, which records the choice as a recommendation and starts no agent.
-    /// </summary>
     [Fact]
-    public void The_delegator_is_not_told_a_pipeline_position_it_does_not_have()
+    public void The_guide_leaves_out_the_types_already_tried()
     {
-        var prompt = SystemPromptOf(new WyrmAgent(new RecordingProvider(), Options));
+        var guide = AgentTypeGuide.Text(exclude: ["typescript", "REACT"]);
 
-        prompt.Should().NotContain("Drake");
-        prompt.Should().NotContain("Kobold receives");
-        prompt.Should().Contain("/wyvern").And.Contain("no agent is started");
+        TypesListedIn(guide).Should().BeEquivalentTo(Registered.Except(["typescript", "react"]));
+    }
+
+    private static string UserText(RecordingProvider provider) => string.Join("\n", provider.Calls.Single().Messages
+        .Where(m => m.Role == "user").Select(m => m.GetText()));
+
+    [Fact]
+    public async Task Wyverns_analysis_carries_the_guide()
+    {
+        var provider = new RecordingProvider();
+
+        try { await new WyvernAgent(provider, Options).AnalyzeSpecificationAsync("# Spec\n\nA to-do app in TypeScript."); }
+        catch (Exception) { /* the scripted reply is no task breakdown; only the prompt is read */ }
+
+        UserText(provider).Should().Contain(AgentTypeGuide.Text());
+        SystemPromptOf(new WyvernAgent(provider, Options)).Should().NotContain(AgentTypeGuide.Rules.Trim(), "a user message, never the system prompt");
     }
 
     [Fact]
-    public async Task Wyrms_user_message_does_not_restate_the_list()
+    public async Task Wyrms_user_message_carries_the_guide_and_restates_no_list()
     {
         var provider = new RecordingProvider();
         var agent = new WyrmPreAnalysisAgent(provider, Options);
@@ -148,6 +160,7 @@ public class AgentTypePromptTests
             .Where(m => m.Role == "user")
             .Select(m => m.Content is string text ? text : System.Text.Json.JsonSerializer.Serialize(m.Content)));
         userMessage.Should().Contain("RecommendedAgentTypes");
+        userMessage.Should().Contain(AgentTypeGuide.Text(), "the guide on how to choose, which TASK-328 adds");
         Regex.IsMatch(userMessage, @"^\s*-\s*\**(Systems|Web|Media|Quality|Other)\**:", RegexOptions.Multiline)
             .Should().BeFalse("the list lives in the system prompt only");
     }

@@ -247,7 +247,6 @@ public class WyvernQuestionsTests : IAsyncLifetime
     {
         var options = new Birko.AI.AgentOptions { WorkingDirectory = _dir, Verbose = false };
 
-        new DraCode.KoboldLair.Agents.WyrmAgent(_model, options).Tools.Select(t => t.Name).Should().NotContain("ask_human");
         new DraCode.KoboldLair.Agents.WyrmPreAnalysisAgent(_model, options).Tools.Select(t => t.Name).Should().NotContain("ask_human");
     }
 

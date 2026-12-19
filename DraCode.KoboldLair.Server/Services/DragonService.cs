@@ -1871,7 +1871,6 @@ namespace DraCode.KoboldLair.Server.Services
                 "suspend_project" => "Suspending project...",
                 "cancel_project" => "Cancelling project...",
                 "view_specification_history" => "Loading specification history...",
-                "select_agent" => "Selecting agent type...",
                 _ => $"Running {toolName}..."
             };
         }

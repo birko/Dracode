@@ -29,7 +29,6 @@ DraCode.KoboldLair/
 ├── Agents/                 # Intelligent agent implementations
 │   ├── DragonAgent.cs      # Interactive requirements gathering
 │   ├── WyvernAgent.cs      # Specification analysis and task delegation
-│   ├── WyrmAgent.cs        # Task delegation and agent selection
 │   ├── KoboldPlannerAgent.cs  # Implementation planning before execution
 │   ├── SubAgents/          # Dragon Council members
 │   │   ├── SageAgent.cs       # Specifications, features, approval
@@ -48,7 +47,6 @@ DraCode.KoboldLair/
 │       ├── ListProjectsTool.cs
 │       ├── ProjectApprovalTool.cs
 │       ├── RetryAnalysisTool.cs    # Retry failed Wyvern analysis
-│       ├── SelectAgentTool.cs
 │       └── SpecificationManagementTool.cs
 ├── Factories/              # Agent and orchestrator creation
 │   ├── DrakeFactory.cs     # Creates Drake supervisors
@@ -63,7 +61,6 @@ DraCode.KoboldLair/
 ├── Orchestrators/          # Orchestration logic
 │   ├── Drake.cs            # Task execution supervisor
 │   ├── Wyvern.cs           # Project analyzer
-│   └── WyrmRunner.cs       # Task delegation runner
 └── Services/               # Business logic layer
     ├── GitService.cs       # Git operations (branch, merge, commit)
     ├── ProjectService.cs   # Project lifecycle management
@@ -94,7 +91,7 @@ The user-facing agent for interactive requirements gathering.
 | **SageAgent** | `SpecificationManagementTool`, `FeatureManagementTool`, `ProjectApprovalTool` | Specifications, features, approval |
 | **SeekerAgent** | `AddExistingProjectTool` | Scan and import existing codebases |
 | **SentinelAgent** | `GitStatusTool`, `GitMergeTool` | Git operations, branches, merging |
-| **WardenAgent** | `ExternalPathTool`, `AgentConfigurationTool`, `SelectAgentTool`, `RetryAnalysisTool` | Config, limits, external paths, retry analysis |
+| **WardenAgent** | `ExternalPathTool`, `AgentConfigurationTool`, `RetryAnalysisTool` | Config, limits, external paths, retry analysis |
 
 ### Wyvern
 

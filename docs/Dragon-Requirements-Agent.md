@@ -232,7 +232,6 @@ Each council member has specialized tools:
 |------|---------|
 | `manage_external_paths` | Add/remove allowed external paths |
 | `agent_configuration` | Configure agent providers and models |
-| `select_agent` | Select agent type for tasks |
 | `retry_analysis` | Retry failed Wyvern analysis (list/retry/status) |
 | `agent_status` | View running agents (Drakes, Kobolds) per project |
 | `retry_failed_task` | Retry failed tasks by resetting to Unassigned |

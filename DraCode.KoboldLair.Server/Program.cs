@@ -784,11 +784,7 @@ builder.Services.AddSingleton<WebSocketCommandHandler>(sp =>
 builder.Services.AddSingleton<WyrmService>(sp =>
 {
     var logger = sp.GetRequiredService<ILogger<WyrmService>>();
-    var providerConfigService = sp.GetRequiredService<ProviderConfigurationService>();
-    var config = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value;
-    var commandHandler = sp.GetRequiredService<WebSocketCommandHandler>();
-    return new WyrmService(logger, providerConfigService, config, commandHandler,
-        sp.GetService<ProviderRateLimiter>(), sp.GetService<CostTrackingService>());
+    return new WyrmService(logger, sp.GetRequiredService<WebSocketCommandHandler>());
 });
 
 // Dragon conversation history, on the configured database

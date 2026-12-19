@@ -66,12 +66,7 @@ namespace DraCode.KoboldLair.Agents
             var providerType = providers.TryGetValue(provider, out var known) ? known.Type : provider;
 
             // Handle KoboldLair-specific agents locally
-            if (agentType.Equals("wyrm", StringComparison.OrdinalIgnoreCase))
-            {
-                var llmProvider = CreateLlmProvider(providerType, config, agentType, rateLimiter, costTracker, logger, projectId);
-                return new WyrmAgent(llmProvider, options, provider, config);
-            }
-            else if (agentType.Equals("dragon", StringComparison.OrdinalIgnoreCase))
+            if (agentType.Equals("dragon", StringComparison.OrdinalIgnoreCase))
             {
                 var llmProvider = CreateLlmProvider(providerType, config, agentType, rateLimiter, costTracker, logger, projectId);
                 return new DragonAgent(llmProvider, options);

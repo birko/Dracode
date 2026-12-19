@@ -1418,7 +1418,8 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 prompt.AppendLine("## The task");
                 prompt.AppendLine(taskText);
                 prompt.AppendLine();
-                prompt.AppendLine($"Valid agent types: {AgentTypeValidator.GetValidTypesString()}");
+                prompt.AppendLine(AgentTypeGuide.Text(exclude: tried)); // the tried types are left out of its list (TASK-328)
+                prompt.AppendLine();
                 prompt.AppendLine($"Already tried, never choose: {string.Join(", ", tried)}");
                 prompt.AppendLine();
                 prompt.AppendLine(LookUpFirst);

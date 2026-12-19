@@ -20,9 +20,9 @@ namespace DraCode.KoboldLair.Tests.Services;
 
 /// <summary>
 /// TASK-324: every agent KoboldLair runs is built from a provider name by <c>KoboldLairAgentFactory</c>, so no test could
-/// run a Kobold, the planner or the Wyrm delegator on a scripted model through the factories that build them, and the
-/// callers of TASK-284's and TASK-298's fixes went untested. <c>KoboldLairAgentFactory.UseProviders</c> now hands a test's
-/// providers in, for its own async flow only. The two gaps it closes are below.
+/// run a Kobold or the planner on a scripted model through the factories that build them, and the
+/// callers of TASK-284's fix went untested (TASK-298's, in the Wyrm delegator, was retired by TASK-328). <c>KoboldLairAgentFactory.UseProviders</c> now hands a test's
+/// providers in, for its own async flow only. The gap it closes is below.
 /// </summary>
 public class ScriptedModelSeamTests : IAsyncLifetime
 {
@@ -119,62 +119,10 @@ public class ScriptedModelSeamTests : IAsyncLifetime
         drakes.RemoveAllDrakesForProject(project.Id);
     }
 
-    // --- TASK-298's gap: two recommendations at once each keep their own selection ---
-
-    private static LlmResponse Select(string agentType) => new()
-    {
-        StopReason = "tool_use",
-        Content =
-        [
-            new ContentBlock
-            {
-                Type = "tool_use", Id = "sel-" + agentType, Name = "select_agent",
-                Input = new Dictionary<string, object>
-                {
-                    ["agent_type"] = agentType, ["reasoning"] = "because " + agentType, ["task"] = "task for " + agentType
-                }
-            }
-        ]
-    };
-
     private static readonly LlmResponse Done = new()
     {
         StopReason = "end_turn", Content = [new ContentBlock { Type = "text", Text = "Selected." }]
     };
-
-    [Fact]
-    public async Task Two_recommendations_at_once_each_return_their_own_agent_type()
-    {
-        // A selects, then B selects, and only then does A's run end and read its result
-        var aSelected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var bSelected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var alpha = new ScriptedProvider(async call =>
-        {
-            if (call == 1) return Select("csharp");
-            aSelected.TrySetResult();
-            await bSelected.Task;
-            return Done;
-        });
-        var beta = new ScriptedProvider(async call =>
-        {
-            if (call == 1) { await aSelected.Task; return Select("react"); }
-            bSelected.TrySetResult();
-            return Done;
-        });
-        using var _ = KoboldLairAgentFactory.UseProviders((provider, _) => provider switch
-        {
-            "alpha" => alpha,
-            "beta" => beta,
-            _ => null
-        });
-
-        var a = Task.Run(() => WyrmRunner.GetRecommendationAsync("alpha", _config, "a console tool in C#"));
-        var b = Task.Run(() => WyrmRunner.GetRecommendationAsync("beta", _config, "a React page"));
-        var results = await Task.WhenAll(a, b).WaitAsync(Wait);
-
-        results[0].selectedAgentType.Should().Be("csharp");
-        results[1].selectedAgentType.Should().Be("react");
-    }
 
     [Fact]
     public void A_Kobold_built_by_its_factory_gets_the_scripted_model()

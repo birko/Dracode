@@ -15,7 +15,6 @@ DraCode.Agent now includes 23 specialized agent types organized into a clear hie
 Agent (abstract base)
 ├── OrchestratorAgent (abstract) - Base for orchestrators with helper methods
 │   ├── DragonAgent (KoboldLair)
-│   ├── WyrmAgent (KoboldLair)
 │   └── WyvernAgent (KoboldLair)
 ├── CodingAgent - Base for coding-related agents
 │   ├── Debug, Documentation, Refactor, Test (Coding/)
@@ -642,7 +641,6 @@ Where `agentType` can be any of the 21 types listed above.
 
 All new agents are integrated with KoboldLair:
 
-- **WyrmAgent**: Validates and recommends new agent types
 - **KoboldFactory**: Creates Kobolds with new agent types
 - **Drake**: Assigns tasks to new agent Kobolds
 - **Background Services**: Process tasks with new agents automatically
