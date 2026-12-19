@@ -502,7 +502,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     - **Where it shows.** It is stored with the task (tracker JSON, `tasks` table) and shown in `view_task_details`
       and the REST task view (`handoffNote`).
 
-**Note:** Wyrm also has a task delegation mode (`WyrmAgent`, through `WyrmRunner.GetRecommendationAsync`), reached from `/wyvern`'s task command, that selects a specialized agent type. It holds `select_agent` only, no file or command tool (TASK-281). Its choice goes to the run that opened the current `SelectAgentTool.Capture()`, never to process-wide state, so two tasks sent at once each get their own (TASK-298).
+**Note:** Wyrm also has a task delegation mode (`WyrmAgent`, through `WyrmRunner.GetRecommendationAsync`), reached only from `/wyvern`'s `submit_task`, which no client sends any more: it recommends a specialized agent type and starts no agent (its prompt says so since TASK-313). It is to be retired, its per-type descriptions and selection rules going to the agent-type choosers (TASK-328). It holds `select_agent` only, no file or command tool (TASK-281). Its choice goes to the run that opened the current `SelectAgentTool.Capture()`, never to process-wide state, so two tasks sent at once each get their own (TASK-298).
 
 ### Agent Types (23 total)
 
