@@ -98,5 +98,45 @@ namespace DraCode.KoboldLair.Services
         {
             return string.Join(", ", AgentFactory.GetRegisteredAgentTypes().Order());
         }
+
+        // How the prompts group the types (TASK-304). Only the grouping lives here: which types exist is the registry's.
+        private static readonly (string Group, string[] Types)[] PromptGrouping =
+        [
+            ("Systems", ["csharp", "cpp", "assembler", "php", "python"]),
+            ("Web", ["javascript", "typescript", "html", "css", "react", "angular"]),
+            ("Media", ["svg", "bitmap", "image", "media"]),
+            ("Quality", ["debug", "test", "refactor", "documentation"]),
+            ("Other", ["diagramming", "coding"]),
+        ];
+
+        private static readonly Dictionary<string, string> PromptNotes = new() { ["coding"] = "general fallback" };
+
+        /// <summary>
+        /// The registered agent types in the prompts' groups, in order (TASK-304: four prompts typed the list by hand and
+        /// had drifted apart). A grouped type the registry lacks is left out, a registered type no group names goes to
+        /// Other, and a group left empty is dropped.
+        /// </summary>
+        public static IReadOnlyList<(string Group, IReadOnlyList<string> Types)> PromptGroups => LazyPromptGroups.Value;
+
+        // Built on first use: a field initializer runs before the static constructor registers the agents, and would
+        // read an empty registry.
+        private static readonly Lazy<List<(string Group, IReadOnlyList<string> Types)>> LazyPromptGroups = new(BuildPromptGroups);
+
+        private static List<(string Group, IReadOnlyList<string> Types)> BuildPromptGroups()
+        {
+            AgentRegistration.RegisterAll();
+            var registered = AgentFactory.GetRegisteredAgentTypes().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var grouped = PromptGrouping.SelectMany(g => g.Types).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var ungrouped = registered.Where(t => !grouped.Contains(t)).Order().ToList();
+            return PromptGrouping
+                .Select(g => (g.Group, Types: (IReadOnlyList<string>)g.Types.Where(registered.Contains)
+                    .Concat(g.Group == "Other" ? ungrouped : []).ToList()))
+                .Where(g => g.Types.Count > 0)
+                .ToList();
+        }
+
+        /// <summary>The valid agent types as the prompts list them, one <c>- **Group**: a, b</c> line per group.</summary>
+        public static string PromptList() => string.Join("\n", PromptGroups.Select(g =>
+            $"- **{g.Group}**: " + string.Join(", ", g.Types.Select(t => PromptNotes.TryGetValue(t, out var note) ? $"{t} ({note})" : t))));
     }
 }

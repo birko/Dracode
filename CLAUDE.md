@@ -1597,6 +1597,7 @@ All agents in `DraCode.KoboldLair/Agents/` and `DraCode.Agent/Agents/` follow th
 - 🚫 Prompts over ~80 lines — attention dilutes; split into SystemPrompt (role + rules) + user message (data + format)
 - 🚫 Plain `@"..."` when the prompt needs `{WorkingDirectory}` or any helper interpolation
 - 🚫 Unreachable instructions like "test in different browsers" when the agent has no browser — write only steps the available tools can actually perform
+- 🚫 A hand-typed list of agent types: render it with `AgentTypeValidator.PromptList()` / `PromptGroups` (TASK-304), the registry's types in the prompts' groups; the delegator's per-type prose is `WyrmAgent.Descriptions`, and `AgentTypePromptTests` fails when a prompt names a type the registry lacks or leaves one out
 
 **Inheritance**:
 - `OrchestratorAgent` for agents that route or coordinate (Dragon, Wyrm, Wyvern) — gets `GetOrchestratorGuidance()`, `ExtractTextFromContent()`, `ExtractJson()`
