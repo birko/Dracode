@@ -472,6 +472,13 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     did not mark it) only when the validators pass and each file was written during the step (its `StartedAt`, less
     `ClockSlack`; a step never started has no evidence) and is not empty; `update_plan_step completed` is refused while
     a named file is missing or empty, naming it. A reopened task's existing files no longer complete its steps
+  - **The first prompt has a budget** (TASK-296, `FirstPromptBudget`): a specification context over 40,000 characters has its
+    specification text cut at a line end (what Drake put around it stays: constraints, analysis, structure, the
+    external-location note), closing with the sections left out and the specification's fingerprint (so TASK-320's
+    resume check still knows a cut copy; its note is cut the same way); the workspace list never enters `.git`,
+    `node_modules`, `bin`, `obj` or `.vs` at any depth and names at most 300 files, then how many more. Each tool
+    result is capped by Birko (TASK-1100, 30,000 characters). A run's conversation is still sent whole on every call,
+    and a context overflow still reads as a bad request: Birko TASK-1105, taken by TASK-327
   - **Self-reflection**: `reflect` tool called every 3 iterations to report progress, confidence, blockers, and decision (continue/pivot/escalate); a blocker written as "None", "n/a", "no blockers" or "None — …" is stored as none, and
     the monitor, notes and cards read an older one so (`ReflectionBlockers`, TASK-261)
   - **Escalation triggers**: Low confidence (<30%), stalled progress (3+ flat reflections), or explicit `escalate` decision
