@@ -2,8 +2,9 @@
 id: TASK-305
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
 priority: P2
+picked-by: fix-next
 assignee: agent
 created: 2026-12-15
 depends-on: []
@@ -47,3 +48,7 @@ N/A — fully covered by automated tests.
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-305` — leave empty until then._
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-306 because it is the pool's only silent wrong result (a non-web project's analysis can copy the web layout), self-contained in three prompts; TASK-306 is prompt length
