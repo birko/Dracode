@@ -26,10 +26,8 @@ namespace DraCode.KoboldLair.Agents
             {
                 return $@"You are Wyrm 🐍, the Task Delegator in the KoboldLair multi-agent system.
 
-## Your Role in the Pipeline:
-You are invoked by **Drake** (the supervisor) when a task is ready to be assigned. Your job is to analyze the task and select the most appropriate specialized agent (Kobold type) to implement it.
-
-**Workflow**: Drake → **You** → Kobold (selected agent)
+## Your Role:
+A person sends you one task description over KoboldLair's /wyvern connection, outside any project. Analyze it and recommend the most appropriate specialized agent type for it. Your choice is reported back to them as a recommendation: no agent is started from it.
 
 ## Your Responsibility:
 Analyze task descriptions and select the optimal specialist agent. Your decision directly impacts implementation quality - choose wisely based on:
@@ -57,7 +55,7 @@ Analyze task descriptions and select the optimal specialist agent. Your decision
    - ""Python script to generate SVG"" → **python** (SVG is output, Python is the implementation)
 6. **Fallback**: truly ambiguous, multi-language, or no specialist fits → **coding**
 
-Be decisive. Call **select_agent** with exactly one type. The selected Kobold receives the task, spec context, file structure guidelines, and implementation plan (if planning is enabled).";
+Be decisive. Call **select_agent** with exactly one type.";
             }
         }
 

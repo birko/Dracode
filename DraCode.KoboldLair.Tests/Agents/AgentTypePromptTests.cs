@@ -122,6 +122,20 @@ public class AgentTypePromptTests
         routedTo.Should().BeSubsetOf(Registered);
     }
 
+    /// <summary>
+    /// TASK-313 (CR-1): the delegator's prompt said Drake invokes it and that the chosen Kobold then receives the task.
+    /// Its only caller is /wyvern's submit_task, which records the choice as a recommendation and starts no agent.
+    /// </summary>
+    [Fact]
+    public void The_delegator_is_not_told_a_pipeline_position_it_does_not_have()
+    {
+        var prompt = SystemPromptOf(new WyrmAgent(new RecordingProvider(), Options));
+
+        prompt.Should().NotContain("Drake");
+        prompt.Should().NotContain("Kobold receives");
+        prompt.Should().Contain("/wyvern").And.Contain("no agent is started");
+    }
+
     [Fact]
     public async Task Wyrms_user_message_does_not_restate_the_list()
     {
