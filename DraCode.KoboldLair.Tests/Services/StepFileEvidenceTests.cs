@@ -103,7 +103,7 @@ public class StepFileEvidenceTests : IDisposable
             new ImplementationStep { Index = 1, Title = "store", FilesToCreate = ["store.py"] },
             new ImplementationStep { Index = 2, Title = "routes", FilesToModify = ["routes.py"] });
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         kobold.ImplementationPlan!.Steps.Should().OnlyContain(s => s.Status != StepStatus.Completed,
             "files from an earlier run are no evidence of this run's work");
@@ -116,7 +116,7 @@ public class StepFileEvidenceTests : IDisposable
         var kobold = KoboldWith(call => call == 1 ? Write("store.py") : EndTurn,
             new ImplementationStep { Index = 1, Title = "store", FilesToCreate = ["store.py"] });
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         File.Exists(Path.Combine(_dir, "store.py")).Should().BeTrue();
         kobold.ImplementationPlan!.Steps[0].Status.Should().NotBe(StepStatus.Completed);
@@ -128,7 +128,7 @@ public class StepFileEvidenceTests : IDisposable
         var kobold = KoboldWith(call => call == 1 ? Write("store.py", "class Store: pass") : EndTurn,
             new ImplementationStep { Index = 1, Title = "store", FilesToCreate = ["store.py"] });
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         var step = kobold.ImplementationPlan!.Steps[0];
         step.Status.Should().Be(StepStatus.Completed);

@@ -126,20 +126,21 @@ public class KoboldToolNamesTests : IDisposable
     }
 
     [Fact]
-    public async Task An_enhanced_plan_run_names_only_tools_it_holds_and_is_told_to_ask_with_ask_human()
+    public async Task A_plan_run_names_only_tools_it_holds_and_is_told_to_ask_with_ask_human()
     {
         var (kobold, provider) = KoboldWith(Context(canAskHuman: true), withPlan: true);
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 4);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 4);
 
         EveryNamedToolIsOffered(provider);
         provider.Calls[0].Messages.Should().Contain(m => m.GetText().Contains("ask_human tool to confirm"));
     }
 
     [Fact]
-    public async Task A_basic_plan_run_names_only_tools_it_holds()
+    public async Task A_plan_run_whose_task_has_no_plan_names_only_tools_it_holds()
     {
-        var (kobold, provider) = KoboldWith(Context(canAskHuman: true), withPlan: true);
+        // With the ask-human note it names ask_human, which it does not hold: TASK-332
+        var (kobold, provider) = KoboldWith(Context(canAskHuman: false), withPlan: false);
 
         await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 4);
 

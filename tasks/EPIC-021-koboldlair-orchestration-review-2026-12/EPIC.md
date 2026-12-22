@@ -46,6 +46,6 @@ framework's task is filed in that tree when the task here is picked.
 ## Stories
 
 - [[STORY-058]] Security & tenancy — TASK-281
-- [[STORY-059]] Correctness & invariants — TASK-282 – TASK-303
-- [[STORY-060]] Contract drift — TASK-304
-- [[STORY-061]] Reuse & dead code — TASK-305 – TASK-312
+- [[STORY-059]] Correctness & invariants — TASK-282 – TASK-303, TASK-314, TASK-316 – TASK-327, TASK-332
+- [[STORY-060]] Contract drift — TASK-304, TASK-313
+- [[STORY-061]] Reuse & dead code — TASK-305 – TASK-312, TASK-328 – TASK-331, TASK-333 – TASK-335

@@ -349,7 +349,7 @@ public class AttemptBudgetTests : IAsyncLifetime
         var provider = new ScriptedProvider(call => call switch { 1 => Step(1), 2 => Talk, 3 => Step(2), _ => Talk });
         var kobold = PlanKobold(provider);
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Count(IsNudge).Should().Be(1);
         kobold.Status.Should().Be(KoboldStatus.Done, "the nudged turn did the open step");
@@ -361,7 +361,7 @@ public class AttemptBudgetTests : IAsyncLifetime
         var provider = new ScriptedProvider(call => call == 1 ? Step(1) : Talk);
         var kobold = PlanKobold(provider);
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Should().HaveCount(3, "the run, its ending turn, and one nudge");
         provider.Requests.Count(IsNudge).Should().Be(1);

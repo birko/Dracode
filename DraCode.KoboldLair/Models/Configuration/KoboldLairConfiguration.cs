@@ -191,11 +191,10 @@ namespace DraCode.KoboldLair.Models.Configuration
         public bool HandoffNotes { get; set; } = true;
 
         /// <summary>
-        /// Whether to use enhanced execution with automatic step completion detection and auto-advancement (Phase 2).
-        /// When enabled, Kobolds automatically detect completed steps even if agent doesn't explicitly mark them.
-        /// (default: true)
+        /// Retired (TASK-311): it chose between the basic plan path and the enhanced one, and the basic path was removed.
+        /// Read only to warn a configuration that still sets it false; every plan run detects its steps.
         /// </summary>
-        public bool UseEnhancedExecution { get; set; } = true;
+        public bool? UseEnhancedExecution { get; set; }
 
         /// <summary>
         /// Phase 3: Whether to use progressive detail reveal to reduce token usage for large plans.

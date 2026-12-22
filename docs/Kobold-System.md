@@ -496,7 +496,7 @@ Kobolds periodically assess their own progress and can escalate problems to Drak
 
 ### Reflect Tool
 
-The `reflect` tool is injected alongside `update_plan_step` in both `StartWorkingWithPlanAsync` and `StartWorkingWithPlanEnhancedAsync`. It follows the same static context pattern as `UpdatePlanStepTool` (static `SetContext` / `ClearContext` methods).
+The `reflect` tool is injected alongside `update_plan_step` in `StartWorkingWithPlanAsync`, the one plan run (TASK-311 removed the basic path). It follows the same static context pattern as `UpdatePlanStepTool` (static `SetContext` / `ClearContext` methods).
 
 #### Tool Parameters
 

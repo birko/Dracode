@@ -44,7 +44,6 @@ namespace DraCode.KoboldLair.Orchestrators
         private readonly SharedPlanningContextService? _sharedPlanningContext;
         private readonly bool _planningEnabled;
         private readonly ProjectImplementationService? _implementationService;
-        private readonly bool _useEnhancedExecution;
         private readonly bool _allowPlanModifications;
         private readonly bool _autoApproveModifications;
         private readonly bool _filterFilesByPlan;
@@ -118,7 +117,6 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="plannerAgent">Optional planner agent for creating implementation plans</param>
         /// <param name="circuitBreaker">Optional circuit breaker for provider failure tracking</param>
         /// <param name="planningEnabled">Whether to enable implementation planning (default: true if planService and plannerAgent are provided)</param>
-        /// <param name="useEnhancedExecution">Whether to use Phase 2 enhanced execution with auto-detection (default: true)</param>
         /// <param name="allowPlanModifications">Whether to allow agent-suggested plan modifications (default: false)</param>
         /// <param name="autoApproveModifications">Whether to auto-approve plan modifications (default: false)</param>
         /// <param name="filterFilesByPlan">Whether to filter file structure by plan requirements (default: true)</param>
@@ -141,7 +139,6 @@ namespace DraCode.KoboldLair.Orchestrators
             KoboldPlannerAgent? plannerAgent = null,
             ProviderCircuitBreaker? circuitBreaker = null,
             bool? planningEnabled = null,
-            bool useEnhancedExecution = true,
             bool allowPlanModifications = false,
             bool autoApproveModifications = false,
             bool filterFilesByPlan = true,
@@ -186,7 +183,6 @@ namespace DraCode.KoboldLair.Orchestrators
             _onDecisionRequired = onDecisionRequired;
             _onDecisionResolved = onDecisionResolved;
             _planningEnabled = planningEnabled ?? (planService != null && plannerAgent != null);
-            _useEnhancedExecution = useEnhancedExecution && _planningEnabled; // Only use enhanced if planning is enabled
             _allowPlanModifications = allowPlanModifications;
             _autoApproveModifications = autoApproveModifications;
             _filterFilesByPlan = filterFilesByPlan && _planningEnabled; // Only filter if planning is enabled
@@ -2398,7 +2394,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 else if (kobold.ImplementationPlan != null)
                 {
                     // Phase 4: Check if parallel execution mode is enabled
-                    bool useParallelExecution = _planningConfig?.ExecutionMode == "parallel" && _useEnhancedExecution;
+                    bool useParallelExecution = _planningConfig?.ExecutionMode == "parallel" && _planningEnabled;
 
                     if (useParallelExecution)
                     {
@@ -2429,20 +2425,15 @@ namespace DraCode.KoboldLair.Orchestrators
                         // Return null for Kobold since parallel execution manages its own Kobolds
                         return (messages, kobold); // Kobold reference is stale but kept for API compatibility
                     }
-                    else if (_useEnhancedExecution)
+                    else
                     {
-                        // Sequential enhanced execution (existing behavior)
-                        messages = await kobold.StartWorkingWithPlanEnhancedAsync(
+                        // The one plan run (TASK-311 deleted the basic path)
+                        messages = await kobold.StartWorkingWithPlanAsync(
                             _planService,
                             maxIterations,
                             _allowPlanModifications,
                             _autoApproveModifications,
                             cancellationToken);
-                    }
-                    else
-                    {
-                        // Basic plan execution
-                        messages = await kobold.StartWorkingWithPlanAsync(_planService, maxIterations, cancellationToken);
                     }
                 }
                 else
@@ -2709,7 +2700,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 string.Join(", ", batch.Select(s => $"Step {s.Index}")));
 
             // Execute
-            var messages = await kobold.StartWorkingWithPlanEnhancedAsync(
+            var messages = await kobold.StartWorkingWithPlanAsync(
                 _planService, maxIterations, _allowPlanModifications,
                 _autoApproveModifications, cancellationToken);
 

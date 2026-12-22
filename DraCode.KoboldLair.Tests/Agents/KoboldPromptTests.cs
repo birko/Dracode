@@ -14,7 +14,8 @@ namespace DraCode.KoboldLair.Tests.Agents;
 /// TASK-306 (CR-38): the Kobold's prompt said "you MUST call update_plan_step" twice in one section, listed the
 /// <c>reflect</c> tool's arguments (the tool documents itself), asked for an "ERROR ANALYSIS" block nothing read (output
 /// tokens on every error), told the model to "mentally verify", and kept a second copy of all of it for a parallel
-/// batch, which still lacked the failed/skipped guidance. Both modes now share one plan section and one protocol.
+/// batch, which still lacked the failed/skipped guidance. Both modes now share one plan section and one protocol. The
+/// prompt is written by <see cref="KoboldPromptBuilder"/> (TASK-311).
 /// </summary>
 public class KoboldPromptTests : IDisposable
 {
@@ -67,7 +68,7 @@ public class KoboldPromptTests : IDisposable
     [Fact]
     public async Task A_run_of_the_whole_plan_gets_this_plan_section()
     {
-        var prompt = await FiveStepKobold().BuildFullPromptWithPlanAsync();
+        var prompt = await new KoboldPromptBuilder(FiveStepKobold()).BuildAsync();
 
         Plan(prompt).Should().Be(N($$"""
             ## Implementation Plan
@@ -119,7 +120,7 @@ public class KoboldPromptTests : IDisposable
         var kobold = FiveStepKobold();
         kobold.SetAssignedStepIndices([1, 3]);
 
-        var prompt = await kobold.BuildFullPromptWithPlanAsync();
+        var prompt = await new KoboldPromptBuilder(kobold).BuildAsync();
 
         Plan(prompt).Should().Be(N($$"""
             ## Implementation Plan
@@ -163,7 +164,7 @@ public class KoboldPromptTests : IDisposable
         var kobold = FiveStepKobold();
         if (parallel) kobold.SetAssignedStepIndices([1, 3]);
 
-        var prompt = (await kobold.BuildFullPromptWithPlanAsync()).Replace("\r\n", "\n");
+        var prompt = (await new KoboldPromptBuilder(kobold).BuildAsync()).Replace("\r\n", "\n");
 
         Count(prompt, "`update_plan_step`").Should().Be(1);
         Count(prompt, "`reflect`").Should().Be(1);
@@ -176,8 +177,38 @@ public class KoboldPromptTests : IDisposable
     public async Task The_prompt_for_a_five_step_plan_is_a_third_shorter()
     {
         // Before TASK-306: 4,597 characters for the whole plan, 3,589 for a two-step batch of it.
-        var prompt = await FiveStepKobold().BuildFullPromptWithPlanAsync();
+        var prompt = await new KoboldPromptBuilder(FiveStepKobold()).BuildAsync();
 
         prompt.Replace("\r\n", "\n").Length.Should().BeLessThan(3_200);
+    }
+
+    // --- TASK-311 (CR-43): the prompt is KoboldPromptBuilder's, out of Kobold.cs -----------------------------------
+
+    [Fact]
+    public async Task A_task_without_a_plan_gets_no_plan_section_and_is_told_to_keep_the_specification_in_mind()
+    {
+        var kobold = FiveStepKobold();
+        kobold.ImplementationPlan = null;
+
+        var prompt = N(await new KoboldPromptBuilder(kobold).BuildAsync());
+
+        prompt.Should().NotContain("## Implementation Plan").And.NotContain("update_plan_step");
+        prompt.Should().Contain("## Project Specification").And.Contain("Export tasks as CSV.");
+        prompt.Should().Contain("## Your Task\n\n[cli-1] add the export command");
+        prompt.Should().Contain("Keep the project specification in mind");
+    }
+
+    [Fact]
+    public async Task Building_the_prompt_changes_nothing_on_the_kobold_and_the_kobold_uses_the_builder()
+    {
+        var kobold = FiveStepKobold();
+        var before = System.Text.Json.JsonSerializer.Serialize(kobold.ImplementationPlan);
+
+        var built = await new KoboldPromptBuilder(kobold).BuildAsync();
+        var again = await kobold.BuildFullPromptWithPlanAsync();
+
+        again.Should().Be(built);
+        System.Text.Json.JsonSerializer.Serialize(kobold.ImplementationPlan).Should().Be(before);
+        kobold.Status.Should().Be(KoboldStatus.Assigned);
     }
 }

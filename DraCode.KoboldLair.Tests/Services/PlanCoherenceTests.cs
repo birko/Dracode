@@ -683,10 +683,8 @@ public class PlanCoherenceTests : IDisposable
             string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_Kobolds_plan_run_checks_with_the_check_it_was_given(bool enhanced)
+    [Fact]
+    public async Task A_Kobolds_plan_run_checks_with_the_check_it_was_given()
     {
         var kobold = new Kobold(new CodingAgent(new CompletingProvider(), new AgentOptions { WorkingDirectory = _dir, Verbose = false }), "coding");
         kobold.AssignTask(Guid.NewGuid(), "a word counter");
@@ -702,10 +700,7 @@ public class PlanCoherenceTests : IDisposable
         var check = new FakeCheck(_ => CoherenceVerdict.Holds);
         kobold.CoherenceCheck = check;
 
-        if (enhanced)
-            await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 3);
-        else
-            await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
 
         check.Calls.Should().ContainSingle().Which.Changed.Should().Be(1);
     }

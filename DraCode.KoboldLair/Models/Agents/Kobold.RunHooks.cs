@@ -75,7 +75,7 @@ namespace DraCode.KoboldLair.Models.Agents
                 _consistentLength = context.Conversation.Count;
 
                 // A question parked the task, this run's or a parallel sibling's: stop before the next model call, so
-                // the turn that asked ends the conversation the enhanced path saves (TASK-021). It wins over the plan's
+                // the turn that asked ends the conversation the plan run saves (TASK-021). It wins over the plan's
                 // end, so the run that asked is resumed with the answer rather than finished (TASK-171, D10, D11).
                 if (_kobold.WaitsOnPerson)
                 {

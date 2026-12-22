@@ -101,26 +101,15 @@ public class KoboldRunVerdictTests : IDisposable
     // --- CR-2: a failed step is not a finished plan ---
 
     [Fact]
-    public async Task The_enhanced_plan_path_fails_a_run_whose_step_failed()
-    {
-        var kobold = KoboldOn(FailFirstStepThenComplete, withPlan: true);
-
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
-
-        kobold.Status.Should().Be(KoboldStatus.Failed);
-        kobold.ErrorMessage.Should().Contain("Step 1 (write the store) failed").And.Contain("syntax error");
-        kobold.ImplementationPlan!.Status.Should().Be(PlanStatus.Failed, "the next run plans afresh rather than resume a failed plan");
-    }
-
-    [Fact]
-    public async Task The_basic_plan_path_fails_a_run_whose_step_failed()
+    public async Task A_plan_run_fails_a_run_whose_step_failed()
     {
         var kobold = KoboldOn(FailFirstStepThenComplete, withPlan: true);
 
         await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         kobold.Status.Should().Be(KoboldStatus.Failed);
-        kobold.ErrorMessage.Should().Contain("Step 1 (write the store) failed");
+        kobold.ErrorMessage.Should().Contain("Step 1 (write the store) failed").And.Contain("syntax error");
+        kobold.ImplementationPlan!.Status.Should().Be(PlanStatus.Failed, "the next run plans afresh rather than resume a failed plan");
     }
 
     [Fact]
@@ -217,7 +206,7 @@ public class KoboldRunVerdictTests : IDisposable
     }
 
     [Fact]
-    public async Task The_basic_plan_path_without_a_plan_that_ran_out_of_iterations_is_not_done()
+    public async Task A_plan_run_whose_task_has_no_plan_that_ran_out_of_iterations_is_not_done()
     {
         var kobold = KoboldOn(_ => Touch, withPlan: false);
 
