@@ -572,17 +572,24 @@ Located in `DraCode.Agent/LLMs/Providers/`:
 
 **Z.AI Coding Endpoint**: When using Z.AI with coding agents (csharp, python, javascript, etc.), the provider automatically routes requests to the specialized coding endpoint (`https://api.z.ai/api/coding/paas/v4/chat/completions`) for optimized code generation.
 
-### Built-in Tools (7)
+### Built-in Tools (11)
 
-Located in `DraCode.Agent/Tools/`:
+Birko.AI's default set (`Agent.CreateTools`, `C:\Source\Birko\Framework\Birko.AI\Tools`):
 - `list_files` - Directory listing
-- `read_file` - File reading
+- `read_file` - File reading, in pages of whole lines (`offset`, `limit`) for a long file (Birko TASK-1100)
 - `write_file` - File writing (an existing file is refused unless `check_exists=false`; a missing `content` is an
   error and writes nothing, `""` writes an empty file: Birko TASK-1100, pinned through a Kobold by TASK-318)
+- `edit_file` - Replace text in a file; a miss answers with the closest lines (Birko TASK-1103)
+- `append_to_file` - Add to the end of a file
+- `delete_file`, `move_file` - Delete or move a file or directory, under the workspace path checks (Birko TASK-1101)
 - `search_code` - Code search with regex
-- `run_command` - Shell command execution
+- `run_command` - One program (`command`, `arguments`) or a whole line through the shell (`command_line`, Birko
+  TASK-1102), in the project's command sandbox for a Kobold (TASK-245)
 - `ask_user` - User interaction
 - `display_text` - Output display
+
+A Kobold holds all but `ask_user` and `display_text` (TASK-300); `KoboldFileToolsTests` pins the file tools, the shell
+line under the sandbox, and `update_plan_step` / `reflect` leaving their arguments to their schemas (TASK-312).
 
 ### Dragon Tools (22)
 

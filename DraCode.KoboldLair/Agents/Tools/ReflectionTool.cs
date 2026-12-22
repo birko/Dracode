@@ -69,18 +69,10 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override string Name => "reflect";
 
-        public override string Description => @"Report your self-assessment of current progress. Call this tool at checkpoints to report your confidence, progress, and any blockers.
-
-Parameters:
-- progress_percent (required): Your estimate of overall step completion (0-100)
-- blockers (optional): Description of any obstacles preventing progress
-- confidence_percent (required): Your confidence this approach will succeed (0-100)
-- decision (required): ""continue"" (keep going), ""pivot"" (change approach), or ""escalate"" (need help from upstream)
-- escalation_type (optional, required if decision is ""escalate""): ""task_infeasible"", ""missing_dependency"", ""needs_split"", ""wrong_approach"", or ""wrong_agent_type""
-- adjustment (optional): Description of what you're changing if pivoting
-- suggested_agent_type (optional, with ""wrong_agent_type""): the agent type that should take the task instead, e.g. ""python""
-
-Returns: Guidance on remaining budget, escalation status, and next steps.";
+        // The arguments live in InputSchema alone; a copy here drifts from it.
+        public override string Description =>
+            "Report your progress, your confidence and what blocks you at a checkpoint, and decide whether to continue, " +
+            "change approach or escalate. Returns the budget left, whether an escalation was raised, and what to do next.";
 
         public override object? InputSchema => new
         {
