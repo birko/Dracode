@@ -758,7 +758,7 @@ You are working on a task that is part of a larger project. Below is the project
                     llmDuration.TotalMilliseconds.ToString("F0"), Id.ToString()[..8]);
 
                 // How the run ended decides, never words in the reply (TASK-282)
-                var verdict = RunOutcomePolicy.Decide(run.Outcome, run.Detail, run.StopReason, plan: null, parked: false, messages);
+                var verdict = RunOutcomePolicy.Decide(run.Outcome, run.Detail, run.StopReason, plan: null, parked: false, messages, run.Failure);
                 if (verdict.Kind != RunVerdictKind.Done)
                 {
                     var executionError = verdict.Error ?? "The run ended before the model finished.";
@@ -1128,7 +1128,7 @@ You are working on a task that is part of a larger project. Below is the project
                 }
 
                 // How the run ended and the plan's steps decide, never words in the reply (TASK-282)
-                var verdict = RunOutcomePolicy.Decide(run.Outcome, run.Detail, run.StopReason, ImplementationPlan, parked: false, messages);
+                var verdict = RunOutcomePolicy.Decide(run.Outcome, run.Detail, run.StopReason, ImplementationPlan, parked: false, messages, run.Failure);
                 if (verdict.Kind == RunVerdictKind.Failed)
                 {
                     var planExecutionError = verdict.Error!;
@@ -1340,7 +1340,7 @@ You are working on a task that is part of a larger project. Below is the project
 
                 // How the run ended and the plan's steps decide, never words in the reply (TASK-282); a cancelled run
                 // brings no outcome, and its plan decides
-                var verdict = RunOutcomePolicy.Decide(run?.Outcome, run?.Detail, run?.StopReason, ImplementationPlan, parked: false, messages);
+                var verdict = RunOutcomePolicy.Decide(run?.Outcome, run?.Detail, run?.StopReason, ImplementationPlan, parked: false, messages, run?.Failure);
                 if (verdict.Kind == RunVerdictKind.Failed)
                 {
                     var enhancedExecutionError = verdict.Error!;

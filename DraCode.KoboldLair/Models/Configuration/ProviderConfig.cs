@@ -42,6 +42,14 @@ namespace DraCode.KoboldLair.Models.Configuration
         public Dictionary<string, string> Configuration { get; set; } = new();
 
         /// <summary>
+        /// Each model's context window in tokens, by model id (TASK-327): what a Kobold's conversation budget is set from
+        /// (<see cref="Services.ConversationBudget"/>), over a <c>contextWindow</c> in <see cref="Configuration"/>. Read
+        /// from the stored models (<c>provider_models.ContextWindow</c>) when providers live in the database; set here in
+        /// <c>appsettings</c> otherwise.
+        /// </summary>
+        public Dictionary<string, int> ContextWindows { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// Whether this provider requires an API key
         /// </summary>
         public bool RequiresApiKey { get; set; } = true;

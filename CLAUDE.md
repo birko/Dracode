@@ -493,8 +493,15 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     external-location note), closing with the sections left out and the specification's fingerprint (so TASK-320's
     resume check still knows a cut copy; its note is cut the same way); the workspace list never enters `.git`,
     `node_modules`, `bin`, `obj` or `.vs` at any depth and names at most 300 files, then how many more. Each tool
-    result is capped by Birko (TASK-1100, 30,000 characters). A run's conversation is still sent whole on every call,
-    and a context overflow still reads as a bad request: Birko TASK-1105, taken by TASK-327
+    result is capped by Birko (TASK-1100, 30,000 characters)
+  - **The conversation has a budget** (TASK-327, Birko TASK-1105): `KoboldFactory` sets each Kobold's
+    `MaxConversationCharacters` from its model's context window (`ConversationBudget`: tokens less a quarter, at most
+    16,384, for the prompt, tools and reply, times 3): the stored model's (`provider_models.ContextWindow`, read into
+    `ProviderConfig.ContextWindows`, which `appsettings` may also set), else the provider's `contextWindow` setting, else
+    `Limits:DefaultContextWindowTokens` (131,072; 0 sends everything). Over it, each call sends Birko's copy: the first
+    user message, a note of what was left out, and a tail that never splits a tool call from its result; the run and its
+    checkpoint keep everything. A provider's context-length refusal (`ContextWindowExceeded`) is permanent, never retried
+    as it is, and the task's error says so (`RunOutcomePolicy.ContextWindowExceededNote`)
   - **Self-reflection**: `reflect` tool called every 3 iterations to report progress, confidence, blockers, and decision (continue/pivot/escalate); a blocker written as "None", "n/a", "no blockers" or "None — …" is stored as none, and
     the monitor, notes and cards read an older one so (`ReflectionBlockers`, TASK-261)
   - **Escalation triggers**: Low confidence (<30%), stalled progress (3+ flat reflections), or explicit `escalate` decision

@@ -36,25 +36,38 @@ namespace DraCode.KoboldLair.Models.Agents
     /// </summary>
     public static class RunOutcomePolicy
     {
+        /// <summary>
+        /// What a task's error says when its conversation outgrew the model (TASK-327): a permanent failure, as the same
+        /// request fails the same way, so it names what to change.
+        /// </summary>
+        public const string ContextWindowExceededNote =
+            "the conversation is longer than the model's context window (ContextWindowExceeded), so it is not retried as it is; "
+            + "give the model its context window (the provider's model settings, or Limits:DefaultContextWindowTokens) so a "
+            + "run's conversation is cut to fit";
+
         /// <param name="outcome">How the agent run ended; null when it was cancelled (a shutdown) and no outcome came back.</param>
         /// <param name="detail">The run's own note: the LLM error message, or a hook's stop reason.</param>
         /// <param name="stopReason">The model's stop reason for the turn that ended the run.</param>
         /// <param name="plan">The run's plan; null for a run without one.</param>
         /// <param name="parked">Whether the task waits on a person.</param>
         /// <param name="conversation">The run's conversation, read only to see whether a run without a plan did anything.</param>
+        /// <param name="failure">The provider's classification of a failed model call, when there was one.</param>
         public static RunVerdict Decide(
             AgentRunOutcome? outcome,
             string? detail,
             string? stopReason,
             ImplementationPlan? plan,
             bool parked,
-            IReadOnlyList<Message> conversation)
+            IReadOnlyList<Message> conversation,
+            LlmFailure? failure = null)
         {
             if (parked)
                 return RunVerdict.Parked;
 
             switch (outcome)
             {
+                case AgentRunOutcome.LlmFailed when failure?.Kind == LlmFailureKind.ContextWindowExceeded:
+                    return RunVerdict.Failed($"Error: LLM request failed: {ContextWindowExceededNote}: {detail ?? "Unknown LLM error"}");
                 case AgentRunOutcome.LlmFailed:
                     return RunVerdict.Failed($"Error: LLM request failed: {detail ?? "Unknown LLM error"}");
                 case AgentRunOutcome.NotConfigured:

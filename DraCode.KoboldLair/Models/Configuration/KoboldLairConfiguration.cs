@@ -117,6 +117,14 @@ namespace DraCode.KoboldLair.Models.Configuration
         /// minutes), long enough for a council delegation on a slow local model; 0 means no limit.
         /// </summary>
         public int DragonRequestTimeoutSeconds { get; set; } = 600;
+
+        /// <summary>
+        /// The context window, in tokens, assumed for a Kobold's model when neither its stored model nor its provider names
+        /// one (TASK-327): the conversation sent on each call is cut to fit it (<see cref="Services.ConversationBudget"/>).
+        /// Default 131,072, what the configured hosted models take at least; give a smaller local model its own window.
+        /// 0 sends the whole conversation for such a model.
+        /// </summary>
+        public int DefaultContextWindowTokens { get; set; } = 131_072;
     }
 
     /// <summary>
