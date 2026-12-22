@@ -55,6 +55,7 @@ namespace DraCode.KoboldLair.Server.Services
         public SeekerAgent? Seeker { get; set; }
         public SentinelAgent? Sentinel { get; set; }
         public WardenAgent? Warden { get; set; }
+        public KeeperAgent? Keeper { get; set; }
         public DateTime LastActivity { get; set; } = DateTime.UtcNow;
         public List<SessionMessage> MessageHistory { get; } = new();
         public string? LastMessageId { get; set; }
@@ -162,7 +163,7 @@ namespace DraCode.KoboldLair.Server.Services
 
     /// <summary>
     /// Service for handling Dragon agent interactions via WebSocket.
-    /// Dragon coordinates the Dragon Council (Sage, Seeker, Sentinel, Warden).
+    /// Dragon coordinates the Dragon Council (Sage, Seeker, Sentinel, Warden, Keeper).
     /// </summary>
     public class DragonService : IDisposable
     {
@@ -192,7 +193,7 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly ConcurrentDictionary<string, DragonSession> _sessions;
 
         /// <summary>A live session by id (read by tests).</summary>
-        /// <summary>The server-wide decision-gate default (TASK-023), for Warden's <c>decision_gate</c> status.</summary>
+        /// <summary>The server-wide decision-gate default (TASK-023), for Keeper's <c>decision_gate</c> status.</summary>
         private DraCode.KoboldLair.Models.Projects.DecisionGatePolicy _decisionGateDefault = new();
 
         internal DragonSession? GetSession(string sessionId) => _sessions.TryGetValue(sessionId, out var s) ? s : null;
@@ -569,6 +570,7 @@ namespace DraCode.KoboldLair.Server.Services
                     session.Seeker!.SetMessageCallback(MakeCouncilCallback("Seeker"));
                     session.Sentinel!.SetMessageCallback(MakeCouncilCallback("Sentinel"));
                     session.Warden!.SetMessageCallback(MakeCouncilCallback("Warden"));
+                    session.Keeper!.SetMessageCallback(MakeCouncilCallback("Keeper"));
 
                     // Welcome will be sent after client sends client_ready message
                     // This prevents race condition where server sends messages before client is ready
@@ -606,7 +608,7 @@ namespace DraCode.KoboldLair.Server.Services
         private void CreateSessionAgents(DragonSession session)
         {
             var (providerName, config, options) = _providerConfigService.GetProviderSettingsForAgent("dragon");
-            // One tracked provider per council member, so usage records tell Dragon, Sage, Seeker, Sentinel and Warden apart
+            // One tracked provider per council member, so usage records tell Dragon, Sage, Seeker, Sentinel, Warden and Keeper apart
             Birko.AI.Providers.ILlmProvider ProviderFor(string agentType) =>
                 KoboldLairAgentFactory.CreateLlmProvider(providerName, config, agentType, _rateLimiter, _costTracker, _logger);
             var llmProvider = ProviderFor("dragon");
@@ -674,6 +676,71 @@ namespace DraCode.KoboldLair.Server.Services
             session.Warden = new WardenAgent(
                 ProviderFor("warden"),
                 options,
+                getProjectStatus: GetProjectStatusForRetry,
+                retryAnalysis: (projectIdOrName) =>
+                {
+                    var success = _projectService.RetryAnalysis(projectIdOrName);
+                    if (success)
+                        _logger.LogInformation("Retry initiated for project: {Project}", projectIdOrName);
+                    return success;
+                },
+                getFailedProjects: GetFailedProjects,
+                getRunningAgents: GetRunningAgents,
+                getRunningAgentsForProject: GetRunningAgentsForProject,
+                getGlobalKoboldStats: () => _koboldFactory?.GetStatistics() ?? new KoboldStatistics(),
+                retryFailedTaskTool: _drakeFactory != null ? new RetryFailedTaskTool(_drakeFactory, _projectService) : null,
+                setTaskPriorityTool: _drakeFactory != null ? new SetTaskPriorityTool(_drakeFactory, _projectService) : null,
+                setExecutionState: (projectId, state) => _projectService.SetExecutionState(projectId, state),
+                getProjectsNeedingVerification: GetProjectsNeedingVerification,
+                retryVerification: RetryVerification,
+                getVerificationStatus: GetVerificationStatus,
+                getVerificationReport: GetVerificationReport,
+                skipVerification: SkipVerification,
+                viewTaskDetailsTool: _drakeFactory != null ? new ViewTaskDetailsTool(_drakeFactory, _projectService, _planService) : null,
+                projectProgressTool: _drakeFactory != null ? new ProjectProgressTool(_drakeFactory, _projectService) : null,
+                viewWorkspaceTool: new ViewWorkspaceTool(_projectService),
+                notificationsTool: _notificationService != null ? new NotificationsTool(
+                    getPendingNotifications: projectName =>
+                    {
+                        var notifications = _notificationService.GetPendingNotifications(projectName);
+                        return notifications.Select(n => new NotificationInfo
+                        {
+                            Id = n.Id,
+                            Type = n.Type,
+                            Message = n.Message,
+                            Metadata = n.Metadata,
+                            CreatedAt = n.CreatedAt
+                        }).ToList();
+                    },
+                    markAsRead: (projectName, ids) => _notificationService.MarkAsRead(projectName, ids),
+                    getAllPendingCounts: () =>
+                    {
+                        var projects = _projectService.GetAllProjects();
+                        return projects
+                            .Select(p => (p.Name, Count: _notificationService.GetPendingNotifications(p.Name).Count))
+                            .Where(x => x.Count > 0)
+                            .ToList();
+                    }
+                ) : null,
+                viewAnalysisTool: new ViewAnalysisTool(
+                    getProjectFolder: projectNameOrId =>
+                    {
+                        var project = _projectService.FindProjectByName(projectNameOrId)
+                            ?? _projectService.GetProject(projectNameOrId);
+                        return project?.Paths.Output;
+                    },
+                    getAllProjects: () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()
+                ),
+                batchTaskTool: _drakeFactory != null ? new BatchTaskTool(_drakeFactory, _projectService) : null,
+                pendingDecisionsTool: _decisionDesk != null ? new PendingDecisionsTool(_decisionDesk, () => VisibleProjectRefs(session)) : null,
+                cancelTaskTool: _drakeFactory != null
+                    ? new CancelTaskTool(_drakeFactory, _projectService, () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList())
+                    : null);
+
+            // How projects and the server are set up is Keeper's; the work going on in them is Warden's (TASK-307)
+            session.Keeper = new KeeperAgent(
+                ProviderFor("keeper"),
+                options,
                 getProjectConfig: idOrName => AgentConfigurationTool.Resolve(GetVisibleProjects(session), idOrName),
                 getAllProjects: () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
                 setAgentEnabled: async (id, type, enabled) =>
@@ -709,75 +776,18 @@ namespace DraCode.KoboldLair.Server.Services
                 },
                 getExternalPaths: (id) => _projectRepository.GetAllowedExternalPaths(id),
                 getSandboxMode: (id) => _projectRepository.GetSandboxMode(id),
-                getProjectStatus: GetProjectStatusForRetry,
-                retryAnalysis: (projectIdOrName) =>
-                {
-                    var success = _projectService.RetryAnalysis(projectIdOrName);
-                    if (success)
-                        _logger.LogInformation("Retry initiated for project: {Project}", projectIdOrName);
-                    return success;
-                },
-                getFailedProjects: GetFailedProjects,
-                getRunningAgents: GetRunningAgents,
-                getRunningAgentsForProject: GetRunningAgentsForProject,
-                getGlobalKoboldStats: () => _koboldFactory?.GetStatistics() ?? new KoboldStatistics(),
-                retryFailedTaskTool: _drakeFactory != null ? new RetryFailedTaskTool(_drakeFactory, _projectService) : null,
-                setTaskPriorityTool: _drakeFactory != null ? new SetTaskPriorityTool(_drakeFactory, _projectService) : null,
-                setExecutionState: (projectId, state) => _projectService.SetExecutionState(projectId, state),
-                getProjectsNeedingVerification: GetProjectsNeedingVerification,
-                retryVerification: RetryVerification,
-                getVerificationStatus: GetVerificationStatus,
-                getVerificationReport: GetVerificationReport,
-                skipVerification: SkipVerification,
-                viewTaskDetailsTool: _drakeFactory != null ? new ViewTaskDetailsTool(_drakeFactory, _projectService, _planService) : null,
-                projectProgressTool: _drakeFactory != null ? new ProjectProgressTool(_drakeFactory, _projectService) : null,
-                viewWorkspaceTool: new ViewWorkspaceTool(_projectService),
                 deleteProjectTool: new DeleteProjectTool(
                     getProject: id => _projectService.GetProject(id),
                     deleteProject: (id, deleteFiles) => _projectService.DeleteProjectAsync(id, deleteFiles),
                     getAllProjects: () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()),
-                notificationsTool: _notificationService != null ? new NotificationsTool(
-                    getPendingNotifications: projectName =>
-                    {
-                        var notifications = _notificationService.GetPendingNotifications(projectName);
-                        return notifications.Select(n => new NotificationInfo
-                        {
-                            Id = n.Id,
-                            Type = n.Type,
-                            Message = n.Message,
-                            Metadata = n.Metadata,
-                            CreatedAt = n.CreatedAt
-                        }).ToList();
-                    },
-                    markAsRead: (projectName, ids) => _notificationService.MarkAsRead(projectName, ids),
-                    getAllPendingCounts: () =>
-                    {
-                        var projects = _projectService.GetAllProjects();
-                        return projects
-                            .Select(p => (p.Name, Count: _notificationService.GetPendingNotifications(p.Name).Count))
-                            .Where(x => x.Count > 0)
-                            .ToList();
-                    }
-                ) : null,
                 userSettingsTool: new UserSettingsTool(
                     getUserSettings: () => _providerConfigService.GetUserSettings(),
                     setProviderForAgent: (agentType, provider, model) => _providerConfigService.SetProviderForAgent(agentType, provider, model),
                     setProviderForKoboldAgentType: (agentType, provider, model) => _providerConfigService.SetProviderForKoboldAgentType(agentType, provider, model),
                     getAvailableProviders: () => _providerConfigService.GetAvailableProviders().Select(p => p.Name).ToList()
                 ),
-                viewAnalysisTool: new ViewAnalysisTool(
-                    getProjectFolder: projectNameOrId =>
-                    {
-                        var project = _projectService.FindProjectByName(projectNameOrId)
-                            ?? _projectService.GetProject(projectNameOrId);
-                        return project?.Paths.Output;
-                    },
-                    getAllProjects: () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()
-                ),
-                batchTaskTool: _drakeFactory != null ? new BatchTaskTool(_drakeFactory, _projectService) : null,
                 resetProject: async (name, keepHistory) => await _projectService.ResetProjectAsync(name, keepHistory),
                 viewCostReportTool: _costTracker != null ? new ViewCostReportTool(_costTracker, _rateLimiter) : null,
-                pendingDecisionsTool: _decisionDesk != null ? new PendingDecisionsTool(_decisionDesk, () => VisibleProjectRefs(session)) : null,
                 lifecycleLayerTool: new LifecycleLayerTool(
                     nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
                     (id, on) => _projectService.SetLifecycleEnabledAsync(id, on),
@@ -788,9 +798,6 @@ namespace DraCode.KoboldLair.Server.Services
                     () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
                     () => _decisionGateDefault,
                     (id, policy) => _projectService.SetDecisionGateAsync(id, policy)),
-                cancelTaskTool: _drakeFactory != null
-                    ? new CancelTaskTool(_drakeFactory, _projectService, () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList())
-                    : null,
                 previewTool: _projectService.Previews is { } previews
                     ? new PreviewTool(
                         nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
@@ -811,6 +818,7 @@ namespace DraCode.KoboldLair.Server.Services
             session.Seeker.Hooks = session.Ledger.Hooks("Seeker");
             session.Sentinel.Hooks = session.Ledger.Hooks("Sentinel");
             session.Warden.Hooks = session.Ledger.Hooks("Warden");
+            session.Keeper.Hooks = session.Ledger.Hooks("Keeper");
         }
 
         /// <summary>
@@ -1414,6 +1422,7 @@ namespace DraCode.KoboldLair.Server.Services
                     "seeker" => await session.Seeker!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
                     "sentinel" => await session.Sentinel!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
                     "warden" => await session.Warden!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
+                    "keeper" => await session.Keeper!.ProcessTaskAsync(enhancedTask, cancellationToken: ct),
                     _ => $"Unknown council member: {councilMember}"
                 };
 
@@ -1893,7 +1902,8 @@ namespace DraCode.KoboldLair.Server.Services
                             "sage" => "Consulting Sage (specifications)...",
                             "seeker" => "Dispatching Seeker (scanning)...",
                             "sentinel" => "Alerting Sentinel (git)...",
-                            "warden" => "Summoning Warden (configuration)...",
+                            "warden" => "Summoning Warden (the work in progress)...",
+                            "keeper" => "Calling Keeper (settings)...",
                             _ => "Consulting the Council..."
                         };
                     }
@@ -2162,6 +2172,7 @@ namespace DraCode.KoboldLair.Server.Services
                 session.Seeker!.SetMessageCallback(MakeReloadCouncilCallback("Seeker"));
                 session.Sentinel!.SetMessageCallback(MakeReloadCouncilCallback("Sentinel"));
                 session.Warden!.SetMessageCallback(MakeReloadCouncilCallback("Warden"));
+                session.Keeper!.SetMessageCallback(MakeReloadCouncilCallback("Keeper"));
 
                 // Reset streaming flag before processing
                 session.StreamingResponseSent = false;

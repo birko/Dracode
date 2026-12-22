@@ -74,7 +74,7 @@ public class TurnReceiptTests
         {
             new DragonAgent(provider), new SageAgent(provider), new SeekerAgent(provider),
             new SentinelAgent(provider, new GitService()),
-            new WardenAgent(provider)
+            new WardenAgent(provider), new KeeperAgent(provider)
         };
 
         var unknown = agents.SelectMany(a => a.Tools).Select(t => t.Name).Distinct().Where(n => !TurnReceipt.Knows(n)).ToList();

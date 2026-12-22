@@ -7,7 +7,7 @@ using DraCode.KoboldLair.Server.Services;
 namespace DraCode.KoboldLair.Server.Api;
 
 /// <summary>
-/// What is running and what it costs (TASK-046), over the services Warden's <c>agent_status</c> and
+/// What is running and what it costs (TASK-046), over the services Warden's <c>agent_status</c> and Keeper's
 /// <c>view_cost_report</c> read. Both show the caller's own projects; an admin (<c>view_all</c>) sees every project's
 /// agents with <c>?scope=all</c>, and every record of the cost report, by project too, with the budgets.
 /// </summary>
