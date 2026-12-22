@@ -44,3 +44,7 @@ Rare: only a project with external paths, and only when planning fails with an u
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-310 and TASK-333–335 because it is the pool's only defect (a prompt naming a tool the run is not offered, a wasted or failed tool call), the rest are refactors
