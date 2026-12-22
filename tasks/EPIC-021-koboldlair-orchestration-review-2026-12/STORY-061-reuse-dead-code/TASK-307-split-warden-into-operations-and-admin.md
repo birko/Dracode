@@ -10,7 +10,7 @@ created: 2026-12-15
 depends-on: []
 blocks: []
 findings: [CR-39]
-pr: null
+pr: 253
 github-issue: null
 jira-key: null
 ---
