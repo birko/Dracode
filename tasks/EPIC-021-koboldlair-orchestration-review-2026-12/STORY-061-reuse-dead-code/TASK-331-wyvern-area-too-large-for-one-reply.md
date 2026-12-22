@@ -2,7 +2,8 @@
 id: TASK-331
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-22
@@ -39,3 +40,7 @@ on those providers still stops its project.
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-330 because an area too large for one reply fails its project's whole analysis on every cycle (no tasks at all), while TASK-330 adds one irrelevant line to some Kobold prompts
