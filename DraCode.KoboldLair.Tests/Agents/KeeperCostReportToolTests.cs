@@ -12,9 +12,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace DraCode.KoboldLair.Tests.Agents;
 
 /// <summary>
-/// Warden owns <c>view_cost_report</c>, so asking Dragon for costs reaches the usage data (TASK-092 / FIELD-009).
+/// Keeper owns <c>view_cost_report</c> (Warden did until TASK-307), so asking Dragon for costs reaches the usage data
+/// (TASK-092 / FIELD-009).
 /// </summary>
-public class WardenCostReportToolTests
+public class KeeperCostReportToolTests
 {
     private sealed class NoReplyProvider : ILlmProvider
     {
@@ -29,13 +30,13 @@ public class WardenCostReportToolTests
     }
 
     [Fact]
-    public void Warden_given_a_cost_report_tool_offers_view_cost_report()
+    public void Keeper_given_a_cost_report_tool_offers_view_cost_report()
     {
         var costs = new CostTrackingService(new CostTrackingConfiguration(), NullLogger<CostTrackingService>.Instance);
 
-        var warden = new WardenAgent(new NoReplyProvider(), new AgentOptions { Verbose = false },
+        var keeper = new KeeperAgent(new NoReplyProvider(), new AgentOptions { Verbose = false },
             viewCostReportTool: new ViewCostReportTool(costs));
 
-        warden.Tools.Select(t => t.Name).Should().Contain("view_cost_report");
+        keeper.Tools.Select(t => t.Name).Should().Contain("view_cost_report");
     }
 }

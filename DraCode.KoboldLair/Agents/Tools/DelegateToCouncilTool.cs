@@ -41,7 +41,10 @@ namespace DraCode.KoboldLair.Agents.Tools
             "Delegate a task to a specialized member of the Dragon Council. " +
             "Use this to route tasks to the appropriate specialist: " +
             "Sage (specifications/features/delete features), Seeker (scan projects), " +
-            "Sentinel (git status/init/diff/commit/merge), Warden (agent config/task details/progress/workspace/project deletion/reset project/LLM usage and cost reports).";
+            "Sentinel (git status/init/diff/commit/merge), " +
+            "Warden (the work going on: agent status, task details, progress, workspace, retries, task priority and cancel, pause/resume/suspend/cancel project, pending decisions, notifications, verification), " +
+            "Keeper (the setup: agent enable and limits, providers, external paths, LLM usage and cost reports, lifecycle layer, decision gate, preview, reset and delete project). " +
+            "A request spanning Warden and Keeper is delegated to each, with its own part.";
 
         public override object? InputSchema => new
         {
@@ -52,7 +55,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 {
                     type = "string",
                     description = "Which council member to delegate to",
-                    @enum = new[] { "sage", "seeker", "sentinel", "warden" }
+                    @enum = new[] { "sage", "seeker", "sentinel", "warden", "keeper" }
                 },
                 task = new
                 {
@@ -75,7 +78,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             if (string.IsNullOrEmpty(councilMember))
             {
-                return $"Error: 'council_member' is required. Choose: sage, seeker, sentinel, or warden.\n[DEBUG] Received keys: {receivedKeys}";
+                return $"Error: 'council_member' is required. Choose: sage, seeker, sentinel, warden, or keeper.\n[DEBUG] Received keys: {receivedKeys}";
             }
 
             if (string.IsNullOrEmpty(task))
@@ -85,7 +88,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             if (!IsValidCouncilMember(councilMember))
             {
-                return $"Error: Unknown council member '{councilMember}'. Choose: sage, seeker, sentinel, or warden.";
+                return $"Error: Unknown council member '{councilMember}'. Choose: sage, seeker, sentinel, warden, or keeper.";
             }
 
             if (_delegateToSubAgent == null)
@@ -118,7 +121,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         private static bool IsValidCouncilMember(string member)
         {
-            return member == "sage" || member == "seeker" || member == "sentinel" || member == "warden";
+            return member is "sage" or "seeker" or "sentinel" or "warden" or "keeper";
         }
     }
 }

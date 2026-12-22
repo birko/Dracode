@@ -89,7 +89,7 @@ public static class ResourceEndpoints
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
 
-        // DELETE /projects/{id} — a cancelled project only, with its folder (TASK-074); the same path as Warden's
+        // DELETE /projects/{id} — a cancelled project only, with its folder (TASK-074); the same path as Keeper's
         // delete_project. Any other execution state is 409: cancel it first (PATCH /projects/{id}/execution).
         api.MapDelete("/projects/{id}", async (string id, ICurrentUser user, ProjectService projects) =>
             {

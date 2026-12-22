@@ -57,7 +57,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
 ```
 
 - **Dragon**: Interactive chat for requirements → creates project folder and `specification.md`
-  - Dragon Council: SageAgent (specs/features/delete), SeekerAgent (import), SentinelAgent (git status/diff/commit/merge), WardenAgent (config/task details/progress/workspace/retry/delete)
+  - Dragon Council: SageAgent (specs/features/delete), SeekerAgent (import), SentinelAgent (git status/diff/commit/merge), WardenAgent (the work going on: task details/progress/workspace/retry/
+    execution/decisions/notifications/verification), KeeperAgent (the setup: agent limits/providers/external paths/costs/
+    lifecycle layer/decision gate/preview/reset/delete). Split by TASK-307: Warden held 33 tools; no tool is in both,
+    `CouncilSplitTests` pins it
 - **Wyrm (Pre-Analysis)**: Reads specs, provides recommendations → creates `wyrm-recommendation.json` with languages, agent types, tech stack, complexity
   - WyrmRecommendation also includes `Constraints` (explicit spec restrictions) and `OutOfScope` (features explicitly excluded from scope)
   - **Lasting project records** (TASK-215, FEATURE-078 D7; only with the lifecycle layer, TASK-211): Wyrm is given the
@@ -231,7 +234,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     runs on creation (Dragon, REST), when the layer is switched on, after each plan rendering (`DrakeFactory.AfterPlanRendered`)
     and after Wyrm's records; it commits exactly the files it wrote (`ProjectGit.CommitFilesAsync`, "docs: the lifecycle
     layer, by KoboldLair") when `Project.LifecycleCommits` is on: on for a project KoboldLair creates, off for an imported
-    one, switched with `PATCH /lifecycle { commit }`, Warden's `lifecycle_layer commits_on|commits_off` and the Settings tab
+    one, switched with `PATCH /lifecycle { commit }`, Keeper's `lifecycle_layer commits_on|commits_off` and the Settings tab
   - **Rendered plan** (TASK-212, FEATURE-078 D2, D3, D31; lifecycle layer on): `ProjectPlanRenderer` writes the project's
     plan in the standard layout in its `tasks/` folder, beside the per-area lists Drake works from: `EPIC-001-<name>/`,
     one `STORY-NNN-<name>/` per specification feature ("Other work" for tasks with none), a `TASK-NNN-<title>.md` per task
@@ -284,7 +287,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       - `PlanRevisionApproval`, `TaskRefinementApproval` (off by default): see "Approving a change" below.
     - **Where it changes:** `GET`/`PATCH /api/v1/projects/{id}/decision-gate` (owner-scoped; PATCH: a knob absent
       stays, `null` inherits again, a value sets it; GET carries the overrides, the server default and the policy in
-      force), Warden's `decision_gate` (status / set / clear), and the Settings tab's "When you decide"
+      force), Keeper's `decision_gate` (status / set / clear), and the Settings tab's "When you decide"
       (`kobold-decision-gate-panel`).
     - A change applies to the next escalation; waiting tasks stay as they are.
     - **Approving a change** (TASK-255):
@@ -435,7 +438,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `lifecycle_layer`, and the answer travels in the features sidecar (`lifecycleLayer`,
     `SpecificationService.ReadLifecycleChoiceAsync`) to `ProjectService.RegisterProject(..., lifecycleEnabled)`. A project
     made through REST is on unless `lifecycleEnabled: false`; an imported one, and one created before the switch, is off.
-    Switched by Warden's `lifecycle_layer` (status/on/off), `PATCH /api/v1/projects/{id}/lifecycle { enabled }`
+    Switched by Keeper's `lifecycle_layer` (status/on/off), `PATCH /api/v1/projects/{id}/lifecycle { enabled }`
     (`ManageProjects`, owner-scoped; the project views carry `lifecycleEnabled`) and the workspace's Settings tab (not on a
     phone)
   - **Constraints propagation**: Collects constraints from both Wyrm and Wyvern, displays prominently to Kobolds as "⛔ PROJECT CONSTRAINTS" block.
@@ -1177,7 +1180,7 @@ holding grants in `workspace` mode moves to `relaxed` once (`ProjectService.Rela
   `PATCH /api/v1/projects/{id}/execution { state }` (TASK-074; owner-scoped, 409 for a change refused)
 - Cancellation requires user confirmation and is permanent: `ProjectService.SetExecutionState` refuses any change out of
   Cancelled
-- Only a cancelled project can be deleted (`ProjectService.DeleteProjectAsync`, shared by Warden's `delete_project` and
+- Only a cancelled project can be deleted (`ProjectService.DeleteProjectAsync`, shared by Keeper's `delete_project` and
   `DELETE /api/v1/projects/{id}`, which is 409 otherwise and always removes the project's folder under the projects path)
 
 ### User Settings (user-settings.json)
@@ -1358,7 +1361,7 @@ Anything new that is desktop-only should check `layoutMode()` and re-render on `
 - **Off** until `Previews:Path` and `Previews:Domain` are both set: 409 from REST, and the workspace says so.
 - **Who and where:** the owner or an admin, by an explicit Publish:
   - REST: `GET`/`POST`/`DELETE /api/v1/projects/{id}/preview`, `POST .../preview/keep`;
-  - Warden's `preview` tool;
+  - Keeper's `preview` tool;
   - the workspace header's `kobold-preview-link` (the link only on a phone).
 - **Taking it down:** Unpublish, or deleting the project (`ProjectService.Previews`). There is no expiry:
   `PreviewReminderJob` (hourly) raises one `preview_reminder` notification 30 days after a publish or Keep.
@@ -1603,7 +1606,7 @@ LLM usage tracking with per-call token recording, cost estimation, and budget en
 ### Allowed External Paths
 
 Per-project access control for directories outside workspace:
-- Managed via the `manage_external_paths` tool (Warden), persisted through `IProjectRepository`
+- Managed via the `manage_external_paths` tool (Keeper), persisted through `IProjectRepository`
 - Stored on the project row (`Project.Security.AllowedExternalPaths`, `SecurityJson` column) — the database is the only store for per-project agent settings
 - Kobolds inherit project's allowed paths during execution
 - What may be granted (TASK-122, `SqlProjectRepository.ResolveExternalPath`): a fully qualified path, stored resolved,
@@ -1643,7 +1646,7 @@ All agents in `DraCode.KoboldLair/Agents/` and `DraCode.Agent/Agents/` follow th
 
 **Inheritance**:
 - `OrchestratorAgent` for agents that route or coordinate (Dragon, Wyrm, Wyvern) — gets `GetOrchestratorGuidance()`, `ExtractTextFromContent()`, `ExtractJson()`
-- `Agent` (direct) for specialist workers and council sub-agents (Sage, Sentinel, Seeker, Warden, KoboldPlanner)
+- `Agent` (direct) for specialist workers and council sub-agents (Sage, Sentinel, Seeker, Warden, Keeper, KoboldPlanner)
 - `CodingAgent` / `MediaAgent` for language- or media-specialized agents (in `DraCode.Agent`)
 
 Realignment audit was applied 2026-05-28 — see commit history for `DraCode.KoboldLair/Agents/`.
