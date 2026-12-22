@@ -481,6 +481,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     then `append_to_file`), the cut turn's tool calls dropped (`WithoutCutToolCalls`; Claude's non-streaming parse keeps
     one). A second cut with no plan step finished since raises NeedsSplit (recorded on the plan, saved first; with no plan the cut run fails) and the run
     ends as it is
+  - **A malformed tool call is answered, not fatal** (TASK-294, Birko TASK-1107): a call whose arguments are not valid
+    JSON is never run; the model hears the parser's error and the text it sent as that call's result, the reply's other
+    calls run and the run goes on, on every provider. `MalformedToolCallTests` pins it through a Kobold
   - **A step's files are its evidence** (TASK-283, `StepFileEvidence`): a step naming files is auto-advanced (the model
     did not mark it) only when the validators pass and each file was written during the step (its `StartedAt`, less
     `ClockSlack`; a step never started has no evidence) and is not empty; `update_plan_step completed` is refused while
