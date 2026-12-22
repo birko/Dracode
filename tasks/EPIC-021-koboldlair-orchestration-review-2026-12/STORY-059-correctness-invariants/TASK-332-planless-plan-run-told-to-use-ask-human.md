@@ -2,7 +2,8 @@
 id: TASK-332
 parent: STORY-059
 feature: null
-status: todo
+status: done
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-22
