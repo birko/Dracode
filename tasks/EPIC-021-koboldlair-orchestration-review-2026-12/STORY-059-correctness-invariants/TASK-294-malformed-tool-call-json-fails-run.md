@@ -78,3 +78,4 @@ N/A — fully covered by automated tests.
 - step 3b — plan written (the DraCode half: a test once the fix lands; the fix itself is upstream)
 - step 4 — layer: upstream: Birko TASK-1107 (local commit 17503235); blocked
 - step 9 — ended without a fix: blocked; recorded on task/TASK-294; landing
+- step 0 — resumed 2026-12-22 on task/TASK-294 after the unblock (PR #246); Birko TASK-1107 (04dc478e) is in the local Framework tree
