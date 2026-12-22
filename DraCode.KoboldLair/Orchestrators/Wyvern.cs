@@ -762,9 +762,26 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             }
 
             string analysisJson;
+            var webProject = WebStack.Names(wyrmRecommendation);
             try
             {
-                analysisJson = await _analyzerAgent.AnalyzeSpecificationAsync(prompt, mayAsk, WebStack.Names(wyrmRecommendation));
+                if (AnalyzesInParts)
+                    analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject);
+                else
+                {
+                    try
+                    {
+                        analysisJson = await _analyzerAgent.AnalyzeSpecificationAsync(prompt, mayAsk, webProject);
+                    }
+                    catch (AnalysisCutException cut)
+                    {
+                        // The breakdown does not fit one reply on this model (TASK-329): made in parts, now and from now on
+                        _logger?.LogWarning("Wyvern's analysis of {ProjectName} was cut at {Characters} characters; producing it in parts",
+                            _projectName, cut.CharactersReceived);
+                        AnalyzesInParts = true;
+                        analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject);
+                    }
+                }
             }
             catch (InvalidOperationException ex)
             {
@@ -896,6 +913,92 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             {
                 LogUnusableReply($"invalid JSON after the repair: {ex.Message}");
                 throw new InvalidOperationException($"Failed to parse Wyvern analysis JSON: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Whether this project's analyses are made in parts (TASK-329): set when a whole breakdown was cut at the model's
+        /// output limit, so the next analysis does not spend a call on a reply that cannot fit.
+        /// </summary>
+        public bool AnalyzesInParts { get; set; }
+
+        /// <summary>
+        /// An analysis made in parts (TASK-329), for a breakdown larger than one reply: the outline (structure, areas,
+        /// constraints, requirements, any questions), then each area's tasks given the tasks written before, merged into
+        /// one analysis with ids unique across the areas (<see cref="WyvernAnalysisParts"/>); requirements no area covered
+        /// get one more reply. Each part not valid JSON is repaired once, as the one reply is. Returns the analysis as
+        /// JSON, read on as the one reply's is; a part still cut at the output limit fails as <see cref="AnalysisCutException"/>.
+        /// </summary>
+        private async Task<string> AnalyzeInPartsAsync(string prompt, bool mayAsk, bool webProject)
+        {
+            var outline = await ParsePartAsync<WyvernOutline>(await _analyzerAgent.AnalyzeOutlineAsync(prompt, mayAsk, webProject), "outline");
+            var analysis = WyvernAnalysisParts.Start(outline);
+            if (mayAsk && outline.Questions.Count > 0)
+            {
+                analysis.Questions = outline.Questions;
+                return JsonSerializer.Serialize(analysis, _jsonOptions);
+            }
+            if (outline.Areas.Count == 0)
+                throw new InvalidOperationException("Wyvern's outline for an analysis in parts named no areas");
+
+            var plan = WyvernAnalysisParts.PlanText(outline);
+            foreach (var area in outline.Areas)
+            {
+                AreaTasksPart part;
+                try
+                {
+                    part = await ParsePartAsync<AreaTasksPart>(await _analyzerAgent.AnalyzeAreaAsync(prompt, plan, area.Name, area.Scope,
+                        WyvernAnalysisParts.WrittenText(analysis), webProject), $"area {area.Name}");
+                }
+                catch (AnalysisCutException)
+                {
+                    _logger?.LogWarning("Wyvern's tasks for area {Area} of {ProjectName} were cut at the output limit on their own",
+                        area.Name, _projectName);
+                    throw;
+                }
+                WyvernAnalysisParts.Add(analysis, area.Name, part.Tasks, part.RequirementsCoverage);
+            }
+
+            var uncovered = WyvernAnalysisParts.Uncovered(analysis, outline.Requirements);
+            if (uncovered.Count > 0)
+            {
+                _logger?.LogInformation("Wyvern's analysis in parts left {Count} requirement(s) uncovered; asking for their tasks: {Requirements}",
+                    uncovered.Count, string.Join("; ", uncovered));
+                var gaps = await ParsePartAsync<GapTasksPart>(await _analyzerAgent.AnalyzeGapsAsync(prompt, plan, uncovered,
+                    WyvernAnalysisParts.WrittenText(analysis), webProject), "uncovered requirements");
+                var coverage = new Dictionary<string, string>(gaps.RequirementsCoverage, StringComparer.OrdinalIgnoreCase);
+                foreach (var area in gaps.Areas)
+                    WyvernAnalysisParts.Add(analysis, area.Name, area.Tasks, coverage);
+                var still = WyvernAnalysisParts.Uncovered(analysis, outline.Requirements);
+                if (still.Count > 0)
+                    _logger?.LogWarning("Wyvern's analysis of {ProjectName} covers no task for: {Requirements}",
+                        _projectName, string.Join("; ", still));
+            }
+
+            return JsonSerializer.Serialize(analysis, _jsonOptions);
+        }
+
+        /// <summary>A part of an analysis in parts, read as the one reply is: repaired once when it is not valid JSON.</summary>
+        private async Task<T> ParsePartAsync<T>(string json, string part) where T : class
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<T>(json, _jsonOptions)
+                    ?? throw new InvalidOperationException($"Wyvern's {part} reply was empty");
+            }
+            catch (JsonException ex)
+            {
+                LogUnusableReply($"{part}: invalid JSON, asking for a repair: {ex.Message}");
+                var repaired = await _analyzerAgent.RepairJsonAsync(json, ex.Message);
+                try
+                {
+                    return JsonSerializer.Deserialize<T>(repaired, _jsonOptions)
+                        ?? throw new InvalidOperationException($"Wyvern's {part} reply was empty");
+                }
+                catch (JsonException again)
+                {
+                    throw new InvalidOperationException($"Failed to parse Wyvern's {part} JSON: {again.Message}");
+                }
             }
         }
 

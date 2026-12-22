@@ -12,7 +12,8 @@ namespace DraCode.KoboldLair.Tests.Services;
 /// TASK-309 (CR-41): Wyvern returns a project's whole task breakdown as one JSON reply. A reply cut at the model's
 /// output limit was read as invalid JSON and sent for the one repair (TASK-265), which asked the same model to write the
 /// same oversized content again. A cut reply (stop reason <c>max_tokens</c>) now fails as
-/// <see cref="AnalysisCutException"/> and is never sent for repair; a cut repair fails the same way.
+/// <see cref="AnalysisCutException"/> and is never sent for repair; a cut repair fails the same way. TASK-329 answers
+/// the cut with an analysis in parts (<c>WyvernAnalysisInPartsTests</c>).
 /// </summary>
 public class WyvernCutReplyTests : IDisposable
 {
@@ -35,12 +36,16 @@ public class WyvernCutReplyTests : IDisposable
     private sealed class Scripted(params LlmResponse[] replies) : ILlmProvider
     {
         public int Calls { get; private set; }
+        public List<string> Prompts { get; } = [];
         public string Name => "scripted";
         public Action<string, string>? MessageCallback { get; set; }
 
         public Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(replies[Math.Min(Calls++, replies.Length - 1)]);
+            CancellationToken cancellationToken = default)
+        {
+            Prompts.Add(messages.Last(m => m.Role == "user").Content?.ToString() ?? "");
+            return Task.FromResult(replies[Math.Min(Calls++, replies.Length - 1)]);
+        }
 
         public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
             string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -69,12 +74,14 @@ public class WyvernCutReplyTests : IDisposable
     [Fact]
     public async Task A_cut_analysis_is_never_sent_for_repair()
     {
+        // The next reply is the outline of an analysis in parts (TASK-329), here one naming no areas
         var provider = new Scripted(Reply(HalfAnAnalysis, "max_tokens"), Reply("""{ "projectName": "Shop", "areas": [] }""", "end_turn"));
 
         var act = () => WyvernOn(provider).AnalyzeProjectAsync();
 
-        await act.Should().ThrowAsync<AnalysisCutException>();
-        provider.Calls.Should().Be(1, "a repair would ask the same model for the same oversized content");
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*outline*named no areas*");
+        provider.Prompts.Should().NotContain(p => p.Contains("is not valid JSON"),
+            "a repair would ask the same model for the same oversized content");
     }
 
     private const string Analysis = """{ "projectName": "Shop", "areas": [ { "name": "Backend", "tasks": [ { "id": "backend-1", "name": "Sign in", "description": "Create src/auth.ts with login(email)", "agentType": "typescript", "complexity": "low", "dependencies": [], "priority": "high" } ] } ], "totalTasks": 1 }""";
