@@ -3,7 +3,6 @@ id: TASK-021
 parent: STORY-025
 feature: FEATURE-028
 status: done
-blocked: 'merge deferred: stacked on task/TASK-020, which waits on its end-to-end check at TASK-024; code complete on task/TASK-021'
 priority: P1
 assignee: agent
 created: 2026-05-29
@@ -15,6 +14,8 @@ jira-key: null
 ---
 
 # Implement async `ask_human` tool
+
+> Unblocked 2026-12-22 — TASK-020 merged; this task was merged in PR #3 and the field was left behind.
 
 > Blocked 2026-11-16 — merge deferred: stacked on task/TASK-020, which waits on its end-to-end check at TASK-024; code
 > complete on task/TASK-021. `/tasks unblock TASK-021` and re-close once TASK-020 has merged.

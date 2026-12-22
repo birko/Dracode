@@ -3,7 +3,6 @@ id: TASK-327
 parent: STORY-059
 feature: null
 status: todo
-blocked: 'waits on Birko TASK-1105: a size budget per model call and a context-length failure kind'
 priority: P1
 assignee: agent
 created: 2026-12-19
@@ -17,6 +16,8 @@ jira-key: null
 ---
 
 # A run's conversation still grows without bound, and a context overflow fails the task as a bad request
+
+> Unblocked 2026-12-22 — Birko TASK-1105 is on Birko's origin/main (db56756a).
 
 ## Context
 
