@@ -104,7 +104,12 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     analyses); a repair still broken fails the analysis as before. A reply cut at the model's output limit (`max_tokens`)
     is not invalid JSON but unfinished: it fails as `AnalysisCutException` and is never sent for repair, nor is a cut
     repair accepted (TASK-309). The whole breakdown is one reply: on the configured glm-5.3 (131,072 output tokens) that
-    fits about 260 tasks, on vLLM, SGLang or llama.cpp (8,192) about 15; producing it in parts is TASK-329
+    fits about 260 tasks, on vLLM, SGLang or llama.cpp (8,192) about 15. A cut breakdown is made in parts (TASK-329,
+    `Wyvern.AnalyzeInPartsAsync`): an outline (structure, constraints, out of scope, the areas with their scope, the
+    specification's requirements, any questions), one reply per area given the tasks written before it, merged by
+    `WyvernAnalysisParts` (an id another area used is renamed, the part's own dependencies following), and one more reply
+    for requirements no task covers; each part is repaired once like the one reply. The Wyvern then keeps
+    `AnalyzesInParts`, so the project's later analyses start in parts. An area still cut on its own fails: TASK-331
   - **Questions** (TASK-170, FEATURE-078 D26): an analysis that may ask (a decision store exists and `IAskHumanPolicy`
     allows it) can return up to three `questions` (the `ask_human` shape) and no tasks. `DrakeFactory.AskProjectQuestionsAsync`
     stores them as decisions on the whole project (empty `TaskId`, `AskHuman`, no timeout) and raises their cards; the

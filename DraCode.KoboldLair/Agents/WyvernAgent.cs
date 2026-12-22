@@ -197,6 +197,178 @@ The output JSON schema is supplied in your user message. Respond with PURE JSON 
          return text.ToString().TrimEnd();
       }
 
+      /// <summary>One task in every analysis reply's JSON: the one-reply analysis and each area's part (TASK-329).</summary>
+      private const string TaskShape = @"{
+          ""id"": ""area-1"",
+          ""name"": ""Task name"",
+          ""description"": ""Detailed description with acceptance criteria, constraints, and public API"",
+          ""agentType"": ""valid-agent-type"",
+          ""complexity"": ""low|medium|high"",
+          ""dependencies"": [],
+          ""dependencyLevel"": 0,
+          ""priority"": ""critical|high|normal|low"",
+          ""featureId"": ""id of the New Feature this task implements, or null"",
+          ""humanTestPlan"": [""2-4 steps a person follows by hand once the task is done: what to run or open, and what they should see""]
+        }";
+
+      private const string PureJson = @"Response must be pure JSON — starts with {, ends with }, no other text. Inside a string, write a double quote as \"" (a quoted phrase copied from the specification too).";
+
+      private string LookingThingsUp => $@"## LOOKING THINGS UP (optional):
+You work in the project folder, read only: list_files, read_file and search_code reach the specification, an earlier
+analysis, the task lists and the workspace{(_decisions != null ? "; project_decisions lists what was already decided" : "")}. Use them only when
+the specification above leaves something you need open. Your last message is the JSON.";
+
+      /// <summary>
+      /// The first reply of an analysis made in parts (TASK-329), when the whole breakdown did not fit one reply: the
+      /// project's structure, constraints, out-of-scope list, its areas (each with its scope) and the specification's
+      /// requirements, with no tasks. Each area's tasks follow in a reply of their own (<see cref="AnalyzeAreaAsync"/>).
+      /// </summary>
+      public async Task<string> AnalyzeOutlineAsync(string specificationContent, bool mayAsk = false, bool webProject = false)
+      {
+         var questionsField = mayAsk
+            ? @"  ""questions"": [{ ""question"": ""What the specification leaves open"", ""options"": [""a choice"", ""another""], ""allowFreeText"": true, ""context"": ""why the task breakdown depends on it"", ""recommended"": ""a choice"", ""recommendedBecause"": ""one line: why you would choose it"" }],
+"
+            : "";
+         var questionsRule = mayAsk
+            ? $@"
+
+## QUESTIONS (optional):
+Only when the specification leaves open a choice that changes the task breakdown, and you cannot settle it from the
+specification: put at most {WyvernAnalysis.MaxQuestions} questions in ""questions"", each with the answer you recommend
+(one of its options) and why in one line. Otherwise leave ""questions"" out; never ask what you can decide."
+            : "";
+         var prompt = $@"This project is too large for its whole task breakdown in one reply, so the analysis is made in parts.
+In this reply, plan it WITHOUT tasks: its structure, its areas and the specification's requirements. Each area's tasks
+are written next, in a reply of their own.
+
+## SPECIFICATION:
+
+{specificationContent}
+
+## FILE ORGANIZATION:
+
+{FileOrganization(webProject)}
+
+## OUTPUT FORMAT (JSON only, no markdown, no preamble):
+
+{{
+  ""projectName"": ""ProjectName"",
+{questionsField}  ""constraints"": [""every explicit restriction from the spec, e.g. 'No external runtime dependencies'""],
+  ""outOfScope"": [""features explicitly excluded or marked as future work""],
+  ""structure"": {{
+    ""namingConventions"": {{ ""<kind of file or name, in this project's languages>"": ""<the convention its stack uses>"" }},
+    ""directoryPurposes"": {{ ""<folder>/"": ""<what it holds>"" }},
+    ""fileLocationGuidelines"": {{ ""<kind of file>"": ""<the folder it goes in>"" }},
+    ""architectureNotes"": ""Architecture overview and organization patterns""
+  }},
+  ""areas"": [ {{ ""name"": ""AreaName"", ""scope"": ""what this area's tasks build, in one or two lines"" }} ],
+  ""requirements"": [""every requirement of the specification, one short name each""],
+  ""estimatedComplexity"": ""low|medium|high""
+}}
+
+Order the areas foundation first: an area's tasks may depend on the tasks of the areas before it. Include the area that
+holds the README task. {PureJson}{questionsRule}
+
+{LookingThingsUp}";
+         return ExtractJson(await JsonReplyAsync(prompt));
+      }
+
+      /// <summary>
+      /// One area's tasks in an analysis made in parts (TASK-329): given the plan (<paramref name="plan"/>, the outline's
+      /// areas, constraints and requirements as text) and the tasks the earlier areas wrote, which it may depend on and
+      /// whose ids it must not reuse. Returns <c>{ "tasks": [...], "requirementsCoverage": {...} }</c>.
+      /// </summary>
+      public async Task<string> AnalyzeAreaAsync(string specificationContent, string plan, string areaName, string areaScope,
+         string writtenTasks, bool webProject = false)
+      {
+         var prompt = $@"Write the tasks of ONE area of this project's analysis. The plan was made in an earlier reply; the
+other areas' tasks are written in replies of their own.
+
+## SPECIFICATION:
+
+{specificationContent}
+
+## THE PLAN:
+
+{plan}
+
+## TASKS ALREADY WRITTEN (other areas: you may list their ids in `dependencies`; never reuse an id):
+
+{(string.IsNullOrWhiteSpace(writtenTasks) ? "(none yet)" : writtenTasks)}
+
+## YOUR AREA: {areaName}
+
+{areaScope}
+
+## CHOOSING agentType (one per task):
+
+{AgentTypeGuide.Text()}
+
+## FILE ORGANIZATION:
+
+{FileOrganization(webProject)}
+
+## OUTPUT FORMAT (JSON only, no markdown, no preamble):
+
+{{
+  ""tasks"": [
+    {TaskShape}
+  ],
+  ""requirementsCoverage"": {{ ""Requirement name, exactly as in the plan"": ""task-id-covering-it"" }}
+}}
+
+Write only this area's tasks. `requirementsCoverage` names the plan's requirements these tasks cover. {PureJson}
+
+{LookingThingsUp}";
+         return ExtractJson(await JsonReplyAsync(prompt));
+      }
+
+      /// <summary>
+      /// The tasks for requirements no area covered, in an analysis made in parts (TASK-329). Returns
+      /// <c>{ "areas": [{ "name", "tasks" }], "requirementsCoverage": {...} }</c>, each task in one of the plan's areas.
+      /// </summary>
+      public async Task<string> AnalyzeGapsAsync(string specificationContent, string plan, IReadOnlyList<string> uncovered,
+         string writtenTasks, bool webProject = false)
+      {
+         var prompt = $@"This project's analysis was made in parts, and these requirements of its plan have no task yet:
+
+{string.Join("\n", uncovered.Select(r => $"- {r}"))}
+
+Write the tasks that cover them, each in the plan's area it belongs to.
+
+## SPECIFICATION:
+
+{specificationContent}
+
+## THE PLAN:
+
+{plan}
+
+## TASKS ALREADY WRITTEN (you may list their ids in `dependencies`; never reuse an id):
+
+{writtenTasks}
+
+## CHOOSING agentType (one per task):
+
+{AgentTypeGuide.Text()}
+
+## FILE ORGANIZATION:
+
+{FileOrganization(webProject)}
+
+## OUTPUT FORMAT (JSON only, no markdown, no preamble):
+
+{{
+  ""areas"": [ {{ ""name"": ""an area of the plan"", ""tasks"": [ {TaskShape} ] }} ],
+  ""requirementsCoverage"": {{ ""Requirement name, exactly as listed above"": ""task-id-covering-it"" }}
+}}
+
+{PureJson}
+
+{LookingThingsUp}";
+         return ExtractJson(await JsonReplyAsync(prompt));
+      }
+
       /// <summary>
       /// Analyzes a specification and returns organized task structure
       /// </summary>
@@ -256,18 +428,7 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
     {{
       ""name"": ""AreaName"",
       ""tasks"": [
-        {{
-          ""id"": ""area-1"",
-          ""name"": ""Task name"",
-          ""description"": ""Detailed description with acceptance criteria, constraints, and public API"",
-          ""agentType"": ""valid-agent-type"",
-          ""complexity"": ""low|medium|high"",
-          ""dependencies"": [],
-          ""dependencyLevel"": 0,
-          ""priority"": ""critical|high|normal|low"",
-          ""featureId"": ""id of the New Feature this task implements, or null"",
-          ""humanTestPlan"": [""2-4 steps a person follows by hand once the task is done: what to run or open, and what they should see""]
-        }}
+        {TaskShape}
       ]
     }}
   ],
@@ -276,12 +437,9 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
   ""estimatedComplexity"": ""low|medium|high""
 }}
 
-Response must be pure JSON — starts with {{, ends with }}, no other text. Inside a string, write a double quote as \"" (a quoted phrase copied from the specification too).{questionsRule}
+{PureJson}{questionsRule}
 
-## LOOKING THINGS UP (optional):
-You work in the project folder, read only: list_files, read_file and search_code reach the specification, an earlier
-analysis, the task lists and the workspace{(_decisions != null ? "; project_decisions lists what was already decided" : "")}. Use them only when
-the specification above leaves something you need open. Your last message is the JSON.";
+{LookingThingsUp}";
 
          // Several turns: the overseer may look things up with its read-only tools first (TASK-204); its last reply is the JSON
          var content = await JsonReplyAsync(prompt);
