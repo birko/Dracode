@@ -8,18 +8,34 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const minify = process.argv.includes('--minify');
 
-// Locate the Birko\Web source bucket WITHOUT a machine-specific path: prefer
-// the BIRKO_SRC env var (used by CI/Docker), otherwise walk up from this file to
-// find the Birko/Web checkout. Safe to commit — no absolute dev-box path is
-// baked in; works at any depth and on any machine that keeps the bucket layout.
+// Locate the Birko\Web source bucket WITHOUT a machine-specific path (Birko TASK-468): BIRKO_WEB_SRC if set; else
+// the Web bucket beside BIRKO_SRC, which is MSBuild's and names the FRAMEWORK checkout (so one exported
+// BIRKO_SRC=<...>/Framework serves both builds); else a walk up from this file to the Birko/Web checkout.
 function resolveBirkoSrc() {
-  const env = process.env.BIRKO_SRC;
-  if (env) return env.replace(/[\\/]+$/, '').replaceAll('\\', '/');
+  const norm = (p) => p.replace(/[\\/]+$/, '').replaceAll('\\', '/');
+  const isWeb = (p) => existsSync(resolve(p, 'Birko.Web.Core'));
+  // BIRKO_WEB_SRC names the Web checkout. Set but wrong is an error, not a quiet fall-through to another checkout.
+  const web = process.env.BIRKO_WEB_SRC;
+  if (web) {
+    if (isWeb(web)) return norm(web);
+    throw new Error(`BIRKO_WEB_SRC=${web} is not a Birko\\Web checkout (it has no Birko.Web.Core).`);
+  }
+  // BIRKO_SRC is MSBuild's $(BirkoSrc): the FRAMEWORK checkout. Here it helps only through the Web bucket beside it,
+  // or, for the transition, when it still names a Web checkout itself (TASK-468). A Framework path is never used as Web.
+  const src = process.env.BIRKO_SRC;
+  if (src) {
+    if (isWeb(src)) {
+      console.warn('BIRKO_SRC names the Birko\\Web checkout here; set BIRKO_WEB_SRC instead (BIRKO_SRC is the Framework checkout, for MSBuild).');
+      return norm(src);
+    }
+    const beside = resolve(src, '..', 'Web');
+    if (isWeb(beside)) return norm(beside);
+  }
   for (let d = __dirname; d !== dirname(d); d = dirname(d)) {
     const candidate = resolve(d, 'Birko/Web');
-    if (existsSync(resolve(candidate, 'Birko.Web.Core'))) return candidate.replaceAll('\\', '/');
+    if (isWeb(candidate)) return norm(candidate);
   }
-  throw new Error('Cannot locate Birko\\Web. Set the BIRKO_SRC env var to its path.');
+  throw new Error('Cannot locate Birko\\Web. Set BIRKO_WEB_SRC to the Web checkout (BIRKO_SRC is the Framework checkout, for MSBuild).');
 }
 const BIRKO_SRC = resolveBirkoSrc();
 
