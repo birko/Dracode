@@ -11,7 +11,7 @@ depends-on: []
 blocks: []
 findings: [CR-27]
 spawned-from: TASK-296
-pr: null
+pr: 248
 github-issue: null
 jira-key: null
 ---
