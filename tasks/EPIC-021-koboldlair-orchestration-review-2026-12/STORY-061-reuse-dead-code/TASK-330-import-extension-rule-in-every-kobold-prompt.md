@@ -2,7 +2,8 @@
 id: TASK-330
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-19
@@ -35,3 +36,7 @@ a C#, Python or PHP task is given a JavaScript rule. TASK-305 kept the web file 
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; the only pool task left with a failure mode (TASK-307, 310, 311 are refactors with none)
