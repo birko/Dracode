@@ -99,7 +99,7 @@ namespace DraCode.KoboldLair.Models.Agents
             {
                 sb.AppendLine("## Project Specification");
                 sb.AppendLine();
-                sb.AppendLine(FirstPromptBudget.Specification(SpecificationContext, _kobold.AssignedSpecificationText));
+                sb.AppendLine(_kobold.SpecificationForPrompt());
                 sb.AppendLine();
                 sb.AppendLine("---");
                 sb.AppendLine();
