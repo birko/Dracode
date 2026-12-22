@@ -126,22 +126,11 @@ namespace DraCode.KoboldLair.Models.Agents
         public ProjectStructure? ProjectStructure { get; private set; }
 
         /// <summary>
-        /// Specification version when this Kobold was created
+        /// Whether the task's specification changed since it was assigned, and the specification's own text inside
+        /// <see cref="SpecificationContext"/> (TASK-297, TASK-335)
         /// </summary>
-        private int _assignedSpecificationVersion = 1;
-        private string? _assignedSpecificationHash;
-
-        /// <summary>
-        /// The specification's own text inside <see cref="SpecificationContext"/>, which a change replaces, keeping what
-        /// Drake put around it (TASK-297)
-        /// </summary>
-        private string? _assignedSpecificationText;
-        internal string? AssignedSpecificationText => _assignedSpecificationText;
-
-        /// <summary>
-        /// Path to specification file for version checking
-        /// </summary>
-        private string? _specificationPath;
+        private SpecificationWatch _specificationWatch = new();
+        internal string? AssignedSpecificationText => _specificationWatch.Text;
 
         /// <summary>
         /// Current status of this Kobold
@@ -273,7 +262,7 @@ namespace DraCode.KoboldLair.Models.Agents
             var context = SpecificationContext ?? "";
             if (!HoldsAskHuman)
                 context = context.Replace(ExternalLocationNote(canAskHuman: true), ExternalLocationNote(canAskHuman: false));
-            return FirstPromptBudget.Specification(context, _assignedSpecificationText);
+            return FirstPromptBudget.Specification(context, _specificationWatch.Text);
         }
 
         /// <summary>
@@ -493,12 +482,7 @@ namespace DraCode.KoboldLair.Models.Agents
             ProjectId = projectId;
             SpecificationContext = specificationContext;
             ProjectStructure = projectStructure;
-            _assignedSpecificationVersion = specificationVersion;
-            _assignedSpecificationText = specificationText;
-            _assignedSpecificationHash = specificationText == null
-                ? null
-                : DraCode.KoboldLair.Models.Projects.Specification.ComputeHash(specificationText);
-            _specificationPath = specificationPath;
+            _specificationWatch = new SpecificationWatch(specificationPath, specificationVersion, specificationText, _logger);
             Status = KoboldStatus.Assigned;
             AssignedAt = DateTime.UtcNow;
 
@@ -640,75 +624,13 @@ namespace DraCode.KoboldLair.Models.Agents
         }
 
         /// <summary>
-        /// Checks if specification has changed and reloads if necessary
+        /// Before a run's first model call: a specification changed since the task was assigned replaces its text in
+        /// <see cref="SpecificationContext"/> (TASK-297; <see cref="SpecificationWatch"/>'s, TASK-335)
         /// </summary>
         private async Task EnsureCurrentSpecificationAsync()
         {
-            if (string.IsNullOrEmpty(_specificationPath) || !File.Exists(_specificationPath))
-            {
-                return;
-            }
-
-            try
-            {
-                var currentContent = await File.ReadAllTextAsync(_specificationPath);
-                var currentHash = DraCode.KoboldLair.Models.Projects.Specification.ComputeHash(currentContent);
-
-                // Read persisted version from specification.features.json (wrapped format)
-                var featuresPath = Path.Combine(Path.GetDirectoryName(_specificationPath) ?? "", "specification.features.json");
-                int persistedVersion = _assignedSpecificationVersion;
-
-                if (File.Exists(featuresPath))
-                {
-                    try
-                    {
-                        var featuresJson = await File.ReadAllTextAsync(featuresPath);
-                        using var doc = System.Text.Json.JsonDocument.Parse(featuresJson);
-                        // New format has "specificationVersion" property
-                        if (doc.RootElement.TryGetProperty("specificationVersion", out var versionProp))
-                        {
-                            persistedVersion = versionProp.GetInt32();
-                        }
-                    }
-                    catch { }
-                }
-
-                // Nothing recorded at assignment to compare with: the file as it is now is the baseline
-                if (_assignedSpecificationHash == null)
-                {
-                    _assignedSpecificationHash = currentHash;
-                    _assignedSpecificationVersion = persistedVersion;
-                    return;
-                }
-
-                // Detect changes by version number OR content hash (handles downgrades and edits without version bump)
-                var contentChanged = !string.Equals(currentHash, _assignedSpecificationHash, StringComparison.OrdinalIgnoreCase);
-                var versionChanged = persistedVersion != _assignedSpecificationVersion;
-
-                if (versionChanged || contentChanged)
-                {
-                    _logger?.LogWarning(
-                        "Kobold {KoboldId}: Specification changed (version: {OldVersion} → {NewVersion}, content hash changed: {HashChanged}). Reloading context.",
-                        Id.ToString()[..8], _assignedSpecificationVersion, persistedVersion, contentChanged);
-
-                    // Only the specification's own text is replaced: the constraints block and everything else Drake
-                    // put around it stay (TASK-297)
-                    var context = SpecificationContext ?? "";
-                    var at = string.IsNullOrEmpty(_assignedSpecificationText)
-                        ? -1
-                        : context.IndexOf(_assignedSpecificationText, StringComparison.Ordinal);
-                    SpecificationContext = at >= 0
-                        ? context[..at] + currentContent + context[(at + _assignedSpecificationText!.Length)..]
-                        : context + "\n\n## Project Specification (changed since this task was assigned)\n\n" + currentContent;
-                    _assignedSpecificationText = currentContent;
-                    _assignedSpecificationVersion = persistedVersion;
-                    _assignedSpecificationHash = currentHash;
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Kobold {KoboldId}: Failed to check specification version", Id.ToString()[..8]);
-            }
+            if (await _specificationWatch.CheckAsync(SpecificationContext, Id.ToString()[..8]) is { } updated)
+                SpecificationContext = updated;
         }
 
         /// <summary>
@@ -745,10 +667,7 @@ namespace DraCode.KoboldLair.Models.Agents
                 Id.ToString()[..8], AgentType, taskPreview);
 
             // Check if specification version changed before starting work
-            if (!string.IsNullOrEmpty(_specificationPath))
-            {
-                await EnsureCurrentSpecificationAsync();
-            }
+            await EnsureCurrentSpecificationAsync();
 
             try
             {
@@ -1356,29 +1275,11 @@ You are working on a task that is part of a larger project. Below is the project
 
         /// <summary>
         /// What a run resumed from its conversation is told when the specification changed since that conversation was
-        /// saved (TASK-320): the restored conversation carries the text it was first given, and a resume used to say
-        /// nothing, so the task carried on against the old one. A run's own check (<see cref="EnsureCurrentSpecificationAsync"/>)
-        /// finds no change, as it is assigned the current text. The specification changed when no user message of the
-        /// conversation holds the text this run was given; a later resume that was told already holds it. Null then, and
-        /// when that text is not inside <see cref="SpecificationContext"/> as it is (nothing to compare).
+        /// saved (TASK-320): <see cref="SpecificationWatch.ChangeNote"/>'s, with the specification as this run's prompt
+        /// carries it. Null when the conversation already holds the current text.
         /// </summary>
-        internal string? SpecificationChangeNote(IReadOnlyList<Message> restored)
-        {
-            var text = _assignedSpecificationText;
-            if (string.IsNullOrWhiteSpace(text) || SpecificationContext?.Contains(text, StringComparison.Ordinal) != true)
-                return null;
-            // A first prompt over its budget carried the specification cut, with its fingerprint (TASK-296)
-            var marker = FirstPromptBudget.Marker(text);
-            if (restored.Any(m => m.Role == "user" && m.GetText() is var said &&
-                                  (said.Contains(text, StringComparison.Ordinal) || said.Contains(marker, StringComparison.Ordinal))))
-                return null;
-
-            _logger?.LogInformation("Kobold {KoboldId}: the specification changed while the task was stopped; resuming with the current one",
-                Id.ToString()[..8]);
-            return "# The project specification changed while this task was stopped\n\n" +
-                   "What you read earlier in this conversation is an older version. Work from this one from now on: where " +
-                   "they differ, this one wins.\n\n" + SpecificationForPrompt();
-        }
+        internal string? SpecificationChangeNote(IReadOnlyList<Message> restored) =>
+            _specificationWatch.ChangeNote(SpecificationContext, restored, SpecificationForPrompt, Id.ToString()[..8]);
 
         /// <summary>
         /// What a run whose reply was cut off at the model's output limit is told (TASK-295, CR-26).
@@ -1680,9 +1581,7 @@ You are working on a task that is part of a larger project. Below is the project
             TaskDescription = null;
             ProjectId = null;
             SpecificationContext = null;
-            _assignedSpecificationText = null;
-            _assignedSpecificationHash = null;
-            _assignedSpecificationVersion = 1;
+            _specificationWatch = new SpecificationWatch();
             ImplementationPlan = null;
             Status = KoboldStatus.Unassigned;
             AssignedAt = null;
