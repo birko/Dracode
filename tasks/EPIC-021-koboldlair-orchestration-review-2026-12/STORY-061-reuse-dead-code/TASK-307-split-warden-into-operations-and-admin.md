@@ -2,7 +2,8 @@
 id: TASK-307
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P2
 assignee: agent
 created: 2026-12-15
@@ -52,3 +53,7 @@ N/A — fully covered by automated tests.
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-307` — leave empty until then._
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-311 and TASK-310 on key 4 (self-containment): all three are refactors with no failure mode, and 307's split is already named in its Context, while 311 leaves open whether the basic plan path is deleted and 310 is the largest (5,167 lines)
