@@ -39,3 +39,7 @@ beside the run paths, reading `_assignedSpecificationText`, the version and the 
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked at the user's request (2026-12-22, TASK-333–335 now), last of the three
