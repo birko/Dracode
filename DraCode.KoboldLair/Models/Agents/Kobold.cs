@@ -871,125 +871,10 @@ You are working on a task that is part of a larger project. Below is the project
             // A plan replaced (a refined task, TASK-257) hands what the task was told to the new one
             var earlierNotes = existing?.ResolutionNotes ?? new List<ResolutionNote>();
 
-            // Gather workspace state for planning
-            List<string>? workspaceFiles = null;
-            HashSet<string>? filesInUse = null;
-            Dictionary<string, string>? fileMetadata = null;
-            List<KoboldImplementationPlan>? relatedPlans = null;
-            List<PlanningInsight>? similarTaskInsights = null;
-            Dictionary<string, string>? bestPractices = null;
-
-            try
-            {
-                // Get list of existing files in workspace
-                var workspacePath = Agent.Options.WorkingDirectory;
-                if (Directory.Exists(workspacePath))
-                {
-                    workspaceFiles = FirstPromptBudget.ListWorkspace(workspacePath);
-                }
-
-                // Get files currently being worked on by other agents
-                if (sharedPlanningContext != null && !string.IsNullOrEmpty(ProjectId))
-                {
-                    filesInUse = await sharedPlanningContext.GetFilesInUseAsync(ProjectId);
-
-                    // Get file metadata with purposes
-                    var metadataDict = await sharedPlanningContext.GetFileMetadataAsync(ProjectId);
-                    fileMetadata = metadataDict.ToDictionary(
-                        kvp => kvp.Key,
-                        kvp => string.IsNullOrWhiteSpace(kvp.Value.Purpose)
-                            ? $"{kvp.Value.Category} file"
-                            : kvp.Value.Purpose
-                    );
-
-                    // GAP 1 FIX: Get learning context from SharedPlanningContextService
-
-                    // Get related plans that touched similar files
-                    if (workspaceFiles != null && workspaceFiles.Any())
-                    {
-                        relatedPlans = await sharedPlanningContext.GetRelatedPlansAsync(
-                            ProjectId,
-                            taskIdStr,
-                            workspaceFiles);
-
-                        if (relatedPlans.Any())
-                        {
-                            _logger?.LogDebug("Found {Count} related plans for task {TaskId}",
-                                relatedPlans.Count, taskIdStr[..8]);
-                        }
-                    }
-
-                    // Get insights from similar task executions (same agent type)
-                    similarTaskInsights = await sharedPlanningContext.GetSimilarTaskInsightsAsync(
-                        ProjectId,
-                        AgentType);
-
-                    if (similarTaskInsights.Any())
-                    {
-                        _logger?.LogDebug("Found {Count} similar task insights for agent type {AgentType}",
-                            similarTaskInsights.Count, AgentType);
-                    }
-
-                    // Get best practices learned for this agent type
-                    bestPractices = await sharedPlanningContext.GetBestPracticesAsync(AgentType);
-
-                    // Also get cross-project insights if within-project insights are sparse
-                    if (similarTaskInsights.Count < 3)
-                    {
-                        var crossProjectInsights = await sharedPlanningContext.GetCrossProjectInsightsAsync(
-                            ProjectId,
-                            AgentType);
-
-                        if (crossProjectInsights.Any())
-                        {
-                            _logger?.LogDebug("Added {Count} cross-project insights for agent type {AgentType}",
-                                crossProjectInsights.Count, AgentType);
-                            similarTaskInsights.AddRange(crossProjectInsights);
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Failed to gather workspace state for planning, proceeding without it");
-            }
-
-            // Extract public API signatures from existing workspace files for cross-module awareness
-            // Also merge APIs from other feature branches via SharedPlanningContextService
-            Dictionary<string, List<string>>? moduleApis = null;
-            try
-            {
-                var workspacePath = Agent.Options.WorkingDirectory;
-                if (Directory.Exists(workspacePath))
-                {
-                    moduleApis = ExtractModuleApis(workspacePath);
-                }
-
-                // Merge cross-branch APIs from SharedPlanningContextService
-                if (_sharedPlanningContext != null && !string.IsNullOrEmpty(ProjectId))
-                {
-                    var crossBranchApis = await _sharedPlanningContext.GetAllModuleExportsAsync(ProjectId);
-                    if (crossBranchApis.Count > 0)
-                    {
-                        moduleApis ??= new Dictionary<string, List<string>>();
-                        foreach (var (filePath, signatures) in crossBranchApis)
-                        {
-                            // Don't overwrite local APIs — local workspace has the freshest data
-                            if (!moduleApis.ContainsKey(filePath))
-                            {
-                                moduleApis[filePath] = signatures;
-                            }
-                        }
-                        _logger?.LogDebug(
-                            "Merged {Count} cross-branch API files into planning context",
-                            crossBranchApis.Count);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogDebug(ex, "Could not extract module APIs for planning, proceeding without");
-            }
+            // What the planner is given about the workspace and what was learned before (TASK-334)
+            var context = await new PlanningContextGatherer(Agent.Options.WorkingDirectory, ProjectId, taskIdStr, AgentType,
+                sharedPlanningContext, _sharedPlanningContext, _logger).GatherAsync();
+            var moduleApis = context.ModuleApis;
 
             // Create new plan using the planner agent with workspace awareness and learning context
             // Note: Specification is loaded from project and passed to planner for full feature context
@@ -1003,12 +888,12 @@ You are working on a task that is part of a larger project. Below is the project
                 FeatureName,
                 FeatureDescription,
                 ProjectStructure,
-                workspaceFiles,
-                filesInUse,
-                fileMetadata,
-                relatedPlans,
-                similarTaskInsights,
-                bestPractices,
+                context.WorkspaceFiles,
+                context.FilesInUse,
+                context.FileMetadata,
+                context.RelatedPlans,
+                context.SimilarTaskInsights,
+                context.BestPractices,
                 moduleApis: moduleApis,
                 projectConstraints: ProjectConstraints,
                 taskName: TaskName,
@@ -1644,102 +1529,6 @@ You are working on a task that is part of a larger project. Below is the project
         {
             return _assignedStepIndices != null && _assignedStepIndices.Count > 0
                 && ImplementationPlan != null && _assignedStepIndices.Count < ImplementationPlan.Steps.Count;
-        }
-
-        /// <summary>
-        /// Extracts public API signatures (exports, public classes, functions) from workspace source files.
-        /// Returns a dictionary mapping relative file paths to lists of API signatures.
-        /// </summary>
-        private Dictionary<string, List<string>> ExtractModuleApis(string workspacePath)
-        {
-            var apis = new Dictionary<string, List<string>>();
-            var extensions = new[] { ".ts", ".js", ".cs", ".py" };
-
-            var files = Directory.GetFiles(workspacePath, "*.*", SearchOption.AllDirectories)
-                .Where(f => extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                .Where(f => !f.Contains("node_modules") && !f.Contains(".git") && !f.Contains("bin") && !f.Contains("obj") && !f.Contains("test", StringComparison.OrdinalIgnoreCase))
-                .Take(30); // Limit to prevent excessive reading
-
-            foreach (var file in files)
-            {
-                try
-                {
-                    var content = File.ReadAllText(file);
-                    var relativePath = Path.GetRelativePath(workspacePath, file).Replace('\\', '/');
-                    var signatures = new List<string>();
-                    var ext = Path.GetExtension(file).ToLowerInvariant();
-
-                    foreach (var line in content.Split('\n'))
-                    {
-                        var trimmed = line.Trim();
-
-                        if (ext is ".ts" or ".js")
-                        {
-                            // TypeScript/JavaScript: export statements, exported functions, classes, interfaces
-                            if (trimmed.StartsWith("export ") || trimmed.StartsWith("export{"))
-                            {
-                                signatures.Add(trimmed.Length > 120 ? trimmed[..120] + "..." : trimmed);
-                            }
-                        }
-                        else if (ext == ".cs")
-                        {
-                            // C#: public class/interface/method declarations
-                            if (trimmed.StartsWith("public ") && (trimmed.Contains("class ") || trimmed.Contains("interface ") || trimmed.Contains("(") || trimmed.Contains("enum ")))
-                            {
-                                signatures.Add(trimmed.Length > 120 ? trimmed[..120] + "..." : trimmed);
-                            }
-                        }
-                        else if (ext == ".py")
-                        {
-                            // Python: top-level function/class definitions
-                            if ((trimmed.StartsWith("def ") || trimmed.StartsWith("class ")) && !trimmed.StartsWith("def _"))
-                            {
-                                signatures.Add(trimmed.Length > 120 ? trimmed[..120] + "..." : trimmed);
-                            }
-                        }
-                    }
-
-                    if (signatures.Count > 0)
-                    {
-                        apis[relativePath] = signatures.Take(20).ToList(); // Limit per file
-                    }
-                }
-                catch
-                {
-                    // Skip files that can't be read
-                }
-            }
-
-            return apis;
-        }
-
-        /// <summary>
-        /// Extracts API signatures from a single file's content.
-        /// Used to register exports with SharedPlanningContextService for cross-branch visibility.
-        /// </summary>
-        internal static List<string> ExtractApiSignaturesFromContent(string content, string ext)
-        {
-            var signatures = new List<string>();
-            foreach (var line in content.Split('\n'))
-            {
-                var trimmed = line.Trim();
-                if (ext is ".ts" or ".js")
-                {
-                    if (trimmed.StartsWith("export ") || trimmed.StartsWith("export{"))
-                        signatures.Add(trimmed.Length > 120 ? trimmed[..120] + "..." : trimmed);
-                }
-                else if (ext == ".cs")
-                {
-                    if (trimmed.StartsWith("public ") && (trimmed.Contains("class ") || trimmed.Contains("interface ") || trimmed.Contains("(") || trimmed.Contains("enum ")))
-                        signatures.Add(trimmed.Length > 120 ? trimmed[..120] + "..." : trimmed);
-                }
-                else if (ext == ".py")
-                {
-                    if ((trimmed.StartsWith("def ") || trimmed.StartsWith("class ")) && !trimmed.StartsWith("def _"))
-                        signatures.Add(trimmed.Length > 120 ? trimmed[..120] + "..." : trimmed);
-                }
-            }
-            return signatures.Take(20).ToList();
         }
 
         /// <summary>

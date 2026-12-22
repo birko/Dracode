@@ -305,7 +305,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                                 try
                                 {
                                     var content = File.ReadAllText(fullPath);
-                                    var signatures = Kobold.ExtractApiSignaturesFromContent(content, ext);
+                                    var signatures = PlanningContextGatherer.ExtractApiSignaturesFromContent(content, ext);
                                     if (signatures.Count > 0)
                                     {
                                         await _sharedPlanningContext.RegisterModuleExportsAsync(
