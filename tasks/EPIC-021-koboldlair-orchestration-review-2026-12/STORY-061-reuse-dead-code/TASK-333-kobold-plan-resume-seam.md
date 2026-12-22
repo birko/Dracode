@@ -9,7 +9,7 @@ created: 2026-12-22
 depends-on: []
 blocks: []
 findings: [CR-43]
-pr: null
+pr: 256
 github-issue: null
 jira-key: null
 ---
@@ -48,7 +48,7 @@ How a plan run picks up where an earlier one stopped now lives in its own class,
   any step was done (`DropIfItBrokeTheResumeAsync`).
 - **What stays in `Kobold`:** `RunPlanStepsAsync` calls it, and `SaveStateOnShutdownAsync` is now a one-line call.
   The tag helpers (`HoldsTag`, `UserText`) moved with it, and `HoldsAnswer` is gone (it only called `HoldsTag`).
-  `Kobold.cs` is 25 lines shorter. The resume message used to be composed in the middle of the run loop.
+  `Kobold.cs` went from 2,008 to 1,917 lines. The resume message used to be composed in the middle of the run loop.
 - **No behaviour change:** the code moved as it was, apart from `Message` returning the number of new answers for the log line.
 
 **Tests.** `PlanResumeTests` has 15 cases:
