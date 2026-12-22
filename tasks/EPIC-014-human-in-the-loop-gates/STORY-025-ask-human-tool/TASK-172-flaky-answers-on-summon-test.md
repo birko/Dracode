@@ -3,7 +3,6 @@ id: TASK-172
 parent: STORY-025
 feature: FEATURE-028
 status: done
-blocked: 'merge deferred: stacked on task/TASK-025 (PR #6), unmerged; code complete on task/TASK-172'
 priority: P2
 assignee: agent
 created: 2026-11-17
@@ -16,6 +15,8 @@ jira-key: null
 ---
 
 # Find why a summoned Kobold sometimes hears no answers in the full test suite
+
+> Unblocked 2026-12-22 — TASK-025 merged (PR #6); this task was merged in PR #7 and the field was left behind.
 
 > Blocked 2026-11-17 — merge deferred: stacked on task/TASK-025 (PR #6), unmerged; code complete on task/TASK-172
 

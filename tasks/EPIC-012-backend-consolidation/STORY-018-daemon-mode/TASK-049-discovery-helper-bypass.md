@@ -3,7 +3,6 @@ id: TASK-049
 parent: STORY-018
 feature: FEATURE-020
 status: done
-blocked: waiting on TASK-048
 priority: P2
 assignee: ai
 created: 2026-06-11
@@ -15,6 +14,8 @@ jira-key: null
 ---
 
 # Client discovery helper + loopback auth-bypass
+
+> Unblocked 2026-12-22 — TASK-048 is done; this task was merged in PR #139 and the field was left behind.
 
 ## Context
 

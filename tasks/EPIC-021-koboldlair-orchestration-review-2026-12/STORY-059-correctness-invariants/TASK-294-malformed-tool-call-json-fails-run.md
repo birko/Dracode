@@ -3,7 +3,6 @@ id: TASK-294
 parent: STORY-059
 feature: null
 status: in-progress
-blocked: 'waits on Birko TASK-1107: a tool call with unparsable arguments is answered as that call''s error'
 priority: P1
 assignee: agent
 created: 2026-12-15
@@ -17,6 +16,8 @@ picked-by: fix-next
 ---
 
 # One tool call with malformed JSON arguments fails the whole run
+
+> Unblocked 2026-12-22 — Birko TASK-1107 is on Birko's origin/main (04dc478e).
 
 ## Context
 
