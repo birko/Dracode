@@ -95,7 +95,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (`WebStack.FileRules`) reach Wyvern's analysis only when Wyrm's recommendation names a web language, stack or agent
     type (`WebStack.Names`), and the planner's and the Kobold's default rules only for a web agent type
     (`WebStack.IsWebAgentType`), as is the Kobold's execution rule on `.js` / `.ts` import extensions (TASK-330,
-    `Kobold.AppendExecutionRules`); Wyvern's `structure` example uses placeholder keys. Before, every project got them, and an
+    `KoboldPromptBuilder.AppendExecutionRules`); Wyvern's `structure` example uses placeholder keys. Before, every project got them, and an
     analysis of a .NET project could copy the example's `js/` and `css/`
   - **WyvernProcessingService** (60s): Monitors WyrmAssigned projects, runs detailed analysis, transitions to Analyzed
   - **Overseer** (TASK-204, FEATURE-078 D25): `WyvernAgent` works from the project folder with read-only tools only
@@ -309,8 +309,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     question (`AskHumanQuestion`: text, options, free-text flag, context) is stored as JSON on a `PendingDecision` with
     `Source = AskHuman`, and `Drake.AskHumanAsync` parks the task, refused when `IAskHumanPolicy`
     (`DrakeFactory.AskHumanPolicy`, default unrestricted) disallows it or the task's question cap is reached. Unlike an
-    escalation, the run stops itself at its next turn boundary rather than at once, so on the enhanced plan path the
-    question and its result end the saved conversation (the basic path saves only the plan). An answer to a question with options must name one of them unless free text is allowed: its text in any case, the
+    escalation, the run stops itself at its next turn boundary rather than at once, so on a plan run the
+    question and its result end the saved conversation. An answer to a question with options must name one of them unless free text is allowed: its text in any case, the
     start of its text ending at a word, or its number (TASK-176, D9), stored as the option's full text; one naming two is
     refused as ambiguous, with the options numbered;
     `ResolvePendingDecisionAsync` returns a `DecisionAnswerResult` (`InvalidAnswer` leaves the question open).
@@ -326,7 +326,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (`Kobold.HumanAnswers`, oldest first). The Kobold hears each as a user message written as from a person and opening
     with `[Human answer — decision <id>]`, never as a tool result. A run resumed from its checkpoint gets only answers
     whose tag its restored conversation lacks (no "delivered" marker is stored), and a run with an answer waiting
-    resumes its checkpoint even on the plan's first step. A fresh prompt, and the basic plan path, list every answer. A
+    resumes its checkpoint even on the plan's first step. A fresh prompt lists every answer. A
     timeout is said as "no answer, timed out", with what the automatic route did (stored on the decision's escalation).
     When the decision store cannot be read, `SummonKoboldAsync` summons nothing and the task waits for a later cycle,
     rather than run without its answers. A task also hears what a person wrote for every task it depends on, directly
@@ -525,8 +525,14 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Mandatory execution rules**: Read-before-write, no duplicate declarations, import consistency
   - **Integration task protocol**: Tasks with 4+ dependencies force reading all dependency files before writing
   - **One plan section** (TASK-306): a run of the whole plan and a parallel batch get the same "Working the Plan"
-    protocol (`Kobold.PlanProtocol`) through one builder (`Kobold.AppendPlan`); each instruction is said once, the tools
-    keep their own argument lists, and no "ERROR ANALYSIS" block is asked for (nothing read it). `KoboldPromptTests` pins it
+    protocol (`KoboldPromptBuilder.PlanProtocol`) through one builder (`AppendPlan`); each instruction is said once, the
+    tools keep their own argument lists, and no "ERROR ANALYSIS" block is asked for (nothing read it). `KoboldPromptTests`
+    pins it
+  - **One plan run** (TASK-311): `Kobold.StartWorkingWithPlanAsync` works a plan with step detection, conversation
+    checkpoints and resume; a task with no plan (planning off or gave nothing, an ad-hoc `/kobold` run) runs without one
+    (`RunWithoutPlanAsync`). The basic plan path, which saved only the plan and detected no steps, was deleted, and
+    `Planning:UseEnhancedExecution` with it: false is warned about at startup and ignored. The first prompt is
+    `KoboldPromptBuilder`'s (the text out of `Kobold.cs`), and how a run ends is `RunOutcomePolicy`'s
   - **Constraints display**: Project constraints shown prominently to prevent spec violations
   - **Handoff notes** (TASK-274, `Planning:HandoffNotes`, on by default): one Kobold per task stays. When a task is
     Done, before its commit (so the diff is its own), one tool-less call on the planner's model (`HandoffNoteWriter`,

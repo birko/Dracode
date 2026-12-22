@@ -100,11 +100,9 @@ public class ReflectionSettingsTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(null, false, true)]
-    [InlineData(60, true, true)]
-    [InlineData(null, false, false)]
-    [InlineData(60, true, false)]
-    public async Task A_Kobolds_reflect_tool_uses_the_settings_it_was_given(int? threshold, bool escalates, bool enhanced)
+    [InlineData(null, false)]
+    [InlineData(60, true)]
+    public async Task A_Kobolds_reflect_tool_uses_the_settings_it_was_given(int? threshold, bool escalates)
     {
         var agent = new CodingAgent(new ReflectingProvider(confidence: 50), new AgentOptions { WorkingDirectory = _dir, Verbose = false });
         var kobold = new Kobold(agent, "coding");
@@ -115,10 +113,7 @@ public class ReflectionSettingsTests : IAsyncLifetime
         var alerts = new List<EscalationAlert>();
         kobold.OnEscalation = alerts.Add;
 
-        if (enhanced)
-            await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 3);
-        else
-            await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
 
         alerts.Should().HaveCount(escalates ? 1 : 0);
     }

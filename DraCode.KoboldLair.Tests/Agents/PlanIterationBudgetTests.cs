@@ -101,7 +101,7 @@ public class PlanIterationBudgetTests : IDisposable
     };
 
     /// <summary>Fourteen turns of work on a one-step plan, then the step marked done; the run allowed 30 turns.</summary>
-    private async Task<(Kobold Kobold, ScriptedProvider Provider)> OneStepNeedingFifteenTurns(bool enhanced)
+    private async Task<(Kobold Kobold, ScriptedProvider Provider)> OneStepNeedingFifteenTurns()
     {
         var provider = new ScriptedProvider(call => call switch
         {
@@ -118,27 +118,17 @@ public class PlanIterationBudgetTests : IDisposable
             Steps = [new ImplementationStep { Index = 1, Title = "find the slow query" }]
         };
 
-        if (enhanced)
-            await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 30);
-        else
-            await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 30);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 30);
         return (kobold, provider);
     }
 
     [Fact]
     public async Task A_one_step_plan_may_take_more_than_ten_turns_when_more_are_configured()
     {
-        var (kobold, provider) = await OneStepNeedingFifteenTurns(enhanced: true);
+        var (kobold, provider) = await OneStepNeedingFifteenTurns();
 
         provider.Calls.Should().Be(15, "the run ends when its last step is marked done");
         kobold.Status.Should().Be(KoboldStatus.Done, "the configured 30 turns cover a step that needs 15");
     }
 
-    [Fact]
-    public async Task The_basic_plan_path_allows_the_same()
-    {
-        var (kobold, _) = await OneStepNeedingFifteenTurns(enhanced: false);
-
-        kobold.Status.Should().Be(KoboldStatus.Done, "the configured 30 turns cover a step that needs 15");
-    }
 }

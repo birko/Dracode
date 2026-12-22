@@ -38,7 +38,6 @@ namespace DraCode.KoboldLair.Factories
         private readonly KoboldLairConfiguration _koboldLairConfig;
         private readonly string _projectsPath;
         private readonly bool _planningEnabled;
-        private readonly bool _useEnhancedExecution;
         private readonly bool _allowPlanModifications;
         private readonly bool _autoApproveModifications;
         private readonly bool _filterFilesByPlan;
@@ -135,7 +134,10 @@ namespace DraCode.KoboldLair.Factories
             // Extract configuration values from koboldLairConfig
             _projectsPath = koboldLairConfig.ProjectsPath ?? "./projects";
             _planningEnabled = koboldLairConfig.Planning?.Enabled ?? true;
-            _useEnhancedExecution = koboldLairConfig.Planning?.UseEnhancedExecution ?? true;
+            // Retired by TASK-311 with the basic plan path: every plan run detects its steps
+            if (koboldLairConfig.Planning?.UseEnhancedExecution == false)
+                _loggerFactory?.CreateLogger<DrakeFactory>().LogWarning(
+                    "KoboldLair:Planning:UseEnhancedExecution is false, but the basic plan path it chose was removed (TASK-311); the setting is ignored");
             _allowPlanModifications = koboldLairConfig.Planning?.AllowPlanModifications ?? false;
             _autoApproveModifications = koboldLairConfig.Planning?.AutoApproveModifications ?? false;
             _filterFilesByPlan = koboldLairConfig.Planning?.FilterFilesByPlan ?? true;
@@ -324,7 +326,6 @@ namespace DraCode.KoboldLair.Factories
                 plannerAgent,
                 _circuitBreaker,
                 _planningEnabled,
-                _useEnhancedExecution,
                 _allowPlanModifications,
                 _autoApproveModifications,
                 _filterFilesByPlan,

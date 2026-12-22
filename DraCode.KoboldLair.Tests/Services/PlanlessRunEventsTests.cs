@@ -11,7 +11,7 @@ using FluentAssertions;
 namespace DraCode.KoboldLair.Tests.Services;
 
 /// <summary>
-/// A run without the enhanced plan path (every ad-hoc <c>/kobold</c> run) publishes its tool calls, so clients and the run
+/// A run without a plan (every ad-hoc <c>/kobold</c> run) publishes its tool calls, so clients and the run
 /// registry see progress, not just start and end (TASK-106 / FIELD-020).
 /// </summary>
 public class PlanlessRunEventsTests : IDisposable

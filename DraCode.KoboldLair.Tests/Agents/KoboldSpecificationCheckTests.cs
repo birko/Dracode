@@ -73,7 +73,8 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
             string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    public enum RunPath { NoPlan, BasicPlan, EnhancedPlan }
+    // A plan run whose task has no plan is the fallback left of the basic plan path (TASK-311)
+    public enum RunPath { NoPlan, PlanRunWithoutPlan, Plan }
 
     private async Task<string> FirstPromptOf(RunPath path)
     {
@@ -82,26 +83,22 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
         var kobold = new Kobold(agent, "coding");
         kobold.AssignTask(Guid.NewGuid(), "build the menu page", "p", Constraints + Original + Dependencies,
             specificationVersion: 1, specificationPath: _spec, specificationText: Original);
-        if (path != RunPath.NoPlan)
+        if (path == RunPath.Plan)
             kobold.ImplementationPlan = new KoboldImplementationPlan
             {
                 Steps = [new ImplementationStep { Index = 1, Title = "write the page" }]
             };
 
-        switch (path)
-        {
-            case RunPath.NoPlan: await kobold.StartWorkingAsync(maxIterations: 2); break;
-            case RunPath.BasicPlan: await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2); break;
-            default: await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 2); break;
-        }
+        if (path == RunPath.NoPlan) await kobold.StartWorkingAsync(maxIterations: 2);
+        else await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         return model.FirstPrompt!;
     }
 
     [Theory]
     [InlineData(RunPath.NoPlan)]
-    [InlineData(RunPath.BasicPlan)]
-    [InlineData(RunPath.EnhancedPlan)]
+    [InlineData(RunPath.PlanRunWithoutPlan)]
+    [InlineData(RunPath.Plan)]
     public async Task An_unchanged_specification_keeps_the_context_drake_gave(RunPath path)
     {
         var prompt = await FirstPromptOf(path);
@@ -111,8 +108,8 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
 
     [Theory]
     [InlineData(RunPath.NoPlan)]
-    [InlineData(RunPath.BasicPlan)]
-    [InlineData(RunPath.EnhancedPlan)]
+    [InlineData(RunPath.PlanRunWithoutPlan)]
+    [InlineData(RunPath.Plan)]
     public async Task A_changed_specification_is_reloaded_with_the_constraints_and_the_rest_kept(RunPath path)
     {
         var model = new CapturingProvider();
@@ -120,19 +117,15 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
         var kobold = new Kobold(agent, "coding");
         kobold.AssignTask(Guid.NewGuid(), "build the menu page", "p", Constraints + Original + Dependencies,
             specificationVersion: 1, specificationPath: _spec, specificationText: Original);
-        if (path != RunPath.NoPlan)
+        if (path == RunPath.Plan)
             kobold.ImplementationPlan = new KoboldImplementationPlan
             {
                 Steps = [new ImplementationStep { Index = 1, Title = "write the page" }]
             };
         File.WriteAllText(_spec, Changed); // changed while the task waited
 
-        switch (path)
-        {
-            case RunPath.NoPlan: await kobold.StartWorkingAsync(maxIterations: 2); break;
-            case RunPath.BasicPlan: await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2); break;
-            default: await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 2); break;
-        }
+        if (path == RunPath.NoPlan) await kobold.StartWorkingAsync(maxIterations: 2);
+        else await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         model.FirstPrompt.Should().Contain(Constraints + Changed + Dependencies);
         model.FirstPrompt.Should().NotContain("A menu page.\n", "the old text is replaced, not kept beside the new");

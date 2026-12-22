@@ -125,7 +125,7 @@ public class MalformedToolCallTests : IDisposable
     {
         var (kobold, provider) = KoboldOn(withPlan: true);
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         kobold.Status.Should().Be(KoboldStatus.Done, kobold.ErrorMessage);
         kobold.ImplementationPlan!.Steps.Should().OnlyContain(s => s.Status == StepStatus.Completed);

@@ -187,7 +187,7 @@ public class WebStackPromptTests : IDisposable
     private static string KoboldRules(ProjectStructure? structure, string agentType)
     {
         var sb = new StringBuilder();
-        Kobold.AppendFileLocationGuidelines(sb, structure, agentType);
+        KoboldPromptBuilder.AppendFileLocationGuidelines(sb, structure, agentType);
         return sb.ToString();
     }
 
@@ -221,7 +221,7 @@ public class WebStackPromptTests : IDisposable
     public void The_import_extension_rule_is_a_web_tasks_only(string agentType, bool web)
     {
         var sb = new StringBuilder();
-        Kobold.AppendExecutionRules(sb, agentType);
+        KoboldPromptBuilder.AppendExecutionRules(sb, agentType);
         var rules = sb.ToString();
 
         rules.Contains("all `.js` or all `.ts`").Should().Be(web);

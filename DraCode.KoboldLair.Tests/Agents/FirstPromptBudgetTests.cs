@@ -112,7 +112,7 @@ public class FirstPromptBudgetTests : IDisposable
         }
         var (kobold, provider) = KoboldWith(specification, _ => Done, withPlan: true);
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         var first = provider.Calls[0][0].GetText();
         first.Should().Contain("src/app.ts").And.Contain("was cut to fit this prompt");
@@ -128,7 +128,7 @@ public class FirstPromptBudgetTests : IDisposable
             File.WriteAllText(Path.Combine(_dir, "gen", $"file{i:0000}.ts"), "x");
         var (kobold, provider) = KoboldWith("# Spec\n\nExport tasks as CSV.", _ => Done, withPlan: true);
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         var first = provider.Calls[0][0].GetText();
         first.Should().Contain("gen/file0000.ts").And.NotContain($"gen/file{count - 1:0000}.ts")

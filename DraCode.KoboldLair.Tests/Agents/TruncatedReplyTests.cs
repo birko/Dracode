@@ -111,7 +111,7 @@ public class TruncatedReplyTests : IDisposable
             _ => Done,
         }, "big.txt");
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         File.ReadAllText(Path.Combine(_dir, "big.txt")).Should().Be("first part\nsecond part\n");
         kobold.Status.Should().Be(KoboldStatus.Done);
@@ -129,7 +129,7 @@ public class TruncatedReplyTests : IDisposable
     {
         var (kobold, provider, alerts) = KoboldOn(_ => Cut("big.txt"), "big.txt");
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Sent.Should().HaveCount(2, "the second cut with no step finished ends the run instead of looping");
         alerts.Should().ContainSingle().Which.Type.Should().Be(EscalationType.NeedsSplit);
@@ -151,30 +151,11 @@ public class TruncatedReplyTests : IDisposable
             _ => Done,
         }, "a.txt", "b.txt");
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 20);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 20);
 
         alerts.Should().BeEmpty("a step finished between the two cuts");
         kobold.Status.Should().Be(KoboldStatus.Done);
         provider.Sent[4][^1].GetText().Should().Contain(Kobold.TruncationNotice);
-    }
-
-    [Fact]
-    public async Task The_basic_plan_path_goes_on_after_a_cut_too()
-    {
-        var (kobold, _, alerts) = KoboldOn(call => call switch
-        {
-            1 => Cut("big.txt"),
-            2 => Write("big.txt", "first part\n"),
-            3 => Append("big.txt", "second part\n"),
-            4 => Complete(1),
-            _ => Done,
-        }, "big.txt");
-
-        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
-
-        File.ReadAllText(Path.Combine(_dir, "big.txt")).Should().Be("first part\nsecond part\n");
-        kobold.Status.Should().Be(KoboldStatus.Done);
-        alerts.Should().BeEmpty();
     }
 
     [Fact]

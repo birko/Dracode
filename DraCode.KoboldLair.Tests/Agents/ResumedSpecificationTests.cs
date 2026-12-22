@@ -105,7 +105,7 @@ public class ResumedSpecificationTests : IDisposable
             specificationText: specificationNow);
         kobold.ImplementationPlan = (await plans.LoadPlanAsync(ProjectId, taskId.ToString()))!;
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 6);
+        await kobold.StartWorkingWithPlanAsync(plans, maxIterations: 6);
 
         provider.Sent.Should().NotBeEmpty();
         return provider.Sent[0];

@@ -14,7 +14,7 @@ using FluentAssertions;
 namespace DraCode.KoboldLair.Tests.Services;
 
 /// <summary>
-/// TASK-125: the enhanced plan path runs on Birko's <see cref="Agent"/> with hooks instead of a copy of its loop — step
+/// TASK-125: the plan run runs on Birko's <see cref="Agent"/> with hooks instead of a copy of its loop — step
 /// detection, the reflection reminder and tool-call events come from the hooks, and the run's cancellation token reaches
 /// the provider and the tools.
 /// </summary>
@@ -127,7 +127,7 @@ public class KoboldRunHooksTests : IDisposable
         kobold.SetRunEventSource(events);
         kobold.AssignRunId(runId);
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Should().HaveCount(2, "step detection ends the run when the plan is done");
         kobold.Status.Should().Be(KoboldStatus.Done);
@@ -150,7 +150,7 @@ public class KoboldRunHooksTests : IDisposable
         var provider = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? Touch("made.txt") : EndTurn));
         var (kobold, _, _) = CreateKobold(provider, Step(1, "made.txt"));
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Should().HaveCount(1, "the auto-advanced step was the last one");
         var step = kobold.ImplementationPlan!.Steps[0];
@@ -175,7 +175,7 @@ public class KoboldRunHooksTests : IDisposable
         }));
         var (kobold, _, _) = CreateKobold(provider, new ImplementationStep { Index = 1, Title = "install a dependency" });
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Should().HaveCount(4, "nothing completed the step, so the run went on, and its ending turn was nudged once (TASK-288)");
         var step = kobold.ImplementationPlan!.Steps[0];
@@ -194,7 +194,7 @@ public class KoboldRunHooksTests : IDisposable
         }));
         var (kobold, _, _) = CreateKobold(provider, new ImplementationStep { Index = 1, Title = "run the tests" });
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         var step = kobold.ImplementationPlan!.Steps[0];
         step.Status.Should().Be(StepStatus.Completed);
@@ -209,7 +209,7 @@ public class KoboldRunHooksTests : IDisposable
         var (kobold, _, _) = CreateKobold(provider, Step(1, "never.txt"));
         kobold.CheckpointInterval = 3;
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         static bool EndsWithReminder(List<Message> request) =>
             request[^1].Role == "user" && request[^1].Content is string text && text.Contains("REFLECTION REQUIRED");
@@ -223,7 +223,7 @@ public class KoboldRunHooksTests : IDisposable
         var provider = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? Touch() : EndTurn));
         var (kobold, _, touch) = CreateKobold(provider, Step(1, "never.txt"));
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10, cancellationToken: cts.Token);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10, cancellationToken: cts.Token);
 
         // The run passes its own token, linked to the caller's (it can stop itself after a question, TASK-021);
         // the caller's cancellation reaching it is Cancelling_during_a_model_call_ends_the_run_gracefully_...
@@ -246,7 +246,7 @@ public class KoboldRunHooksTests : IDisposable
         });
         var (kobold, _, _) = CreateKobold(provider, Step(1, "never.txt"));
 
-        var messages = await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10, cancellationToken: cts.Token)
+        var messages = await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10, cancellationToken: cts.Token)
             .WaitAsync(TimeSpan.FromSeconds(10));
 
         kobold.Status.Should().Be(KoboldStatus.Working, "a shutdown is not a failure; the plan resumes on restart");
@@ -294,7 +294,7 @@ public class KoboldRunHooksTests : IDisposable
         });
         var (kobold, _, _) = CreateKobold(provider, Step(1, "never.txt"), Step(2, "nor.txt"));
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10, cancellationToken: cts.Token)
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10, cancellationToken: cts.Token)
             .WaitAsync(TimeSpan.FromSeconds(10));
 
         var ending = Ending(kobold, cancelled: cts.IsCancellationRequested);
@@ -310,7 +310,7 @@ public class KoboldRunHooksTests : IDisposable
         var provider = new ScriptedProvider((_, _) => Task.FromResult(Touch()));
         var (kobold, _, _) = CreateKobold(provider, Step(1, "never.txt"), Step(2, "nor.txt"));
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 2, cancellationToken: CancellationToken.None)
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2, cancellationToken: CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(10));
 
         kobold.Status.Should().Be(KoboldStatus.Working);
@@ -342,7 +342,7 @@ public class KoboldRunHooksTests : IDisposable
         kobold.OnAskHuman = (_, _) => Task.FromResult(new AskHumanOutcome(true, "dec-1", null));
 
         // No cancellation is passed in: the run stops itself, so a later run of the task cannot be cancelled by this one
-        var conversation = await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        var conversation = await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Should().HaveCount(1, "the run stops before the next model call");
         touch.Tokens.Should().HaveCount(1, "a later call in the same turn still runs");
@@ -353,27 +353,13 @@ public class KoboldRunHooksTests : IDisposable
     }
 
     [Fact]
-    public async Task On_the_basic_plan_path_asking_also_ends_the_run_after_the_turn()
-    {
-        var provider = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? AskThenTouch() : EndTurn));
-        var (kobold, _, touch) = CreateKobold(provider, Step(1, "never-1.txt"));
-        kobold.OnAskHuman = (_, _) => Task.FromResult(new AskHumanOutcome(true, "dec-1", null));
-
-        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
-
-        provider.Requests.Should().HaveCount(1);
-        touch.Tokens.Should().HaveCount(1);
-        kobold.Status.Should().Be(KoboldStatus.Working);
-    }
-
-    [Fact]
     public async Task A_refused_question_does_not_end_the_run()
     {
         var provider = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? AskThenTouch() : EndTurn));
         var (kobold, _, _) = CreateKobold(provider, Step(1, "never-1.txt"));
         kobold.OnAskHuman = (_, _) => Task.FromResult(new AskHumanOutcome(false, null, "limit reached"));
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Should().HaveCount(3, "the model hears 'not asked' and goes on, and its ending turn is nudged once (TASK-288)");
     }
@@ -397,11 +383,11 @@ public class KoboldRunHooksTests : IDisposable
         var withAsk = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (asking, _, _) = CreateKobold(withAsk, Step(1, "never-1.txt"));
         asking.OnAskHuman = (_, _) => Task.FromResult(new AskHumanOutcome(true, "dec-1", null));
-        await asking.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 1);
+        await asking.StartWorkingWithPlanAsync(planService: null, maxIterations: 1);
 
         var without = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (silent, _, _) = CreateKobold(without, Step(1, "never-1.txt"));
-        await silent.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 1);
+        await silent.StartWorkingWithPlanAsync(planService: null, maxIterations: 1);
 
         withAsk.OfferedTools[0].Should().Contain("ask_human");
         without.OfferedTools[0].Should().NotContain("ask_human");
@@ -475,7 +461,7 @@ public class KoboldRunHooksTests : IDisposable
         var asking = new ScriptedProvider((call, _) => Task.FromResult(
             call == 1 ? Ask("ask-1", "Which database?", "sqlite", "postgres") : EndTurn));
         var (first, _) = PlannedKobold(asking, plan, taskId);
-        await first.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await first.StartWorkingWithPlanAsync(plans, maxIterations: 10);
         asking.Requests.Should().HaveCount(1);
         plan.CurrentStepIndex.Should().Be(0, "the question was asked on the first step");
         return (plan, taskId);
@@ -494,7 +480,7 @@ public class KoboldRunHooksTests : IDisposable
             _ => EndTurn
         }));
         var (second, _) = PlannedKobold(resumed, plan, taskId, Answered("dec-1", "Which database?", "postgres"));
-        await second.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await second.StartWorkingWithPlanAsync(plans, maxIterations: 10);
 
         var request = resumed.Requests[0];
         Count(Json(request), "ask-1").Should().Be(2, "the restored question and its one result, no second result");
@@ -515,7 +501,7 @@ public class KoboldRunHooksTests : IDisposable
 
         var rerun = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (again, _) = PlannedKobold(rerun, plan, taskId);
-        await again.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+        await again.StartWorkingWithPlanAsync(plans, maxIterations: 1);
 
         rerun.Requests[0].Should().ContainSingle("only the first step resumes a conversation, and only for an answer");
     }
@@ -529,7 +515,7 @@ public class KoboldRunHooksTests : IDisposable
         var resumed = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (second, _) = PlannedKobold(resumed, plan, taskId,
             new HumanAnswer("dec-1", PendingDecisionSource.AskHuman, "Which database?", null, null, null, true, null));
-        await second.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+        await second.StartWorkingWithPlanAsync(plans, maxIterations: 1);
 
         var text = (string)resumed.Requests[0][^1].Content!;
         text.Should().Contain(HumanAnswer.TagFor("dec-1")).And.Contain("no answer, timed out").And.NotContain("Their answer");
@@ -545,12 +531,12 @@ public class KoboldRunHooksTests : IDisposable
         // Run 2 hears dec-1, then asks a second question and stops, saving a checkpoint that holds dec-1's message
         var asksAgain = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? Ask("ask-2", "Which port?") : EndTurn));
         var (second, _) = PlannedKobold(asksAgain, plan, taskId, first);
-        await second.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await second.StartWorkingWithPlanAsync(plans, maxIterations: 10);
         asksAgain.Requests.Should().HaveCount(1);
 
         var resumed = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (third, _) = PlannedKobold(resumed, plan, taskId, first, Answered("dec-2", "Which port?", "5432"));
-        await third.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+        await third.StartWorkingWithPlanAsync(plans, maxIterations: 1);
 
         var sent = Json(resumed.Requests[0]);
         Count(sent, "decision dec-1]").Should().Be(1, "dec-1 is in the restored conversation already");
@@ -559,7 +545,7 @@ public class KoboldRunHooksTests : IDisposable
     }
 
     [Fact]
-    public async Task On_the_basic_plan_path_the_first_prompt_carries_every_answer()
+    public async Task A_fresh_plan_runs_first_prompt_carries_every_answer()
     {
         var provider = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (kobold, _, _) = CreateKobold(provider, Step(1, "never-1.txt"));
@@ -605,7 +591,7 @@ public class KoboldRunHooksTests : IDisposable
         var asking = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? AskAndCompleteStep("ask-1", 1) : EndTurn));
         var (first, _) = PlannedKobold(asking, plan, taskId);
 
-        await first.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await first.StartWorkingWithPlanAsync(plans, maxIterations: 10);
 
         asking.Requests.Should().HaveCount(1);
         first.Status.Should().Be(KoboldStatus.Working, "the task waits on a person, so the run is not Done");
@@ -615,7 +601,7 @@ public class KoboldRunHooksTests : IDisposable
 
         var resumed = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (second, _) = PlannedKobold(resumed, stored, taskId, Answered("dec-1", "Which database?", "postgres"));
-        await second.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await second.StartWorkingWithPlanAsync(plans, maxIterations: 10);
 
         var request = Json(resumed.Requests[0]);
         request.Should().Contain("ask-1", "the run resumes the conversation that asked").And.Contain("postgres");
@@ -633,7 +619,7 @@ public class KoboldRunHooksTests : IDisposable
         var (first, _) = PlannedKobold(asking, plan, taskId);
         first.Agent.Options.MaxIterationsPerStep = 1;
 
-        await first.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+        await first.StartWorkingWithPlanAsync(plans, maxIterations: 1);
 
         asking.Requests.Should().HaveCount(1, "the question used the run's only iteration");
         first.Status.Should().Be(KoboldStatus.Working);
@@ -654,7 +640,7 @@ public class KoboldRunHooksTests : IDisposable
         var (kobold, _, touch) = CreateKobold(provider, Step(1, "never-1.txt"));
         kobold.IsTaskParked = () => parked;
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         provider.Requests.Should().HaveCount(1, "the turn in flight finishes, and no further model call is made");
         touch.Tokens.Should().HaveCount(1);
@@ -674,14 +660,14 @@ public class KoboldRunHooksTests : IDisposable
         var asking = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? Ask("ask-1", "Which database?", "sqlite", "postgres") : EndTurn));
         var (asker, _) = PlannedKobold(asking, askerCopy, taskId);
         asker.SetAssignedStepIndices([1]);
-        await asker.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await asker.StartWorkingWithPlanAsync(plans, maxIterations: 10);
 
         ScriptedProvider? working = null;
         working = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? CompleteStep(1) : Touch()));
         var (sibling, _) = PlannedKobold(working, siblingCopy, taskId);
         sibling.SetAssignedStepIndices([0]);
         sibling.IsTaskParked = () => working!.Requests.Count >= 1;
-        await sibling.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await sibling.StartWorkingWithPlanAsync(plans, maxIterations: 10);
 
         working.Requests.Should().HaveCount(1, "the sibling stops at its turn boundary once the task is parked");
         var stored = (await plans.LoadPlanAsync(AnswerProject, taskId.ToString()))!;
@@ -695,14 +681,14 @@ public class KoboldRunHooksTests : IDisposable
         var otherBatch = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (other, _) = PlannedKobold(otherBatch, (await plans.LoadPlanAsync(AnswerProject, taskId.ToString()))!, taskId, answer);
         other.SetAssignedStepIndices([0]);
-        await other.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+        await other.StartWorkingWithPlanAsync(plans, maxIterations: 1);
         Json(otherBatch.Requests[0]).Should().NotContain("ask-1", "a batch working other steps starts fresh, with the answer")
             .And.Contain("postgres");
 
         var askersBatch = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (again, _) = PlannedKobold(askersBatch, (await plans.LoadPlanAsync(AnswerProject, taskId.ToString()))!, taskId, answer);
         again.SetAssignedStepIndices([1]);
-        await again.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+        await again.StartWorkingWithPlanAsync(plans, maxIterations: 1);
         Json(askersBatch.Requests[0]).Should().Contain("ask-1", "the asking batch resumes the conversation that asked");
     }
 
@@ -732,7 +718,7 @@ public class KoboldRunHooksTests : IDisposable
         (kobold, _, _) = CreateKobold(provider, Step(1, "never-1.txt"), Step(2, "never-2.txt"));
         kobold.CheckpointInterval = 2;
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 10);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
 
         ((string)provider.Requests[1][^1].Content!).Should().Be(note.Text, "the note is the last thing before the next call");
         Count(Json(provider.Requests[^1]), "esc-live]").Should().Be(1, "it is heard once");
@@ -749,7 +735,7 @@ public class KoboldRunHooksTests : IDisposable
         var (kobold, _, _) = CreateKobold(provider, Step(1, "never-1.txt"));
         kobold.ImplementationPlan!.ResolutionNotes = [Note("esc-a"), Note("esc-b")];
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 1);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 1);
 
         var sent = Json(provider.Requests[0]);
         Count(sent, "esc-a]").Should().Be(1);
@@ -766,7 +752,7 @@ public class KoboldRunHooksTests : IDisposable
         // Run 1 hears esc-old in its first prompt, then asks and stops: its checkpoint holds esc-old
         var asking = new ScriptedProvider((call, _) => Task.FromResult(call == 1 ? Ask("ask-1", "Which database?", "sqlite", "postgres") : EndTurn));
         var (first, _) = PlannedKobold(asking, plan, taskId);
-        await first.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 10);
+        await first.StartWorkingWithPlanAsync(plans, maxIterations: 10);
         Json(asking.Requests[0]).Should().Contain("esc-old]");
 
         // Meanwhile Drake revised the saved plan again
@@ -774,7 +760,7 @@ public class KoboldRunHooksTests : IDisposable
 
         var resumed = new ScriptedProvider((_, _) => Task.FromResult(EndTurn));
         var (second, _) = PlannedKobold(resumed, plan, taskId, Answered("dec-1", "Which database?", "postgres"));
-        await second.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 1);
+        await second.StartWorkingWithPlanAsync(plans, maxIterations: 1);
 
         var sent = Json(resumed.Requests[0]);
         Count(sent, "esc-old]").Should().Be(1, "the restored conversation already holds it");

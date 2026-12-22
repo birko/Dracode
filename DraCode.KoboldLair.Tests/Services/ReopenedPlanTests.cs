@@ -206,7 +206,7 @@ public class ReopenedPlanTests : IDisposable
         plan.CurrentStepIndex = 3; // a saved position past the last step
         kobold.ImplementationPlan = plan;
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(planService: null, maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         plan.Steps[2].Status.Should().NotBe(StepStatus.Completed, "no work was done on it");
         plan.Status.Should().NotBe(PlanStatus.Completed);
@@ -234,7 +234,7 @@ public class ReopenedPlanTests : IDisposable
             new Birko.AI.Models.Message { Role = "assistant", Content = "All steps are done." }]);
         kobold.ImplementationPlan = (await plans.LoadPlanAsync(ProjectId, taskId.ToString()))!;
 
-        await kobold.StartWorkingWithPlanEnhancedAsync(plans, maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(plans, maxIterations: 2);
 
         var resume = provider.Prompts[0];
         resume.Should().Contain("catch the ValueError").And.Contain("Continue from step 3 of 3")
