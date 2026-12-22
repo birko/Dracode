@@ -2,7 +2,8 @@
 id: TASK-311
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P2
 assignee: agent
 created: 2026-12-15
@@ -53,3 +54,7 @@ N/A — fully covered by automated tests.
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-311` — leave empty until then._
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-310 because both are P2 refactors with no failure mode, and this one is the smaller and more self-contained (Kobold.cs 2,802 lines against Drake.cs 5,167; RunOutcomePolicy already stands alone since TASK-282)
