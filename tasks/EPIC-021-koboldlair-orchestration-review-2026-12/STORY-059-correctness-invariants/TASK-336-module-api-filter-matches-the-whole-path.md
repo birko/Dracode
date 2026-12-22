@@ -42,3 +42,7 @@ the letters, such as `contest.ts`, `robin.py` or `subject.cs`, which are not tes
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-310 because it is the pool's only defect (wrong results, silent: the planner loses every module API with no word why), TASK-310 is a refactor
