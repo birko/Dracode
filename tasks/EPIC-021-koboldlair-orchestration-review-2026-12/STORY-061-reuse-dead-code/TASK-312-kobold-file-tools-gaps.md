@@ -2,7 +2,7 @@
 id: TASK-312
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
 priority: P2
 assignee: agent
 created: 2026-12-15
@@ -12,6 +12,7 @@ findings: [CR-44]
 pr: null
 github-issue: null
 jira-key: null
+picked-by: fix-next
 ---
 
 # A Kobold cannot read part of a file, delete or move one, and run_command's split arguments trip small models
@@ -52,3 +53,7 @@ N/A — fully covered by automated tests.
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-312` — leave empty until then._
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-330 because a Kobold without delete/move tools and tripping on run_command's split arguments fails real steps (wrong results), while TASK-330 is one stray line of guidance (P3); TASK-307/310/311 are refactors with no failure mode. Its Birko half (TASK-1101..1104, 20e07f6c) is on Birko main
