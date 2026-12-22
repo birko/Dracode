@@ -109,7 +109,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     specification's requirements, any questions), one reply per area given the tasks written before it, merged by
     `WyvernAnalysisParts` (an id another area used is renamed, the part's own dependencies following), and one more reply
     for requirements no task covers; each part is repaired once like the one reply. The Wyvern then keeps
-    `AnalyzesInParts`, so the project's later analyses start in parts. An area still cut on its own fails: TASK-331
+    `AnalyzesInParts`, so the project's later analyses start in parts. An area still cut on its own is written in batches
+    (TASK-331, `Wyvern.AnalyzeAreaInBatchesAsync`): at most `AreaBatchSize` (8) of its tasks a reply, each batch given
+    every task written so far and saying in `more` whether the area has tasks left; a cut batch is asked again at half
+    the size, and one cut at 2 fails the analysis as cut. A batch writing only tasks already written ends the area, as do
+    `MaxAreaBatches` (25). The reply for uncovered requirements is not batched
   - **Questions** (TASK-170, FEATURE-078 D26): an analysis that may ask (a decision store exists and `IAskHumanPolicy`
     allows it) can return up to three `questions` (the `ask_human` shape) and no tasks. `DrakeFactory.AskProjectQuestionsAsync`
     stores them as decisions on the whole project (empty `TaskId`, `AskHuman`, no timeout) and raises their cards; the

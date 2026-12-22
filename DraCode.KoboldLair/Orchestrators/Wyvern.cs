@@ -927,7 +927,8 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         /// constraints, requirements, any questions), then each area's tasks given the tasks written before, merged into
         /// one analysis with ids unique across the areas (<see cref="WyvernAnalysisParts"/>); requirements no area covered
         /// get one more reply. Each part not valid JSON is repaired once, as the one reply is. Returns the analysis as
-        /// JSON, read on as the one reply's is; a part still cut at the output limit fails as <see cref="AnalysisCutException"/>.
+        /// JSON, read on as the one reply's is. An area cut at the output limit is written in batches (TASK-331); a batch still
+        /// cut at the smallest size, or another part cut, fails as <see cref="AnalysisCutException"/>.
         /// </summary>
         private async Task<string> AnalyzeInPartsAsync(string prompt, bool mayAsk, bool webProject)
         {
@@ -952,9 +953,10 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 }
                 catch (AnalysisCutException)
                 {
-                    _logger?.LogWarning("Wyvern's tasks for area {Area} of {ProjectName} were cut at the output limit on their own",
+                    _logger?.LogInformation("Wyvern's tasks for area {Area} of {ProjectName} were cut at the output limit; writing them in batches",
                         area.Name, _projectName);
-                    throw;
+                    await AnalyzeAreaInBatchesAsync(analysis, prompt, plan, area, webProject);
+                    continue;
                 }
                 WyvernAnalysisParts.Add(analysis, area.Name, part.Tasks, part.RequirementsCoverage);
             }
@@ -976,6 +978,60 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             }
 
             return JsonSerializer.Serialize(analysis, _jsonOptions);
+        }
+
+        /// <summary>The tasks an area's first batch asks for, when its tasks did not fit one reply (TASK-331).</summary>
+        internal const int AreaBatchSize = 8;
+
+        /// <summary>The smallest batch asked for: a batch of this many still cut fails the analysis as cut.</summary>
+        internal const int MinAreaBatchSize = 2;
+
+        /// <summary>The most batches one area is written in; past it the area keeps what was written, logged.</summary>
+        internal const int MaxAreaBatches = 25;
+
+        /// <summary>
+        /// An area whose tasks did not fit one reply, written in batches (TASK-331): each batch at most a number of its
+        /// tasks not written yet, given every task written so far (the area's earlier batches included), until a batch
+        /// says the area has none left, writes none, or writes only tasks already written. A batch cut at the output limit is asked again at half the size, down
+        /// to <see cref="MinAreaBatchSize"/>, after which the cut fails the analysis. Each batch is merged as an area's reply
+        /// is, so ids stay unique and a batch's dependencies on the area's earlier tasks hold.
+        /// </summary>
+        private async Task AnalyzeAreaInBatchesAsync(WyvernAnalysis analysis, string prompt, string plan, OutlineArea area, bool webProject)
+        {
+            var size = AreaBatchSize;
+            for (var batches = 0; batches < MaxAreaBatches; )
+            {
+                AreaTasksPart part;
+                try
+                {
+                    part = await ParsePartAsync<AreaTasksPart>(await _analyzerAgent.AnalyzeAreaAsync(prompt, plan, area.Name, area.Scope,
+                        WyvernAnalysisParts.WrittenText(analysis), webProject, size), $"area {area.Name}, a batch of {size}");
+                }
+                catch (AnalysisCutException) when (size > MinAreaBatchSize)
+                {
+                    size = Math.Max(MinAreaBatchSize, size / 2);
+                    continue;
+                }
+                catch (AnalysisCutException)
+                {
+                    _logger?.LogWarning("Wyvern's tasks for area {Area} of {ProjectName} were cut at the output limit even {Size} at a time",
+                        area.Name, _projectName, size);
+                    throw;
+                }
+                batches++;
+                var written = analysis.Areas.SelectMany(a => a.Tasks).Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (part.Tasks.Count > 0 && part.Tasks.All(t => written.Contains(t.Id)))
+                {
+                    _logger?.LogWarning("Wyvern's batch for area {Area} of {ProjectName} only wrote tasks already written; the area ends there",
+                        area.Name, _projectName);
+                    return;
+                }
+                WyvernAnalysisParts.Add(analysis, area.Name, part.Tasks, part.RequirementsCoverage);
+                if (!part.More || part.Tasks.Count == 0)
+                    return;
+            }
+            _logger?.LogWarning("Wyvern's area {Area} of {ProjectName} still had tasks left after {Batches} batches; keeping what was written",
+                area.Name, _projectName, MaxAreaBatches);
         }
 
         /// <summary>A part of an analysis in parts, read as the one reply is: repaired once when it is not valid JSON.</summary>

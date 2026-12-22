@@ -165,14 +165,91 @@ public class WyvernAnalysisInPartsTests : IDisposable
         provider.Prompts.Should().ContainSingle();
     }
 
+    /// <summary>
+    /// TASK-331 (CR-41): an area too large for one reply (more than about 15 tasks at 8,192 output tokens) failed the
+    /// whole analysis, every cycle. Its tasks are now written in batches, each given the tasks written so far.
+    /// </summary>
+    private static LlmResponse FrontendInBatches(string prompt)
+    {
+        if (!prompt.Contains("## YOUR AREA: Frontend"))
+            return Parts(prompt);
+        if (!prompt.Contains("Write the NEXT tasks"))
+            return Reply(Cut, "max_tokens");
+        // The first batch writes the shell and the cart page; the second depends on both, reuses an id another area
+        // wrote, and finishes the area
+        return !prompt.Contains("[frontend-1] Cart page")
+            ? Reply("""
+                { "tasks": [
+                    { "id": "frontend-0", "name": "Page shell", "description": "src/web/shell.ts", "agentType": "typescript" },
+                    { "id": "frontend-1", "name": "Cart page", "description": "src/web/cart.ts", "agentType": "typescript", "dependencies": ["backend-1", "frontend-0"] } ],
+                  "requirementsCoverage": { "Cart": "frontend-1" }, "more": true }
+                """)
+            : Reply("""
+                { "tasks": [
+                    { "id": "core-1", "name": "Page styles", "description": "src/web/styles.ts", "agentType": "typescript" },
+                    { "id": "frontend-2", "name": "Checkout page", "description": "src/web/checkout.ts", "agentType": "typescript", "dependencies": ["frontend-1", "core-1"] } ],
+                  "requirementsCoverage": { "Checkout": "frontend-2" }, "more": false }
+                """);
+    }
+
     [Fact]
-    public async Task An_area_still_cut_on_its_own_fails_as_cut()
+    public async Task An_area_cut_on_its_own_is_written_in_batches_given_its_earlier_tasks()
+    {
+        var provider = new ByPrompt(FrontendInBatches);
+
+        var analysis = await WyvernOn(provider).AnalyzeProjectAsync();
+
+        var frontend = analysis.Areas.Single(a => a.Name == "Frontend").Tasks;
+        frontend.Select(t => t.Id).Should().Equal("frontend-0", "frontend-1", "core-1-2", "frontend-2");
+        analysis.Areas.SelectMany(a => a.Tasks).Select(t => t.Id).Should().OnlyHaveUniqueItems();
+        frontend.Single(t => t.Id == "frontend-2").Dependencies.Should().Equal(["frontend-1", "core-1-2"],
+            "a batch depends on the area's earlier batch, and its own renamed task follows the rename");
+        analysis.RequirementsCoverage.Keys.Should().BeEquivalentTo(["Sign in", "Cart", "Checkout"]);
+        provider.Prompts.Should().NotContain(p => p.Contains("have no task yet"), "the batches covered every requirement");
+
+        var batches = provider.Prompts.Where(p => p.Contains("Write the NEXT tasks")).ToList();
+        batches.Should().HaveCount(2, "the second batch said the area was finished");
+        batches[0].Should().Contain($"at most {Wyvern.AreaBatchSize}").And.Contain("[backend-1] Sign-in API (Backend)");
+        batches[1].Should().Contain("[frontend-0] Page shell (Frontend)", "a batch is told the area's earlier batch");
+    }
+
+    [Fact]
+    public async Task A_batch_still_cut_is_asked_again_smaller()
+    {
+        var provider = new ByPrompt(p => p.Contains($"at most {Wyvern.AreaBatchSize} ") ? Reply(Cut, "max_tokens") : FrontendInBatches(p));
+
+        var analysis = await WyvernOn(provider).AnalyzeProjectAsync();
+
+        analysis.Areas.Single(a => a.Name == "Frontend").Tasks.Should().HaveCount(4);
+        provider.Prompts.Should().Contain(p => p.Contains($"at most {Wyvern.AreaBatchSize / 2} "));
+    }
+
+    [Fact]
+    public async Task An_area_cut_even_at_the_smallest_batch_fails_as_cut()
     {
         var provider = new ByPrompt(p => p.Contains("## YOUR AREA: Frontend") ? Reply(Cut, "max_tokens") : Parts(p));
 
         var act = () => WyvernOn(provider).AnalyzeProjectAsync();
 
         await act.Should().ThrowAsync<AnalysisCutException>();
+        provider.Prompts.Should().Contain(p => p.Contains($"at most {Wyvern.MinAreaBatchSize} "));
+    }
+
+    [Fact]
+    public async Task A_batch_writing_only_tasks_already_written_ends_the_area()
+    {
+        const string Again = """
+            { "tasks": [ { "id": "frontend-1", "name": "Cart page", "description": "src/web/cart.ts", "agentType": "typescript" } ],
+              "requirementsCoverage": { "Cart": "frontend-1" }, "more": true }
+            """;
+        var provider = new ByPrompt(p => p.Contains("Write the NEXT tasks") ? Reply(Again) : FrontendInBatches(p));
+
+        var analysis = await WyvernOn(provider).AnalyzeProjectAsync();
+
+        analysis.Areas.Single(a => a.Name == "Frontend").Tasks.Select(t => t.Id).Should().Equal(["frontend-1", "frontend-2"],
+            "the repeated task is not merged again; the uncovered Checkout gets its task from the gap reply");
+        provider.Prompts.Count(p => p.Contains("Write the NEXT tasks")).Should().Be(2,
+            "the batch repeating it is not merged and the area is not asked again");
     }
 
     [Fact]

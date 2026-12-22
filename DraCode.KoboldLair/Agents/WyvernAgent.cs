@@ -276,13 +276,32 @@ holds the README task. {PureJson}{questionsRule}
       /// <summary>
       /// One area's tasks in an analysis made in parts (TASK-329): given the plan (<paramref name="plan"/>, the outline's
       /// areas, constraints and requirements as text) and the tasks the earlier areas wrote, which it may depend on and
-      /// whose ids it must not reuse. Returns <c>{ "tasks": [...], "requirementsCoverage": {...} }</c>.
+      /// whose ids it must not reuse. Returns <c>{ "tasks": [...], "requirementsCoverage": {...} }</c>. With
+      /// <paramref name="batchSize"/> set, the area did not fit one reply (TASK-331): the reply writes at most that many
+      /// of its tasks not written yet, and says in <c>"more"</c> whether the area has tasks left.
       /// </summary>
       public async Task<string> AnalyzeAreaAsync(string specificationContent, string plan, string areaName, string areaScope,
-         string writtenTasks, bool webProject = false)
+         string writtenTasks, bool webProject = false, int batchSize = 0)
       {
-         var prompt = $@"Write the tasks of ONE area of this project's analysis. The plan was made in an earlier reply; the
-other areas' tasks are written in replies of their own.
+         var inBatches = batchSize > 0;
+         var opening = inBatches
+            ? $@"Write the NEXT tasks of ONE area of this project's analysis. The area is too large for one reply, so its tasks
+are written in batches: write at most {batchSize} of its tasks not written yet, foundation first. Its tasks written in
+earlier batches are among the tasks already written below; never write one of them again."
+            : @"Write the tasks of ONE area of this project's analysis. The plan was made in an earlier reply; the
+other areas' tasks are written in replies of their own.";
+         var writtenHeading = inBatches
+            ? "## TASKS ALREADY WRITTEN (this area's earlier batches and other areas: you may list their ids in `dependencies`; never reuse an id):"
+            : "## TASKS ALREADY WRITTEN (other areas: you may list their ids in `dependencies`; never reuse an id):";
+         var moreField = inBatches
+            ? @",
+  ""more"": true"
+            : "";
+         var closing = inBatches
+            ? $@"Write only this area's tasks, at most {batchSize}. Set `more` to true when the area has tasks left after these,
+false when these finish it. `requirementsCoverage` names the plan's requirements these tasks cover."
+            : "Write only this area's tasks. `requirementsCoverage` names the plan's requirements these tasks cover.";
+         var prompt = $@"{opening}
 
 ## SPECIFICATION:
 
@@ -292,7 +311,7 @@ other areas' tasks are written in replies of their own.
 
 {plan}
 
-## TASKS ALREADY WRITTEN (other areas: you may list their ids in `dependencies`; never reuse an id):
+{writtenHeading}
 
 {(string.IsNullOrWhiteSpace(writtenTasks) ? "(none yet)" : writtenTasks)}
 
@@ -314,10 +333,10 @@ other areas' tasks are written in replies of their own.
   ""tasks"": [
     {TaskShape}
   ],
-  ""requirementsCoverage"": {{ ""Requirement name, exactly as in the plan"": ""task-id-covering-it"" }}
+  ""requirementsCoverage"": {{ ""Requirement name, exactly as in the plan"": ""task-id-covering-it"" }}{moreField}
 }}
 
-Write only this area's tasks. `requirementsCoverage` names the plan's requirements these tasks cover. {PureJson}
+{closing} {PureJson}
 
 {LookingThingsUp}";
          return ExtractJson(await JsonReplyAsync(prompt));

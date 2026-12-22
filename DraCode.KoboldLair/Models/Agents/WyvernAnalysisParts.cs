@@ -26,11 +26,15 @@ namespace DraCode.KoboldLair.Models.Agents
         public string Scope { get; set; } = "";
     }
 
-    /// <summary>One area's reply in an analysis made in parts: its tasks and the requirements they cover.</summary>
+    /// <summary>
+    /// One area's reply in an analysis made in parts: its tasks and the requirements they cover. An area written in
+    /// batches (TASK-331) says in <see cref="More"/> whether it has tasks left after this batch.
+    /// </summary>
     public class AreaTasksPart
     {
         public List<WyvernTask> Tasks { get; set; } = new();
         public Dictionary<string, string> RequirementsCoverage { get; set; } = new();
+        public bool More { get; set; }
     }
 
     /// <summary>The reply for requirements no area covered: tasks placed in the plan's areas.</summary>
