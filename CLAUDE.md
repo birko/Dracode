@@ -467,7 +467,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     resuming, what a stopped run saves and when a checkpoint that broke its resume is dropped are `PlanResume`'s (TASK-333)
   - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness.
     What the planner is given about the workspace (its files, module APIs merged with other branches', files in use,
-    related plans, insights, best practices) is gathered by `PlanningContextGatherer` (TASK-334)
+    related plans, insights, best practices) is gathered by `PlanningContextGatherer` (TASK-334). A file is module
+    source by its path inside the workspace (`IsModuleSource`, TASK-336): not in an ignored folder or a test folder,
+    not a test file by its language's naming; it used to match "test", "bin" and "obj" anywhere in the full path, so a
+    workspace under `contest-app` or `latest` got no module APIs
   - **Reads before it plans** (TASK-308): it holds `list_files`, `read_file` and `search_code` beside its plan tool (nothing
     that writes or runs) and `PlannerTurns` (8) turns, and is told to read a file before planning a change to it. Drake's
     one planner is shared by its tasks, so each plan runs on `InWorkspace(dir, paths)`, a copy reading the task's own
