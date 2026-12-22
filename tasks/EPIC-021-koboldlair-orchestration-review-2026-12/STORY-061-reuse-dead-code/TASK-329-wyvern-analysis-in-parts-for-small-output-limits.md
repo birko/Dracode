@@ -2,7 +2,8 @@
 id: TASK-329
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-19
@@ -60,3 +61,7 @@ numbers may be lower.
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-330 because a cut analysis fails a whole project every cycle on vLLM, SGLang, llama.cpp or OpenAI (severity), where TASK-330 is one stray prompt line; the P2s (307, 310, 311) are refactors with no failure mode
