@@ -463,7 +463,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (`kobold-plans/{plan}-context.json`, `TaskConversationCheckpoint`) in Birko's checkpoint format
     (`ConversationCheckpoint.Serialize`). It is trimmed to 50 messages by Birko's `ConversationTrimmer`, which keeps the
     first user message and never splits a tool call from its result. A resumed run gets back its text, tool calls and
-    results. A file saved before TASK-133 is converted on load
+    results. A file saved before TASK-133 is converted on load. Which checkpoint a run resumes, what it is told on
+    resuming, what a stopped run saves and when a checkpoint that broke its resume is dropped are `PlanResume`'s (TASK-333)
   - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness
   - **Reads before it plans** (TASK-308): it holds `list_files`, `read_file` and `search_code` beside its plan tool (nothing
     that writes or runs) and `PlannerTurns` (8) turns, and is told to read a file before planning a change to it. Drake's

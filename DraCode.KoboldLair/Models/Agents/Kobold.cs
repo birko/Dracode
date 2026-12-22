@@ -1385,7 +1385,8 @@ You are working on a task that is part of a larger project. Below is the project
             }
 
             var resumeStepIndex = hooks.CurrentStepIndex;
-            var checkpoint = await LoadResumableCheckpointAsync(planService);
+            var resume = new PlanResume(this, planService);
+            var checkpoint = await resume.LoadAsync();
             hooks.StartCurrentStep();
 
             Agent.Hooks = hooks;
@@ -1395,29 +1396,10 @@ You are working on a task that is part of a larger project. Below is the project
                 if (checkpoint != null)
                 {
                     var restored = KoboldPlanService.RestoreConversation(checkpoint);
-                    var undelivered = HumanAnswers.Where(a => !HoldsAnswer(restored, a)).ToList();
-                    var unheardNotes = plan.ResolutionNotes
-                        .Where(n => !HoldsTag(restored, EscalationResolutionNote.TagFor(n.EscalationId))).ToList();
-                    var continueFrom = resumeStepIndex >= plan.Steps.Count
-                        ? $"Every step of the plan is done. If the answer changes anything you did, change it; then finish. Do NOT redo completed steps."
-                        : $"Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. Do NOT redo already-completed steps.";
-                    var resumeMessage = undelivered.Count > 0
-                        ? HumanAnswer.Compose(undelivered) + "\n\n" +
-                          "Your task was paused for a person's decision. " + continueFrom
-                        : unheardNotes.Count > 0 && resumeStepIndex < plan.Steps.Count
-                            // A revision, not a restart (TASK-267): the note above says what changed
-                            ? $"Your plan was revised (see above). Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}: " +
-                              $"{plan.Steps[resumeStepIndex].Title}. Do NOT redo already-completed steps."
-                            : $"You were previously working on this task and completed steps up to step {checkpoint.StepIndex + 1}. " +
-                              $"The server was restarted. Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. " +
-                              "Do NOT redo already-completed steps.";
-                    if (unheardNotes.Count > 0)
-                        resumeMessage = EscalationResolutionNote.Compose(unheardNotes) + "\n\n" + resumeMessage;
-                    if (SpecificationChangeNote(restored) is { } specificationNote)
-                        resumeMessage = specificationNote + "\n\n" + resumeMessage;
+                    var (resumeMessage, newAnswers) = resume.Message(checkpoint, restored, resumeStepIndex);
                     _logger?.LogInformation(
                         "Kobold {KoboldId} resumed with conversation checkpoint ({MessageCount} messages, step {StepIndex}, {Answers} new answer(s))",
-                        Id.ToString()[..8], checkpoint.MessageCount, checkpoint.StepIndex, undelivered.Count);
+                        Id.ToString()[..8], checkpoint.MessageCount, checkpoint.StepIndex, newAnswers);
                     result = await Agent.ContinueWithOutcomeAsync(restored, resumeMessage, maxIterations, cancellationToken);
                 }
                 else
@@ -1471,17 +1453,8 @@ You are working on a task that is part of a larger project. Below is the project
                 return (result.Conversation, result);
             }
 
-            // A resumed run that failed before finishing a step was most likely failed BY the checkpoint (e.g. a message
-            // format the provider rejects): delete it so the next retry starts the step fresh.
-            if (result.Outcome is AgentRunOutcome.LlmFailed or AgentRunOutcome.NotConfigured
-                && checkpoint != null && hooks.CurrentStepIndex == resumeStepIndex
-                && planService != null && !string.IsNullOrEmpty(ProjectId) && TaskId.HasValue)
-            {
-                _logger?.LogWarning(
-                    "Deleting stale conversation checkpoint for Kobold {KoboldId} - LLM error on resume with no progress (step {StepIndex})",
-                    Id.ToString()[..8], resumeStepIndex + 1);
-                await planService.DeleteConversationCheckpointAsync(ProjectId, TaskId.Value.ToString());
-            }
+            // A checkpoint that broke its resume is dropped, so the next retry starts the step fresh
+            await resume.DropIfItBrokeTheResumeAsync(result.Outcome, checkpoint, hooks.CurrentStepIndex, resumeStepIndex);
 
             return (result.Conversation, result);
         }
@@ -1651,73 +1624,9 @@ You are working on a task that is part of a larger project. Below is the project
                   : "# Decisions made by a person for this task") +
               $"\n\n{HumanAnswer.Compose(HumanAnswers)}\n\n{prompt}";
 
-        /// <summary>Whether a user text message of <paramref name="conversation"/> already carries the answer's tag.</summary>
-        private static bool HoldsAnswer(List<Message> conversation, HumanAnswer answer) => HoldsTag(conversation, answer.Tag);
-
-        private static bool HoldsTag(List<Message> conversation, string tag) =>
-            conversation.Any(m => m.Role == "user" && UserText(m.Content)?.Contains(tag, StringComparison.Ordinal) == true);
-
-        private static string? UserText(object? content) => content switch
-        {
-            string text => text,
-            System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.String } json => json.GetString(),
-            _ => null
-        };
-
-        /// <summary>
-        /// The saved conversation to resume from, when one fits the plan and the plan is past its first step — or a
-        /// person's answer is waiting, since a question asked on the first step must resume the turn that asked it.
-        /// </summary>
-        private async Task<TaskConversationCheckpoint?> LoadResumableCheckpointAsync(KoboldPlanService? planService)
-        {
-            var plan = ImplementationPlan!;
-            // An answer passed on from a task this one depends on resumes nothing: this task never asked (TASK-175)
-            if ((plan.CurrentStepIndex == 0 && !HumanAnswers.Any(a => a.FromTask == null)) || planService == null || string.IsNullOrEmpty(ProjectId) || !TaskId.HasValue)
-                return null;
-
-            var checkpoint = await planService.LoadConversationCheckpointAsync(ProjectId, TaskId.Value.ToString());
-            if (checkpoint == null)
-                return null;
-
-            // A parallel batch's conversation is resumed only by a batch working the same steps (TASK-171, D10)
-            if (!(checkpoint.BatchSteps ?? []).SequenceEqual(plan.BatchSteps ?? []))
-                return null;
-
-            // Just past the last step is a finished plan whose last turn asked a person (D11)
-            if (checkpoint.StepIndex <= plan.Steps.Count)
-                return checkpoint;
-
-            _logger?.LogWarning(
-                "Kobold {KoboldId}: Checkpoint step index {CheckpointStep} exceeds plan size {PlanSize}. Discarding stale checkpoint.",
-                Id.ToString()[..8], checkpoint.StepIndex, plan.Steps.Count);
-            await planService.DeleteConversationCheckpointAsync(ProjectId, TaskId.Value.ToString());
-            return null;
-        }
-
-        /// <summary>
-        /// Saves what a stopped run needs to resume: the plan, and the conversation checkpoint when one is given. A
-        /// parallel batch saves the conversation only when it asked, as the task has one checkpoint (TASK-171, D10).
-        /// </summary>
-        private async Task SaveStateOnShutdownAsync(KoboldPlanService? planService, List<Message>? conversation)
-        {
-            var plan = ImplementationPlan;
-            var forPerson = WaitsOnPerson;
-            _logger?.LogInformation(
-                forPerson
-                    ? "Kobold {KoboldId} stopped for a person's decision at step {StepIndex}/{TotalSteps}"
-                    : "Graceful shutdown requested for Kobold {KoboldId} at step {StepIndex}/{TotalSteps}",
-                Id.ToString()[..8], (plan?.CurrentStepIndex ?? 0) + 1, plan?.Steps.Count ?? 0);
-
-            if (plan == null || planService == null || string.IsNullOrEmpty(ProjectId))
-                return;
-
-            plan.AddLogEntry(forPerson
-                ? $"Stopped for a person's decision at step {plan.CurrentStepIndex + 1}"
-                : $"Graceful shutdown at step {plan.CurrentStepIndex + 1}");
-            await planService.SavePlanDebouncedAsync(plan);
-            if (conversation != null && (plan.BatchSteps == null || StopAfterToolTurn))
-                await planService.SaveConversationCheckpointAsync(plan, conversation);
-        }
+        /// <summary>Saves what a stopped run needs to resume, <see cref="PlanResume.SaveOnStopAsync"/>'s (TASK-333).</summary>
+        private Task SaveStateOnShutdownAsync(KoboldPlanService? planService, List<Message>? conversation) =>
+            new PlanResume(this, planService).SaveOnStopAsync(conversation);
 
         /// <summary>
         /// The first prompt of a run, with plan context when there is a plan: <see cref="KoboldPromptBuilder"/> writes it (TASK-311).
