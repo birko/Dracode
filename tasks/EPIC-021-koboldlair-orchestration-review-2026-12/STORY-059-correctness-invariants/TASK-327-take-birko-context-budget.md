@@ -2,7 +2,8 @@
 id: TASK-327
 parent: STORY-059
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P1
 assignee: agent
 created: 2026-12-19
@@ -43,3 +44,7 @@ Birko's agent loop: filed there as Birko TASK-1105 (FIELD-1096). This task takes
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-307 because it is the only P1 left and a long run fails outright (a permanent BadRequest on a context overflow) where the P2s degrade output
