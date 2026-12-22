@@ -115,14 +115,26 @@ public class KoboldToolNamesTests : IDisposable
             "no person reads a Kobold's console on the server");
     }
 
-    [Fact]
-    public async Task A_planless_run_names_only_tools_it_holds()
-    {
-        var (kobold, provider) = KoboldWith(Context(canAskHuman: false), withPlan: false);
+    // TASK-332: Drake writes the ask-human note before planning. A task whose planning gave no plan runs without one
+    // (Drake's StartWorkingAsync, or a plan run's own fallback), holding no ask_human, and its prompt named it.
+    public enum Without { PlanlessRun, PlanRunWithNoPlan, PlanRunNotWiredToAsk }
 
-        await kobold.StartWorkingAsync(maxIterations: 3);
+    [Theory]
+    [InlineData(Without.PlanlessRun)]
+    [InlineData(Without.PlanRunWithNoPlan)]
+    [InlineData(Without.PlanRunNotWiredToAsk)]
+    public async Task A_run_without_ask_human_is_told_the_note_without_it_and_names_only_tools_it_holds(Without run)
+    {
+        var (kobold, provider) = KoboldWith(Context(canAskHuman: true), withPlan: run == Without.PlanRunNotWiredToAsk);
+        if (run == Without.PlanRunNotWiredToAsk)
+            kobold.OnAskHuman = null;
+
+        if (run == Without.PlanlessRun) await kobold.StartWorkingAsync(maxIterations: 3);
+        else await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 4);
 
         EveryNamedToolIsOffered(provider);
+        provider.Calls[0].Messages.Should().Contain(m => m.GetText().Contains(Drake.ExternalLocationNote(canAskHuman: false)),
+            "the run is told not to create a new location, as no one can confirm it");
     }
 
     [Fact]
@@ -134,17 +146,6 @@ public class KoboldToolNamesTests : IDisposable
 
         EveryNamedToolIsOffered(provider);
         provider.Calls[0].Messages.Should().Contain(m => m.GetText().Contains("ask_human tool to confirm"));
-    }
-
-    [Fact]
-    public async Task A_plan_run_whose_task_has_no_plan_names_only_tools_it_holds()
-    {
-        // With the ask-human note it names ask_human, which it does not hold: TASK-332
-        var (kobold, provider) = KoboldWith(Context(canAskHuman: false), withPlan: false);
-
-        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 4);
-
-        EveryNamedToolIsOffered(provider);
     }
 
     [Fact]

@@ -520,7 +520,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Escalation triggers**: Low confidence (<30%), stalled progress (3+ flat reflections), or explicit `escalate` decision
   - **No console tools** (TASK-300): a Kobold holds neither `ask_user` nor `display_text` (no person reads a server run's
     console; `ask_user` always answered with an error). A project with external paths tells its Kobolds to confirm a new
-    location outside them with `ask_human` on plan runs, and not to create one without (`Drake.ExternalLocationNote`);
+    location outside them with `ask_human` on plan runs, and not to create one without (`Kobold.ExternalLocationNote`;
+    a run that does not hold `ask_human`, such as a task whose planning gave no plan, is told the second, TASK-332,
+    `Kobold.SpecificationForPrompt`);
     `KoboldToolNamesTests` fails when a Kobold's prompt names a tool its run is not offered
   - **Mandatory execution rules**: Read-before-write, no duplicate declarations, import consistency
   - **Integration task protocol**: Tasks with 4+ dependencies force reading all dependency files before writing

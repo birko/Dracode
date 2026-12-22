@@ -247,6 +247,35 @@ namespace DraCode.KoboldLair.Models.Agents
         /// <summary>Set by Drake: parks the task on an <c>ask_human</c> question. Null leaves the tool out (TASK-021).</summary>
         public Func<AskHumanQuestion, CancellationToken, Task<AskHumanOutcome>>? OnAskHuman { get; set; }
 
+        /// <summary>Whether this run is offered <c>ask_human</c>: a plan run Drake wired (<see cref="AddAskHumanTool"/>'s rule).</summary>
+        internal bool HoldsAskHuman => OnAskHuman != null && ImplementationPlan != null;
+
+        /// <summary>
+        /// What a Kobold of a project with external paths is told about creating a new project or directory outside them
+        /// (TASK-300). It used to name <c>ask_user</c>, which on the server always answers with an error, so the location
+        /// was never confirmed. <c>ask_human</c> asks a person, and is offered on plan runs only.
+        /// </summary>
+        internal static string ExternalLocationNote(bool canAskHuman) => canAskHuman
+            ? "IMPORTANT: If a task requires creating a NEW project or directory outside\n" +
+              "the workspace and referenced projects, use the ask_human tool to confirm\n" +
+              "the location with a person before creating files there."
+            : "IMPORTANT: Do not create a NEW project or directory outside the workspace and\n" +
+              "referenced projects: no one can confirm its location during this run.";
+
+        /// <summary>
+        /// The specification context as this run's prompt carries it (TASK-332): within its budget
+        /// (<see cref="FirstPromptBudget"/>), and with the external-location note naming <c>ask_human</c> only when the run
+        /// holds it. Drake writes the note before planning, as for a plan run; a task whose planning gave no plan runs
+        /// without one and without <c>ask_human</c>, and its prompt named a tool it was not offered.
+        /// </summary>
+        internal string SpecificationForPrompt()
+        {
+            var context = SpecificationContext ?? "";
+            if (!HoldsAskHuman)
+                context = context.Replace(ExternalLocationNote(canAskHuman: true), ExternalLocationNote(canAskHuman: false));
+            return FirstPromptBudget.Specification(context, _assignedSpecificationText);
+        }
+
         /// <summary>
         /// Set by Drake: the task's answered and timed-out decisions, oldest first (TASK-022). The run hears each one as
         /// a tagged user message; a resumed run skips those its restored conversation already holds.
@@ -737,7 +766,7 @@ You are working on a task that is part of a larger project. Below is the project
 
 ## Project Specification
 
-{FirstPromptBudget.Specification(SpecificationContext, _assignedSpecificationText)}
+{SpecificationForPrompt()}
 
 ---
 
@@ -1490,7 +1519,7 @@ You are working on a task that is part of a larger project. Below is the project
                 Id.ToString()[..8]);
             return "# The project specification changed while this task was stopped\n\n" +
                    "What you read earlier in this conversation is an older version. Work from this one from now on: where " +
-                   "they differ, this one wins.\n\n" + FirstPromptBudget.Specification(SpecificationContext!, text);
+                   "they differ, this one wins.\n\n" + SpecificationForPrompt();
         }
 
         /// <summary>
