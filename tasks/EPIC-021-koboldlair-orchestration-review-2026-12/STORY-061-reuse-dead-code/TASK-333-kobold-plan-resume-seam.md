@@ -39,3 +39,7 @@ what a resumed run hears. They are spread through the run path, and the message 
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked at the user's request (2026-12-22: "333-335 could be done now?"), first of the three; ranked above TASK-310 by that request, not by the keys (TASK-310 is P2)
