@@ -465,7 +465,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     first user message and never splits a tool call from its result. A resumed run gets back its text, tool calls and
     results. A file saved before TASK-133 is converted on load. Which checkpoint a run resumes, what it is told on
     resuming, what a stopped run saves and when a checkpoint that broke its resume is dropped are `PlanResume`'s (TASK-333)
-  - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness
+  - **Module API signatures**: Receives extracted export statements from existing workspace files for cross-module awareness.
+    What the planner is given about the workspace (its files, module APIs merged with other branches', files in use,
+    related plans, insights, best practices) is gathered by `PlanningContextGatherer` (TASK-334)
   - **Reads before it plans** (TASK-308): it holds `list_files`, `read_file` and `search_code` beside its plan tool (nothing
     that writes or runs) and `PlannerTurns` (8) turns, and is told to read a file before planning a change to it. Drake's
     one planner is shared by its tasks, so each plan runs on `InWorkspace(dir, paths)`, a copy reading the task's own
