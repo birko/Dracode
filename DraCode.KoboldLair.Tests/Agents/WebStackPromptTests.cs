@@ -209,6 +209,25 @@ public class WebStackPromptTests : IDisposable
         rules.Contains("Source code → `src/` folder").Should().Be(!web);
     }
 
+    /// <summary>
+    /// TASK-330 (CR-38): every Kobold's execution rules told it to keep `.js` / `.ts` import extensions consistent, a C#,
+    /// Python or PHP task included. The line is a web task's only.
+    /// </summary>
+    [Theory]
+    [InlineData("typescript", true)]
+    [InlineData("javascript", true)]
+    [InlineData("csharp", false)]
+    [InlineData("python", false)]
+    public void The_import_extension_rule_is_a_web_tasks_only(string agentType, bool web)
+    {
+        var sb = new StringBuilder();
+        Kobold.AppendExecutionRules(sb, agentType);
+        var rules = sb.ToString();
+
+        rules.Contains("all `.js` or all `.ts`").Should().Be(web);
+        rules.Should().Contain("use the ACTUAL exported names", "the rest of the import rules reach every task");
+    }
+
     [Theory]
     [InlineData("csharp", false)]
     [InlineData("javascript", true)]

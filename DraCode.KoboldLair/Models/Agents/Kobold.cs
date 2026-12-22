@@ -1840,7 +1840,7 @@ You are working on a task that is part of a larger project. Below is the project
             sb.AppendLine();
 
             // Add mandatory execution rules
-            AppendExecutionRules(sb);
+            AppendExecutionRules(sb, AgentType);
 
             // Add integration task protocol if this task has many dependencies
             AppendIntegrationProtocol(sb);
@@ -2347,9 +2347,10 @@ You are working on a task that is part of a larger project. Below is the project
         }
 
         /// <summary>
-        /// Appends mandatory execution rules: read-before-write, no duplicates, correct imports
+        /// Appends mandatory execution rules: read-before-write, no duplicates, correct imports. The import-extension line
+        /// is JavaScript's, so only a web agent type gets it (TASK-330, <see cref="WebStack.IsWebAgentType"/>).
         /// </summary>
-        private void AppendExecutionRules(System.Text.StringBuilder sb)
+        internal static void AppendExecutionRules(System.Text.StringBuilder sb, string agentType)
         {
             sb.AppendLine("## MANDATORY EXECUTION RULES");
             sb.AppendLine();
@@ -2367,7 +2368,8 @@ You are working on a task that is part of a larger project. Below is the project
             sb.AppendLine("### 3. Import Consistency (MANDATORY)");
             sb.AppendLine("- When importing from other modules, use the ACTUAL exported names (read the target file if unsure)");
             sb.AppendLine("- Match function signatures exactly: correct parameter count, types, and return types");
-            sb.AppendLine("- Use consistent import extensions throughout the project (all `.js` or all `.ts`, not mixed)");
+            if (WebStack.IsWebAgentType(agentType))
+                sb.AppendLine("- Use consistent import extensions throughout the project (all `.js` or all `.ts`, not mixed)");
             sb.AppendLine();
             sb.AppendLine("### 4. No Spec Violations");
             sb.AppendLine("- Do NOT add runtime dependencies unless the spec explicitly allows them");
