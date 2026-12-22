@@ -69,17 +69,10 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override string Name => "update_plan_step";
 
-        public override string Description => @"Update the status of a step in your implementation plan.
-
-IMPORTANT: You MUST call this tool after completing each step in your plan to track progress.
-This ensures the plan is saved and can be resumed if interrupted.
-
-Parameters:
-- step_index (required): The step number (1-based) to update
-- status (required): The new status - one of: ""completed"", ""failed"", ""skipped""
-- output (optional): A brief summary of what was done or why it failed/was skipped
-
-Returns: Confirmation of the update with current plan progress.";
+        // The arguments live in InputSchema alone; a copy here drifts from it.
+        public override string Description =>
+            "Mark a step of your implementation plan completed, failed or skipped as soon as you know, so the plan is " +
+            "saved and a resumed run starts from the right step. Returns the plan's progress.";
 
         public override object? InputSchema => new
         {
