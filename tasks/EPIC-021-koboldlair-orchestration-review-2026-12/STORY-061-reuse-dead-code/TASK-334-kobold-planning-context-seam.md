@@ -38,3 +38,7 @@ went to `KoboldPromptBuilder`, `RunOutcomePolicy` already stood alone (TASK-282)
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked at the user's request (2026-12-22, TASK-333–335 now), second of the three
