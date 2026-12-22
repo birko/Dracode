@@ -2,7 +2,8 @@
 id: TASK-310
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P2
 assignee: agent
 created: 2026-12-15
@@ -53,3 +54,7 @@ N/A — fully covered by automated tests.
 ## Implementation plan
 
 _Populated by `/tasks plan TASK-310` — leave empty until then._
+
+## Progress log
+
+- step 2 — picked; the only task left in the pool (P2, refactor)
