@@ -149,7 +149,7 @@ namespace DraCode.KoboldLair.Models.Agents
 
             var files = Directory.GetFiles(workspacePath, "*.*", SearchOption.AllDirectories)
                 .Where(f => extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                .Where(f => !f.Contains("node_modules") && !f.Contains(".git") && !f.Contains("bin") && !f.Contains("obj") && !f.Contains("test", StringComparison.OrdinalIgnoreCase))
+                .Where(f => IsModuleSource(Path.GetRelativePath(workspacePath, f).Replace('\\', '/')))
                 .Take(30); // Limit to prevent excessive reading
 
             foreach (var file in files)
@@ -167,6 +167,41 @@ namespace DraCode.KoboldLair.Models.Agents
             }
 
             return apis;
+        }
+
+        /// <summary>
+        /// Whether a file, by its path relative to the workspace, is module source whose API the planner is given (TASK-336):
+        /// not inside an ignored folder (<see cref="FirstPromptBudget.IgnoredDirectories"/>: <c>.git</c>, <c>node_modules</c>,
+        /// <c>bin</c>, <c>obj</c>, <c>.vs</c>) or a test folder, and not a test file by its language's naming. Whole folder
+        /// and file names are matched, never substrings of the full path: that dropped every file of a workspace under a
+        /// folder whose name held "test", "bin" or "obj" (<c>contest-app</c>, <c>latest</c>, <c>cabinet</c>, <c>objects</c>),
+        /// and files such as <c>contest.ts</c> or <c>subject.cs</c>.
+        /// </summary>
+        internal static bool IsModuleSource(string relativePath)
+        {
+            var parts = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return false;
+            foreach (var folder in parts[..^1])
+            {
+                if (FirstPromptBudget.IgnoredDirectories.Contains(folder, StringComparer.OrdinalIgnoreCase) || IsTestFolder(folder))
+                    return false;
+            }
+            return !IsTestFile(parts[^1]);
+        }
+
+        private static bool IsTestFolder(string folder) =>
+            folder.ToLowerInvariant() is "test" or "tests" or "__tests__" or "spec" or "specs"
+            || folder.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase)
+            || folder.EndsWith(".Test", StringComparison.OrdinalIgnoreCase);
+
+        // *.test.ts / *.spec.js, test_x.py / x_test.py, StoreTests.cs / StoreTest.cs (PascalCase: Contest.cs is no test)
+        private static bool IsTestFile(string name)
+        {
+            var lower = name.ToLowerInvariant();
+            return lower.Contains(".test.") || lower.Contains(".spec.")
+                || (lower.EndsWith(".py") && (lower.StartsWith("test_") || lower.EndsWith("_test.py")))
+                || name.EndsWith("Tests.cs", StringComparison.Ordinal) || name.EndsWith("Test.cs", StringComparison.Ordinal);
         }
 
         /// <summary>

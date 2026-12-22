@@ -117,4 +117,43 @@ public class PlanningContextGathererTests : IDisposable
         context.WorkspaceFiles.Should().BeNull();
         context.ModuleApis.Should().BeNull();
     }
+
+    // --- TASK-336 (FIELD-061): the filter matched substrings of the full path ---------------------------------------
+
+    [Theory]
+    [InlineData("latest-shop")]
+    [InlineData("contest-app")]
+    [InlineData("cabinet")]
+    [InlineData("objects")]
+    public void A_workspace_under_a_folder_whose_name_holds_test_bin_or_obj_still_gives_its_apis(string folder)
+    {
+        var workspace = Path.Combine(_root, folder, "workspace");
+        Directory.CreateDirectory(Path.Combine(workspace, "src"));
+        File.WriteAllText(Path.Combine(workspace, "src", "store.ts"), "export function save(): void {}\n");
+
+        PlanningContextGatherer.ExtractModuleApis(workspace).Keys.Should().Equal("src/store.ts");
+    }
+
+    [Theory]
+    [InlineData("src/contest.ts", true)]
+    [InlineData("src/Subject.cs", true)]
+    [InlineData("app/robin.py", true)]
+    [InlineData("src/Contest.cs", true)]
+    [InlineData("src/latest/feed.ts", true)]
+    [InlineData("src/store.test.ts", false)]
+    [InlineData("src/store.spec.js", false)]
+    [InlineData("tests/store.ts", false)]
+    [InlineData("src/__tests__/store.ts", false)]
+    [InlineData("Shop.Tests/StoreTests.cs", false)]
+    [InlineData("src/StoreTests.cs", false)]
+    [InlineData("app/test_store.py", false)]
+    [InlineData("app/store_test.py", false)]
+    [InlineData("node_modules/lib/index.js", false)]
+    [InlineData("src/bin/Debug/Store.cs", false)]
+    [InlineData("src/obj/Store.cs", false)]
+    [InlineData(".git/hooks/pre.js", false)]
+    public void A_file_is_module_source_by_its_folder_and_file_names_not_by_letters_in_them(string path, bool source)
+    {
+        PlanningContextGatherer.IsModuleSource(path).Should().Be(source);
+    }
 }
