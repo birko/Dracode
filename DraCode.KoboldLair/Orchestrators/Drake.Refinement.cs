@@ -16,7 +16,7 @@ namespace DraCode.KoboldLair.Orchestrators
     public partial class Drake
     {
         /// <summary>Kobolds Drake took their task from (a refinement or a cancel): their runs' ends write nothing.</summary>
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _settledKobolds = new();
+        internal readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _settledKobolds = new();
 
         /// <summary>
         /// Stops every run of <paramref name="task"/> and releases its Kobolds, none of which writes the task's state again.

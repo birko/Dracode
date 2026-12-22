@@ -27,21 +27,21 @@ namespace DraCode.KoboldLair.Orchestrators
     public partial class Drake
     {
         private readonly KoboldFactory _koboldFactory;
-        private readonly TaskTracker _taskTracker;
+        internal readonly TaskTracker _taskTracker;
         private readonly string _outputMarkdownPath;
         private readonly string _defaultProvider;
         private readonly Dictionary<string, string>? _defaultConfig;
         private readonly AgentOptions? _defaultOptions;
         private readonly string? _specificationPath;
-        private readonly string? _projectId;
-        private readonly ILogger<Drake>? _logger;
+        internal readonly string? _projectId;
+        internal readonly ILogger<Drake>? _logger;
         private readonly ProviderConfigurationService? _providerConfigService;
         private readonly IProjectRepository? _projectRepository;
-        private readonly GitService? _gitService;
-        private readonly KoboldPlanService? _planService;
+        internal readonly GitService? _gitService;
+        internal readonly KoboldPlanService? _planService;
         private readonly KoboldPlannerAgent? _plannerAgent;
-        private readonly ProviderCircuitBreaker? _circuitBreaker;
-        private readonly SharedPlanningContextService? _sharedPlanningContext;
+        internal readonly ProviderCircuitBreaker? _circuitBreaker;
+        internal readonly SharedPlanningContextService? _sharedPlanningContext;
         private readonly bool _planningEnabled;
         private readonly ProjectImplementationService? _implementationService;
         private readonly bool _allowPlanModifications;
@@ -59,13 +59,13 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <c>TaskAcceptanceEnabled</c> is on, or when the project's lifecycle layer is switched on (TASK-237, FEATURE-078
         /// D8: the layer turns its verify gate on). Only a project's switch turns it on, never an unset one. Asked live.
         /// </summary>
-        private Models.Configuration.VerificationConfiguration? Acceptance =>
+        internal Models.Configuration.VerificationConfiguration? Acceptance =>
             _verification is { TaskAcceptanceEnabled: true } ? _verification
             : LifecycleEnabled?.Invoke() == true ? _verification ?? new Models.Configuration.VerificationConfiguration()
             : null;
         private readonly TaskAcceptanceService _acceptanceService = new();
         private readonly Action<string, EscalationAlert, string>? _onEscalationNotify;
-        private readonly IEventBus? _eventBus;
+        internal readonly IEventBus? _eventBus;
         private readonly SqlPendingDecisionRepository? _pendingDecisions;
         private readonly IEscalationDispositionPolicy _dispositionPolicy;
         private readonly IAskHumanPolicy _askHumanPolicy;
@@ -78,25 +78,17 @@ namespace DraCode.KoboldLair.Orchestrators
         // Parking checks then writes; two escalations for one task (a Kobold's reflect and the monitor) must not both park it
         private readonly SemaphoreSlim _parkLock = new(1, 1);
         private Wyvern? _wyvern;
-        private WyrmRecommendation? _wyrmRecommendation;
+        internal WyrmRecommendation? _wyrmRecommendation;
 
-        // Debounced file write support
-        private readonly Channel<bool> _saveChannel;
-        private readonly Task _saveTask;
-        private readonly TimeSpan _debounceInterval = TimeSpan.FromSeconds(2);
-        // TASK-292: a debounced save is waiting (a reload writes it before reading), and the Drake was removed or shut
-        // down (it writes its task file no more, so a handler still running on it cannot write over its successor's)
-        private int _savePending;
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _completionGates = new();
-        private volatile bool _closed;
-        private readonly TaskStateWal _wal;
-        // A logged change (its WAL entry and the tracker update) against a save's WAL mark and snapshot (TASK-293)
-        private readonly SemaphoreSlim _walGate = new(1, 1);
+        // The task state: tracker, write-ahead log, debounced save, reload and replay (TASK-310 seam 6)
+        internal readonly TaskStateStore _state;
+        // A finished run's way to Done (TASK-310 seam 1)
+        private readonly TaskCompletionPipeline _completion;
 
         /// <summary>
         /// Maps TaskId to KoboldId for tracking active assignments
         /// </summary>
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Guid> _taskToKoboldMap;
+        internal readonly System.Collections.Concurrent.ConcurrentDictionary<string, Guid> _taskToKoboldMap;
 
         /// <summary>
         /// Creates a new Drake supervisor
@@ -189,16 +181,17 @@ namespace DraCode.KoboldLair.Orchestrators
             _fileFilterService = new PlanFileFilterService(null); // Logger is optional for filter service
             _taskToKoboldMap = new System.Collections.Concurrent.ConcurrentDictionary<string, Guid>();
 
-            // Initialize WAL for crash-safe state persistence
-            _wal = new TaskStateWal(_outputMarkdownPath, _logger);
+            // Crash-safe task state: the tracker, its write-ahead log and the debounced save (TASK-310)
+            _state = new TaskStateStore(_taskTracker, _outputMarkdownPath, _logger, () => OnTasksSaved);
+            _completion = new TaskCompletionPipeline(this);
 
             // Check for uncommitted WAL entries and recover if needed
-            if (_wal.HasUncommittedChanges())
+            if (_state.HasUncommittedChanges)
             {
                 _logger?.LogWarning("Found uncommitted WAL entries, recovering task state...");
                 try
                 {
-                    RecoverFromWalAsync().GetAwaiter().GetResult();
+                    _state.ReplayAsync(ProjectHasRepositoryAsync).GetAwaiter().GetResult();
                     _logger?.LogInformation("WAL recovery completed successfully");
                 }
                 catch (Exception ex)
@@ -206,13 +199,6 @@ namespace DraCode.KoboldLair.Orchestrators
                     _logger?.LogError(ex, "WAL recovery failed - task state may be inconsistent");
                 }
             }
-
-            // Initialize debounced save channel (bounded to 1 to coalesce writes)
-            _saveChannel = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
-            {
-                FullMode = BoundedChannelFullMode.DropWrite // Discard if already queued
-            });
-            _saveTask = ProcessSaveQueueAsync();
         }
 
         /// <summary>
@@ -294,55 +280,10 @@ namespace DraCode.KoboldLair.Orchestrators
             }
         }
 
-        /// <summary>
-        /// Updates task status with WAL logging for crash safety
-        /// </summary>
-        private async Task UpdateTaskWithWalAsync(TaskRecord task, TaskStatus newStatus, string? assignedAgent = null, string? errorMessage = null,
-            LlmFailure? failure = null, ErrorClassifier.ErrorCategory? category = null)
-        {
-            // The entry and the change it logs are one step against a save's mark and snapshot (TASK-293): a save between
-            // them held neither, and its checkpoint deleted the entry
-            await _walGate.WaitAsync();
-            try
-            {
-                await AppendAndUpdateAsync(task, newStatus, assignedAgent, errorMessage, failure, category);
-            }
-            finally
-            {
-                _walGate.Release();
-            }
-        }
-
-        private async Task AppendAndUpdateAsync(TaskRecord task, TaskStatus newStatus, string? assignedAgent, string? errorMessage,
-            LlmFailure? failure, ErrorClassifier.ErrorCategory? category)
-        {
-            var previousStatus = task.Status.ToString();
-
-            // Log to WAL before updating in-memory state
-            await _wal.AppendAsync(new WalEntry(
-                DateTime.UtcNow,
-                task.Id,
-                previousStatus,
-                newStatus.ToString(),
-                assignedAgent,
-                errorMessage,
-                failure,
-                category?.ToString()));
-
-            // Update in-memory state
-            _taskTracker.UpdateTask(task, newStatus, assignedAgent);
-
-            if (!string.IsNullOrEmpty(errorMessage))
-            {
-                _taskTracker.SetError(task, errorMessage, failure, category);
-            }
-            else if (newStatus == TaskStatus.Done)
-            {
-                // Clear any previous error state when task completes successfully
-                // This handles cases where a task had transient errors but eventually succeeded
-                _taskTracker.ClearError(task);
-            }
-        }
+        /// <summary>Updates a task's status, logged first for crash safety: <see cref="TaskStateStore.UpdateAsync"/>'s.</summary>
+        internal Task UpdateTaskWithWalAsync(TaskRecord task, TaskStatus newStatus, string? assignedAgent = null, string? errorMessage = null,
+            LlmFailure? failure = null, ErrorClassifier.ErrorCategory? category = null) =>
+            _state.UpdateAsync(task, newStatus, assignedAgent, errorMessage, failure, category);
 
         /// <summary>
         /// Summons (creates) a Kobold for a specific task
@@ -1148,7 +1089,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// For existing projects, uses the original source path.
         /// For new projects, derives workspace from task file path.
         /// </summary>
-        private string? ResolveWorkspacePath()
+        internal string? ResolveWorkspacePath()
         {
             if (_projectRepository != null && !string.IsNullOrEmpty(_projectId))
             {
@@ -1335,246 +1276,26 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
-        /// Syncs task status from Kobold's current state (async version).
-        /// Drake observes Kobold state but does not forcefully change it.
-        /// Also commits changes to git when a task completes successfully.
+        /// Syncs a task from its Kobold's state, one sync at a time per task, and on Done runs the verification, the
+        /// acceptance check, the handoff note and the commit: <see cref="TaskCompletionPipeline"/>'s (TASK-310).
         /// </summary>
-        /// <param name="kobold">Kobold to sync from</param>
-        internal async Task SyncTaskFromKoboldAsync(Kobold kobold, string? worktreePath = null)
-        {
-            if (!kobold.TaskId.HasValue)
-                return;
+        internal Task SyncTaskFromKoboldAsync(Kobold kobold, string? worktreePath = null) =>
+            _completion.SyncTaskFromKoboldAsync(kobold, worktreePath);
 
-            // One sync at a time per task (TASK-292, CR-22): the monitor and the executor's final sync could both enter
-            // the Done path for one Kobold, running the acceptance check twice or committing in the wrong folder
-            var gate = _completionGates.GetOrAdd(kobold.TaskId.Value.ToString(), _ => new SemaphoreSlim(1, 1));
-            await gate.WaitAsync();
-            try
-            {
-                await SyncTaskFromKoboldCoreAsync(kobold, worktreePath);
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }
+        /// <summary>Finishes a task whose plan completed with no run left, as a run's end does (TASK-286): the pipeline's.</summary>
+        private Task CompleteOrphanedTaskAsync(TaskRecord task) => _completion.CompleteOrphanedTaskAsync(task);
 
-        private async Task SyncTaskFromKoboldCoreAsync(Kobold kobold, string? worktreePath)
-        {
-            var task = _taskTracker.GetTaskById(kobold.TaskId!.Value.ToString());
-            if (task == null)
-                return;
+        /// <summary>Commits a finished task's work (TASK-286): the pipeline's.</summary>
+        private Task CommitTaskCompletionAsync(Kobold? kobold, TaskRecord task, string? worktreePath = null) =>
+            _completion.CommitTaskCompletionAsync(kobold, task, worktreePath);
 
-            // A parked task leaves its state only through its pending decision, never from a Kobold's status
-            if (TaskLifecycle.IsParked(task.Status))
-                return;
+        /// <summary>Lets go of a Kobold whose Done was refused: the pipeline's.</summary>
+        private void ReleaseFinishedKobold(TaskRecord task, Kobold? kobold, string reason) =>
+            _completion.ReleaseFinishedKobold(task, kobold, reason);
 
-            // Drake took the task from this Kobold (a refinement or a cancel): its run's end writes nothing (TASK-257)
-            if (_settledKobolds.ContainsKey(kobold.Id))
-                return;
 
-            // Store previous status to detect transitions
-            var previousStatus = task.Status;
 
-            // Map Kobold status to Task status
-            var taskStatus = kobold.Status switch
-            {
-                KoboldStatus.Unassigned => TaskStatus.Unassigned,
-                KoboldStatus.Assigned => TaskStatus.NotInitialized,
-                KoboldStatus.Working => TaskStatus.Working,
-                KoboldStatus.Done => TaskStatus.Done,
-                KoboldStatus.Failed => TaskStatus.Failed,
-                _ => task.Status // Keep current if unknown
-            };
 
-            // Already synced to this Kobold's end: a second sync would repeat its WAL entry, events and breaker count
-            if (previousStatus == taskStatus && taskStatus is TaskStatus.Done or TaskStatus.Failed)
-                return;
-
-            // Wyrm's Critical verification steps, then the acceptance check, decide before Done reaches the WAL, the event
-            // bus or the circuit breaker (TASK-285, TASK-025): a failed step reopens the task like an unmet promise
-            if (previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
-                && !await PassesPostTaskVerificationAsync(task, kobold, worktreePath))
-                return;
-
-            if (Acceptance != null && previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
-                && !await PassesAcceptanceAsync(task, kobold, worktreePath))
-                return;
-
-            // Update task with WAL logging for crash safety
-            await UpdateTaskWithWalAsync(task, taskStatus, task.AssignedAgent, kobold.HasError ? (kobold.ErrorMessage ?? "Unknown error") : null,
-                kobold.HasError ? kobold.Failure : null);
-
-            // Unregister agent from shared planning context when done or failed
-            if ((taskStatus == TaskStatus.Done || taskStatus == TaskStatus.Failed) &&
-                !string.IsNullOrEmpty(_projectId) && _sharedPlanningContext != null)
-            {
-                _ = _sharedPlanningContext.UnregisterAgentAsync(
-                    kobold.Id.ToString(),
-                    taskStatus == TaskStatus.Done,
-                    kobold.ErrorMessage);
-            }
-
-            // Publish Kobold lifecycle terminal event (Completed/Failed/TimedOut)
-            if ((taskStatus == TaskStatus.Done || taskStatus == TaskStatus.Failed) && _eventBus != null)
-            {
-                var action = taskStatus == TaskStatus.Done
-                    ? KoboldLifecycleAction.Completed
-                    : (kobold.ErrorMessage?.Contains("timed out", StringComparison.OrdinalIgnoreCase) == true
-                        ? KoboldLifecycleAction.TimedOut
-                        : KoboldLifecycleAction.Failed);
-
-                try
-                {
-                    _ = _eventBus.PublishAsync(new KoboldLifecycleEvent
-                    {
-                        ProjectId = _projectId ?? "unknown",
-                        TaskId = task.Id,
-                        AgentType = task.AssignedAgent ?? "unknown",
-                        KoboldId = kobold.Id,
-                        Action = action
-                    });
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogDebug(ex, "Failed to publish KoboldLifecycleEvent.{Action} for kobold {KoboldId}", action, kobold.Id);
-                }
-            }
-
-            // Clean up conversation checkpoint when task reaches terminal state
-            if ((taskStatus == TaskStatus.Done || taskStatus == TaskStatus.Failed) && 
-                !string.IsNullOrEmpty(_projectId) && _planService != null)
-            {
-                _ = _planService.DeleteConversationCheckpointAsync(_projectId, task.Id);
-                _logger?.LogDebug(
-                    "Cleaned up conversation checkpoint for completed task {TaskId} (status: {Status})",
-                    task.Id[..Math.Min(8, task.Id.Length)], taskStatus);
-            }
-
-            // Report failure to circuit breaker
-            if (taskStatus == TaskStatus.Failed && !string.IsNullOrWhiteSpace(task.Provider))
-            {
-                _circuitBreaker?.RecordFailure(task.Provider);
-                _logger?.LogDebug(
-                    "Reported failure to circuit breaker for provider {Provider} (task {TaskId})",
-                    task.Provider, task.Id[..Math.Min(8, task.Id.Length)]);
-            }
-            // Report success to circuit breaker to reset failure counter
-            else if (taskStatus == TaskStatus.Done && !string.IsNullOrWhiteSpace(task.Provider))
-            {
-                _circuitBreaker?.RecordSuccess(task.Provider);
-            }
-
-            // Log status transition if changed and publish event
-            if (previousStatus != taskStatus)
-            {
-                var projectInfo = _projectId ?? "unknown project";
-                var taskPreview = task.Task.Length > 60 ? task.Task.Substring(0, 60) + "..." : task.Task;
-                _logger?.LogInformation(
-                    "Task status updated: {OldStatus} → {NewStatus}\n" +
-                    "  Project: {ProjectId}\n" +
-                    "  Task ID: {TaskId}\n" +
-                    "  Task: {TaskDescription}",
-                    previousStatus, taskStatus, projectInfo, task.Id[..Math.Min(8, task.Id.Length)], taskPreview);
-
-                // Publish task status changed event
-                if (_eventBus != null)
-                {
-                    try
-                    {
-                        _ = _eventBus.PublishAsync(new TaskStatusChangedEvent
-                        {
-                            ProjectId = _projectId ?? "unknown",
-                            TaskId = task.Id,
-                            OldStatus = previousStatus.ToString(),
-                            NewStatus = taskStatus.ToString(),
-                            ErrorMessage = kobold.HasError ? kobold.ErrorMessage : null
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogDebug(ex, "Failed to publish TaskStatusChangedEvent for task {TaskId}", task.Id[..Math.Min(8, task.Id.Length)]);
-                    }
-                }
-            }
-
-            // Bug A fix — run side-effects (verification + commit) BEFORE persisting Done to disk.
-            // The WAL entry from UpdateTaskWithWalAsync above gives us crash-recovery semantics if we
-            // crash between here and the final save; the WAL replay path can re-run the verify+commit.
-            // If we saved Done to disk before commit ran, a mid-flow crash would leave a permanent Done
-            // status with no commit in git history and no recovery trigger.
-            if (previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess)
-            {
-                // Written while the task's changes are still uncommitted, so the diff it reads is the task's (TASK-274)
-                await WriteHandoffNoteAsync(task, kobold);
-
-                // CommitTaskCompletionAsync may demote task.Status to Failed on commit failure (Option 1).
-                await CommitTaskCompletionAsync(kobold, task, worktreePath);
-            }
-
-            // Persist final state. Read task.Status (not the local taskStatus) since side-effects above
-            // may have demoted Done -> Failed. Immediate save for terminal states prevents race with
-            // ReloadTasksFromFileAsync; debounced save is fine for in-flight transitions.
-            if (task.Status == TaskStatus.Done || task.Status == TaskStatus.Failed)
-            {
-                await SaveTasksToFileAsync();
-            }
-            else
-            {
-                SaveTasksToFile();
-            }
-        }
-
-        /// <summary>
-        /// Runs Wyrm's Critical verification steps on a finished task (TASK-285): true lets Done through. A failed step
-        /// reopens the task with the step's output as its finding, through the acceptance check's route and attempt count
-        /// (escalated or failed past <c>MaxAcceptanceReopens</c>), whether or not the acceptance check is on.
-        /// </summary>
-        private async Task<bool> PassesPostTaskVerificationAsync(TaskRecord task, Kobold? kobold, string? worktreePath)
-        {
-            var failures = await PostTaskVerificationFailuresAsync(kobold, task, worktreePath);
-            if (failures.Count == 0)
-                return true;
-
-            _logger?.LogWarning("Post-task verification failed for task {TaskId}: {Failures}",
-                task.Id[..Math.Min(8, task.Id.Length)], string.Join(" ", failures));
-            ReleaseFinishedKobold(task, kobold, "post-task verification failed");
-            await ReopenOrEscalateAsync(task, failures, kobold, worktreePath);
-            return false;
-        }
-
-        /// <summary>
-        /// Lets go of the Kobold whose Done was refused, so it is not synced again; the early return skips the sync path's
-        /// unregister, and a Kobold left registered would hold its files "in use".
-        /// </summary>
-        private void ReleaseFinishedKobold(TaskRecord task, Kobold? kobold, string reason)
-        {
-            _taskToKoboldMap.TryRemove(task.Id, out _);
-            if (kobold != null && !string.IsNullOrEmpty(_projectId) && _sharedPlanningContext != null)
-                _ = _sharedPlanningContext.UnregisterAgentAsync(kobold.Id.ToString(), false, reason);
-        }
-
-        /// <summary>
-        /// The failures of Wyrm's Critical verification steps (a build, a type check) in the task's workspace: empty when
-        /// every step passed, none is configured, or there is no workspace.
-        /// </summary>
-        private async Task<IReadOnlyList<string>> PostTaskVerificationFailuresAsync(Kobold? kobold, TaskRecord task, string? worktreePath)
-        {
-            var verificationSteps = _wyrmRecommendation?.VerificationSteps?
-                .Where(v => v.Priority == "Critical")
-                .ToList();
-
-            if (verificationSteps == null || !verificationSteps.Any())
-                return [];
-
-            var workspacePath = worktreePath
-                ?? (kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : ResolveWorkspacePath());
-            if (string.IsNullOrEmpty(workspacePath) || !Directory.Exists(workspacePath))
-                return [];
-
-            return await VerificationFailuresAsync(verificationSteps, workspacePath,
-                CommandSandboxFor(task.ProjectId ?? _projectId), _logger);
-        }
 
         /// <summary>True when no step of <paramref name="steps"/> fails (see <see cref="VerificationFailuresAsync"/>).</summary>
         internal static async Task<bool> RunVerificationStepsAsync(IEnumerable<VerificationStepDefinition> steps,
@@ -1783,7 +1504,7 @@ namespace DraCode.KoboldLair.Orchestrators
             }
         }
 
-        private async Task<(string? BranchName, string? WorktreePath)> SetupFeatureBranchWorktreeAsync(TaskRecord task)
+        internal async Task<(string? BranchName, string? WorktreePath)> SetupFeatureBranchWorktreeAsync(TaskRecord task)
         {
             if (_gitService == null)
                 return (null, null);
@@ -1919,7 +1640,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// For external projects: returns the SourcePath (where the real .git is)
         /// For new projects: returns the KoboldLair project folder (parent of tasks/)
         /// </summary>
-        private string? GetProjectFolder()
+        internal string? GetProjectFolder()
         {
             // For external projects, git operations target the external source directory
             if (_projectRepository != null && !string.IsNullOrEmpty(_projectId))
@@ -1942,231 +1663,13 @@ namespace DraCode.KoboldLair.Orchestrators
             return !string.IsNullOrEmpty(projectRoot) && Directory.Exists(projectRoot) ? projectRoot : tasksDir;
         }
 
-        private async Task CommitTaskCompletionAsync(Kobold? kobold, TaskRecord task, string? worktreePath = null)
-        {
-            // Orphan recovery finishes a task with no live Kobold (TASK-286): the author is the task's agent type
-            var agentType = kobold?.AgentType ?? (string.IsNullOrWhiteSpace(task.AssignedAgent) ? "coding" : task.AssignedAgent);
-            if (_gitService == null)
-                return;
 
-            try
-            {
-                // Use worktree path if available, otherwise fall back to project folder
-                var commitFolder = worktreePath ?? GetProjectFolder();
-                if (string.IsNullOrEmpty(commitFolder))
-                    return;
 
-                if (!await _gitService.IsGitInstalledAsync())
-                    return;
-
-                if (!await _gitService.IsRepositoryAsync(commitFolder))
-                    return;
-
-                var currentBranch = await _gitService.GetCurrentBranchAsync(commitFolder);
-
-                // Stage all changes
-                await _gitService.StageAllAsync(commitFolder);
-
-                // Create detailed commit message with context
-                var commitMessage = BuildDetailedCommitMessage(agentType, task, currentBranch);
-
-                // Commit with Kobold agent type as author
-                var authorName = $"Kobold-{agentType}";
-                var commitResult = await _gitService.CommitChangesAsync(commitFolder, commitMessage, authorName, _logger);
-
-                if (commitResult == CommitResult.Committed)
-                {
-                    var projectInfo = _projectId ?? "unknown project";
-                    var taskSummary = task.Task.Length > 50 ? task.Task[..50] + "..." : task.Task;
-                    _logger?.LogInformation(
-                        "✓ Git commit successful\n" +
-                        "  Project: {ProjectId}\n" +
-                        "  Branch: {Branch}\n" +
-                        "  Task: {Task}\n" +
-                        "  Agent: {AgentType}",
-                        projectInfo, currentBranch ?? "current branch", taskSummary, agentType);
-
-                    // Track commit SHA and output files for dependency context
-                    var commitSha = await _gitService.GetHeadShaAsync(commitFolder);
-                    if (!string.IsNullOrEmpty(commitSha))
-                    {
-                        task.CommitSha = commitSha;
-                        task.OutputFiles = (await _gitService.GetFilesInCommitAsync(commitFolder, commitSha)).ToList();
-
-                        _logger?.LogDebug(
-                            "Tracked {FileCount} output files for task {TaskId} (commit: {CommitSha})",
-                            task.OutputFiles.Count, task.Id.ToString()[..8], commitSha[..8]);
-
-                        // GAP 4 FIX: Register output files with SharedPlanningContextService
-                        await RegisterOutputFilesWithContextAsync(kobold?.ImplementationPlan, task);
-
-                        // The landed commit goes to the WAL, so a replay after a crash before the next save keeps the
-                        // task Done with its commit rather than demoting it (TASK-286, CR-10)
-                        await _wal.AppendAsync(new WalEntry(DateTime.UtcNow, task.Id, task.Status.ToString(),
-                            task.Status.ToString(), task.AssignedAgent, CommitSha: commitSha));
-                    }
-                }
-                else if (commitResult == CommitResult.NoChanges && kobold == null)
-                {
-                    // Recovery finishing a task found nothing left to commit: its work may already be in a commit made
-                    // before a crash, so this is no sign the run did nothing (TASK-286)
-                    _logger?.LogInformation("Task {TaskId} finished by recovery: nothing left to commit",
-                        task.Id[..Math.Min(8, task.Id.Length)]);
-                }
-                else if (commitResult == CommitResult.NoChanges)
-                {
-                    // Kobold reported success but produced no diff — this is wrong_approach territory.
-                    // Demote the task to Failed so it gets retried / escalated instead of treated as Done.
-                    _logger?.LogError(
-                        "Task {TaskId} marked Done by Kobold but produced no committable changes — demoting to Failed",
-                        task.Id[..Math.Min(8, task.Id.Length)]);
-                    task.CommitFailed = true;
-                    await UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent,
-                        "Kobold reported success but workspace produced no diff. The task description may be impossible to satisfy or the Kobold wrote to the wrong location.");
-                    await SaveTasksToFileAsync();
-                }
-                else // CommitResult.Failed
-                {
-                    _logger?.LogError(
-                        "git commit failed for task {TaskId} — code is staged but uncommitted; demoting to Failed",
-                        task.Id[..Math.Min(8, task.Id.Length)]);
-                    // A git failure is not retried as transient (TASK-286, CR-9): a rerun meets the same repository
-                    task.CommitFailed = true;
-                    await UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent,
-                        "git commit failed. Code may exist in the worktree (preserved for manual recovery) but is not in git history.",
-                        category: ErrorClassifier.ErrorCategory.Permanent);
-                    await SaveTasksToFileAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Git commit threw for task {TaskId} — demoting to Failed", task.Id);
-                task.CommitFailed = true;
-                await UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent,
-                    $"git commit threw an exception: {ex.Message}", category: ErrorClassifier.ErrorCategory.Permanent);
-                await SaveTasksToFileAsync();
-            }
-        }
-
-        /// <summary>
-        /// Registers output files from a completed task with SharedPlanningContextService (GAP 4 FIX)
-        /// </summary>
-        private async Task RegisterOutputFilesWithContextAsync(KoboldImplementationPlan? plan, TaskRecord task)
-        {
-            if (_sharedPlanningContext == null || string.IsNullOrEmpty(_projectId))
-                return;
-
-            if (task.OutputFiles == null || !task.OutputFiles.Any())
-                return;
-
-            try
-            {
-                foreach (var filePath in task.OutputFiles)
-                {
-                    // Determine if this was a creation or modification
-                    var isCreation = true; // Assume creation for now, could be enhanced with git diff analysis
-
-                    // Infer purpose from implementation plan if available
-                    var purpose = _sharedPlanningContext.InferFilePurpose(filePath, plan);
-
-                    // If no plan, create a basic purpose from the task description
-                    if (plan == null && !string.IsNullOrEmpty(task.Task))
-                    {
-                        var taskPreview = task.Task.Length > 100 ? task.Task.Substring(0, 100) + "..." : task.Task;
-                        purpose = $"Part of task: {taskPreview}";
-                    }
-
-                    await _sharedPlanningContext.UpdateFileMetadataAsync(
-                        _projectId,
-                        filePath,
-                        purpose,
-                        task.Id,
-                        isCreation);
-                }
-
-                _logger?.LogDebug(
-                    "Registered {Count} output files with SharedPlanningContext for task {TaskId}",
-                    task.OutputFiles.Count, task.Id[..Math.Min(8, task.Id.Length)]);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Failed to register output files with SharedPlanningContext for task {TaskId}", task.Id);
-                // Non-critical, don't fail the workflow
-            }
-        }
-
-        /// <summary>
-        /// Builds a detailed commit message with task context, feature info, dependencies, and priority.
-        /// Format follows conventional commit style with trailers for traceability.
-        /// </summary>
-        private string BuildDetailedCommitMessage(string agentType, TaskRecord task, string? currentBranch)
-        {
-            var sb = new System.Text.StringBuilder();
-
-            // Subject line: short description (max ~72 chars for git best practices)
-            var taskDesc = task.Task;
-
-            // Remove task ID prefix if present (e.g., "[abc123] Task name")
-            var taskIdPrefixMatch = System.Text.RegularExpressions.Regex.Match(taskDesc, @"^\[[^\]]+\]\s*");
-            if (taskIdPrefixMatch.Success)
-            {
-                taskDesc = taskDesc[taskIdPrefixMatch.Length..];
-            }
-
-            // Remove dependency suffix if present (e.g., "Task name (depends on: X)")
-            var dependsSuffixMatch = System.Text.RegularExpressions.Regex.Match(taskDesc, @"\s*\(depends on:[^)]+\)\s*$");
-            if (dependsSuffixMatch.Success)
-            {
-                taskDesc = taskDesc[..dependsSuffixMatch.Index];
-            }
-
-            // Truncate for subject line
-            var subject = taskDesc.Length > 60 ? taskDesc[..57] + "..." : taskDesc;
-            sb.AppendLine($"feat({agentType}): {subject}");
-            sb.AppendLine();
-
-            // Body: full task description if different from subject
-            if (taskDesc.Length > 60)
-            {
-                sb.AppendLine(taskDesc);
-                sb.AppendLine();
-            }
-
-            // Trailers for traceability (git trailer format)
-            sb.AppendLine($"Task-Id: {task.Id}");
-            sb.AppendLine($"Agent-Type: {agentType}");
-            sb.AppendLine($"Priority: {task.Priority}");
-
-            // Extract and add feature info
-            var (featureId, featureName) = GetFeatureInfoForTask(task, currentBranch);
-            if (!string.IsNullOrEmpty(featureId))
-            {
-                var featureDisplay = !string.IsNullOrEmpty(featureName)
-                    ? $"{featureName} ({featureId[..Math.Min(8, featureId.Length)]})"
-                    : featureId[..Math.Min(8, featureId.Length)];
-                sb.AppendLine($"Feature: {featureDisplay}");
-            }
-
-            // Extract and add dependencies
-            var dependencies = ExtractDependencies(task.Task);
-            if (dependencies.Any())
-            {
-                sb.AppendLine($"Depends-On: {string.Join(", ", dependencies)}");
-            }
-
-            // Add project context if available
-            if (!string.IsNullOrEmpty(_projectId))
-            {
-                sb.AppendLine($"Project: {_projectId[..Math.Min(8, _projectId.Length)]}");
-            }
-
-            return sb.ToString().TrimEnd();
-        }
 
         /// <summary>
         /// Gets feature information for a task from Wyvern analysis or branch name.
         /// </summary>
-        private (string? featureId, string? featureName) GetFeatureInfoForTask(TaskRecord task, string? currentBranch)
+        internal (string? featureId, string? featureName) GetFeatureInfoForTask(TaskRecord task, string? currentBranch)
         {
             // The task's own feature link wins; the branch name supplies a readable feature name
             if (!string.IsNullOrEmpty(task.FeatureId))
@@ -2245,7 +1748,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// Extracts dependency task IDs from a task description.
         /// Format: "Task name (depends on: dep1, dep2)"
         /// </summary>
-        private static List<string> ExtractDependencies(string taskDescription)
+        internal static List<string> ExtractDependencies(string taskDescription)
         {
             var match = System.Text.RegularExpressions.Regex.Match(
                 taskDescription, @"\(depends on:\s*([^)]+)\)");
@@ -3788,7 +3291,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// reopened, failed, or parked for a person's review, and the Kobold that finished it is let go so its Done is
         /// not synced again. <paramref name="kobold"/> is null for a task recovered without one.
         /// </summary>
-        private async Task<bool> PassesAcceptanceAsync(TaskRecord task, Kobold? kobold, string? worktreePath)
+        internal async Task<bool> PassesAcceptanceAsync(TaskRecord task, Kobold? kobold, string? worktreePath)
         {
             EnsureDescription(task); // the check holds the task to its full description (TASK-268)
             var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : ResolveWorkspacePath();
@@ -3946,7 +3449,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// escalates to a person instead (TASK-222, FEATURE-078 D9, D29); a person's note (<paramref name="byPerson"/>)
         /// always reopens it, past the limit too.
         /// </summary>
-        private async Task ReopenOrEscalateAsync(TaskRecord task, IReadOnlyList<string> unmet, Kobold? kobold,
+        internal async Task ReopenOrEscalateAsync(TaskRecord task, IReadOnlyList<string> unmet, Kobold? kobold,
             string? worktreePath = null, bool byPerson = false, IReadOnlyList<string>? advisory = null)
         {
             var summary = string.Join(" ", unmet);
@@ -4350,95 +3853,11 @@ namespace DraCode.KoboldLair.Orchestrators
             SaveTasksToFile();
         }
 
-        /// <summary>
-        /// Writes the task file (JSON and markdown) and clears the WAL. TASK-178: a tracker holding no tasks does not write
-        /// over a file that holds some, since Drake never removes tasks; that tracker loaded nothing from a file it could not
-        /// read, and saving would destroy the tasks. The WAL is kept in that case too.
-        /// </summary>
-        private async Task WriteTaskFileAsync()
-        {
-            if (_closed)
-            {
-                _logger?.LogWarning("Not saving {Path}: this Drake was closed, and the file is its successor's", _outputMarkdownPath);
-                return;
-            }
+        /// <summary>Writes the task file and clears the log entries it holds: <see cref="TaskStateStore.WriteAsync"/>'s.</summary>
+        private Task WriteTaskFileAsync() => _state.WriteAsync();
 
-            Interlocked.Exchange(ref _savePending, 0);
-
-            if (_taskTracker.GetAllTasks().Count == 0 && TaskTracker.FileHoldsTasks(_outputMarkdownPath))
-            {
-                _logger?.LogWarning("Not saving an empty task list over {Path}: the file holds tasks this Drake could not load",
-                    _outputMarkdownPath);
-                return;
-            }
-
-            // The mark and the snapshot are taken together, between logged changes (TASK-293), so the checkpoint clears
-            // exactly the entries this save holds and keeps any appended after it
-            long mark;
-            await _walGate.WaitAsync();
-            try
-            {
-                mark = await _wal.MarkAsync();
-                await _taskTracker.SaveToFileAsync(_outputMarkdownPath, "Drake Task Report");
-            }
-            finally
-            {
-                _walGate.Release();
-            }
-            await _wal.CheckpointAsync(mark);
-
-            if (OnTasksSaved != null)
-            {
-                try { await OnTasksSaved(); }
-                catch (Exception ex) { _logger?.LogWarning(ex, "Could not render the project's plan after saving {Path}", _outputMarkdownPath); }
-            }
-        }
-
-        /// <summary>
-        /// Queues a debounced save of the current task state.
-        /// Writes are coalesced - multiple rapid calls result in a single write after the debounce interval.
-        /// </summary>
-        private void SaveTasksToFile()
-        {
-            // Queue a save request (non-blocking, drops if already queued)
-            Interlocked.Exchange(ref _savePending, 1);
-            _saveChannel.Writer.TryWrite(true);
-        }
-
-        /// <summary>
-        /// Processes the save queue, debouncing rapid writes
-        /// </summary>
-        private async Task ProcessSaveQueueAsync()
-        {
-            try
-            {
-                while (await _saveChannel.Reader.WaitToReadAsync())
-                {
-                    // Drain any pending requests (coalesce)
-                    while (_saveChannel.Reader.TryRead(out _)) { }
-
-                    // Wait for debounce interval to allow more writes to coalesce
-                    await Task.Delay(_debounceInterval);
-
-                    // Drain again in case more came in during the delay
-                    while (_saveChannel.Reader.TryRead(out _)) { }
-
-                    // Perform the actual save
-                    try
-                    {
-                        await WriteTaskFileAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogWarning(ex, "Failed to save task file: {Path}", _outputMarkdownPath);
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Channel was closed, exit gracefully
-            }
-        }
+        /// <summary>Queues a debounced save of the current task state: <see cref="TaskStateStore.QueueSave"/>'s.</summary>
+        internal void SaveTasksToFile() => _state.QueueSave();
 
         /// <summary>
         /// Clears escalation alerts associated with a task from its implementation plan.
@@ -4490,41 +3909,15 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
-        /// Flushes all pending saves and closes the save channel.
-        /// Called during graceful shutdown to ensure no task state is lost.
+        /// Flushes all pending saves and closes the save channel (graceful shutdown): <see cref="TaskStateStore"/>'s.
         /// </summary>
-        public async Task FlushAndCloseAsync()
-        {
-            try
-            {
-                // Complete channel writer (signals ProcessSaveQueueAsync to exit)
-                _saveChannel.Writer.TryComplete();
-
-                // Wait for the background save task to finish processing (5s timeout)
-                await Task.WhenAny(_saveTask, Task.Delay(5000));
-
-                // One final immediate save to capture any last state changes
-                await WriteTaskFileAsync();
-                _closed = true;
-
-                _logger?.LogInformation("Drake flushed and closed successfully for {Path}", _outputMarkdownPath);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Error during Drake flush for {Path}", _outputMarkdownPath);
-            }
-        }
+        public Task FlushAndCloseAsync() => _state.FlushAndCloseAsync();
 
         /// <summary>
         /// Closes the Drake without a final save (TASK-292): its project is being re-analysed, cancelled or deleted, so
         /// its tasks are not written back. A save already queued is dropped, and every later write is refused.
         /// </summary>
-        public async Task CloseWithoutSavingAsync()
-        {
-            _closed = true;
-            _saveChannel.Writer.TryComplete();
-            await Task.WhenAny(_saveTask, Task.Delay(5000));
-        }
+        public Task CloseWithoutSavingAsync() => _state.CloseWithoutSavingAsync();
 
         /// <summary>
         /// Reloads tasks from the markdown file asynchronously, refreshing in-memory state.
@@ -4539,9 +3932,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
             // A change still waiting in the debounce is written first, then the file is read back in place (TASK-292):
             // tracked tasks keep their objects, so a handler holding one across a model call changes the tracked task
-            if (Volatile.Read(ref _savePending) == 1)
-                await WriteTaskFileAsync();
-            var tasksLoaded = await _taskTracker.ReloadFromFileAsync(_outputMarkdownPath);
+            var tasksLoaded = await _state.ReloadAsync();
 
             _logger?.LogDebug("📂 Reloaded {Count} task(s) from file", tasksLoaded);
 
@@ -4660,116 +4051,6 @@ namespace DraCode.KoboldLair.Orchestrators
             return recovered;
         }
 
-        /// <summary>
-        /// Finishes a task whose plan completed with no live Kobold to do it (orphan recovery, TASK-286, CR-8; a parallel
-        /// run's last group, TASK-303) through the steps a live run's end takes: the
-        /// Critical verification steps and the acceptance check (either may reopen, fail or park it), then Done through the
-        /// WAL, the handoff note and the commit, in its feature worktree. It used to be set Done directly, leaving its work
-        /// uncommitted for a later task's <c>git add -A</c>.
-        /// </summary>
-        private async Task CompleteOrphanedTaskAsync(TaskRecord task)
-        {
-            var (_, worktreePath) = await SetupFeatureBranchWorktreeAsync(task);
-            if (worktreePath != null)
-                AcquireWorktree(worktreePath);
-            try
-            {
-                if (!await PassesPostTaskVerificationAsync(task, null, worktreePath))
-                    return;
-                if (Acceptance != null && !await PassesAcceptanceAsync(task, null, worktreePath))
-                    return;
-
-                await UpdateTaskWithWalAsync(task, TaskStatus.Done, task.AssignedAgent);
-                await WriteHandoffNoteAsync(task, null);
-                await CommitTaskCompletionAsync(null, task, worktreePath);
-            }
-            finally
-            {
-                await ReleaseWorktreeAsync(task, worktreePath);
-            }
-        }
-
-        /// <summary>
-        /// Recovers task state from Write-Ahead Log after a crash
-        /// </summary>
-        private async Task RecoverFromWalAsync()
-        {
-            try
-            {
-                var entries = await _wal.ReadAllAsync();
-                if (entries.Count == 0)
-                {
-                    _logger?.LogInformation("WAL recovery: No entries to replay");
-                    return;
-                }
-
-                _logger?.LogInformation("WAL recovery: Replaying {Count} state changes", entries.Count);
-
-                // The commits that landed (TASK-286, CR-10), and whether this project can have one at all
-                var landed = entries.Where(e => !string.IsNullOrEmpty(e.CommitSha))
-                    .GroupBy(e => e.TaskId).ToDictionary(g => g.Key, g => g.Last().CommitSha!);
-                var hasRepository = await ProjectHasRepositoryAsync();
-
-                // Replay each entry
-                foreach (var entry in entries)
-                {
-                    var task = _taskTracker.GetTaskById(entry.TaskId);
-                    if (task == null)
-                    {
-                        _logger?.LogWarning("WAL recovery: Task {TaskId} not found, skipping", entry.TaskId);
-                        continue;
-                    }
-
-                    // A landed commit's entry carries only its SHA, read above (TASK-286)
-                    if (!string.IsNullOrEmpty(entry.CommitSha))
-                        continue;
-
-                    // Apply the state transition
-                    if (Enum.TryParse<TaskStatus>(entry.NewStatus, out var newStatus))
-                    {
-                        // Bug A residual fix — if WAL says Done but the task has no CommitSha,
-                        // the original execution crashed between WAL-append and commit completion.
-                        // Demote to Failed so FailureRecoveryJob re-runs the task instead of
-                        // accepting an unverified Done that may have never committed to git.
-                        if (newStatus == TaskStatus.Done && string.IsNullOrEmpty(task.CommitSha)
-                            && landed.TryGetValue(entry.TaskId, out var sha))
-                        {
-                            task.CommitSha = sha; // committed before the crash; only the save was lost
-                        }
-
-                        if (newStatus == TaskStatus.Done && string.IsNullOrEmpty(task.CommitSha) && hasRepository)
-                        {
-                            _taskTracker.UpdateTask(task, TaskStatus.Failed, entry.AssignedAgent);
-                            _taskTracker.SetError(task,
-                                "WAL recovery: task reached Done in WAL but no commit was recorded — likely crashed mid-flow. Retrying.");
-                            _logger?.LogWarning(
-                                "WAL recovery: {TaskId} Done→Failed (no CommitSha — crash before commit completed)",
-                                entry.TaskId);
-                            continue;
-                        }
-
-                        _taskTracker.UpdateTask(task, newStatus, entry.AssignedAgent);
-
-                        if (!string.IsNullOrEmpty(entry.ErrorMessage))
-                        {
-                            _taskTracker.SetError(task, entry.ErrorMessage, entry.Failure,
-                                Enum.TryParse<ErrorClassifier.ErrorCategory>(entry.ErrorCategory, out var category) ? category : null);
-                        }
-
-                        _logger?.LogDebug("WAL recovery: {TaskId} → {NewStatus}", entry.TaskId, entry.NewStatus);
-                    }
-                }
-
-                // Save recovered state to file
-                await WriteTaskFileAsync();
-                
-                _logger?.LogInformation("WAL recovery completed successfully");
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "WAL recovery failed");
-            }
-        }
 
         /// <summary>
         /// Gets all unassigned tasks that are ready for execution.
@@ -5068,34 +4349,6 @@ namespace DraCode.KoboldLair.Orchestrators
             return readyTasks.Count > 0;
         }
 
-        /// <summary>
-        /// Stores what the finished task leaves for the tasks that depend on it (TASK-274). A note that cannot be written
-        /// leaves none; the task stays Done.
-        /// </summary>
-        private async Task WriteHandoffNoteAsync(TaskRecord task, Kobold? kobold)
-        {
-            if (HandoffNotes == null)
-                return;
-            var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : ResolveWorkspacePath();
-            if (string.IsNullOrEmpty(workspace))
-                return;
-            try
-            {
-                var projectId = _projectId ?? task.ProjectId ?? "";
-                var plan = _planService == null || projectId.Length == 0 ? null : await _planService.LoadPlanAsync(projectId, task.Id);
-                var planned = plan?.Steps.SelectMany(s => s.FilesToCreate.Concat(s.FilesToModify)).Distinct().ToList() ?? [];
-                var outputs = plan?.Steps.Where(s => !string.IsNullOrWhiteSpace(s.Output))
-                    .Select(s => $"Step {s.Index} ({s.Title}): {s.Output}").ToList() ?? [];
-                task.HandoffNote = await HandoffNotes.WriteAsync(
-                    new Services.Checks.TaskCheckInput(task, workspace, projectId, planned), outputs);
-                if (task.HandoffNote != null)
-                    _logger?.LogInformation("📝 Handoff note for task {TaskId}:\n{Note}", task.Id[..Math.Min(8, task.Id.Length)], task.HandoffNote);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "No handoff note for task {TaskId}", task.Id[..Math.Min(8, task.Id.Length)]);
-            }
-        }
 
         /// <summary>
         /// Builds dependency context information from completed dependency tasks.

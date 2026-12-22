@@ -351,7 +351,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     the task store (`ITaskRepository`) holds a copy the tracker writes to, in the order the changes were made, each with
     the record as it was then, a failed write logged with the task id (TASK-293). A save's WAL checkpoint clears only the
     entries before the mark it took with its snapshot (`TaskStateWal.MarkAsync`; a logged change and its tracker update
-    are one step against it, `Drake._walGate`), so an entry logged while the save was writing is kept. Change a task through its Drake, or its file
+    are one step against it, `TaskStateStore`'s gate), so an entry logged while the save was writing is kept. Change a task through its Drake, or its file
     when no Drake holds it — `DrakeFactory.RetryFailedTaskAsync` does this for a retry and
     `DrakeFactory.SetTaskPriorityAsync` for a priority change (TASK-154), each for REST and Warden's tool. A change
     made only in the store is overwritten by the next save, or lost on a restart.
@@ -359,7 +359,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     updates its tracked records in place (`TaskTracker.ReloadFromFileAsync`), so a handler holding a task across a model
     call changes the tracked task; an unreadable file leaves them as they were. A removed Drake is flushed and closed
     (`DrakeFactory.RemoveDrakeAsync`; a project reset closes them without writing) and writes its file no more. One
-    completion sync runs at a time per task, and the monitor leaves a live run's finish to that run (TASK-292)
+    completion sync runs at a time per task, and the monitor leaves a live run's finish to that run (TASK-292).
+    **Two classes of their own** (TASK-310): `TaskStateStore` holds the tracker, the WAL, the debounced save, the
+    reload and the WAL replay after a crash; `TaskCompletionPipeline` takes a finished run to Done (the sync, Wyrm's
+    verification steps, the acceptance check, the handoff note, the commit, the save), for a live run and orphan
+    recovery alike. Drake delegates to both; the other seams are TASK-337 – TASK-341
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations,
     before the acceptance check and before Done is written: a failed step reopens the task with the step's output as
@@ -1280,7 +1284,7 @@ It never loops (TASK-263): a check gives up when:
 
 Then nothing more is filed, the project goes to Failed with a "Gave up" section in its report, and a
 `verification_failed` notification shows in the bell and in Needs you. Every task file Drake writes goes through
-`WriteTaskFileAsync`, which never saves an empty list over a file that holds tasks (`TaskTracker.FileHoldsTasks`):
+`TaskStateStore.WriteAsync`, which never saves an empty list over a file that holds tasks (`TaskTracker.FileHoldsTasks`):
 Drake never removes tasks, so that save could only destroy ones it failed to load.
 A task file (its JSON and its markdown) is saved through a temp file swapped in (Birko's `AtomicFile`, TASK-291), so a
 kill mid-save leaves the old file or the new one whole. A JSON that is empty or does not parse is an error
