@@ -161,6 +161,26 @@ public class ProvidersEndpointsTests
         body.Should().Contain("gpt-4o-mini");
     }
 
+    /// <summary>
+    /// TASK-327: a stored model's context window reaches the settings a Kobold is built from, so its conversation
+    /// budget fits that model (<c>ConversationBudget</c>).
+    /// </summary>
+    [Fact]
+    public async Task A_stored_models_context_window_reaches_its_Kobolds_settings()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var admin = MintToken(factory, KoboldLairPermissionChecker.ManageConfig);
+
+        await client.SendAsync(Req(HttpMethod.Post, "/api/v1/providers", admin,
+            new { name = "local", type = "ollama", defaultModel = "qwen", requiresApiKey = false }));
+        (await client.SendAsync(Req(HttpMethod.Post, "/api/v1/providers/local/models", admin,
+            new { modelId = "qwen", contextWindow = 32_768 }))).IsSuccessStatusCode.Should().BeTrue();
+
+        var (_, config, _) = factory.Services.GetRequiredService<ProviderConfigurationService>().GetProviderSettingsByName("local");
+        config.Should().Contain(DraCode.KoboldLair.Services.ConversationBudget.ContextWindowKey, "32768");
+    }
+
     [Fact]
     public async Task Agent_assignment_can_be_set_and_read_back()
     {

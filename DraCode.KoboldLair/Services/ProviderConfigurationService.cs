@@ -230,6 +230,7 @@ namespace DraCode.KoboldLair.Services
                 config["model"] = modelOverride ?? providerConfig.DefaultModel;
 
                 ApplyApiKey(providerConfig, config);
+                ApplyContextWindow(providerConfig, config);
 
                 config[ConfiguredNameKey] = providerConfig.Name;
 
@@ -259,6 +260,7 @@ namespace DraCode.KoboldLair.Services
                 var config = new Dictionary<string, string>(providerConfig.Configuration);
                 config["model"] = providerConfig.DefaultModel;
                 ApplyApiKey(providerConfig, config);
+                ApplyContextWindow(providerConfig, config);
                 config[ConfiguredNameKey] = providerConfig.Name;
 
                 var options = new AgentOptions { WorkingDirectory = workingDirectory ?? "./workspace", Verbose = false };
@@ -341,6 +343,7 @@ namespace DraCode.KoboldLair.Services
                 config["model"] = modelOverride ?? providerConfig.DefaultModel;
 
                 ApplyApiKey(providerConfig, config);
+                ApplyContextWindow(providerConfig, config);
 
                 config[ConfiguredNameKey] = providerConfig.Name;
 
@@ -552,6 +555,17 @@ namespace DraCode.KoboldLair.Services
 
         // ---- API key resolution -----------------------------------------------------------------
 
+        /// <summary>
+        /// The chosen model's context window, when its provider knows it (TASK-327), over a provider-wide
+        /// <c>contextWindow</c>: a Kobold's conversation budget is set from it (<see cref="ConversationBudget"/>).
+        /// </summary>
+        private static void ApplyContextWindow(ProviderConfig providerConfig, Dictionary<string, string> config)
+        {
+            if (config.TryGetValue("model", out var model) && model != null
+                && providerConfig.ContextWindows.TryGetValue(model, out var tokens) && tokens > 0)
+                config[ConversationBudget.ContextWindowKey] = tokens.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         /// <summary>Adds the resolved API key to <paramref name="config"/> when the provider needs one.</summary>
         private void ApplyApiKey(ProviderConfig providerConfig, Dictionary<string, string> config)
         {
@@ -580,6 +594,11 @@ namespace DraCode.KoboldLair.Services
         {
             var entities = await _repo!.GetAllProvidersAsync();
             var providers = entities.Select(MapToProviderConfig).ToList();
+            // Each stored model's context window, for the Kobolds' conversation budget (TASK-327)
+            foreach (var provider in providers)
+                foreach (var model in await _repo.GetModelsAsync(provider.Name))
+                    if (model.ContextWindow > 0)
+                        provider.ContextWindows[model.ModelId] = model.ContextWindow;
             var ciphertext = entities.ToDictionary(e => e.Name, e => e.ApiKeyCiphertext, StringComparer.OrdinalIgnoreCase);
             var rows = await _repo.GetAgentSettingsAsync();
             var settings = MapUserSettings(rows);
@@ -624,7 +643,11 @@ namespace DraCode.KoboldLair.Services
             {
                 await _repo!.UpsertProviderAsync(MapToEntity(cfg));
                 if (!string.IsNullOrWhiteSpace(cfg.DefaultModel))
-                    await _repo.UpsertModelAsync(new ProviderModelEntity { ProviderName = cfg.Name, ModelId = cfg.DefaultModel, SortOrder = 0 });
+                    await _repo.UpsertModelAsync(new ProviderModelEntity
+                    {
+                        ProviderName = cfg.Name, ModelId = cfg.DefaultModel, SortOrder = 0,
+                        ContextWindow = cfg.ContextWindows.GetValueOrDefault(cfg.DefaultModel)
+                    });
             }
 
             var fileSettings = TryReadUserSettingsFile(_userSettingsPath);

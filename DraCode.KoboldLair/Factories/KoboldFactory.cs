@@ -75,6 +75,10 @@ namespace DraCode.KoboldLair.Factories
             // A copy: the default options are shared by every Kobold (TASK-302 sets the turns a plan step is allowed)
             var agentOptions = (options ?? _defaultOptions)?.Clone() ?? new AgentOptions();
             agentOptions.MaxIterationsPerStep = _koboldLairConfig.Planning.IterationsPerStep;
+            // The conversation sent on each call fits the model's context window (TASK-327, Birko TASK-1105); a budget the
+            // caller set stands
+            if (agentOptions.MaxConversationCharacters == 0)
+                agentOptions.MaxConversationCharacters = ConversationBudget.CharactersFor(config ?? _defaultConfig, _koboldLairConfig.Limits);
             var agent = KoboldLairAgentFactory.Create(
                 provider,
                 _koboldLairConfig,
