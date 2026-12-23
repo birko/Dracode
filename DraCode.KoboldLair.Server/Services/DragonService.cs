@@ -444,13 +444,14 @@ namespace DraCode.KoboldLair.Server.Services
 
             if (!string.IsNullOrEmpty(existingSessionId))
             {
-                if (_sessions.TryGetValue(existingSessionId, out session))
+                // Only its owner resumes a session (TASK-345); anyone else hears what an unknown id hears, an admin too: the
+                // session may still be open in its owner's browser, and would run there with the admin's permissions
+                if (_sessions.TryGetValue(existingSessionId, out session) && session.OwnerSub == resolvedOwner)
                 {
                     if (DateTime.UtcNow - session.LastActivity <= _sessionTimeout)
                     {
                         isResuming = true;
                         session.LastActivity = DateTime.UtcNow;
-                        session.OwnerSub = resolvedOwner;
                         session.IsAdmin = isAdmin;
                         session.Permissions = permissions ?? [];
                         _sessionWebSockets[existingSessionId] = webSocket;
@@ -465,6 +466,7 @@ namespace DraCode.KoboldLair.Server.Services
                 }
                 else
                 {
+                    session = null;
                     sessionNotFoundReason = "not_found";
                 }
             }
