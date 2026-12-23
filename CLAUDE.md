@@ -192,9 +192,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **ReasoningMonitorService** (45s): Detects stuck loops, stalled progress, repeated errors, budget exhaustion → creates escalation alerts.
     The same kind again on a task that already had one (`RepeatedKind`) also files a fix task (`monitor-stuck-loop`,
     `monitor-stalled`, `monitor-repeated-blocker`, `monitor-budget`; TASK-223)
-  - **Escalation routing** (`HandleEscalationAsync`): Routes Kobold escalations to upstream agents:
+  - **Escalation routing** (`HandleEscalationAsync`, `EscalationRouter`'s since TASK-339): Routes Kobold escalations to upstream agents:
     - **A running task waits for its answer** (TASK-269): an escalation (any kind, no disposition) on a task with a run
-      holds it (`Drake.Hold.cs`; the Kobold's own escalation holds it before the handler starts): `IsTaskParked` is
+      holds it (`EscalationRouter.Hold.cs`; the Kobold's own escalation holds it before the handler starts): `IsTaskParked` is
       true, so the run stops at its next turn boundary with its conversation saved, and the picker, monitors and orphan
       recovery leave it. The escalation is settled once the run ended (`RunStopWait`, 5 min, then cancelled), on the
       saved plan; the task then goes back to Unassigned and resumes its checkpoint, unless the answer parked it. A
@@ -208,7 +208,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       (`ResolutionNotes`) and handed to a live Kobold (`Kobold.PlanRevised`), which hears it before its next model call,
       its step tracking following the revised plan; a later run hears it in its first prompt, or once on resume
     - `TaskInfeasible` / `NeedsSplit` / `MissingDependency` → Wyvern proposes (TASK-257, `Wyvern.RefineTaskAsync`, given
-      the task's text and the area's tasks; `WyvernRefinementResult.Parse`), Drake applies (`Drake.Refinement.cs`).
+      the task's text and the area's tasks; `WyvernRefinementResult.Parse`), Drake applies (`EscalationRouter.Refinement.cs`).
       - **split:** the task is narrowed to what is left and waits on new `[tag-sN]` parts, which run in order;
       - **add_dependency:** an existing tag of the area (refused when unknown, the task itself, already there, or a
         cycle) or a new `[tag-dN]` task;
@@ -218,7 +218,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       the cancel). The task goes back to Unassigned on a fresh plan (split, revise) or its own plan (a dependency), and
       hears TASK-026's note (`ForRefinement`), which a replaced plan hands to the next. No change, or an answer that
       cannot be applied, changes nothing, and the resolution says why
-    - `WrongAgentType` → another agent type takes the task (TASK-258, `Drake.Reassignment.cs`): the Kobold's
+    - `WrongAgentType` → another agent type takes the task (TASK-258, `EscalationRouter.Reassignment.cs`): the Kobold's
       `reflect` `suggested_agent_type` (Birko's `EscalationAlert.SuggestedAgentType`), else `Wyvern.ChooseAgentTypeAsync`,
       else `coding`, never one in `TaskRecord.TriedAgentTypes`. The run is stopped, the plan replaced and the checkpoint
       deleted, and the new agent is briefed (`EscalationResolutionNote.ForReassignment`: the earlier type, its finished
@@ -294,7 +294,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     - A change applies to the next escalation; waiting tasks stay as they are.
     - **Approving a change** (TASK-255):
       - with `PlanRevisionApproval` / `TaskRefinementApproval` on, a plan revision or task refinement answering an
-        escalation parks the task on a `Proposal` card (`ChangeProposal` in `ProposalJson`, `Drake.Proposals.cs`)
+        escalation parks the task on a `Proposal` card (`ChangeProposal` in `ProposalJson`, `EscalationRouter.Proposals.cs`)
         showing the change;
       - **Apply** applies it; **Reject** keeps the old plan or task, and the Kobold hears the person's words;
         **Ask for another proposal** (or free text) asks the planner or Wyvern again with those words, on a new card
@@ -370,7 +370,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     answer, and the fix tasks with their rounds and ranking (`FixImpact`); the pipeline calls it, and Drake keeps
     one-line wrappers (`FileFixTaskAsync`, `ReopenFixedTasksAsync`). **Decision parking** (TASK-338): `DecisionParking`
     holds parking a task on a decision, reconciling with the store, expiry, resolving an answer, `ask_human`, an
-    overturn, the answers a task hears and the decision cards' callbacks; Drake keeps its public methods as wrappers
+    overturn, the answers a task hears and the decision cards' callbacks; Drake keeps its public methods as wrappers.
+    **Escalation routing** (TASK-339): `EscalationRouter` holds the route of an escalation (the drop of one on a finished
+    task, the hold, the person route, the attempt budget, revision, refinement, reassignment and proposals); the partial
+    files `Drake.Hold.cs`, `.Refinement.cs`, `.Reassignment.cs`, `.Proposals.cs` and `.Attempts.cs` became its parts
+    (`EscalationRouter.*.cs`). Drake keeps `HandleEscalationAsync` and the settings (`RunStopWait`, `ProposalPolicy`)
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations,
     before the acceptance check and before Done is written: a failed step reopens the task with the step's output as
@@ -1266,7 +1270,7 @@ longer than that covers (`Kobold.PlanIterationBudget`, TASK-302); a step's `refl
   "MaxAutomaticAttempts": 8 } } }
 ```
 
-**One budget per task** (TASK-288, `Drake.Attempts.cs`): every automatic attempt counts on `TaskRecord.AutomaticAttempts`
+**One budget per task** (TASK-288, `EscalationRouter.Attempts.cs`): every automatic attempt counts on `TaskRecord.AutomaticAttempts`
 (with `AttemptHistory`, what each was): a rerun after a run ended unfinished (orphan recovery), an acceptance reopen, a
 fix round, a WrongApproach plan revision and a Wyvern refinement. Nothing automatic clears it, a fix task finishing
 included. At `MaxAutomaticAttempts` the next attempt is not made: the task waits on a card (an escalation card with no

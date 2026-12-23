@@ -13,11 +13,8 @@ namespace DraCode.KoboldLair.Orchestrators
     /// ran as. The new agent starts on a fresh plan, briefed on the earlier attempt (TASK-026's note). After
     /// <see cref="MaxReassignments"/> the next such escalation goes to a person, who may answer with an agent type.
     /// </summary>
-    public partial class Drake
+    internal partial class EscalationRouter
     {
-        /// <summary>Reassignments a task gets before the next wrong-type escalation goes to a person.</summary>
-        public const int MaxReassignments = 2;
-
         private const string FallbackAgentType = "coding";
 
         /// <summary>
@@ -26,7 +23,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         private async Task<string?> ReassignEscalatedTaskAsync(EscalationAlert alert, EscalationDisposition? disposition)
         {
-            if (string.IsNullOrEmpty(alert.TaskId) || _taskTracker.GetTaskById(alert.TaskId) is not { } task)
+            if (string.IsNullOrEmpty(alert.TaskId) || _drake._taskTracker.GetTaskById(alert.TaskId) is not { } task)
                 return $"Task {alert.TaskId} not found";
             // A parked task is reassigned only by its own decision's automatic route, which passes a disposition
             if (task.Status is TaskStatus.Done or TaskStatus.Cancelled || (TaskLifecycle.IsParked(task.Status) && disposition == null))
@@ -36,7 +33,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var tried = task.TriedAgentTypes.Append(current).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
             // A person's "Handle it automatically" or a timeout passes its disposition: it is not sent back to them
-            if (task.TriedAgentTypes.Count >= MaxReassignments && disposition == null)
+            if (task.TriedAgentTypes.Count >= Drake.MaxReassignments && disposition == null)
             {
                 alert.Summary += $" (it has run as {string.Join(", ", tried)}; answer with the agent type to run it as, or let " +
                                  "it be handled automatically)";
@@ -62,7 +59,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 return (suggested, "suggested by the agent that escalated");
 
             var blocker = ReflectionBlockers.Latest(alert.ReflectionHistory) ?? alert.Summary;
-            if (_wyvern != null && await _wyvern.ChooseAgentTypeAsync(task.Task, blocker, tried) is { } chosen && Untried(chosen.AgentType))
+            if (_drake._wyvern != null && await _drake._wyvern.ChooseAgentTypeAsync(task.Task, blocker, tried) is { } chosen && Untried(chosen.AgentType))
                 return (chosen.AgentType, $"chosen by Wyvern: {chosen.Reason}");
 
             return Untried(FallbackAgentType) ? (FallbackAgentType, "the general coding agent, as nothing better was named") : null;
@@ -74,32 +71,32 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         private async Task ReassignToAsync(TaskRecord task, EscalationAlert alert, string nextType, string why)
         {
-            var plan = (Guid.TryParse(alert.WorkerId, out var workerId) ? _koboldFactory.GetKobold(workerId)?.ImplementationPlan : null)
-                       ?? (_planService != null && !string.IsNullOrEmpty(_projectId) ? await _planService.LoadPlanAsync(_projectId, task.Id) : null);
+            var plan = (Guid.TryParse(alert.WorkerId, out var workerId) ? _drake._koboldFactory.GetKobold(workerId)?.ImplementationPlan : null)
+                       ?? (_drake._planService != null && !string.IsNullOrEmpty(_drake._projectId) ? await _drake._planService.LoadPlanAsync(_drake._projectId, task.Id) : null);
 
             var previousType = AgentTypeValidator.Normalize(task.AssignedAgent ?? alert.AgentType);
             var previous = task.Status;
-            TakeTaskFromItsKobolds(task);
+            _drake.TakeTaskFromItsKobolds(task);
             if (!task.TriedAgentTypes.Contains(previousType, StringComparer.OrdinalIgnoreCase))
                 task.TriedAgentTypes.Add(previousType);
-            _taskTracker.ClearError(task);
-            await ResetSpendCountAsync(task); // another agent type starts afresh (TASK-027)
-            await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, nextType);
-            await SaveTasksToFileAsync();
-            PublishStatusChange(task, previous, $"Reassigned from {previousType} to {nextType}");
-            _logger?.LogInformation("Task {TaskId} reassigned from {From} to {To}: {Why}",
+            _drake._taskTracker.ClearError(task);
+            await _drake.ResetSpendCountAsync(task); // another agent type starts afresh (TASK-027)
+            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, nextType);
+            await _drake.SaveTasksToFileAsync();
+            _drake.PublishStatusChange(task, previous, $"Reassigned from {previousType} to {nextType}");
+            _drake._logger?.LogInformation("Task {TaskId} reassigned from {From} to {To}: {Why}",
                 task.Id[..Math.Min(8, task.Id.Length)], previousType, nextType, why);
 
-            if (_planService == null || string.IsNullOrEmpty(_projectId))
+            if (_drake._planService == null || string.IsNullOrEmpty(_drake._projectId))
                 return;
-            var note = ResolutionFeedback ? EscalationResolutionNote.ForReassignment(alert, previousType, nextType, why, plan) : null;
-            plan ??= new KoboldImplementationPlan { ProjectId = _projectId, TaskId = task.Id, TaskDescription = task.Task };
+            var note = _drake.ResolutionFeedback ? EscalationResolutionNote.ForReassignment(alert, previousType, nextType, why, plan) : null;
+            plan ??= new KoboldImplementationPlan { ProjectId = _drake._projectId, TaskId = task.Id, TaskDescription = task.Task };
             plan.Status = PlanStatus.Failed;
             plan.ErrorMessage = $"Replaced: the task was reassigned to {nextType}";
             if (note != null)
                 plan.ResolutionNotes.Add(note);
-            await _planService.SavePlanAsync(plan);
-            await _planService.DeleteConversationCheckpointAsync(_projectId, task.Id);
+            await _drake._planService.SavePlanAsync(plan);
+            await _drake._planService.DeleteConversationCheckpointAsync(_drake._projectId, task.Id);
         }
 
         /// <summary>No agent type is left to try: the task fails, with a fix task where the project files them.</summary>
@@ -108,11 +105,11 @@ namespace DraCode.KoboldLair.Orchestrators
             var previous = task.Status;
             var error = $"No agent type could take this task: it ran as {string.Join(", ", tried)}, and each escalated that it " +
                         $"was the wrong type ({alert.Summary})";
-            TakeTaskFromItsKobolds(task);
-            await UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent, error);
-            await SaveTasksToFileAsync();
-            PublishStatusChange(task, previous, error);
-            await FileFixTaskAsync(task, "reassignment", $"no agent type could take it (tried {string.Join(", ", tried)})");
+            _drake.TakeTaskFromItsKobolds(task);
+            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent, error);
+            await _drake.SaveTasksToFileAsync();
+            _drake.PublishStatusChange(task, previous, error);
+            await _drake.FileFixTaskAsync(task, "reassignment", $"no agent type could take it (tried {string.Join(", ", tried)})");
             return $"Failed: {error}";
         }
 

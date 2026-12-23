@@ -11,13 +11,10 @@ namespace DraCode.KoboldLair.Orchestrators
     /// task runs again. A run that went on meanwhile made the planner's revision stale (TASK-267 dropped it) and built on
     /// the approach it had called wrong.
     /// </summary>
-    public partial class Drake
+    internal partial class EscalationRouter
     {
         /// <summary>Held tasks, each with the escalation it waits on.</summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _held = new();
-
-        /// <summary>How long a held task's run may take to reach its turn boundary before it is cancelled.</summary>
-        internal TimeSpan RunStopWait { get; set; } = TimeSpan.FromMinutes(5);
 
         /// <summary>True while the task waits for an escalation on it to be settled.</summary>
         internal bool IsHeld(string taskId) => _held.ContainsKey(taskId);
@@ -28,7 +25,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         internal bool HoldForEscalation(EscalationAlert alert)
         {
-            if (string.IsNullOrEmpty(alert.TaskId) || !_runCancellations.ContainsKey(alert.TaskId))
+            if (string.IsNullOrEmpty(alert.TaskId) || !_drake._runCancellations.ContainsKey(alert.TaskId))
                 return _held.TryGetValue(alert.TaskId ?? "", out var holder) && holder == alert.Id;
             return _held.GetOrAdd(alert.TaskId, alert.Id) == alert.Id;
         }
@@ -36,14 +33,14 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>Waits for the held task's run to end; cancels it after <see cref="RunStopWait"/>.</summary>
         private async Task WaitForRunToStopAsync(string taskId)
         {
-            var deadline = DateTime.UtcNow + RunStopWait;
-            while (_runCancellations.ContainsKey(taskId))
+            var deadline = DateTime.UtcNow + _drake.RunStopWait;
+            while (_drake._runCancellations.ContainsKey(taskId))
             {
                 if (DateTime.UtcNow >= deadline)
                 {
-                    _logger?.LogWarning("Task {TaskId}'s run did not stop for its escalation within {Wait}; cancelling it",
-                        taskId[..Math.Min(8, taskId.Length)], RunStopWait);
-                    CancelRun(taskId);
+                    _drake._logger?.LogWarning("Task {TaskId}'s run did not stop for its escalation within {Wait}; cancelling it",
+                        taskId[..Math.Min(8, taskId.Length)], _drake.RunStopWait);
+                    _drake.CancelRun(taskId);
                     return;
                 }
                 await Task.Delay(TimeSpan.FromMilliseconds(200));
@@ -59,14 +56,14 @@ namespace DraCode.KoboldLair.Orchestrators
             if (string.IsNullOrEmpty(alert.TaskId)
                 || !_held.TryRemove(new KeyValuePair<string, string>(alert.TaskId, alert.Id)))
                 return;
-            var task = _taskTracker.GetTaskById(alert.TaskId);
+            var task = _drake._taskTracker.GetTaskById(alert.TaskId);
             if (task == null || task.Status is TaskStatus.Unassigned or TaskStatus.Done or TaskStatus.Failed or TaskStatus.Cancelled
-                || TaskLifecycle.IsParked(task.Status) || _runCancellations.ContainsKey(task.Id))
+                || TaskLifecycle.IsParked(task.Status) || _drake._runCancellations.ContainsKey(task.Id))
                 return;
             var previous = task.Status;
-            await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
-            await SaveTasksToFileAsync();
-            PublishStatusChange(task, previous, $"Escalation settled: {alert.Resolution}");
+            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
+            await _drake.SaveTasksToFileAsync();
+            _drake.PublishStatusChange(task, previous, $"Escalation settled: {alert.Resolution}");
         }
 
         /// <summary>

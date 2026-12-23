@@ -21,7 +21,7 @@ namespace DraCode.KoboldLair.Orchestrators
     /// A timeout applies the change. Only escalations reach a card: a change made for an explicit disposition (the
     /// acceptance check's reopen, an overturn, a person's "Handle it automatically", a timeout) is applied at once.
     /// </summary>
-    public partial class Drake
+    internal partial class EscalationRouter
     {
         /// <summary>
         /// Tasks whose answered proposal card is being replaced by another proposal (TASK-260): their old decision is
@@ -31,19 +31,16 @@ namespace DraCode.KoboldLair.Orchestrators
 
         internal bool IsReproposing(string taskId) => _reproposing.ContainsKey(taskId);
 
-        /// <summary>Which changes wait for a person, per project (TASK-255); the factory sets it. Unset, none do.</summary>
-        public IProposalApprovalPolicy? ProposalPolicy { get; set; }
-
         private ProposalApproval ApprovalFor(TaskRecord task)
         {
             try
             {
-                return ProposalPolicy?.ApprovalFor(task.ProjectId ?? _projectId ?? "") ?? new ProposalApproval();
+                return _drake.ProposalPolicy?.ApprovalFor(task.ProjectId ?? _drake._projectId ?? "") ?? new ProposalApproval();
             }
             catch (Exception ex)
             {
                 // Today's behaviour rather than a stuck escalation
-                _logger?.LogWarning(ex, "Could not read the proposal approval policy; applying changes at once");
+                _drake._logger?.LogWarning(ex, "Could not read the proposal approval policy; applying changes at once");
                 return new ProposalApproval();
             }
         }
@@ -53,9 +50,9 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             alert.Status = EscalationStatus.InProgress;
             var decision = ProposalDecision(task, alert, proposal);
-            if (await ParkTaskAsync(task, decision))
+            if (await _drake.ParkTaskAsync(task, decision))
             {
-                _logger?.LogInformation("Task {TaskId}: {Kind} waits for a person's approval", task.Id[..Math.Min(8, task.Id.Length)], proposal.Kind);
+                _drake._logger?.LogInformation("Task {TaskId}: {Kind} waits for a person's approval", task.Id[..Math.Min(8, task.Id.Length)], proposal.Kind);
                 return true;
             }
             alert.Status = EscalationStatus.Pending;
@@ -83,7 +80,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
         private ChangeProposal RefinementProposal(TaskRecord task, WyvernRefinementResult refinement)
         {
-            var tag = TaskToken(task.Task) ?? "this task";
+            var tag = Drake.TaskToken(task.Task) ?? "this task";
             var description = refinement.Action switch
             {
                 RefinementAction.Split =>
@@ -113,14 +110,14 @@ namespace DraCode.KoboldLair.Orchestrators
             var (verb, words) = ChangeProposal.Read(answer);
             if (proposal == null || alert == null)
             {
-                await UnparkAsync(task);
+                await _drake.UnparkAsync(task);
                 return;
             }
 
             switch (verb)
             {
                 case ChangeProposal.Apply:
-                    await UnparkAsync(task);
+                    await _drake.UnparkAsync(task);
                     await ApplyProposalAsync(task, alert, proposal);
                     break;
 
@@ -128,7 +125,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     alert.Status = EscalationStatus.Resolved;
                     alert.Resolution = $"A person rejected the {proposal.Kind.Replace('_', ' ')}" + (words.Length > 0 ? $": {words}" : "");
                     alert.ResolvedAt = DateTime.UtcNow;
-                    await UnparkAsync(task);
+                    await _drake.UnparkAsync(task);
                     break;
 
                 default:
@@ -156,13 +153,13 @@ namespace DraCode.KoboldLair.Orchestrators
             {
                 resolution = await ApplyRefinementAsync(task, alert, proposal.Refinement);
             }
-            else if (proposal.RevisedPlan != null && _planService != null && !string.IsNullOrEmpty(_projectId)
-                     && await _planService.LoadPlanAsync(_projectId, task.Id) is { } plan)
+            else if (proposal.RevisedPlan != null && _drake._planService != null && !string.IsNullOrEmpty(_drake._projectId)
+                     && await _drake._planService.LoadPlanAsync(_drake._projectId, task.Id) is { } plan)
             {
                 ApplyRevision(plan, proposal.RevisedPlan);
-                if (ResolutionFeedback)
+                if (_drake.ResolutionFeedback)
                     plan.ResolutionNotes.Add(EscalationResolutionNote.ForRevision(alert, plan));
-                await _planService.SavePlanAsync(plan);
+                await _drake._planService.SavePlanAsync(plan);
                 resolution = $"Plan revised with {plan.Steps.Count(s => s.Status == StepStatus.Pending)} new/revised steps (approved)";
             }
             else
@@ -172,7 +169,7 @@ namespace DraCode.KoboldLair.Orchestrators
             alert.Status = EscalationStatus.Resolved;
             alert.Resolution = resolution;
             alert.ResolvedAt = DateTime.UtcNow;
-            _logger?.LogInformation("Task {TaskId}: approved change applied: {Resolution}", task.Id[..Math.Min(8, task.Id.Length)], resolution);
+            _drake._logger?.LogInformation("Task {TaskId}: approved change applied: {Resolution}", task.Id[..Math.Min(8, task.Id.Length)], resolution);
         }
 
         /// <summary>
@@ -185,17 +182,17 @@ namespace DraCode.KoboldLair.Orchestrators
                 alert.Summary += $" A person asked for another proposal: {words}";
 
             ChangeProposal? next = null;
-            if (previous.Kind == ChangeProposal.TaskRefinement && _wyvern != null)
+            if (previous.Kind == ChangeProposal.TaskRefinement && _drake._wyvern != null)
             {
                 var refinement = await ProposeRefinementAsync(task, alert);
                 if (refinement.Action != RefinementAction.NoChange)
                     next = RefinementProposal(task, refinement);
             }
-            else if (previous.Kind == ChangeProposal.PlanRevision && _plannerAgent != null && _planService != null
-                     && !string.IsNullOrEmpty(_projectId) && await _planService.LoadPlanAsync(_projectId, task.Id) is { } plan)
+            else if (previous.Kind == ChangeProposal.PlanRevision && _drake._plannerAgent != null && _drake._planService != null
+                     && !string.IsNullOrEmpty(_drake._projectId) && await _drake._planService.LoadPlanAsync(_drake._projectId, task.Id) is { } plan)
             {
                 // No plan, or the same steps again, is no new proposal
-                var planner = await PlannerForAsync(task.Id, null);
+                var planner = await _drake.PlannerForAsync(task.Id, null);
                 var revised = await planner.RevisePlanAsync(CopyOfPlan(plan), alert.ReflectionHistory, alert);
                 if (revised != null && !SameSteps(revised, plan)
                     && !(previous.RevisedPlan is { } shown && SameSteps(revised, shown)))
@@ -203,18 +200,18 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             // A new proposal too large to store is as none (TASK-167)
-            var decision = next == null || _pendingDecisions == null ? null : ProposalDecision(task, alert, next);
+            var decision = next == null || _drake._pendingDecisions == null ? null : ProposalDecision(task, alert, next);
             if (decision != null)
             {
                 decision.TaskId = task.Id;
-                decision.ProjectId = _projectId ?? task.ProjectId ?? "";
+                decision.ProjectId = _drake._projectId ?? task.ProjectId ?? "";
                 try
                 {
-                    await _pendingDecisions!.CreateAsync(decision);
+                    await _drake._pendingDecisions!.CreateAsync(decision);
                 }
                 catch (DecisionTooLargeException ex)
                 {
-                    _logger?.LogError(ex, "Task {TaskId}: the new proposal is too large to store", task.Id[..Math.Min(8, task.Id.Length)]);
+                    _drake._logger?.LogError(ex, "Task {TaskId}: the new proposal is too large to store", task.Id[..Math.Min(8, task.Id.Length)]);
                     decision = null;
                 }
             }
@@ -224,13 +221,13 @@ namespace DraCode.KoboldLair.Orchestrators
                 alert.Status = EscalationStatus.Resolved;
                 alert.Resolution = "A person asked for another proposal; none came, so the task resumes as it was";
                 alert.ResolvedAt = DateTime.UtcNow;
-                await UnparkAsync(task);
+                await _drake.UnparkAsync(task);
                 return;
             }
 
             // Still parked: the new card replaces the answered one
-            RaiseDecisionCallback(_onDecisionRequired, decision);
-            _logger?.LogInformation("Task {TaskId}: another {Kind} proposed on decision {DecisionId}",
+            _drake.RaiseDecisionCallback(_drake._onDecisionRequired, decision);
+            _drake._logger?.LogInformation("Task {TaskId}: another {Kind} proposed on decision {DecisionId}",
                 task.Id[..Math.Min(8, task.Id.Length)], next!.Kind, decision.Id[..8]);
         }
     }
