@@ -2,7 +2,8 @@
 id: TASK-341
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-22
@@ -40,3 +41,7 @@ Take the remaining seams in this order: TASK-337, TASK-338, TASK-339, TASK-340, 
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; the only todo task left in the pool (the last of the five CR-42 seams, after TASK-340)
