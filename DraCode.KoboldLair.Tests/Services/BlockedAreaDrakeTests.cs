@@ -157,6 +157,31 @@ public class BlockedAreaDrakeTests : IAsyncLifetime
         DrakeExecutionService.MayUnloadIdleDrake(tracker.GetAllTasks()).Should().BeTrue();
     }
 
+    [Fact]
+    public void An_area_waiting_on_another_area_is_blocked_until_that_task_is_done_read_past_an_unreadable_area()
+    {
+        // The service reads the other areas through the Drake's own load (TASK-340); its copy stopped at the first
+        // unreadable file and missed the done tasks of the areas after it
+        var tasks = Path.Combine(_dir, "q", "tasks");
+        Directory.CreateDirectory(tasks);
+        var own = Path.Combine(tasks, "web-tasks.md");
+        var web = new TaskTracker();
+        web.AddTask("[web-1] show the users (depends on: zapi-1)");
+        web.SaveToFile(own);
+        File.WriteAllText(Path.Combine(tasks, "aaa-tasks.md"), "# broken");
+        File.WriteAllText(Path.Combine(tasks, "aaa-tasks.json"), "{ not json");
+        var api = new TaskTracker();
+        var api1 = api.AddTask("[zapi-1] serve the users");
+        api.UpdateTask(api1, TaskStatus.Failed);
+        api.SaveToFile(Path.Combine(tasks, "zapi-tasks.md"));
+
+        _cycle.IsAreaFullyBlocked(own).Should().BeTrue("its dependency failed in the other area");
+
+        api.UpdateTask(api1, TaskStatus.Done);
+        api.SaveToFile(Path.Combine(tasks, "zapi-tasks.md"));
+        _cycle.IsAreaFullyBlocked(own).Should().BeFalse("its dependency is done in the other area");
+    }
+
     [Theory]
     [InlineData(TaskStatus.Failed)]
     [InlineData(TaskStatus.AwaitingHumanDecision)]

@@ -590,7 +590,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// Checks if all unassigned tasks in an area are blocked by unfulfilled dependencies.
         /// Returns true if there are unassigned tasks but none are ready to execute.
         /// </summary>
-        private bool IsAreaFullyBlocked(string taskFilePath)
+        internal bool IsAreaFullyBlocked(string taskFilePath)
         {
             try
             {
@@ -626,20 +626,8 @@ namespace DraCode.KoboldLair.Server.Services
 
                 foreach (var task in unassignedTasks)
                 {
-                    // Check if task has dependencies
-                    var dependsOnMatch = System.Text.RegularExpressions.Regex.Match(
-                        task.Task, @"\(depends on:\s*([^)]+)\)");
-
-                    if (!dependsOnMatch.Success)
-                    {
-                        // No dependencies, task is ready
-                        return false;
-                    }
-
-                    var dependencies = dependsOnMatch.Groups[1].Value
-                        .Split(',')
-                        .Select(d => d.Trim())
-                        .Where(d => !string.IsNullOrEmpty(d));
+                    // The dependencies written in its text, read as the Drake reads them (none: the task is ready)
+                    var dependencies = ReadyTaskScheduler.ParseDependenciesFromDescription(task.Task);
 
                     bool allDepsMet = true;
                     foreach (var dep in dependencies)
@@ -672,58 +660,21 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>
-        /// Loads done tasks from all task files in the project directory given a task file path.
-        /// Helper method for checking cross-area dependencies.
+        /// Loads done tasks from all task files in the project directory given a task file path, through the Drake's own
+        /// cross-area load (<see cref="ReadyTaskScheduler.OtherAreaTaskTexts"/>). An unreadable file is skipped there; a
+        /// folder that cannot be listed reads as no done tasks here.
         /// </summary>
         private HashSet<string> LoadDoneTasksFromProjectPath(string taskFilePath)
         {
-            var doneTasks = new HashSet<string>();
-
             try
             {
-                // Get project directory from task file path: ./projects/my-project/tasks/backend-tasks.md -> ./projects/my-project
-                var taskFolder = Path.GetDirectoryName(taskFilePath);
-                var projectDir = !string.IsNullOrEmpty(taskFolder) ? Path.GetDirectoryName(taskFolder) : null;
-                if (string.IsNullOrEmpty(projectDir) || !Directory.Exists(projectDir))
-                {
-                    return doneTasks;
-                }
-
-                // Find all *-tasks.md files in the project task directory
-                var taskDir = Path.Combine(projectDir, "tasks");
-                if (!Directory.Exists(taskDir))
-                {
-                    return doneTasks;
-                }
-
-                var taskFiles = Directory.GetFiles(taskDir, "*-tasks.md");
-
-                foreach (var file in taskFiles)
-                {
-                    // Skip the current task file (already loaded)
-                    if (Path.GetFullPath(file) == Path.GetFullPath(taskFilePath))
-                    {
-                        continue;
-                    }
-
-                    var tracker = new TaskTracker();
-                    tracker.LoadFromFile(file);
-                    var tasks = tracker.GetAllTasks()
-                        .Where(t => t.Status == TaskStatus.Done)
-                        .Select(t => t.Task);
-
-                    foreach (var task in tasks)
-                    {
-                        doneTasks.Add(task);
-                    }
-                }
+                return ReadyTaskScheduler.OtherAreaTaskTexts(taskFilePath, TaskStatus.Done, _logger, "dependency checking");
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to load done tasks from project for dependency checking");
+                return new HashSet<string>();
             }
-
-            return doneTasks;
         }
 
         /// <summary>
