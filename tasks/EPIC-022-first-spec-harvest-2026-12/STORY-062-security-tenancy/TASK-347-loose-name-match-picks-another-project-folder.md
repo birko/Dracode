@@ -3,7 +3,7 @@ id: TASK-347
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-25]
-pr: null
+pr: 277
 github-issue: null
 jira-key: null
 ---
@@ -34,9 +34,9 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] A new project whose name only contains, or is contained in, an existing name gets a folder of its own
-- [ ] A match never resolves to a project the caller cannot see
-- [ ] Tests: `shop` beside `shop-admin`, for one owner and for two
+- [x] A new project whose name only contains, or is contained in, an existing name gets a folder of its own
+- [x] A match never resolves to a project the caller cannot see
+- [x] Tests: `shop` beside `shop-admin`, for one owner and for two
 
 ## Out of scope
 

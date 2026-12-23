@@ -57,7 +57,7 @@ batch_task_operations reassign on a Working task calls only UnsummonKobold; it n
 ### SH-8: batch_task_operations and set_task_priority act on every user's projects
 
 - **Where:** `DraCode.KoboldLair/Agents/Tools/BatchTaskTool.cs:92`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 Both tools walk ProjectService.GetAllProjects() and are built in DragonService (lines 692 and 734) without the session's visible projects, which cancel_task does receive. With sign-in on, a user who is not an admin can list another user's blocked tasks with list_blocked, and reassign or reprioritise their tasks by id (SetTaskPriorityTool.cs line 105).
 
@@ -159,7 +159,7 @@ CheckForNewSpecifications runs only as OnResponseCallback after a successful sen
 ### SH-22: The new-specification check looks at every project folder, so one session can pick up another session's or user's specification
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:1655`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 Users A and B chat at once; B's Sage (or a REST edit) writes specification.md while A's reply runs. A's check returns the newest specification.md under ProjectsPath: A gets specification_created with B's path, a non-selected session moves CurrentProjectFolder to B's folder, and an unregistered spec is registered with A as owner.
 
@@ -201,7 +201,7 @@ UpdateProjectContext replaces Options.AllowedExternalPaths only when the new lis
 ### SH-28: Warden's tools are not limited to the caller's own projects
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:2461`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 A non-admin user asks for failed projects, agent status, project_progress all, task details, workspace, notifications, verification, pause/cancel or retry: these callbacks and tools use _projectService.GetAllProjects()/GetProject with no owner filter (also lines 678-723, 2469, 2485; ProjectProgressTool.cs:223; ViewTaskDetailsTool.cs:452; ViewWorkspaceTool.cs:287), while the decision, cancel_task and Keeper tools filter by GetVisibleProjects.
 
@@ -257,7 +257,7 @@ Task files are read only when live Drakes hold no tasks at all. DrakeExecutionSe
 ### SH-36: Asking Sentinel about an unknown project creates its folder and a git repository
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:668`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 Sentinel's getProjectFolder calls CreateProjectFolder(name), which creates {ProjectsPath}/{sanitized name} and initialises git. A read-only git_status with a misspelt project name leaves a new empty repository and answers for it instead of 'not found'.
 
@@ -415,7 +415,7 @@ get_all_project_configs, get_project_config_full, update_project_config_full, to
 ### SH-58: Dragon's pause, resume, suspend, cancel, reset, approve and delete tools act on other people's projects
 
 - **Where:** `DraCode.KoboldLair/Services/ProjectService.cs:835`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 SetExecutionState, ResetProjectAsync, ApproveProjectAsync and RetryAnalysis look up by id or name over all projects, and DragonService passes them to the council unscoped (setExecutionState, resetProject; DeleteProjectTool's getProject by id). A non-admin naming another owner's project can cancel or reset it. REST and manage_agents check ownership.
 
@@ -536,7 +536,7 @@ The output format shows "totalTasks": 15. A one-reply analysis that returns 15, 
 ### SH-75: Warden's retry_analysis and view_analysis reach other users' projects
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:725`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 view_analysis resolves its project through FindProjectByName/GetProject with no owner check. GetFailedProjects (2459), GetProjectStatusForRetry (2441) and RetryAnalysis (682) use all projects, while other tools beside them use GetVisibleProjects(session). A signed-in user can read another owner's analysis and errors, or reset their failed project. FindProjectByName also matches on containment, so asking for 'my-app-2' can show 'my-app' under the asked name.
 
@@ -698,7 +698,7 @@ PersistFeaturesAsync writes specification.features.json with File.WriteAllTextAs
 ### SH-97: Dragon's manage_specification list, load and update are not limited to the caller's own projects
 
 - **Where:** `DraCode.KoboldLair/Agents/Tools/SpecificationManagementTool.cs:114`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 With sign-in on, a non-admin user asks Dragon to list or load specifications. ListSpecifications lists every folder under the projects path; LoadSpecificationAsync (line 171) and UpdateSpecificationAsync (line 366) open {projectsPath}/{sanitized name}/specification.md with no owner check, and OnProjectLoadedAsync does not check one either. Another user's specification is shown and can be overwritten, while REST answers 404 for the same project.
 
@@ -1181,7 +1181,7 @@ The schema (line 43) describes the parameter as "Project ID or name", but the va
 ### SH-164: view_cost_report shows every owner's usage to any Dragon user, while the REST cost report is owner-scoped
 
 - **Where:** `DraCode.KoboldLair/Agents/Tools/ViewCostReportTool.cs:67`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 DragonService.cs:790 builds the tool with no session or owner filter, unlike most Keeper tools, which list GetVisibleProjects(session). A non-admin's 'summary', 'daily' and 'budget' return server-wide spend, and 'project' returns any project's spend given its id. GET /api/v1/cost-report filters the same data to the caller's own projects.
 
@@ -1353,7 +1353,7 @@ The reply says "Project status has been updated to 'Verified'"; the callback (Dr
 ### SH-188: Warden's verification tools are not limited to the caller's own projects
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:2552`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 The list, run, status, report and skip callbacks look the project up in ProjectService.GetAllProjects(), which returns every project, with no owner check. With sign-in on, one user's Dragon can read another owner's report or skip its verification by name. Outside this area's listed files; I did not check for a guard elsewhere in the session.
 
@@ -1643,7 +1643,7 @@ InitRepositoryAsync calls GitService.InitAsync, which returns early when `git re
 ### SH-228: Sentinel's git tools use the KoboldLair folder for imported projects, and create a folder for an unknown name
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:668`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-360
 
 getProjectFolder calls ProjectService.CreateProjectFolder(name), which returns {ProjectsPath}/{sanitized name} and never SourcePath, so git_diff and git_merge on an imported project look in the wrong repository. A mistyped project name creates a folder and initialises a repository instead of answering that there is no such project.
 
