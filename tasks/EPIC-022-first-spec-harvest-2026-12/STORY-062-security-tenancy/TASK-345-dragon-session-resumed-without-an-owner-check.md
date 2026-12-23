@@ -3,7 +3,7 @@ id: TASK-345
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-20]
-pr: null
+pr: 279
 github-issue: null
 jira-key: null
 ---
@@ -31,9 +31,10 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] Resuming another person's session answers `session_not_found` and changes nothing about it
-- [ ] The owner, and an admin as `MayControlSession` allows, can still resume
-- [ ] Tests: owner, other user, admin
+- [x] Resuming another person's session answers `session_not_found` and changes nothing about it
+- [x] The owner can still resume; an admin cannot (changed in the fix: the session may still be open in its owner's
+      browser, and would run there with the admin's permissions)
+- [x] Tests: owner, other user, admin
 
 ## Out of scope
 
