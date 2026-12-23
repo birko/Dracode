@@ -1,7 +1,7 @@
 ---
 id: STORY-060
 parent: EPIC-021
-status: in-progress
+status: done
 created: 2026-12-15
 theme: contract-drift
 ---
