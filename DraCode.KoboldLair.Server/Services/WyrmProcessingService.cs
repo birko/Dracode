@@ -82,6 +82,9 @@ namespace DraCode.KoboldLair.Server.Services
                     ? await File.ReadAllTextAsync(project.Paths.Specification, stoppingToken)
                     : "";
 
+                // Checked before the model call: Wyrm never works from a features file that does not parse (TASK-343)
+                SpecificationService.EnsureReadable(Path.GetDirectoryName(project.Paths.Specification));
+
                 // Include features context so Wyrm can factor feature priorities into its analysis
                 var specFolder = Path.GetDirectoryName(project.Paths.Specification) ?? "";
                 var featuresPath = Path.Combine(specFolder, "specification.features.json");

@@ -20,6 +20,16 @@ public static class ApiV1Endpoints
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization();
 
+        // A project file that does not parse is said, not a bare 500 (TASK-343)
+        api.AddEndpointFilter(async (context, next) =>
+        {
+            try { return await next(context); }
+            catch (DraCode.KoboldLair.Services.ProjectFileUnreadableException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
+        });
+
         // Caller identity + resolved permissions — proves the auth + permission pipeline end-to-end
         // (moved here from Program.cs so the whole /api/v1 surface lives in one place; path unchanged).
         api.MapGet("/whoami", (Birko.Security.AspNetCore.ICurrentUser currentUser) =>

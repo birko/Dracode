@@ -790,6 +790,12 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   `SemaphoreSlim` per project folder, shared by every instance). The REST feature endpoints edit inside
   `WithSpecificationAsync`, and `SaveContentAsync` / `AppendDefinitionAsync` take the same gate, so concurrent REST
   edits never save over each other. Single server
+- **An unreadable features or records file is an error, never empty** (TASK-343): `specification.features.json` and
+  `project-conventions.json` that do not parse throw `ProjectFileUnreadableException` on load, and no save goes over one
+  (`PersistFeaturesAsync` checks first; a text update calls `SpecificationService.EnsureReadable` before writing). REST
+  answers 409, Wyrm and the analysis do not run on it, the lifecycle layer and the plan keep what they rendered, and the
+  project's error message names the file until it reads again. Both are written through `AtomicText`, which retries the swap
+  for a moment while a reader holds the file open (Windows)
 - **A held copy never saves over newer changes** (TASK-244): Dragon's feature tools (`manage_feature`, `delete_feature`,
   `process_features`) run inside `SpecificationService.EditAsync`, which takes the same gate and reads the text and
   features again first. Dragon's `manage_specification update` is refused when the file's text is not the one the session
