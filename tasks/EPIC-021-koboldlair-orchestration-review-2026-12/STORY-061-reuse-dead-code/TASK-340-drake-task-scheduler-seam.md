@@ -2,7 +2,8 @@
 id: TASK-340
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-22
@@ -41,3 +42,7 @@ loads are duplicated in `DrakeExecutionService`; one copy should serve both.
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-341 because TASK-341 depends on it (the last of the five CR-42 seams, taken in the order TASK-310 set); the only other todo tasks in the pool
