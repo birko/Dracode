@@ -1,6 +1,6 @@
 ---
 id: EPIC-021
-status: in-progress
+status: done
 created: 2026-12-15
 owner: ai
 affects: [DraCode.KoboldLair, DraCode.KoboldLair.Server]
