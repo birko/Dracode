@@ -287,7 +287,7 @@ namespace DraCode.KoboldLair.Orchestrators
             try
             {
                 // Use worktree path if available, otherwise fall back to project folder
-                var commitFolder = worktreePath ?? _drake.GetProjectFolder();
+                var commitFolder = worktreePath ?? _drake._worktrees.GetProjectFolder();
                 if (string.IsNullOrEmpty(commitFolder))
                     return;
 
@@ -506,9 +506,9 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         internal async Task CompleteOrphanedTaskAsync(TaskRecord task)
         {
-            var (_, worktreePath) = await _drake.SetupFeatureBranchWorktreeAsync(task);
+            var (_, worktreePath) = await _drake._worktrees.SetupFeatureBranchWorktreeAsync(task);
             if (worktreePath != null)
-                _drake.AcquireWorktree(worktreePath);
+                _drake._worktrees.AcquireWorktree(worktreePath);
             try
             {
                 if (!await PassesPostTaskVerificationAsync(task, null, worktreePath))
@@ -522,7 +522,7 @@ namespace DraCode.KoboldLair.Orchestrators
             }
             finally
             {
-                await _drake.ReleaseWorktreeAsync(task, worktreePath);
+                await _drake._worktrees.ReleaseWorktreeAsync(task, worktreePath);
             }
         }
 
