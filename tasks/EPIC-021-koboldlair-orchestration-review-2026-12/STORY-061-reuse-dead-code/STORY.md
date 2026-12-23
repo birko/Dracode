@@ -1,7 +1,7 @@
 ---
 id: STORY-061
 parent: EPIC-021
-status: in-progress
+status: done
 created: 2026-12-15
 theme: reuse-dead-code
 ---
