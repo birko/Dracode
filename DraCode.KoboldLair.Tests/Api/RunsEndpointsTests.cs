@@ -31,6 +31,7 @@ public class RunsEndpointsTests
     private const string Secret = "test-secret-key-at-least-32-characters-long-xyz";
     private static readonly string UserA = "11111111-1111-1111-1111-111111111111";
     private static readonly string UserB = "22222222-2222-2222-2222-222222222222";
+    private const string Runner = "view_own,execute_agents"; // starting a run needs execute_agents (TASK-346)
 
     /// <summary>A run-mode handler that completes instantly via the event source — no git, no Kobold, no LLM.</summary>
     private sealed class StubRunModeHandler : IKoboldRunModeHandler
@@ -120,7 +121,7 @@ public class RunsEndpointsTests
     {
         using var factory = CreateFactory();
         var client = factory.CreateClient();
-        var token = MintToken(factory, UserA, KoboldLairPermissionChecker.ViewOwn);
+        var token = MintToken(factory, UserA, Runner);
 
         var response = await client.SendAsync(Authed(HttpMethod.Post, "/api/v1/runs", token, new { mode = "test" }));
 
@@ -134,7 +135,7 @@ public class RunsEndpointsTests
     {
         using var factory = CreateFactory();
         var client = factory.CreateClient();
-        var token = MintToken(factory, UserA, KoboldLairPermissionChecker.ViewOwn);
+        var token = MintToken(factory, UserA, Runner);
 
         var response = await client.SendAsync(Authed(HttpMethod.Post, "/api/v1/runs", token, new { mode = "nonsense" }));
 
@@ -146,7 +147,7 @@ public class RunsEndpointsTests
     {
         using var factory = CreateFactory();
         var client = factory.CreateClient();
-        var token = MintToken(factory, UserA, KoboldLairPermissionChecker.ViewOwn);
+        var token = MintToken(factory, UserA, Runner);
 
         var start = await client.SendAsync(Authed(HttpMethod.Post, "/api/v1/runs", token, new { mode = "test" }));
         var runId = await RunIdFrom(start);
@@ -165,8 +166,8 @@ public class RunsEndpointsTests
     {
         using var factory = CreateFactory();
         var client = factory.CreateClient();
-        var tokenA = MintToken(factory, UserA, KoboldLairPermissionChecker.ViewOwn);
-        var tokenB = MintToken(factory, UserB, KoboldLairPermissionChecker.ViewOwn);
+        var tokenA = MintToken(factory, UserA, Runner);
+        var tokenB = MintToken(factory, UserB, Runner);
 
         var start = await client.SendAsync(Authed(HttpMethod.Post, "/api/v1/runs", tokenA, new { mode = "test" }));
         var runId = await RunIdFrom(start);
@@ -181,7 +182,7 @@ public class RunsEndpointsTests
     {
         using var factory = CreateFactory();
         var client = factory.CreateClient();
-        var token = MintToken(factory, UserA, KoboldLairPermissionChecker.ViewOwn);
+        var token = MintToken(factory, UserA, Runner);
 
         var get = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/runs/{Guid.NewGuid()}", token));
 
@@ -193,7 +194,7 @@ public class RunsEndpointsTests
     {
         using var factory = CreateFactory();
         var client = factory.CreateClient();
-        var token = MintToken(factory, UserA, KoboldLairPermissionChecker.ViewOwn);
+        var token = MintToken(factory, UserA, Runner);
 
         // 'boom' handler throws IOException (not Argument/InvalidOperation) → controlled 500, run failed (#1).
         var response = await client.SendAsync(Authed(HttpMethod.Post, "/api/v1/runs", token, new { mode = "boom" }));
@@ -208,8 +209,8 @@ public class RunsEndpointsTests
         var client = factory.CreateClient();
         // Tokens without a 'sub' have no caller identity. The ownership check must NOT treat two
         // null-identity callers as the same owner (#5).
-        var tokenX = SubjectlessToken(factory, KoboldLairPermissionChecker.ViewOwn);
-        var tokenY = SubjectlessToken(factory, KoboldLairPermissionChecker.ViewOwn);
+        var tokenX = SubjectlessToken(factory, Runner);
+        var tokenY = SubjectlessToken(factory, Runner);
 
         var start = await client.SendAsync(Authed(HttpMethod.Post, "/api/v1/runs", tokenX, new { mode = "test" }));
         start.StatusCode.Should().Be(HttpStatusCode.Accepted);
@@ -227,8 +228,8 @@ public class RunsEndpointsTests
     {
         using var factory = CreateFactory();
         var client = factory.CreateClient();
-        var ownerToken = MintToken(factory, owner, KoboldLairPermissionChecker.ViewOwn);
-        var strangerToken = MintToken(factory, stranger, KoboldLairPermissionChecker.ViewOwn);
+        var ownerToken = MintToken(factory, owner, Runner);
+        var strangerToken = MintToken(factory, stranger, Runner);
 
         var start = await client.SendAsync(Authed(HttpMethod.Post, "/api/v1/runs", ownerToken, new { mode = "test" }));
         start.StatusCode.Should().Be(HttpStatusCode.Accepted);

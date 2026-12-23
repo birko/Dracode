@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using DraCode.KoboldLair.Events.Run;
 using DraCode.KoboldLair.Server.Api;
+using DraCode.KoboldLair.Server.Auth;
 using DraCode.KoboldLair.Server.Models.WebSocket;
 using DraCode.KoboldLair.Services;
 using Microsoft.Extensions.Logging;
@@ -76,6 +77,19 @@ namespace DraCode.KoboldLair.Server.Services
             if (handler is null)
             {
                 await SendAsync(webSocket, KoboldWireMessage.Error(Guid.Empty, $"unknown mode '{request.Mode}'"), ct);
+                return;
+            }
+
+            // The same two rules as POST /api/v1/runs (TASK-346), before anything is registered
+            if (!caller.Has(KoboldLairPermissionChecker.ExecuteAgents))
+            {
+                await SendAsync(webSocket, KoboldWireMessage.Error(Guid.Empty,
+                    $"starting a run needs the '{KoboldLairPermissionChecker.ExecuteAgents}' permission"), ct);
+                return;
+            }
+            if (!handler.TargetVisible(request, caller))
+            {
+                await SendAsync(webSocket, KoboldWireMessage.Error(Guid.Empty, IKoboldRunModeHandler.NotFoundMessage(request)), ct);
                 return;
             }
 
