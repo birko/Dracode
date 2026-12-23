@@ -3,7 +3,7 @@ id: TASK-346
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P0
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-135]
-pr: null
+pr: 275
 github-issue: null
 jira-key: null
 ---
@@ -33,10 +33,10 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] A project run on another owner's project is answered as not found, over REST and `/kobold`
-- [ ] Starting a run needs `execute_agents`
-- [ ] The refusal does not reveal the project's name
-- [ ] Tests: owner, non-owner, admin, a caller with `view_own` only
+- [x] A project run on another owner's project is answered as not found, over REST and `/kobold`
+- [x] Starting a run needs `execute_agents`
+- [x] The refusal does not reveal the project's name
+- [x] Tests: owner, non-owner, admin, a caller with `view_own` only
 
 ## Out of scope
 

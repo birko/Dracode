@@ -3,7 +3,7 @@ id: TASK-344
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P0
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-57, SH-84, SH-114, SH-165, SH-166]
-pr: null
+pr: 276
 github-issue: null
 jira-key: null
 ---
@@ -51,11 +51,11 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] Each `/wyvern` command that reads or changes a project answers another owner's project as not found, as REST
+- [x] Each `/wyvern` command that reads or changes a project answers another owner's project as not found, as REST
       does
-- [ ] Provider changes need `manage_config`; server-wide figures need `view_all`
-- [ ] With sign-in off, the local user keeps every command
-- [ ] Tests: owner, non-owner and admin for each command group
+- [x] Provider changes need `manage_config`; server-wide figures need `view_all`
+- [x] With sign-in off, the local user keeps every command
+- [x] Tests: owner, non-owner and admin for each command group
 
 ## Out of scope
 
