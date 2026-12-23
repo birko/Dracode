@@ -2,7 +2,8 @@
 id: TASK-337
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-22
@@ -41,3 +42,7 @@ Take the remaining seams in this order: TASK-337, TASK-338, TASK-339, TASK-340, 
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-338 because TASK-338–341 each depend on the seam before them, and this one is first in that order
