@@ -101,9 +101,10 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
             };
         }
 
-        public Task<object> GetProjectsAsync()
+        /// <summary>The projects the caller sees (TASK-344).</summary>
+        public Task<object> GetProjectsAsync(Func<Project, bool> sees)
         {
-            var projects = _projectService.GetAllProjects();
+            var projects = _projectService.GetAllProjects().Where(sees).ToList();
             return Task.FromResult<object>(projects);
         }
 

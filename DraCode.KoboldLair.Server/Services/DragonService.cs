@@ -50,6 +50,12 @@ namespace DraCode.KoboldLair.Server.Services
         /// </summary>
         public bool IsAdmin { get; set; }
 
+        /// <summary>
+        /// True when the caller may change the server's configuration (<c>manage_config</c> or <c>*</c>): the providers
+        /// every person's agents use are not one session's to set (TASK-344).
+        /// </summary>
+        public bool CanManageConfig { get; set; }
+
         public DragonAgent? Dragon { get; set; }
         public SageAgent? Sage { get; set; }
         public SeekerAgent? Seeker { get; set; }
@@ -401,6 +407,14 @@ namespace DraCode.KoboldLair.Server.Services
             }
         }
 
+        /// <summary>Refuses a change to the server's configuration; the tool reports the message (TASK-344).</summary>
+        private static void RequireManageConfig(DragonSession session)
+        {
+            if (!session.CanManageConfig)
+                throw new UnauthorizedAccessException(
+                    "the providers are the whole server's, and changing them needs the 'manage_config' permission.");
+        }
+
         public async Task HandleWebSocketAsync(
             WebSocket webSocket,
             int maxMessageBytes,
@@ -408,7 +422,8 @@ namespace DraCode.KoboldLair.Server.Services
             string? ownerSub = null,
             bool isAdmin = false,
             string? ownerName = null,
-            string? ownerEmail = null)
+            string? ownerEmail = null,
+            bool canManageConfig = false)
         {
             // Resolve the session owner. When no per-user `sub` is present (e.g. the daemon
             // loopback-dev principal), fall back to the well-known loopback owner (FEATURE-019 D8/D11).
@@ -432,6 +447,7 @@ namespace DraCode.KoboldLair.Server.Services
                         session.LastActivity = DateTime.UtcNow;
                         session.OwnerSub = resolvedOwner;
                         session.IsAdmin = isAdmin;
+                        session.CanManageConfig = canManageConfig;
                         _sessionWebSockets[existingSessionId] = webSocket;
                         _logger.LogInformation("Dragon session resumed: {SessionId}", existingSessionId);
                     }
@@ -455,7 +471,8 @@ namespace DraCode.KoboldLair.Server.Services
                 {
                     SessionId = sessionId,
                     OwnerSub = resolvedOwner,
-                    IsAdmin = isAdmin
+                    IsAdmin = isAdmin,
+                    CanManageConfig = canManageConfig
                 };
                 _sessions[sessionId] = session;
                 _sessionWebSockets[sessionId] = webSocket;
@@ -782,8 +799,16 @@ namespace DraCode.KoboldLair.Server.Services
                     getAllProjects: () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()),
                 userSettingsTool: new UserSettingsTool(
                     getUserSettings: () => _providerConfigService.GetUserSettings(),
-                    setProviderForAgent: (agentType, provider, model) => _providerConfigService.SetProviderForAgent(agentType, provider, model),
-                    setProviderForKoboldAgentType: (agentType, provider, model) => _providerConfigService.SetProviderForKoboldAgentType(agentType, provider, model),
+                    setProviderForAgent: (agentType, provider, model) =>
+                    {
+                        RequireManageConfig(session);
+                        _providerConfigService.SetProviderForAgent(agentType, provider, model);
+                    },
+                    setProviderForKoboldAgentType: (agentType, provider, model) =>
+                    {
+                        RequireManageConfig(session);
+                        _providerConfigService.SetProviderForKoboldAgentType(agentType, provider, model);
+                    },
                     getAvailableProviders: () => _providerConfigService.GetAvailableProviders().Select(p => p.Name).ToList()
                 ),
                 resetProject: async (name, keepHistory) => await _projectService.ResetProjectAsync(name, keepHistory),

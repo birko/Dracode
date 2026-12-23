@@ -1282,7 +1282,8 @@ IEndpointConventionBuilder[] webSocketEndpoints =
         var caller = WebSocketCaller.From(context.RequestServices.GetRequiredService<ICurrentUser>());
         return context.RequestServices.GetRequiredService<DragonService>().HandleWebSocketAsync(
             webSocket, maxMessageBytes, context.Request.Query["sessionId"].FirstOrDefault(),
-            caller.Sub, caller.IsAdmin, caller.Name, caller.Email);
+            caller.Sub, caller.IsAdmin, caller.Name, caller.Email,
+            caller.Has(KoboldLairPermissionChecker.ManageConfig));
     }, requireAuthentication: false),
 
     app.MapWebSocketEndpoint("/kobold", (webSocket, context) =>

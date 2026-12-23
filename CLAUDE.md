@@ -898,7 +898,11 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 - `/wyvern` - the web client's commands (TASK-137; its task delegation commands were retired by TASK-328), and `ping`: `{ type: "command", id, command,
   data }`, on Birko's `WebSocketCommandRouter`. Every reply carries the request's id. A handler's expected error
   (`WebSocketCommandException`) is sent as written; an unexpected one only as "failed unexpectedly (error ref XXXXXXXX)",
-  and the server log carries the full exception under the same reference
+  and the server log carries the full exception under the same reference. Every command is mapped with the rule for who
+  may use it (`WebSocketCommandHandler.AccessRule`, TASK-344): a project command answers another owner's project as not
+  found, and a change takes `manage_projects` (`retry_analysis`: `execute_agents`); `configure_provider` takes
+  `manage_config`, as does setting a provider with Keeper's `user_settings` (`DragonSession.CanManageConfig`); the
+  figures over every project take `view_all`; the lists hold only what the caller sees
 - `/dragon` - Dragon requirements gathering chat (multi-session support)
 - `/kobold` - starts a run and streams it, like `POST /api/v1/runs`. Starting one takes `execute_agents` on both, and
   another owner's project is answered like an unknown one (`IKoboldRunModeHandler.TargetVisible`, asked before the run is
