@@ -374,7 +374,13 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     **Escalation routing** (TASK-339): `EscalationRouter` holds the route of an escalation (the drop of one on a finished
     task, the hold, the person route, the attempt budget, revision, refinement, reassignment and proposals); the partial
     files `Drake.Hold.cs`, `.Refinement.cs`, `.Reassignment.cs`, `.Proposals.cs` and `.Attempts.cs` became its parts
-    (`EscalationRouter.*.cs`). Drake keeps `HandleEscalationAsync` and the settings (`RunStopWait`, `ProposalPolicy`)
+    (`EscalationRouter.*.cs`). Drake keeps `HandleEscalationAsync` and the settings (`RunStopWait`, `ProposalPolicy`).
+    **Ready tasks** (TASK-340): `ReadyTaskScheduler` (not `TaskScheduler`, .NET's name) holds which tasks are ready
+    (`GetUnassignedTasks`, `HasReadyTasks`), their dependencies met across the project's areas, a task blocked by a
+    failed dependency and unblocked again, and the order ready tasks start in; Drake keeps them as wrappers. Its
+    cross-area loads are static (`OtherAreaTaskTexts`, `TasksOfOtherAreas`), and `DrakeExecutionService`'s check for a
+    fully blocked area reads through them and its dependency parser rather than a copy of its own, so an unreadable
+    area's file no longer hides the done tasks of the areas read after it
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations,
     before the acceptance check and before Done is written: a failed step reopens the task with the step's output as
@@ -762,7 +768,7 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
 - **Task Prioritization System** (added 2026-02-09)
   - Tasks assigned priority: Critical, High, Normal (default), Low
   - Wyvern automatically assigns priorities during analysis
-  - Drake sorts tasks by: Priority DESC → Dependency Level → Complexity ASC
+  - Drake sorts tasks by: Priority DESC → Dependency Level → Complexity ASC (`ReadyTaskScheduler`, TASK-340)
   - Manual override via Dragon tool: `set_task_priority`
   - Priority guidelines:
     - **Critical**: Blocking tasks, infrastructure, project setup
