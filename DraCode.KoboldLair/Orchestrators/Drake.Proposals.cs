@@ -106,7 +106,7 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>A person's answer to a proposal card (the decision is already resolved in the store).</summary>
-        private async Task AnswerProposalAsync(TaskRecord task, PendingDecision decision, string answer)
+        internal async Task AnswerProposalAsync(TaskRecord task, PendingDecision decision, string answer)
         {
             var proposal = ChangeProposal.Of(decision);
             var alert = decision.Escalation;
@@ -149,7 +149,7 @@ namespace DraCode.KoboldLair.Orchestrators
             a.Steps.Select(s => (s.Title, s.Status)).SequenceEqual(b.Steps.Select(s => (s.Title, s.Status)));
 
         /// <summary>Applies a proposal the person approved, or whose card timed out.</summary>
-        private async Task ApplyProposalAsync(TaskRecord task, EscalationAlert alert, ChangeProposal proposal)
+        internal async Task ApplyProposalAsync(TaskRecord task, EscalationAlert alert, ChangeProposal proposal)
         {
             string resolution;
             if (proposal.Kind == ChangeProposal.TaskRefinement && proposal.Refinement != null)

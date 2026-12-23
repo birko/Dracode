@@ -267,7 +267,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     caller keeps the automatic path). The stored decision is the source of truth: Drake reconciles its tasks to it on
     every reload. A parked task is skipped by the work picker, its Kobold cannot overwrite it, and the monitors leave it
     alone; its area keeps a Drake. A decision's timeout is optional: `DrakeMonitoringService` expires overdue ones
-    through the automatic escalation path, and one with no timeout waits until answered.
+    through the automatic escalation path, and one with no timeout waits until answered. Parking, the reconcile, expiry,
+    a person's answer, `ask_human`, an overturn and the answers a task hears are `DecisionParking`'s (TASK-338); the
+    `Drake` methods named here delegate to it
   - **Escalation to a person** (TASK-020): `HandleEscalationAsync(alert, disposition?)` asks an
     `IEscalationDispositionPolicy` (`DrakeFactory.DispositionPolicy`, set at startup to the decision gate below) and
     parks the task when it answers `HumanDecisionRequired`.
@@ -366,7 +368,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     recovery alike. Drake delegates to both; the other seams are TASK-337 – TASK-341. **The acceptance gate** (TASK-337):
     `AcceptanceGate` holds the acceptance check and its checkers, the reopen and its escalation, the review card's
     answer, and the fix tasks with their rounds and ranking (`FixImpact`); the pipeline calls it, and Drake keeps
-    one-line wrappers (`FileFixTaskAsync`, `ReopenFixedTasksAsync`)
+    one-line wrappers (`FileFixTaskAsync`, `ReopenFixedTasksAsync`). **Decision parking** (TASK-338): `DecisionParking`
+    holds parking a task on a decision, reconciling with the store, expiry, resolving an answer, `ask_human`, an
+    overturn, the answers a task hears and the decision cards' callbacks; Drake keeps its public methods as wrappers
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations,
     before the acceptance check and before Done is written: a failed step reopens the task with the step's output as
