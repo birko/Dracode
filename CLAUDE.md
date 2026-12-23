@@ -380,7 +380,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     failed dependency and unblocked again, and the order ready tasks start in; Drake keeps them as wrappers. Its
     cross-area loads are static (`OtherAreaTaskTexts`, `TasksOfOtherAreas`), and `DrakeExecutionService`'s check for a
     fully blocked area reads through them and its dependency parser rather than a copy of its own, so an unreadable
-    area's file no longer hides the done tasks of the areas read after it
+    area's file no longer hides the done tasks of the areas read after it. **Worktrees** (TASK-341): `WorktreeManager`
+    holds where the project's repository lives (`GetProjectFolder`: an imported project's source, else the folder above
+    its tasks), the worktree of a task's feature branch (`SetupFeatureBranchWorktreeAsync`), how many runs use each and
+    whether a run's end removes it (`AcquireWorktree`, `ReleaseWorktreeAsync`, TASK-168's rules); the completion pipeline
+    uses it, and Drake keeps wrappers
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations,
     before the acceptance check and before Done is written: a failed step reopens the task with the step's output as
@@ -1093,7 +1097,7 @@ KoboldLair manages git automatically throughout the project lifecycle:
 2. BRANCH (automatic)         Wyvern.AssignFeaturesAsync()
    └→ git branch feature/{id}-{name}    Per feature, from main
 
-3. WORKTREE (automatic)       Drake.SetupFeatureBranchWorktreeAsync()
+3. WORKTREE (automatic)       WorktreeManager.SetupFeatureBranchWorktreeAsync() (TASK-341)
    └→ git worktree add .worktrees/{branch} {branch}
    └→ Kobold workspace → worktree/workspace/
    └→ Parallel-safe: each feature branch gets isolated copy
@@ -1103,7 +1107,7 @@ KoboldLair manages git automatically throughout the project lifecycle:
    └→ Author: Kobold-{agentType}
    └→ Conventional commit format with task metadata
 
-5. CLEANUP (automatic)        Drake.ReleaseWorktreeAsync() (TASK-168)
+5. CLEANUP (automatic)        WorktreeManager.ReleaseWorktreeAsync() (TASK-168)
    └→ git worktree remove       Only when nothing is lost: kept while its commit failed, its task waits on a
                                 decision, another run of the feature uses it, or it holds uncommitted work (a run
                                 stopped by a shutdown, a failed run); the feature's next run reuses it, and the run

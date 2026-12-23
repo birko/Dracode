@@ -86,6 +86,7 @@ namespace DraCode.KoboldLair.Orchestrators
         internal readonly DecisionParking _parking;
         internal readonly EscalationRouter _router;
         internal readonly ReadyTaskScheduler _scheduler;
+        internal readonly WorktreeManager _worktrees;
 
         /// <summary>
         /// Maps TaskId to KoboldId for tracking active assignments
@@ -190,6 +191,7 @@ namespace DraCode.KoboldLair.Orchestrators
             _parking = new DecisionParking(this);
             _router = new EscalationRouter(this);
             _scheduler = new ReadyTaskScheduler(this);
+            _worktrees = new WorktreeManager(this);
 
             // Check for uncommitted WAL entries and recover if needed
             if (_state.HasUncommittedChanges)
@@ -197,7 +199,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 _logger?.LogWarning("Found uncommitted WAL entries, recovering task state...");
                 try
                 {
-                    _state.ReplayAsync(ProjectHasRepositoryAsync).GetAwaiter().GetResult();
+                    _state.ReplayAsync(_worktrees.ProjectHasRepositoryAsync).GetAwaiter().GetResult();
                     _logger?.LogInformation("WAL recovery completed successfully");
                 }
                 catch (Exception ex)
@@ -1274,206 +1276,20 @@ namespace DraCode.KoboldLair.Orchestrators
             return words;
         }
 
-        /// <summary>
-        /// Commits changes to git when a task is completed
-        /// </summary>
-        /// <summary>
-        /// Sets up a git worktree for the task's feature branch, enabling parallel work across branches.
-        /// Returns (branchName, worktreePath) if a worktree was created, (null, null) otherwise.
-        /// </summary>
-        /// <summary>
-        /// The git branch of the feature a task belongs to (its <see cref="TaskRecord.FeatureId"/>), or null
-        /// </summary>
-        public static string? ResolveFeatureBranch(TaskRecord task, IEnumerable<Feature> features)
-        {
-            if (string.IsNullOrEmpty(task.FeatureId))
-                return null;
-            var branch = features.FirstOrDefault(f => string.Equals(f.Id, task.FeatureId, StringComparison.Ordinal))?.GitBranch;
-            return string.IsNullOrWhiteSpace(branch) ? null : branch;
-        }
+        /// <summary>The branch of the feature a task belongs to, or null; <see cref="WorktreeManager.ResolveFeatureBranch"/>.</summary>
+        public static string? ResolveFeatureBranch(TaskRecord task, IEnumerable<Feature> features) =>
+            WorktreeManager.ResolveFeatureBranch(task, features);
 
-        /// <summary>
-        /// Whether this project can hold a task's commit (TASK-286, CR-10): a git service, git installed and the project
-        /// folder a repository. When that cannot be told, true, so a replay keeps its cautious demotion.
-        /// </summary>
-        private async Task<bool> ProjectHasRepositoryAsync()
-        {
-            if (_gitService == null)
-                return false;
-            try
-            {
-                var folder = GetProjectFolder();
-                return !string.IsNullOrEmpty(folder) && await _gitService.IsGitInstalledAsync()
-                    && await _gitService.IsRepositoryAsync(folder);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogDebug(ex, "Could not tell whether the project holds a repository");
-                return true;
-            }
-        }
+        /// <summary>The task's feature worktree (TASK-341); <see cref="WorktreeManager.SetupFeatureBranchWorktreeAsync"/>.</summary>
+        internal Task<(string? BranchName, string? WorktreePath)> SetupFeatureBranchWorktreeAsync(TaskRecord task) =>
+            _worktrees.SetupFeatureBranchWorktreeAsync(task);
 
-        internal async Task<(string? BranchName, string? WorktreePath)> SetupFeatureBranchWorktreeAsync(TaskRecord task)
-        {
-            if (_gitService == null)
-                return (null, null);
+        /// <summary>A run starts using a worktree; <see cref="WorktreeManager.AcquireWorktree"/>.</summary>
+        internal void AcquireWorktree(string worktreePath) => _worktrees.AcquireWorktree(worktreePath);
 
-            try
-            {
-                var projectFolder = GetProjectFolder();
-                if (projectFolder == null) return (null, null);
-
-                if (!await _gitService.IsGitInstalledAsync() || !await _gitService.IsRepositoryAsync(projectFolder))
-                    return (null, null);
-
-                // Find the feature branch for this task
-                string? featureBranch = null;
-
-                // First try: the task's own FeatureId against the features sidecar (no Wyvern instance needed)
-                if (!string.IsNullOrEmpty(task.FeatureId))
-                {
-                    var specification = await LoadSpecificationAsync();
-                    featureBranch = ResolveFeatureBranch(task, specification?.Features ?? new List<Feature>())
-                        ?? _wyvern?.GetFeatureBranch(task.FeatureId);
-                }
-
-                // Second try: find via Wyvern analysis task-to-feature mapping
-                if (featureBranch == null && _wyvern?.Analysis != null)
-                {
-                    foreach (var area in _wyvern.Analysis.Areas)
-                    {
-                        var wyvernTask = area.Tasks.FirstOrDefault(t =>
-                            task.Task.Contains(t.Description, StringComparison.OrdinalIgnoreCase) ||
-                            t.Description.Contains(task.Task.Split('(')[0].Trim(), StringComparison.OrdinalIgnoreCase));
-
-                        if (wyvernTask?.FeatureId != null)
-                        {
-                            featureBranch = _wyvern.GetFeatureBranch(wyvernTask.FeatureId);
-                            break;
-                        }
-                    }
-                }
-
-                if (string.IsNullOrEmpty(featureBranch))
-                    return (null, null);
-
-                // Create a worktree for this feature branch (reuses existing if available)
-                var worktreePath = await _gitService.TryCreateWorktreeAsync(projectFolder, featureBranch, logger: _logger);
-                if (worktreePath != null)
-                {
-                    _logger?.LogInformation("Worktree ready at {Path} for branch {Branch} (task {TaskId})",
-                        worktreePath, featureBranch, task.Id[..Math.Min(8, task.Id.Length)]);
-                    return (featureBranch, worktreePath);
-                }
-
-                _logger?.LogWarning("Failed to create worktree for branch {Branch} (task {TaskId})",
-                    featureBranch, task.Id[..Math.Min(8, task.Id.Length)]);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Error setting up worktree for task {TaskId}", task.Id);
-            }
-
-            return (null, null);
-        }
-
-        /// <summary>Runs of this Drake using each feature worktree right now (TASK-168): a worktree is shared by its feature's tasks.</summary>
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _worktreeUsers =
-            new(StringComparer.OrdinalIgnoreCase);
-
-        /// <summary>A run starts using <paramref name="worktreePath"/>.</summary>
-        internal void AcquireWorktree(string worktreePath) =>
-            _worktreeUsers.AddOrUpdate(worktreePath, 1, (_, n) => n + 1);
-
-        /// <summary>
-        /// A run is done with its feature worktree (TASK-168). The worktree is removed only when nothing would be lost:
-        /// it is kept while its commit failed (manual recovery), while its task waits on a decision, while another run of
-        /// the feature still uses it, and while it holds uncommitted work — a run cancelled by a shutdown, a failed run,
-        /// or any run that ended without committing, so a resumed run continues on its files. A worktree kept that way
-        /// is reused by the feature's next run (<see cref="GitService.CreateWorktreeAsync"/>) and removed after the run
-        /// that commits and leaves it clean. Returns why it was kept, or null when it was removed.
-        /// </summary>
-        internal async Task<string?> ReleaseWorktreeAsync(TaskRecord task, string? worktreePath)
-        {
-            if (worktreePath == null)
-                return null;
-
-            var others = _worktreeUsers.AddOrUpdate(worktreePath, 0, (_, n) => Math.Max(0, n - 1));
-            if (others == 0)
-                _worktreeUsers.TryRemove(new KeyValuePair<string, int>(worktreePath, 0));
-
-            string? keep = null;
-            if (task.CommitFailed)
-                keep = "its commit failed — manual recovery required";
-            else if (TaskLifecycle.IsParked(task.Status))
-                keep = "its task waits on a decision";
-            else if (others > 0)
-                keep = "another task of this feature is still running in it";
-            else if (_gitService != null && await _gitService.HasUncommittedChangesAsync(worktreePath) != false)
-                keep = "it holds work no commit has (the run ended without committing)";
-
-            if (keep != null)
-            {
-                _logger?.LogInformation("Keeping worktree {Path} after task {TaskId}: {Reason}",
-                    worktreePath, task.Id[..Math.Min(8, task.Id.Length)], keep);
-                return keep;
-            }
-
-            await CleanupWorktreeAsync(worktreePath);
-            return null;
-        }
-
-        /// <summary>
-        /// Removes a git worktree after task execution (<see cref="ReleaseWorktreeAsync"/> decides whether).
-        /// </summary>
-        private async Task CleanupWorktreeAsync(string worktreePath)
-        {
-            if (_gitService == null) return;
-
-            try
-            {
-                var projectFolder = GetProjectFolder();
-                if (projectFolder == null) return;
-
-                await _gitService.TryRemoveWorktreeAsync(projectFolder, worktreePath, _logger);
-                _logger?.LogDebug("Cleaned up worktree at {Path}", worktreePath);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Failed to cleanup worktree at {Path}", worktreePath);
-            }
-        }
-
-        /// <summary>
-        /// Gets the folder where the git repository lives.
-        /// For external projects: returns the SourcePath (where the real .git is)
-        /// For new projects: returns the KoboldLair project folder (parent of tasks/)
-        /// </summary>
-        internal string? GetProjectFolder()
-        {
-            // For external projects, git operations target the external source directory
-            if (_projectRepository != null && !string.IsNullOrEmpty(_projectId))
-            {
-                var project = _projectRepository.GetById(_projectId);
-                if (project?.Metadata.TryGetValue("IsExistingProject", out var isExisting) == true &&
-                    isExisting == "true" &&
-                    project.Metadata.TryGetValue("SourcePath", out var sourcePath) == true &&
-                    Directory.Exists(sourcePath))
-                {
-                    return sourcePath;
-                }
-            }
-
-            // For new projects: go up from tasks/ to the project root
-            var tasksDir = Path.GetDirectoryName(_outputMarkdownPath);
-            if (string.IsNullOrEmpty(tasksDir)) return null;
-
-            var projectRoot = Path.GetDirectoryName(tasksDir);
-            return !string.IsNullOrEmpty(projectRoot) && Directory.Exists(projectRoot) ? projectRoot : tasksDir;
-        }
-
-
-
+        /// <summary>A run is done with its worktree (TASK-168); <see cref="WorktreeManager.ReleaseWorktreeAsync"/>.</summary>
+        internal Task<string?> ReleaseWorktreeAsync(TaskRecord task, string? worktreePath) =>
+            _worktrees.ReleaseWorktreeAsync(task, worktreePath);
 
         /// <summary>
         /// Gets feature information for a task from Wyvern analysis or branch name.
@@ -3090,7 +2906,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>
         /// GAP FIX 1 & 4: Loads the full Specification from disk with features.
         /// </summary>
-        private async Task<Specification?> LoadSpecificationAsync()
+        internal async Task<Specification?> LoadSpecificationAsync()
         {
             if (string.IsNullOrEmpty(_specificationPath) || !File.Exists(_specificationPath))
             {
