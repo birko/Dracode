@@ -13,14 +13,12 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class CancelTaskTool : Tool
     {
         private readonly DrakeFactory _drakes;
-        private readonly ProjectService _projects;
-        private readonly Func<IReadOnlyList<(string Id, string Name)>> _visibleProjects;
+        private readonly CallerProjects _projects;
 
-        public CancelTaskTool(DrakeFactory drakes, ProjectService projects, Func<IReadOnlyList<(string Id, string Name)>> visibleProjects)
+        public CancelTaskTool(DrakeFactory drakes, CallerProjects projects)
         {
             _drakes = drakes;
             _projects = projects;
-            _visibleProjects = visibleProjects;
         }
 
         public override string Name => "cancel_task";
@@ -50,8 +48,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(reference))
                 return "Error: project and task are required";
 
-            var project = _projects.FindProjectByName(name) ?? _projects.GetProject(name);
-            if (project == null || !_visibleProjects().Any(v => v.Id == project.Id))
+            var project = _projects.Find(name);
+            if (project == null)
                 return $"Project '{name}' not found.";
 
             var matches = TasksOf(project, cancellationToken).Where(task => Matches(task, reference)).ToList();

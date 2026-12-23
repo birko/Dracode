@@ -35,7 +35,7 @@ public class KeeperCostReportToolTests
         var costs = new CostTrackingService(new CostTrackingConfiguration(), NullLogger<CostTrackingService>.Instance);
 
         var keeper = new KeeperAgent(new NoReplyProvider(), new AgentOptions { Verbose = false },
-            viewCostReportTool: new ViewCostReportTool(costs));
+            viewCostReportTool: new ViewCostReportTool(costs, new DraCode.KoboldLair.Services.CallerProjects(() => [], () => true)));
 
         keeper.Tools.Select(t => t.Name).Should().Contain("view_cost_report");
     }

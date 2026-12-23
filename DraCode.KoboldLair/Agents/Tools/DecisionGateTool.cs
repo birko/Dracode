@@ -1,4 +1,5 @@
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Models.Projects;
 
 namespace DraCode.KoboldLair.Agents.Tools
@@ -9,8 +10,7 @@ namespace DraCode.KoboldLair.Agents.Tools
     /// </summary>
     public class DecisionGateTool : Tool
     {
-        private readonly Func<string, Project?> _findProject;
-        private readonly Func<IReadOnlyList<(string Id, string Name)>> _visibleProjects;
+        private readonly CallerProjects _projects;
         private readonly Func<DecisionGatePolicy> _serverDefault;
         private readonly Func<string, DecisionGatePolicy, Task<bool>> _set;
 
@@ -18,11 +18,10 @@ namespace DraCode.KoboldLair.Agents.Tools
         /// <param name="visibleProjects">The caller's projects; any other reads as not found.</param>
         /// <param name="serverDefault">The server-wide default (<c>KoboldLair:DecisionGate</c>).</param>
         /// <param name="set">Stores a project's overrides; false when the project is gone.</param>
-        public DecisionGateTool(Func<string, Project?> findProject, Func<IReadOnlyList<(string Id, string Name)>> visibleProjects,
+        public DecisionGateTool(CallerProjects projects,
             Func<DecisionGatePolicy> serverDefault, Func<string, DecisionGatePolicy, Task<bool>> set)
         {
-            _findProject = findProject;
-            _visibleProjects = visibleProjects;
+            _projects = projects;
             _serverDefault = serverDefault;
             _set = set;
         }
@@ -62,8 +61,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             var name = Arg(input, "project");
             if (string.IsNullOrEmpty(name))
                 return "Error: project is required";
-            var project = _findProject(name);
-            if (project == null || !_visibleProjects().Any(v => v.Id == project.Id))
+            var project = _projects.Find(name);
+            if (project == null)
                 return $"Project '{name}' not found.";
 
             if (action == "status")

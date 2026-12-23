@@ -14,12 +14,14 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class ProjectProgressTool : Tool
     {
         private readonly DrakeFactory? _drakeFactory;
-        private readonly ProjectService _projectService;
+        private readonly CallerProjects _projects;
+        private readonly string _projectsPath;
 
-        public ProjectProgressTool(DrakeFactory? drakeFactory, ProjectService projectService)
+        public ProjectProgressTool(DrakeFactory? drakeFactory, CallerProjects projects, string projectsPath)
         {
             _drakeFactory = drakeFactory;
-            _projectService = projectService;
+            _projects = projects;
+            _projectsPath = projectsPath;
         }
 
         public override string Name => "project_progress";
@@ -220,7 +222,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         {
             try
             {
-                var projects = _projectService.GetAllProjects();
+                var projects = _projects.All;
                 if (projects.Count == 0)
                     return "No projects found.";
 
@@ -316,7 +318,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             var tracker = new TaskTracker();
             var resolved = Path.IsPathRooted(taskFile)
                 ? taskFile
-                : Path.Combine(_projectService.ProjectsPath, taskFile);
+                : Path.Combine(_projectsPath, taskFile);
             try
             {
                 tracker.LoadFromFile(resolved);
@@ -328,16 +330,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
-        private Models.Projects.Project? FindProject(string projectIdOrName)
-        {
-            var project = _projectService.GetProject(projectIdOrName);
-            if (project == null)
-            {
-                var all = _projectService.GetAllProjects();
-                project = all.FirstOrDefault(p => p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
-            }
-            return project;
-        }
+        private Models.Projects.Project? FindProject(string projectIdOrName) => _projects.Find(projectIdOrName);
 
         private static string Truncate(string text, int maxLength)
         {

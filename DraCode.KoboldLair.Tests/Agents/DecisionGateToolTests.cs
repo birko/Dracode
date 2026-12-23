@@ -16,8 +16,7 @@ public class DecisionGateToolTests
     private readonly DecisionGatePolicy _server = new() { PersonDecidesFromPriority = GatePriority.High, DecisionTimeoutMinutes = 60 };
 
     private DecisionGateTool Tool() => new(
-        name => new[] { _mine, _theirs }.FirstOrDefault(p => p.Name == name || p.Id == name),
-        () => [(_mine.Id, _mine.Name)],
+        new DraCode.KoboldLair.Services.CallerProjects(() => [_mine], () => false),
         () => _server,
         (id, policy) => { _stored.Add((id, policy)); return Task.FromResult(true); });
 

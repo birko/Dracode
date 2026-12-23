@@ -15,13 +15,15 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class ViewTaskDetailsTool : Tool
     {
         private readonly DrakeFactory? _drakeFactory;
-        private readonly ProjectService _projectService;
+        private readonly CallerProjects _projects;
+        private readonly string _projectsPath;
         private readonly KoboldPlanService? _planService;
 
-        public ViewTaskDetailsTool(DrakeFactory? drakeFactory, ProjectService projectService, KoboldPlanService? planService = null)
+        public ViewTaskDetailsTool(DrakeFactory? drakeFactory, CallerProjects projects, string projectsPath, KoboldPlanService? planService = null)
         {
             _drakeFactory = drakeFactory;
-            _projectService = projectService;
+            _projects = projects;
+            _projectsPath = projectsPath;
             _planService = planService;
         }
 
@@ -430,7 +432,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                         var tracker = new TaskTracker();
                         var resolved = Path.IsPathRooted(taskFile)
                             ? taskFile
-                            : Path.Combine(_projectService.ProjectsPath, taskFile);
+                            : Path.Combine(_projectsPath, taskFile);
                         tracker.LoadFromFile(resolved);
                         allTasks.AddRange(tracker.GetAllTasks());
                     }
@@ -447,17 +449,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             return _drakeFactory!.GetDrakesByProject(project.Id);
         }
 
-        private Models.Projects.Project? FindProject(string projectIdOrName)
-        {
-            var project = _projectService.GetProject(projectIdOrName);
-            if (project == null)
-            {
-                // Try by name
-                var all = _projectService.GetAllProjects();
-                project = all.FirstOrDefault(p => p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
-            }
-            return project;
-        }
+        private Models.Projects.Project? FindProject(string projectIdOrName) => _projects.Find(projectIdOrName);
 
         private static string GetStatusIcon(TaskStatus status) => status switch
         {

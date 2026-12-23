@@ -15,12 +15,12 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class RetryFailedTaskTool : Tool
     {
         private readonly DrakeFactory _drakeFactory;
-        private readonly ProjectService _projectService;
+        private readonly CallerProjects _projects;
 
-        public RetryFailedTaskTool(DrakeFactory drakeFactory, ProjectService projectService)
+        public RetryFailedTaskTool(DrakeFactory drakeFactory, CallerProjects projects)
         {
             _drakeFactory = drakeFactory;
-            _projectService = projectService;
+            _projects = projects;
         }
 
         public override string Name => "retry_failed_task";
@@ -95,7 +95,7 @@ Examples:
 
         private string ListFailedTasks(CancellationToken cancellationToken)
         {
-            var allProjects = _projectService.GetAllProjects();
+            var allProjects = _projects.All;
             var failedTasks = new List<(string ProjectName, string ProjectId, string TaskId, string Description, string? ErrorMessage)>();
             var seenTaskIds = new HashSet<string>();
 
@@ -198,7 +198,7 @@ Examples:
             }
 
             var shortId = taskId[..Math.Min(8, taskId.Length)];
-            foreach (var project in _projectService.GetAllProjects())
+            foreach (var project in _projects.All)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var retry = await _drakeFactory.RetryFailedTaskAsync(project, taskId);
@@ -229,13 +229,13 @@ Examples:
                 return "Error: Invalid project_id";
             }
 
-            var project = _projectService.GetProject(projectId);
+            var project = _projects.Find(projectId);
             if (project == null)
             {
                 return $"❌ Project {projectId} not found";
             }
 
-            var drakes = _drakeFactory.GetDrakesForProject(projectId);
+            var drakes = _drakeFactory.GetDrakesForProject(project.Id);
             var retriedCount = 0;
 
             if (drakes.Count > 0)

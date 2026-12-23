@@ -13,12 +13,12 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class SetTaskPriorityTool : Tool
     {
         private readonly DrakeFactory _drakeFactory;
-        private readonly ProjectService _projectService;
+        private readonly CallerProjects _projects;
 
-        public SetTaskPriorityTool(DrakeFactory drakeFactory, ProjectService projectService)
+        public SetTaskPriorityTool(DrakeFactory drakeFactory, CallerProjects projects)
         {
             _drakeFactory = drakeFactory;
-            _projectService = projectService;
+            _projects = projects;
         }
 
         public override string Name => "set_task_priority";
@@ -102,7 +102,7 @@ complete, regardless of priority.";
                 }
 
                 // Through DrakeFactory, the same way the REST priority call does it (TASK-154)
-                foreach (var project in _projectService.GetAllProjects())
+                foreach (var project in _projects.All)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var change = await _drakeFactory.SetTaskPriorityAsync(project, taskId, priority.Value);

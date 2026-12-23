@@ -13,12 +13,12 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class BatchTaskTool : Tool
     {
         private readonly DrakeFactory _drakeFactory;
-        private readonly ProjectService _projectService;
+        private readonly CallerProjects _projects;
 
-        public BatchTaskTool(DrakeFactory drakeFactory, ProjectService projectService)
+        public BatchTaskTool(DrakeFactory drakeFactory, CallerProjects projects)
         {
             _drakeFactory = drakeFactory;
-            _projectService = projectService;
+            _projects = projects;
         }
 
         public override string Name => "batch_task_operations";
@@ -89,7 +89,7 @@ Examples:
 
         private string ListBlocked(CancellationToken cancellationToken)
         {
-            var allProjects = _projectService.GetAllProjects();
+            var allProjects = _projects.All;
             var blockedTasks = new List<(string ProjectName, string ProjectId, string TaskId, string Description, string? ErrorMessage)>();
 
             foreach (var project in allProjects)
@@ -147,7 +147,7 @@ Examples:
                 return "Error: 'project' is required for 'reset_blocked'.";
 
             var projectIdOrName = projObj.ToString()!;
-            var project = _projectService.GetProject(projectIdOrName);
+            var project = _projects.Find(projectIdOrName);
             if (project == null)
                 return $"Project '{projectIdOrName}' not found.";
 
@@ -213,7 +213,7 @@ Examples:
                 // Normalize mapped it to a fallback — warn but proceed
             }
 
-            var allProjects = _projectService.GetAllProjects();
+            var allProjects = _projects.All;
 
             foreach (var project in allProjects)
             {
