@@ -149,7 +149,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     changed = true;
                 }
                 // A task waiting for another proposal (TASK-260) has no open decision only until the new card is raised
-                else if (!shouldBeParked && TaskLifecycle.IsParked(task.Status) && !_drake.IsReproposing(task.Id))
+                else if (!shouldBeParked && TaskLifecycle.IsParked(task.Status) && !_drake._router.IsReproposing(task.Id))
                 {
                     // Answered while no Drake held the task: "Handle it automatically" still runs its automatic route,
                     // and a review is applied rather than rerun
@@ -165,7 +165,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     // a card on its next attempt
                     if (answered is { ResolutionKind: PendingDecisionResolution.Answered } && Drake.IsAttemptBudgetCard(answered))
                     {
-                        await _drake.AnswerAttemptBudgetAsync(task, answered.Resolution ?? "");
+                        await _drake._router.AnswerAttemptBudgetAsync(task, answered.Resolution ?? "");
                         changed = true;
                         continue;
                     }
@@ -211,7 +211,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     && ChangeProposal.Of(decision) is { } proposal && decision.Escalation is { } proposed)
                 {
                     await UnparkAsync(task);
-                    await _drake.ApplyProposalAsync(task, proposed, proposal);
+                    await _drake._router.ApplyProposalAsync(task, proposed, proposal);
                 }
                 else
                 {
@@ -266,7 +266,7 @@ namespace DraCode.KoboldLair.Orchestrators
             // A proposed change: apply it, reject it, or have another proposed (TASK-255)
             if (decision.Source == PendingDecisionSource.Proposal)
             {
-                await _drake.AnswerProposalAsync(task, decision, answer);
+                await _drake._router.AnswerProposalAsync(task, decision, answer);
                 RaiseDecisionCallback(_drake._onDecisionResolved, decision);
                 return DecisionAnswerResult.Resolved;
             }
@@ -274,7 +274,7 @@ namespace DraCode.KoboldLair.Orchestrators
             // A task that used its automatic attempts: a person lets it run again or stops it (TASK-288)
             if (Drake.IsAttemptBudgetCard(decision))
             {
-                await _drake.AnswerAttemptBudgetAsync(task, answer);
+                await _drake._router.AnswerAttemptBudgetAsync(task, answer);
                 RaiseDecisionCallback(_drake._onDecisionResolved, decision);
                 return DecisionAnswerResult.Resolved;
             }
@@ -297,7 +297,7 @@ namespace DraCode.KoboldLair.Orchestrators
             await UnparkAsync(task);
             // A wrong-type escalation answered with an agent type runs as that type (TASK-258)
             if (answer != PendingDecisionNotification.HandleAutomatically)
-                await _drake.ApplyChosenAgentTypeAsync(task, decision, answer);
+                await _drake._router.ApplyChosenAgentTypeAsync(task, decision, answer);
             RaiseDecisionCallback(_drake._onDecisionResolved, decision);
             _drake._logger?.LogInformation("Decision {DecisionId} for task {TaskId} answered",
                 decision.Id[..8], decision.TaskId[..Math.Min(8, decision.TaskId.Length)]);
@@ -434,7 +434,7 @@ namespace DraCode.KoboldLair.Orchestrators
             };
             try
             {
-                await _drake.HandleEscalationAsync(alert, EscalationDisposition.AutoResolve);
+                await _drake._router.HandleEscalationAsync(alert, EscalationDisposition.AutoResolve);
             }
             catch (Exception ex)
             {
@@ -453,7 +453,7 @@ namespace DraCode.KoboldLair.Orchestrators
             alert.Status = EscalationStatus.Pending;
             try
             {
-                await _drake.HandleEscalationAsync(alert, EscalationDisposition.AutoResolve);
+                await _drake._router.HandleEscalationAsync(alert, EscalationDisposition.AutoResolve);
                 await _drake._pendingDecisions!.RecordEscalationOutcomeAsync(decision.Id, alert);
             }
             catch (Exception ex)

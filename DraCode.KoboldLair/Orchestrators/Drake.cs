@@ -26,9 +26,9 @@ namespace DraCode.KoboldLair.Orchestrators
     /// </summary>
     public partial class Drake
     {
-        private readonly KoboldFactory _koboldFactory;
+        internal readonly KoboldFactory _koboldFactory;
         internal readonly TaskTracker _taskTracker;
-        private readonly string _outputMarkdownPath;
+        internal readonly string _outputMarkdownPath;
         private readonly string _defaultProvider;
         private readonly Dictionary<string, string>? _defaultConfig;
         private readonly AgentOptions? _defaultOptions;
@@ -39,7 +39,7 @@ namespace DraCode.KoboldLair.Orchestrators
         internal readonly IProjectRepository? _projectRepository;
         internal readonly GitService? _gitService;
         internal readonly KoboldPlanService? _planService;
-        private readonly KoboldPlannerAgent? _plannerAgent;
+        internal readonly KoboldPlannerAgent? _plannerAgent;
         internal readonly ProviderCircuitBreaker? _circuitBreaker;
         internal readonly SharedPlanningContextService? _sharedPlanningContext;
         private readonly bool _planningEnabled;
@@ -52,7 +52,7 @@ namespace DraCode.KoboldLair.Orchestrators
         private readonly Action<string, string, string>? _onFeatureBranchReady;
 
         /// <summary>The acceptance check's settings; null when it is switched off (TASK-025, FEATURE-031 D5).</summary>
-        private readonly Models.Configuration.VerificationConfiguration? _verification;
+        internal readonly Models.Configuration.VerificationConfiguration? _verification;
 
         /// <summary>
         /// The acceptance check's settings when it runs for this project, else null: when the global
@@ -64,10 +64,10 @@ namespace DraCode.KoboldLair.Orchestrators
             : LifecycleEnabled?.Invoke() == true ? _verification ?? new Models.Configuration.VerificationConfiguration()
             : null;
         internal readonly TaskAcceptanceService _acceptanceService = new();
-        private readonly Action<string, EscalationAlert, string>? _onEscalationNotify;
+        internal readonly Action<string, EscalationAlert, string>? _onEscalationNotify;
         internal readonly IEventBus? _eventBus;
         internal readonly SqlPendingDecisionRepository? _pendingDecisions;
-        private readonly IEscalationDispositionPolicy _dispositionPolicy;
+        internal readonly IEscalationDispositionPolicy _dispositionPolicy;
         internal readonly IAskHumanPolicy _askHumanPolicy;
         internal readonly Action<string, PendingDecision>? _onDecisionRequired;
         internal readonly Action<string, PendingDecision>? _onDecisionResolved;
@@ -75,7 +75,7 @@ namespace DraCode.KoboldLair.Orchestrators
         // The cancellation of each task's current run: parking the task cancels it (TASK-020)
         internal readonly System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _runCancellations = new();
 
-        private Wyvern? _wyvern;
+        internal Wyvern? _wyvern;
         internal WyrmRecommendation? _wyrmRecommendation;
 
         // The task state: tracker, write-ahead log, debounced save, reload and replay (TASK-310 seam 6)
@@ -84,6 +84,7 @@ namespace DraCode.KoboldLair.Orchestrators
         internal readonly TaskCompletionPipeline _completion;
         internal readonly AcceptanceGate _gate;
         internal readonly DecisionParking _parking;
+        internal readonly EscalationRouter _router;
 
         /// <summary>
         /// Maps TaskId to KoboldId for tracking active assignments
@@ -186,6 +187,7 @@ namespace DraCode.KoboldLair.Orchestrators
             _completion = new TaskCompletionPipeline(this);
             _gate = new AcceptanceGate(this);
             _parking = new DecisionParking(this);
+            _router = new EscalationRouter(this);
 
             // Check for uncommitted WAL entries and recover if needed
             if (_state.HasUncommittedChanges)
@@ -323,7 +325,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// Starts a reshaped task's spend count again (TASK-027): a split, a rewrite onto a fresh plan or another agent type
         /// is new work, measured from here. A failed read leaves the baseline as it was.
         /// </summary>
-        private async Task ResetSpendCountAsync(TaskRecord task)
+        internal async Task ResetSpendCountAsync(TaskRecord task)
         {
             if (SpendReader is not { } read || string.IsNullOrEmpty(_projectId))
                 return;
@@ -832,259 +834,62 @@ namespace DraCode.KoboldLair.Orchestrators
             return kobold;
         }
 
-        private static string ShortWorkerId(EscalationAlert alert) =>
+        internal static string ShortWorkerId(EscalationAlert alert) =>
             alert.WorkerId is { Length: > 8 } id ? id[..8] : alert.WorkerId ?? "unknown";
 
-        /// <summary>
-        /// Handles an escalation alert from a Kobold or the ReasoningMonitor.
-        /// Routes to the appropriate upstream agent based on escalation type.
-        /// </summary>
-        private static KoboldImplementationPlan CopyOfPlan(KoboldImplementationPlan plan) =>
-            System.Text.Json.JsonSerializer.Deserialize<KoboldImplementationPlan>(System.Text.Json.JsonSerializer.Serialize(plan))!;
-
-        /// <summary>Carries a revision made on a copy (<see cref="CopyOfPlan"/>) into the live plan.</summary>
-        private static void ApplyRevision(KoboldImplementationPlan live, KoboldImplementationPlan revised)
-        {
-            live.Steps = revised.Steps;
-            live.CurrentStepIndex = revised.CurrentStepIndex;
-            live.Status = revised.Status;
-            live.ErrorMessage = revised.ErrorMessage;
-            live.ExecutionLog = revised.ExecutionLog;
-            live.UpdatedAt = revised.UpdatedAt;
-        }
-
-        private static int FinishedSteps(KoboldImplementationPlan plan) =>
-            plan.Steps.Count(s => s.Status is StepStatus.Completed or StepStatus.Skipped);
-
-        private bool EscalatedTaskIsDone(EscalationAlert alert) =>
-            !string.IsNullOrEmpty(alert.TaskId) && _taskTracker.GetTaskById(alert.TaskId)?.Status == TaskStatus.Done;
-
-        /// <summary>Closes an escalation nothing acted on: logged, with no plan change and no notification.</summary>
-        private void DropEscalation(EscalationAlert alert, string why)
-        {
-            alert.Status = EscalationStatus.Resolved;
-            alert.Resolution = $"Dropped: {why}";
-            alert.ResolvedAt = DateTime.UtcNow;
-            _logger?.LogInformation("Dropped escalation {AlertId} ({Type}) for task {TaskId}: {Why}",
-                alert.Id[..8], alert.Type, alert.TaskId?[..Math.Min(8, alert.TaskId.Length)], why);
-        }
-
-        public async Task HandleEscalationAsync(EscalationAlert alert, EscalationDisposition? disposition = null)
-        {
-            // A run's last reflections can escalate after its task finished: nothing is left to act on, so neither the
-            // plan nor the person is troubled with it (TASK-182)
-            if (EscalatedTaskIsDone(alert))
-            {
-                DropEscalation(alert, "the task was already Done");
-                return;
-            }
-
-            // An escalation on a running task holds it, and is settled once its run stopped (TASK-269); one arriving while
-            // another holds the task is absorbed, as for a parked task
-            var holds = disposition == null && HoldForEscalation(alert);
-            if (disposition == null && !holds && !string.IsNullOrEmpty(alert.TaskId) && IsHeld(alert.TaskId))
-            {
-                DropEscalation(alert, "another escalation on the task is being settled");
-                return;
-            }
-            try
-            {
-                if (holds)
-                {
-                    await WaitForRunToStopAsync(alert.TaskId!);
-                    if (EscalatedTaskIsDone(alert))
-                    {
-                        DropEscalation(alert, "the task finished before its run stopped");
-                        return;
-                    }
-                }
-                await SettleEscalationAsync(alert, disposition);
-            }
-            finally
-            {
-                if (holds)
-                    await ReleaseHoldAsync(alert);
-            }
-        }
+        /// <summary>Handles an escalation alert from a Kobold or the ReasoningMonitor; <see cref="EscalationRouter.HandleEscalationAsync"/>.</summary>
+        public Task HandleEscalationAsync(EscalationAlert alert, EscalationDisposition? disposition = null) =>
+            _router.HandleEscalationAsync(alert, disposition);
 
         /// <summary>How an acceptance reopen's revision escalation opens: the reopen counted the attempt (TASK-288).</summary>
         internal const string AcceptanceReopenSummary = "Acceptance check failed: ";
 
-        /// <summary>Whether an escalation's automatic route revises or refines the task: an automatic attempt (TASK-288, CR-13).</summary>
-        private static bool ReshapesTask(EscalationAlert alert) =>
-            alert.Type is EscalationType.WrongApproach or EscalationType.TaskInfeasible or EscalationType.NeedsSplit
-                or EscalationType.MissingDependency
-            && !alert.Summary.StartsWith(AcceptanceReopenSummary, StringComparison.Ordinal);
+        internal bool IsHeld(string taskId) => _router.IsHeld(taskId);
+        internal bool HoldForEscalation(EscalationAlert alert) => _router.HoldForEscalation(alert);
+        internal bool AttemptsLeft(TaskRecord task) => _router.AttemptsLeft(task);
+        internal void CountAttempt(TaskRecord task, string what) => _router.CountAttempt(task, what);
+        internal Task GiveUpAttemptsAsync(TaskRecord task, string next) => _router.GiveUpAttemptsAsync(task, next);
 
-        private async Task SettleEscalationAsync(EscalationAlert alert, EscalationDisposition? disposition)
+        /// <summary>Kobolds Drake took their task from (a refinement or a cancel): their runs' ends write nothing.</summary>
+        internal readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _settledKobolds = new();
+
+        /// <summary>
+        /// Stops every run of <paramref name="task"/> and releases its Kobolds, none of which writes the task's state again.
+        /// </summary>
+        internal void TakeTaskFromItsKobolds(TaskRecord task)
         {
-            if (await TryRouteToHumanAsync(alert, disposition))
-                return;
-
-            // The task used its automatic attempts: a person decides, before any model is asked (TASK-288)
-            if (ReshapesTask(alert) && _taskTracker.GetTaskById(alert.TaskId ?? "") is { } budgeted && !AttemptsLeft(budgeted))
+            CancelRun(task.Id);
+            if (Guid.TryParse(task.Id, out var taskId))
             {
-                alert.Status = EscalationStatus.Resolved;
-                alert.Resolution = "Automatic attempts used up: the task went to a person";
-                alert.ResolvedAt = DateTime.UtcNow;
-                await GiveUpAttemptsAsync(budgeted, $"{alert.Type}: {alert.Summary}");
-                return;
-            }
-
-            alert.Status = EscalationStatus.InProgress;
-            var resolution = "";
-
-            try
-            {
-                _logger?.LogWarning(
-                    "Handling escalation {AlertId}: {Type} from Kobold {KoboldId} for task {TaskId}",
-                    alert.Id[..8], alert.Type, ShortWorkerId(alert), alert.TaskId?[..8] ?? "unknown");
-
-                switch (alert.Type)
+                foreach (var kobold in _koboldFactory.GetAllKobolds().Where(k => k.TaskId == taskId).ToList())
                 {
-                    case EscalationType.WrongApproach:
-                        // Route to Planner for plan revision
-                        if (_plannerAgent != null && _planService != null)
-                        {
-                            var kobold = Guid.TryParse(alert.WorkerId, out var workerId) ? _koboldFactory.GetKobold(workerId) : null;
-                            // With no live Kobold holding a plan, the saved one is revised: a parked task whose decision
-                            // timed out, a task reopened by orphan recovery, or one reopened after its run ended (TASK-173)
-                            var currentPlan = kobold?.ImplementationPlan
-                                ?? (!string.IsNullOrEmpty(alert.TaskId)
-                                    ? await _planService.LoadPlanAsync(alert.ProjectId, alert.TaskId)
-                                    : null);
-                            if (currentPlan != null)
-                            {
-                                // The planner revises a copy: a revision dropped below leaves the live plan untouched
-                                var finishedBefore = FinishedSteps(currentPlan);
-                                var planner = await PlannerForAsync(alert.TaskId, kobold);
-                                var revisedPlan = await planner.RevisePlanAsync(
-                                    CopyOfPlan(currentPlan),
-                                    alert.ReflectionHistory,
-                                    alert);
-                                // The run went on during the revision and finished the task: the revision would
-                                // replace the plan of finished work, so it is dropped with the escalation (TASK-182)
-                                if (EscalatedTaskIsDone(alert))
-                                {
-                                    DropEscalation(alert, "the task finished while its plan was being revised");
-                                    return;
-                                }
-                                // A step finished meanwhile (TASK-267): the run is making progress, and applying the
-                                // revision would replace the step it just finished
-                                if (FinishedSteps(currentPlan) > finishedBefore)
-                                {
-                                    DropEscalation(alert, "a step finished while its plan was being revised");
-                                    return;
-                                }
-                                // Escalations only: a person approves the revision first when the gate says so (TASK-255)
-                                if (revisedPlan != null && disposition == null
-                                    && _taskTracker.GetTaskById(alert.TaskId ?? "") is { } revising
-                                    && ApprovalFor(revising).PlanRevisions
-                                    && await ProposeAsync(revising, alert, RevisionProposal(alert, revisedPlan)))
-                                    return;
-                                if (revisedPlan != null)
-                                {
-                                    // In place: a running Kobold's plan tools hold the live plan object
-                                    ApplyRevision(currentPlan, revisedPlan);
-                                    // The task hears what changed and what not to retry (TASK-026)
-                                    var note = ResolutionFeedback ? EscalationResolutionNote.ForRevision(alert, currentPlan) : null;
-                                    if (note != null)
-                                        currentPlan.ResolutionNotes.Add(note);
-                                    if (kobold != null)
-                                    {
-                                        kobold.ImplementationPlan = currentPlan;
-                                        kobold.PlanRevised(note?.Text);
-                                    }
-                                    // Now, not debounced: the task is rerun at once and its next run loads this plan (TASK-267)
-                                    await _planService.SavePlanAsync(currentPlan);
-                                    if (ReshapesTask(alert) && _taskTracker.GetTaskById(alert.TaskId ?? "") is { } revised)
-                                    {
-                                        CountAttempt(revised, $"plan revised after {alert.Type}: {alert.Summary}");
-                                        SaveTasksToFile();
-                                    }
-                                    resolution = $"Plan revised with {revisedPlan.Steps.Count(s => s.Status == StepStatus.Pending)} new/revised steps";
-                                }
-                                else
-                                {
-                                    // The planner gave no plan: a person decides (TASK-269)
-                                    if (disposition == null && await AskPersonAfterFailureAsync(alert, "the planner returned no revised plan"))
-                                        return;
-                                    resolution = "Plan revision returned no changes";
-                                }
-                            }
-                            else
-                            {
-                                resolution = "No active plan to revise";
-                            }
-                        }
-                        else
-                        {
-                            resolution = "Planner not available for plan revision";
-                        }
-                        break;
-
-                    case EscalationType.TaskInfeasible:
-                    case EscalationType.NeedsSplit:
-                    case EscalationType.MissingDependency:
-                        // Wyvern proposes, Drake applies (TASK-257), or a person approves first (TASK-255)
-                        if (await RefineEscalatedTaskAsync(alert, disposition) is not { } refined)
-                            return;
-                        resolution = refined;
-                        break;
-
-                    case EscalationType.WrongAgentType:
-                        // Another agent type takes the task, or a person decides (TASK-258)
-                        if (await ReassignEscalatedTaskAsync(alert, disposition) is not { } reassigned)
-                            return;
-                        resolution = reassigned;
-                        break;
+                    _settledKobolds[kobold.Id] = 0;
+                    UnsummonKobold(kobold.Id);
                 }
-
-                alert.Status = EscalationStatus.Resolved;
-                alert.Resolution = resolution;
-                alert.ResolvedAt = DateTime.UtcNow;
-
-                _logger?.LogInformation(
-                    "Escalation {AlertId} resolved: {Resolution}",
-                    alert.Id[..8], resolution);
             }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex,
-                    "Failed to handle escalation {AlertId}: {Type}",
-                    alert.Id[..8], alert.Type);
-
-                // A person decides what the failed automatic answer did not (TASK-269)
-                if (disposition == null && await AskPersonAfterFailureAsync(alert, ex.Message))
-                    return;
-
-                alert.Status = EscalationStatus.Failed;
-                alert.Resolution = $"Error: {ex.Message}";
-                alert.ResolvedAt = DateTime.UtcNow;
-                resolution = alert.Resolution;
-            }
-
-            // Persist task state immediately after escalation to prevent data loss on crash
-            try
-            {
-                SaveTasksToFile();
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Failed to persist task state after escalation {AlertId}", alert.Id[..8]);
-            }
-
-            // Notify Dragon about the escalation
-            try
-            {
-                var projectName = _projectRepository?.GetById(_projectId ?? "")?.Name ?? _projectId ?? "unknown";
-                _onEscalationNotify?.Invoke(projectName, alert, resolution);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Failed to send escalation notification");
-            }
+            _taskToKoboldMap.TryRemove(task.Id, out _);
         }
+
+        /// <summary>How long a held task's run may take to reach its turn boundary before it is cancelled.</summary>
+        internal TimeSpan RunStopWait { get; set; } = TimeSpan.FromMinutes(5);
+
+        /// <summary>Which changes wait for a person, per project (TASK-255); the factory sets it. Unset, none do.</summary>
+        public IProposalApprovalPolicy? ProposalPolicy { get; set; }
+
+        /// <summary>How many of a task's attempts its history keeps, newest last.</summary>
+        public const int AttemptHistoryKept = 20;
+
+        /// <summary>The budget card's question opens with this (an escalation card with no escalation behind it).</summary>
+        public const string AttemptBudgetMarker = "Automatic attempts used up:";
+
+        /// <summary>Whether <paramref name="decision"/> is a budget card (<see cref="GiveUpAttemptsAsync"/>).</summary>
+        public static bool IsAttemptBudgetCard(PendingDecision decision) =>
+            decision.Source == PendingDecisionSource.Escalation && decision.Escalation == null
+            && decision.Question.StartsWith(AttemptBudgetMarker, StringComparison.Ordinal);
+
+        /// <summary>Reassignments a task gets before the next wrong-type escalation goes to a person.</summary>
+        public const int MaxReassignments = 2;
+
 
         /// <summary>
         /// Resolves the workspace path for Kobold execution.
@@ -2602,60 +2407,6 @@ namespace DraCode.KoboldLair.Orchestrators
         internal void EndRun(string taskId, CancellationTokenSource run) =>
             _runCancellations.TryRemove(new KeyValuePair<string, CancellationTokenSource>(taskId, run));
 
-        /// <summary>
-        /// Parks the task when the escalation's disposition (given, or chosen by the policy) is HumanDecisionRequired.
-        /// False sends the escalation down its automatic route: an automatic disposition, a task this Drake does not hold
-        /// or that already finished, or no decision store. An escalation for a task already parked is absorbed (true).
-        /// </summary>
-        private async Task<bool> TryRouteToHumanAsync(EscalationAlert alert, EscalationDisposition? disposition)
-        {
-            var task = string.IsNullOrEmpty(alert.TaskId) ? null : _taskTracker.GetTaskById(alert.TaskId);
-
-            // A parked task waits on its person: a late escalation must not run an automatic route under the open
-            // decision. Only an explicit disposition (a timeout, or "Handle it automatically") goes through.
-            if (disposition == null && task != null && TaskLifecycle.IsParked(task.Status))
-            {
-                alert.Status = EscalationStatus.Resolved;
-                alert.Resolution = "Already awaiting a human decision";
-                alert.ResolvedAt = DateTime.UtcNow;
-                _logger?.LogInformation("Escalation {AlertId} for parked task {TaskId} absorbed", alert.Id[..8],
-                    task.Id[..Math.Min(8, task.Id.Length)]);
-                return true;
-            }
-
-            var route = disposition is { } given
-                ? new EscalationRoute(given)
-                : _dispositionPolicy.Choose(alert, task);
-            if (route.Disposition != EscalationDisposition.HumanDecisionRequired)
-                return false;
-
-            if (task == null || task.Status is TaskStatus.Done or TaskStatus.Failed)
-                return false;
-
-            alert.Status = EscalationStatus.InProgress;
-            var decision = new PendingDecision
-            {
-                Disposition = EscalationDisposition.HumanDecisionRequired,
-                Source = PendingDecisionSource.Escalation,
-                Question = $"{alert.Type}: {alert.Summary}",
-                Escalation = alert,
-                Timeout = route.Timeout
-            };
-            if (await ParkTaskAsync(task, decision))
-                return true;
-
-            // Another escalation parked it first: this one is absorbed, as for any task already parked
-            if (TaskLifecycle.IsParked(task.Status))
-            {
-                alert.Status = EscalationStatus.Resolved;
-                alert.Resolution = "Already awaiting a human decision";
-                alert.ResolvedAt = DateTime.UtcNow;
-                return true;
-            }
-
-            alert.Status = EscalationStatus.Pending;
-            return false;
-        }
 
         /// <summary>The project's constraints and exclusions, from Wyrm's recommendation and Wyvern's analysis, without repeats.</summary>
         private List<string> CombinedConstraints()
@@ -2812,7 +2563,7 @@ namespace DraCode.KoboldLair.Orchestrators
             return tasks;
         }
 
-        private Task UnparkAsync(TaskRecord task) => _parking.UnparkAsync(task);
+        internal Task UnparkAsync(TaskRecord task) => _parking.UnparkAsync(task);
 
         /// <summary>The fix kind of the advisory findings' fix task (TASK-266).</summary>
         public const string AdvisoryFixKind = AcceptanceGate.AdvisoryFixKind;
@@ -2864,7 +2615,7 @@ namespace DraCode.KoboldLair.Orchestrators
             }
         }
 
-        private void RaiseDecisionCallback(Action<string, PendingDecision>? callback, PendingDecision decision) =>
+        internal void RaiseDecisionCallback(Action<string, PendingDecision>? callback, PendingDecision decision) =>
             _parking.RaiseDecisionCallback(callback, decision);
 
         #endregion

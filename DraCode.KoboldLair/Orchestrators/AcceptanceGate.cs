@@ -208,12 +208,12 @@ namespace DraCode.KoboldLair.Orchestrators
             // A reopen is an automatic attempt (TASK-288); a person's note sending it back is not
             if (!byPerson)
             {
-                if (!_drake.AttemptsLeft(task))
+                if (!_drake._router.AttemptsLeft(task))
                 {
-                    await _drake.GiveUpAttemptsAsync(task, $"reopen after its checks found: {summary}");
+                    await _drake._router.GiveUpAttemptsAsync(task, $"reopen after its checks found: {summary}");
                     return;
                 }
-                _drake.CountAttempt(task, $"reopened after its checks found: {summary}");
+                _drake._router.CountAttempt(task, $"reopened after its checks found: {summary}");
             }
 
             var previous = task.Status;
@@ -230,7 +230,7 @@ namespace DraCode.KoboldLair.Orchestrators
             };
             try
             {
-                await _drake.HandleEscalationAsync(alert, EscalationDisposition.AutoResolve);
+                await _drake._router.HandleEscalationAsync(alert, EscalationDisposition.AutoResolve);
             }
             catch (Exception ex)
             {
@@ -345,12 +345,12 @@ namespace DraCode.KoboldLair.Orchestrators
             {
                 if (!all.Any(f => f.FixesTaskId == failed.Id && f.Status == TaskStatus.Done && f.UpdatedAt >= failed.UpdatedAt))
                     continue;
-                if (!_drake.AttemptsLeft(failed))
+                if (!_drake._router.AttemptsLeft(failed))
                 {
                     spent.Add(failed);
                     continue;
                 }
-                _drake.CountAttempt(failed, $"rerun after its fix task was done (it had failed: {failed.ErrorMessage})");
+                _drake._router.CountAttempt(failed, $"rerun after its fix task was done (it had failed: {failed.ErrorMessage})");
                 failed.RetryCount = 0;
                 failed.AcceptanceAttempts = 0;
                 failed.NextRetryAt = null;
@@ -368,7 +368,7 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             var (reopened, spent) = ReopenFixedTasks();
             foreach (var task in spent)
-                await _drake.GiveUpAttemptsAsync(task, "rerun after its fix task was done");
+                await _drake._router.GiveUpAttemptsAsync(task, "rerun after its fix task was done");
             if (reopened && spent.Count == 0)
                 await _drake.SaveTasksToFileAsync();
         }

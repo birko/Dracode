@@ -13,37 +13,17 @@ namespace DraCode.KoboldLair.Orchestrators
     /// stops the task's run at once, and the task hears what was done (TASK-026's note). No change, or a proposal that
     /// cannot be applied, leaves the task and its run alone.
     /// </summary>
-    public partial class Drake
+    internal partial class EscalationRouter
     {
-        /// <summary>Kobolds Drake took their task from (a refinement or a cancel): their runs' ends write nothing.</summary>
-        internal readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _settledKobolds = new();
-
-        /// <summary>
-        /// Stops every run of <paramref name="task"/> and releases its Kobolds, none of which writes the task's state again.
-        /// </summary>
-        private void TakeTaskFromItsKobolds(TaskRecord task)
-        {
-            CancelRun(task.Id);
-            if (Guid.TryParse(task.Id, out var taskId))
-            {
-                foreach (var kobold in _koboldFactory.GetAllKobolds().Where(k => k.TaskId == taskId).ToList())
-                {
-                    _settledKobolds[kobold.Id] = 0;
-                    UnsummonKobold(kobold.Id);
-                }
-            }
-            _taskToKoboldMap.TryRemove(task.Id, out _);
-        }
-
         /// <summary>
         /// The automatic route of a refinement escalation. Null when the proposal went to a person for approval
         /// (TASK-255), whose decision now holds the task; otherwise the resolution.
         /// </summary>
         private async Task<string?> RefineEscalatedTaskAsync(EscalationAlert alert, EscalationDisposition? disposition)
         {
-            if (_wyvern == null || string.IsNullOrEmpty(alert.TaskId))
+            if (_drake._wyvern == null || string.IsNullOrEmpty(alert.TaskId))
                 return "Wyvern not available for task refinement";
-            var task = _taskTracker.GetTaskById(alert.TaskId);
+            var task = _drake._taskTracker.GetTaskById(alert.TaskId);
             if (task == null)
                 return $"Task {alert.TaskId} not found in tracker";
 
@@ -80,17 +60,17 @@ namespace DraCode.KoboldLair.Orchestrators
         private static readonly System.Text.RegularExpressions.Regex SplitPartTag = new(@"-s\d+$");
 
         /// <summary>Whether the task is a part a split made (its tag ends <c>-sN</c>).</summary>
-        private static bool IsSplitPart(TaskRecord task) => TaskToken(task.Task) is { } tag && SplitPartTag.IsMatch(tag);
+        private static bool IsSplitPart(TaskRecord task) => Drake.TaskToken(task.Task) is { } tag && SplitPartTag.IsMatch(tag);
 
         /// <summary>Asks Wyvern how to refine the task, with the task's text and its area's tasks; changes nothing.</summary>
         private Task<WyvernRefinementResult> ProposeRefinementAsync(TaskRecord task, EscalationAlert alert)
         {
             // Extract area from task file path (e.g., "frontend-tasks.md" → "frontend")
-            var area = Path.GetFileNameWithoutExtension(_outputMarkdownPath)
+            var area = Path.GetFileNameWithoutExtension(_drake._outputMarkdownPath)
                 .Replace("-tasks", "", StringComparison.OrdinalIgnoreCase);
-            var areaTasks = _taskTracker.GetAllTasks().Where(t => t.Id != task.Id)
+            var areaTasks = _drake._taskTracker.GetAllTasks().Where(t => t.Id != task.Id)
                 .Select(t => $"{FirstLine(t.Task)} — {TaskLifecycle.State(t.Status)}").ToList();
-            return _wyvern!.RefineTaskAsync(task.Id, area, alert, alert.ReflectionHistory, task.Task, areaTasks);
+            return _drake._wyvern!.RefineTaskAsync(task.Id, area, alert, alert.ReflectionHistory, task.Task, areaTasks);
         }
 
         /// <summary>Applies Wyvern's proposal to the task; returns the resolution.</summary>
@@ -98,15 +78,15 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             if (proposal.Action == RefinementAction.Remove)
             {
-                var cancel = await CancelTaskAsync(task.Id, $"removed by Wyvern: {proposal.Reason}");
+                var cancel = await _drake.CancelTaskAsync(task.Id, $"removed by Wyvern: {proposal.Reason}");
                 return cancel.Outcome == TaskCancelOutcome.Cancelled
                     ? $"Wyvern refinement: removed — {proposal.Reason}"
                     : $"Wyvern refinement: no change — the task could not be cancelled ({cancel.Outcome})";
             }
 
-            var tag = TaskToken(task.Task);
+            var tag = Drake.TaskToken(task.Task);
             var body = TaskBody(task.Task);
-            var dependencies = (task.Dependencies.Count > 0 ? task.Dependencies : ParseDependenciesFromDescription(task.Task)).ToList();
+            var dependencies = (task.Dependencies.Count > 0 ? task.Dependencies : Drake.ParseDependenciesFromDescription(task.Task)).ToList();
             var prefix = tag ?? $"t{task.Id[..Math.Min(6, task.Id.Length)]}";
 
             switch (proposal.Action)
@@ -122,7 +102,7 @@ namespace DraCode.KoboldLair.Orchestrators
                         partTags.Add(partTag);
                     }
                     var narrowed = dependencies.Concat(partTags).ToList();
-                    _taskTracker.Rewrite(task, Compose(tag, proposal.Remaining!, narrowed), narrowed);
+                    _drake._taskTracker.Rewrite(task, Compose(tag, proposal.Remaining!, narrowed), narrowed);
                     var what = $"the task was split; {string.Join(" and ", partTags.Zip(proposal.Subtasks, (t, p) => $"{t} ({p.Title})"))} " +
                                $"run first, and this task now only does: {proposal.Remaining}";
                     await ResetRefinedTaskAsync(task, alert, freshPlan: true, what, proposal.Reason);
@@ -137,7 +117,7 @@ namespace DraCode.KoboldLair.Orchestrators
                         var refusal = DependencyRefusal(task, tag, named, dependencies);
                         if (refusal != null)
                             return $"Wyvern refinement: no change — dependency {named} {refusal}";
-                        dependencyTag = TaskToken(_taskTracker.GetAllTasks().First(t => TaskTags.Is(t.Task, named)).Task)!;
+                        dependencyTag = Drake.TaskToken(_drake._taskTracker.GetAllTasks().First(t => TaskTags.Is(t.Task, named)).Task)!;
                     }
                     else
                     {
@@ -145,7 +125,7 @@ namespace DraCode.KoboldLair.Orchestrators
                         AddRefinedTask(task, dependencyTag, proposal.NewDependency!, dependencies.ToList());
                     }
                     var waiting = dependencies.Append(dependencyTag).ToList();
-                    _taskTracker.Rewrite(task, Compose(tag, body, waiting), waiting);
+                    _drake._taskTracker.Rewrite(task, Compose(tag, body, waiting), waiting);
                     var what = proposal.DependsOn != null
                         ? $"the task now waits on {dependencyTag}, and resumes when it is done"
                         : $"a new task {dependencyTag} ({proposal.NewDependency!.Title}) was added, and this task waits on it";
@@ -155,7 +135,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 case RefinementAction.ReviseComplexity:
                 {
-                    _taskTracker.Rewrite(task, Compose(tag, proposal.Revised!, dependencies), dependencies);
+                    _drake._taskTracker.Rewrite(task, Compose(tag, proposal.Revised!, dependencies), dependencies);
                     await ResetRefinedTaskAsync(task, alert, freshPlan: true, $"the task was rewritten as: {proposal.Revised}", proposal.Reason);
                     return $"Wyvern refinement: revised — {proposal.Reason}";
                 }
@@ -168,7 +148,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>Why <paramref name="named"/> cannot become the task's dependency, or null when it can.</summary>
         private string? DependencyRefusal(TaskRecord task, string? tag, string named, List<string> dependencies)
         {
-            var all = _taskTracker.GetAllTasks();
+            var all = _drake._taskTracker.GetAllTasks();
             var target = all.FirstOrDefault(t => TaskTags.Is(t.Task, named));
             if (target == null)
                 return "is not a task of this area";
@@ -186,7 +166,7 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             if (!seen.Add(task.Id))
                 return false;
-            var deps = task.Dependencies.Count > 0 ? task.Dependencies : ParseDependenciesFromDescription(task.Task);
+            var deps = task.Dependencies.Count > 0 ? task.Dependencies : Drake.ParseDependenciesFromDescription(task.Task);
             foreach (var dep in deps)
             {
                 if (string.Equals(dep, tag, StringComparison.OrdinalIgnoreCase))
@@ -199,9 +179,9 @@ namespace DraCode.KoboldLair.Orchestrators
 
         private void AddRefinedTask(TaskRecord original, string tag, RefinedTask refined, List<string> dependencies)
         {
-            var added = _taskTracker.AddTask(Compose(tag, $"{refined.Title.TrimEnd('.')}. {refined.Description}", dependencies),
+            var added = _drake._taskTracker.AddTask(Compose(tag, $"{refined.Title.TrimEnd('.')}. {refined.Description}", dependencies),
                 original.Priority, dependencies);
-            added.ProjectId = original.ProjectId ?? _projectId;
+            added.ProjectId = original.ProjectId ?? _drake._projectId;
         }
 
         /// <summary>
@@ -211,28 +191,28 @@ namespace DraCode.KoboldLair.Orchestrators
         private async Task ResetRefinedTaskAsync(TaskRecord task, EscalationAlert alert, bool freshPlan, string what, string reason)
         {
             // The live plan, when a Kobold holds it, so the stopped run's own save keeps these changes
-            var plan = (Guid.TryParse(alert.WorkerId, out var workerId) ? _koboldFactory.GetKobold(workerId)?.ImplementationPlan : null)
-                       ?? (_planService != null && !string.IsNullOrEmpty(_projectId) ? await _planService.LoadPlanAsync(_projectId, task.Id) : null);
+            var plan = (Guid.TryParse(alert.WorkerId, out var workerId) ? _drake._koboldFactory.GetKobold(workerId)?.ImplementationPlan : null)
+                       ?? (_drake._planService != null && !string.IsNullOrEmpty(_drake._projectId) ? await _drake._planService.LoadPlanAsync(_drake._projectId, task.Id) : null);
 
             var previous = task.Status;
-            TakeTaskFromItsKobolds(task);
-            _taskTracker.ClearError(task);
+            _drake.TakeTaskFromItsKobolds(task);
+            _drake._taskTracker.ClearError(task);
             CountAttempt(task, $"refined by Wyvern after {alert.Type}: {what}"); // an automatic attempt (TASK-288)
             if (freshPlan)
-                await ResetSpendCountAsync(task); // new work on a fresh plan, measured from here (TASK-027)
-            await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
-            await SaveTasksToFileAsync();
-            PublishStatusChange(task, previous, $"Refined by Wyvern: {reason}");
+                await _drake.ResetSpendCountAsync(task); // new work on a fresh plan, measured from here (TASK-027)
+            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
+            await _drake.SaveTasksToFileAsync();
+            _drake.PublishStatusChange(task, previous, $"Refined by Wyvern: {reason}");
 
-            if (_planService == null || string.IsNullOrEmpty(_projectId))
+            if (_drake._planService == null || string.IsNullOrEmpty(_drake._projectId))
                 return;
-            var note = ResolutionFeedback ? EscalationResolutionNote.ForRefinement(alert, what, reason) : null;
+            var note = _drake.ResolutionFeedback ? EscalationResolutionNote.ForRefinement(alert, what, reason) : null;
             if (plan == null && note == null)
                 return;
             // A task with no plan yet keeps the note on a replaced stub, which the next plan takes over
             plan ??= new KoboldImplementationPlan
             {
-                ProjectId = _projectId, TaskId = task.Id, TaskDescription = task.Task, Status = PlanStatus.Failed
+                ProjectId = _drake._projectId, TaskId = task.Id, TaskDescription = task.Task, Status = PlanStatus.Failed
             };
             if (freshPlan)
             {
@@ -241,15 +221,15 @@ namespace DraCode.KoboldLair.Orchestrators
             }
             if (note != null)
                 plan.ResolutionNotes.Add(note);
-            await _planService.SavePlanAsync(plan);
+            await _drake._planService.SavePlanAsync(plan);
             if (freshPlan)
-                await _planService.DeleteConversationCheckpointAsync(_projectId, task.Id);
+                await _drake._planService.DeleteConversationCheckpointAsync(_drake._projectId, task.Id);
         }
 
         /// <summary>A tag of the form <paramref name="prefix"/>N, the first no task of the area holds.</summary>
         private string FreeTag(string prefix)
         {
-            var all = _taskTracker.GetAllTasks();
+            var all = _drake._taskTracker.GetAllTasks();
             for (var n = 1; ; n++)
             {
                 var candidate = $"{prefix}{n}";
@@ -263,7 +243,7 @@ namespace DraCode.KoboldLair.Orchestrators
             (dependencies.Count > 0 ? $" (depends on: {string.Join(", ", dependencies)})" : "");
 
         /// <summary>A task's text without its tag and dependency clause.</summary>
-        private static string TaskBody(string text) => DependsOnClause.Replace(LeadingToken.Replace(text, ""), "").Trim();
+        private static string TaskBody(string text) => Drake.DependsOnClause.Replace(Drake.LeadingToken.Replace(text, ""), "").Trim();
 
         private static string FirstLine(string text)
         {

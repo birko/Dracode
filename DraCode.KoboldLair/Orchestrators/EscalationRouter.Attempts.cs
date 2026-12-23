@@ -13,16 +13,10 @@ namespace DraCode.KoboldLair.Orchestrators
     /// at <c>Verification:MaxAutomaticAttempts</c> the task goes to a person on a card listing what was tried, or, with no
     /// decision store, fails with a permanent error that files no fix task. Only a person's answer clears the count.
     /// </summary>
-    public partial class Drake
+    internal partial class EscalationRouter
     {
-        /// <summary>How many of a task's attempts its history keeps, newest last.</summary>
-        public const int AttemptHistoryKept = 20;
-
-        /// <summary>The budget card's question opens with this (an escalation card with no escalation behind it).</summary>
-        public const string AttemptBudgetMarker = "Automatic attempts used up:";
-
         private int MaxAutomaticAttempts =>
-            Math.Max(1, (_verification ?? new Models.Configuration.VerificationConfiguration()).MaxAutomaticAttempts);
+            Math.Max(1, (_drake._verification ?? new Models.Configuration.VerificationConfiguration()).MaxAutomaticAttempts);
 
         /// <summary>Whether another automatic attempt at the task is within its budget.</summary>
         internal bool AttemptsLeft(TaskRecord task) => task.AutomaticAttempts < MaxAutomaticAttempts;
@@ -32,14 +26,9 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             task.AutomaticAttempts++;
             task.AttemptHistory.Add($"{task.AutomaticAttempts}. {(what.Length > 300 ? what[..300] + "…" : what)}");
-            if (task.AttemptHistory.Count > AttemptHistoryKept)
-                task.AttemptHistory.RemoveRange(0, task.AttemptHistory.Count - AttemptHistoryKept);
+            if (task.AttemptHistory.Count > Drake.AttemptHistoryKept)
+                task.AttemptHistory.RemoveRange(0, task.AttemptHistory.Count - Drake.AttemptHistoryKept);
         }
-
-        /// <summary>Whether <paramref name="decision"/> is a budget card (<see cref="GiveUpAttemptsAsync"/>).</summary>
-        public static bool IsAttemptBudgetCard(PendingDecision decision) =>
-            decision.Source == PendingDecisionSource.Escalation && decision.Escalation == null
-            && decision.Question.StartsWith(AttemptBudgetMarker, StringComparison.Ordinal);
 
         /// <summary>
         /// The task used its automatic attempts and <paramref name="next"/> would be one more: it goes to a person on a
@@ -54,9 +43,9 @@ namespace DraCode.KoboldLair.Orchestrators
                 Source = PendingDecisionSource.Escalation,
                 Question = AttemptBudgetQuestion(task, next)
             };
-            if (!TaskLifecycle.IsParked(task.Status) && await ParkTaskAsync(task, decision))
+            if (!TaskLifecycle.IsParked(task.Status) && await _drake.ParkTaskAsync(task, decision))
             {
-                _logger?.LogWarning("Task {TaskId} used its {Max} automatic attempts and waits on a person",
+                _drake._logger?.LogWarning("Task {TaskId} used its {Max} automatic attempts and waits on a person",
                     task.Id[..Math.Min(8, task.Id.Length)], MaxAutomaticAttempts);
                 return;
             }
@@ -67,14 +56,14 @@ namespace DraCode.KoboldLair.Orchestrators
 
         private async Task FailAttemptsSpentAsync(TaskRecord task, string next)
         {
-            TakeTaskFromItsKobolds(task);
+            _drake.TakeTaskFromItsKobolds(task);
             var previous = task.Status;
             var error = $"{ErrorClassifier.AttemptsSpentPrefix} after {task.AutomaticAttempts}; the next would have been: {next}";
-            await UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent, error,
+            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent, error,
                 category: ErrorClassifier.ErrorCategory.Permanent);
-            await SaveTasksToFileAsync();
-            PublishStatusChange(task, previous, error);
-            _logger?.LogWarning("Task {TaskId} failed: {Error}", task.Id[..Math.Min(8, task.Id.Length)], error);
+            await _drake.SaveTasksToFileAsync();
+            _drake.PublishStatusChange(task, previous, error);
+            _drake._logger?.LogWarning("Task {TaskId} failed: {Error}", task.Id[..Math.Min(8, task.Id.Length)], error);
         }
 
         private string AttemptBudgetQuestion(TaskRecord task, string next)
@@ -82,7 +71,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var title = task.Task.Split('\n')[0];
             var lines = new List<string>
             {
-                $"{AttemptBudgetMarker} the task \"{(title.Length > 160 ? title[..160] + "…" : title)}\" was tried " +
+                $"{Drake.AttemptBudgetMarker} the task \"{(title.Length > 160 ? title[..160] + "…" : title)}\" was tried " +
                 $"{task.AutomaticAttempts} times automatically and is not tried again on its own.",
                 "What was tried:"
             };
@@ -111,8 +100,8 @@ namespace DraCode.KoboldLair.Orchestrators
             task.AcceptanceAttempts = 0;
             task.NextRetryAt = null;
             task.LastRetryAttempt = null;
-            _taskTracker.ClearError(task);
-            await UnparkAsync(task);
+            _drake._taskTracker.ClearError(task);
+            await _drake.UnparkAsync(task);
         }
     }
 }
