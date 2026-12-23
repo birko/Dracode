@@ -97,7 +97,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// A person's answer to a budget card: "Handle it automatically" fails the task for good (no fix task, as the card
         /// says); anything else clears the count and its retries, is recorded for the agent, and the task runs again.
         /// </summary>
-        private async Task AnswerAttemptBudgetAsync(TaskRecord task, string answer)
+        internal async Task AnswerAttemptBudgetAsync(TaskRecord task, string answer)
         {
             if (!TaskLifecycle.IsParked(task.Status))
                 return;

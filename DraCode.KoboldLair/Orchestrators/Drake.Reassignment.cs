@@ -119,7 +119,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>
         /// A person answered a wrong-type escalation with an agent type: the task runs as that type (TASK-258).
         /// </summary>
-        private async Task ApplyChosenAgentTypeAsync(TaskRecord task, PendingDecision decision, string answer)
+        internal async Task ApplyChosenAgentTypeAsync(TaskRecord task, PendingDecision decision, string answer)
         {
             if (decision.Escalation is not { Type: EscalationType.WrongAgentType } alert || !AgentTypeValidator.IsValid(answer.Trim()))
                 return;
