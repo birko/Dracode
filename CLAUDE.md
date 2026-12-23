@@ -68,6 +68,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     with `shop`). A new or imported project whose name another owner uses is refused as taken. `view_cost_report` counts
     the caller's projects; the budgets and rate limits are an admin's. Sentinel works in an imported project's own
     repository, and an unknown name creates nothing
+  - **What a caller may change** (TASK-361): every council tool runs behind `GuardedTool`, which asks
+    `CouncilPermissions.NeededFor(tool, action)` on each call: what `TurnReceipt` classes as a change takes the permission
+    its REST counterpart takes (`manage_projects` unless listed there), reading takes none. `DragonSession.Permissions`
+    are the token's. `answer_decision` takes `execute_agents`, and a `reload` naming a provider `manage_config`
 - **Wyrm (Pre-Analysis)**: Reads specs, provides recommendations → creates `wyrm-recommendation.json` with languages, agent types, tech stack, complexity
   - WyrmRecommendation also includes `Constraints` (explicit spec restrictions) and `OutOfScope` (features explicitly excluded from scope)
   - **Lasting project records** (TASK-215, FEATURE-078 D7; only with the lifecycle layer, TASK-211): Wyrm is given the
@@ -908,7 +912,7 @@ ASPNETCORE_ENVIRONMENT=Development|Production
   and the server log carries the full exception under the same reference. Every command is mapped with the rule for who
   may use it (`WebSocketCommandHandler.AccessRule`, TASK-344): a project command answers another owner's project as not
   found, and a change takes `manage_projects` (`retry_analysis`: `execute_agents`); `configure_provider` takes
-  `manage_config`, as does setting a provider with Keeper's `user_settings` (`DragonSession.CanManageConfig`); the
+  `manage_config`, as does setting a provider with Keeper's `user_settings` (`CouncilPermissions`); the
   figures over every project take `view_all`; the lists hold only what the caller sees
 - `/dragon` - Dragon requirements gathering chat (multi-session support)
 - `/kobold` - starts a run and streams it, like `POST /api/v1/runs`. Starting one takes `execute_agents` on both, and

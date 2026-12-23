@@ -3,6 +3,7 @@ using Birko.AI.Agents;
 using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Agents.Tools;
 using AgentBase = Birko.AI.Agents.Agent;
 
@@ -21,12 +22,17 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         public SeekerAgent(
             ILlmProvider provider,
             AgentOptions? options = null,
-            Func<string, string, string?>? registerExistingProject = null)
+            Func<string, string, string?>? registerExistingProject = null,
+            Func<string, string?, string?>? refuse = null)
             : base(provider, options)
         {
+            _refuse = refuse;
             _registerExistingProject = registerExistingProject;
             RebuildTools();
         }
+
+        /// <summary>Why the session's caller may not run a tool with an action, or null (TASK-361).</summary>
+        private readonly Func<string, string?, string?>? _refuse;
 
         protected override List<Tool> CreateTools()
         {
@@ -34,7 +40,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             {
                 new AddExistingProjectTool(_registerExistingProject)
             };
-            return tools;
+            return GuardedTool.Guard(tools, _refuse);
         }
 
         private string GetSeekerSystemPrompt()

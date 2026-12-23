@@ -3,6 +3,7 @@ using Birko.AI.Agents;
 using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Agents.Tools;
 using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Projects;
@@ -66,9 +67,11 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             ViewAnalysisTool? viewAnalysisTool = null,
             BatchTaskTool? batchTaskTool = null,
             PendingDecisionsTool? pendingDecisionsTool = null,
-            CancelTaskTool? cancelTaskTool = null)
+            CancelTaskTool? cancelTaskTool = null,
+            Func<string, string?, string?>? refuse = null)
             : base(provider, options)
         {
+            _refuse = refuse;
             _getProjectStatus = getProjectStatus;
             _retryAnalysis = retryAnalysis;
             _getFailedProjects = getFailedProjects;
@@ -93,6 +96,9 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             _cancelTaskTool = cancelTaskTool;
             RebuildTools();
         }
+
+        /// <summary>Why the session's caller may not run a tool with an action, or null (TASK-361).</summary>
+        private readonly Func<string, string?, string?>? _refuse;
 
         protected override List<Tool> CreateTools()
         {
@@ -131,7 +137,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             if (_cancelTaskTool != null)
                 tools.Add(_cancelTaskTool);
 
-            return tools;
+            return GuardedTool.Guard(tools, _refuse);
         }
 
         private string GetWardenSystemPrompt()

@@ -1283,7 +1283,7 @@ IEndpointConventionBuilder[] webSocketEndpoints =
         return context.RequestServices.GetRequiredService<DragonService>().HandleWebSocketAsync(
             webSocket, maxMessageBytes, context.Request.Query["sessionId"].FirstOrDefault(),
             caller.Sub, caller.IsAdmin, caller.Name, caller.Email,
-            caller.Has(KoboldLairPermissionChecker.ManageConfig));
+            caller.Permissions);
     }, requireAuthentication: false),
 
     app.MapWebSocketEndpoint("/kobold", (webSocket, context) =>

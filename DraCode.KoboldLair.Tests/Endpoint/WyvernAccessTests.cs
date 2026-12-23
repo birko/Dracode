@@ -255,4 +255,39 @@ public class WyvernAccessTests : IDisposable
         (await tool.ExecuteAsync("", new Dictionary<string, object> { ["action"] = "view" }))
             .Should().Contain("Global Provider Settings", "looking takes no permission");
     }
+
+    /// <summary>What <c>/dragon</c> itself takes, and that the token's permissions reach the session's tools (TASK-361).</summary>
+    [Theory]
+    [InlineData("github:8", Viewer, false, false)]
+    [InlineData(Owner, ReadOnly, false, false)]
+    [InlineData(Owner, User, true, false)]
+    [InlineData("github:9", Admin, true, true)]
+    [InlineData(null, null, true, true)]
+    public async Task The_dragon_socket_changes_only_what_the_callers_token_allows(string? sub, string? scope, bool changes, bool provider)
+    {
+        var (host, projectId) = await StartAsync(signIn: sub != null);
+        using var _ = host;
+        using var socket = await ConnectAsync(host, "/dragon", sub, scope);
+        Task Send(object message) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
+
+        await Send(new { type = "answer_decision", decisionId = "none", answer = "yes" });
+        var answered = await ReadAsync(socket, m => m.GetProperty("type").GetString() == "decision_answer_result");
+        answered.GetProperty("result").GetString().Should().Be(changes ? "NotFound" : "Failed");
+        if (!changes) answered.GetProperty("message").GetString().Should().Contain("'execute_agents' permission");
+
+        var session = host.Services.GetRequiredService<DragonService>().GetSession(answered.GetProperty("sessionId").GetString()!)!;
+        var projects = host.Services.GetRequiredService<IProjectRepository>();
+        projects.GetById(projectId)!.Status = ProjectStatus.InProgress; // a failed project cannot be paused by anyone
+        var paused = await session.Warden!.Tools.Single(t => t.Name == "pause_project")
+            .ExecuteAsync("", new Dictionary<string, object> { ["project_name"] = ProjectName });
+        if (!changes) paused.Should().Contain("'manage_projects' permission");
+        projects.GetById(projectId)!.ExecutionState
+            .Should().Be(changes ? ProjectExecutionState.Paused : ProjectExecutionState.Running);
+
+        // No such provider, so nothing is saved in the settings file the test hosts share: the error says who refused
+        await Send(new { type = "reload", provider = "no-such-provider" });
+        var refusal = await ReadAsync(socket, m => m.GetProperty("type").GetString() == "error");
+        (refusal.TryGetProperty("errorType", out var kind) && kind.GetString() == "forbidden").Should().Be(!provider);
+        refusal.GetProperty("message").GetString().Should().Contain(provider ? "no-such-provider" : "'manage_config' permission");
+    }
 }
