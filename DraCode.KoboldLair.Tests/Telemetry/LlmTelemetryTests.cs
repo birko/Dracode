@@ -49,6 +49,8 @@ public class LlmTelemetryTests : IAsyncLifetime
 
     private async Task<List<Activity>> CallAsync()
     {
+        // A listener hears the whole process, other tests' calls included: only this call's trace counts
+        using var trace = new Activity("test").Start();
         var spans = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
         {
@@ -70,7 +72,7 @@ public class LlmTelemetryTests : IAsyncLifetime
         catch
         {
         }
-        return spans.ToList();
+        return spans.Where(s => s.TraceId == trace.TraceId).ToList();
     }
 
     [Fact]
