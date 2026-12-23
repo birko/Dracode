@@ -3,7 +3,7 @@ id: TASK-361
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 278
 github-issue: null
 jira-key: null
 ---
@@ -30,11 +30,14 @@ with only `view_own` their own, with every council tool: cancel, reset, delete, 
 
 `TurnReceipt` already classifies every council tool and action as a change or a read; the check could use its table.
 
+Found on the way and fixed with it: the socket's `reload` message set the whole server's Dragon provider for any caller
+(missed by TASK-344), and `answer_decision` checked no permission.
+
 ## Acceptance criteria
 
-- [ ] A council tool that changes something needs the permission its REST counterpart needs; reading needs none
-- [ ] With sign-in off, the local user keeps every tool
-- [ ] Tests: owner, viewer, a caller with `view_own` only, admin
+- [x] A council tool that changes something needs the permission its REST counterpart needs; reading needs none
+- [x] With sign-in off, the local user keeps every tool
+- [x] Tests: owner, viewer, a caller with `view_own` only, admin
 
 ## Human test plan
 
