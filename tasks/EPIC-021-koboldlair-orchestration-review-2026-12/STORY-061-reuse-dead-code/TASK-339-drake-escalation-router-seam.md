@@ -2,7 +2,8 @@
 id: TASK-339
 parent: STORY-061
 feature: null
-status: todo
+status: in-progress
+picked-by: fix-next
 priority: P3
 assignee: agent
 created: 2026-12-22
@@ -41,3 +42,7 @@ which split the text and not the state.
 ## Human test plan
 
 N/A — fully covered by automated tests.
+
+## Progress log
+
+- step 2 — picked; ranked above TASK-340 because TASK-340–341 each depend on the seam before them (TASK-338 is merged), and this one is next
