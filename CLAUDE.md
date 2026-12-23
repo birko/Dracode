@@ -1760,6 +1760,7 @@ or reorder.
 ## Documentation Index
 
 - `docs/README.md` - Documentation overview
+- `docs/specs/` - What each capability does today, harvested from the code (`/specs`); `.map.yml` maps areas to sources. Regenerate, never hand-edit
 - `docs/architecture/` - Architecture and technical specifications
 - `docs/setup-guides/` - Provider and feature setup guides
 - `docs/troubleshooting/` - Troubleshooting guides
