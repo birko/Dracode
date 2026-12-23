@@ -3,7 +3,7 @@ id: TASK-343
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P0
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-96, SH-191, SH-192]
-pr: null
+pr: 274
 github-issue: null
 jira-key: null
 ---
@@ -45,11 +45,11 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] A features sidecar or `project-conventions.json` that does not parse is an error the project shows, never an
+- [x] A features sidecar or `project-conventions.json` that does not parse is an error the project shows, never an
       empty document
-- [ ] Nothing saves over an unreadable file, and no rendered feature folder is deleted because of one
-- [ ] Both files are written through a temp file swapped in (`AtomicText`)
-- [ ] Tests: a truncated file on load, on `EnsureIdAsync`, on the layer's rendering and on Wyrm's merge
+- [x] Nothing saves over an unreadable file, and no rendered feature folder is deleted because of one
+- [x] Both files are written through a temp file swapped in (`AtomicText`)
+- [x] Tests: a truncated file on load, on `EnsureIdAsync`, on the layer's rendering and on Wyrm's merge
 
 ## Out of scope
 

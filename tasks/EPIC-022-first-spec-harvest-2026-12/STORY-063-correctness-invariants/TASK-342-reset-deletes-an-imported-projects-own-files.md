@@ -3,7 +3,7 @@ id: TASK-342
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P0
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-48, SH-194]
-pr: null
+pr: 273
 github-issue: null
 jira-key: null
 ---
@@ -38,10 +38,10 @@ Until it is fixed, do not reset an imported project.
 
 ## Acceptance criteria
 
-- [ ] Resetting an imported project changes nothing under its source folder
-- [ ] The reset clears KoboldLair's own generated files under the project's `Paths.Output`, for imported and created
+- [x] Resetting an imported project changes nothing under its source folder
+- [x] The reset clears KoboldLair's own generated files under the project's `Paths.Output`, for imported and created
       projects alike
-- [ ] Tests: an imported project whose repository has its own `tasks/`, `workspace/` and `analysis.md`; a created
+- [x] Tests: an imported project whose repository has its own `tasks/`, `workspace/` and `analysis.md`; a created
       project
 
 ## Out of scope
