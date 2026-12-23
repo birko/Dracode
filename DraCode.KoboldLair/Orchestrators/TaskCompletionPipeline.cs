@@ -99,7 +99,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 return;
 
             if (_drake.Acceptance != null && previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
-                && !await _drake.PassesAcceptanceAsync(task, kobold, worktreePath))
+                && !await _drake._gate.PassesAcceptanceAsync(task, kobold, worktreePath))
                 return;
 
             // Update task with WAL logging for crash safety
@@ -240,7 +240,7 @@ namespace DraCode.KoboldLair.Orchestrators
             _drake._logger?.LogWarning("Post-task verification failed for task {TaskId}: {Failures}",
                 task.Id[..Math.Min(8, task.Id.Length)], string.Join(" ", failures));
             ReleaseFinishedKobold(task, kobold, "post-task verification failed");
-            await _drake.ReopenOrEscalateAsync(task, failures, kobold, worktreePath);
+            await _drake._gate.ReopenOrEscalateAsync(task, failures, kobold, worktreePath);
             return false;
         }
 
@@ -513,7 +513,7 @@ namespace DraCode.KoboldLair.Orchestrators
             {
                 if (!await PassesPostTaskVerificationAsync(task, null, worktreePath))
                     return;
-                if (_drake.Acceptance != null && !await _drake.PassesAcceptanceAsync(task, null, worktreePath))
+                if (_drake.Acceptance != null && !await _drake._gate.PassesAcceptanceAsync(task, null, worktreePath))
                     return;
 
                 await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Done, task.AssignedAgent);

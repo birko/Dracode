@@ -363,7 +363,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     **Two classes of their own** (TASK-310): `TaskStateStore` holds the tracker, the WAL, the debounced save, the
     reload and the WAL replay after a crash; `TaskCompletionPipeline` takes a finished run to Done (the sync, Wyrm's
     verification steps, the acceptance check, the handoff note, the commit, the save), for a live run and orphan
-    recovery alike. Drake delegates to both; the other seams are TASK-337 – TASK-341
+    recovery alike. Drake delegates to both; the other seams are TASK-337 – TASK-341. **The acceptance gate** (TASK-337):
+    `AcceptanceGate` holds the acceptance check and its checkers, the reopen and its escalation, the review card's
+    answer, and the fix tasks with their rounds and ranking (`FixImpact`); the pipeline calls it, and Drake keeps
+    one-line wrappers (`FileFixTaskAsync`, `ReopenFixedTasksAsync`)
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution
   - **Post-task verification**: After task completion, runs Critical-priority verification steps (e.g., `tsc --noEmit`) from Wyrm recommendations,
     before the acceptance check and before Done is written: a failed step reopens the task with the step's output as
@@ -373,7 +376,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `Drake.VerificationStepApplies`: tokens with an extension, not options, URLs, globs, redirect targets or `-c` code;
     a command with `cd` is not checked)
   - **Acceptance check** (TASK-025, FEATURE-031; runs when `KoboldLair:Verification:TaskAcceptanceEnabled` is on, or for
-    a project with the lifecycle layer switched on whatever that setting, TASK-237; `Drake.Acceptance`): before
+    a project with the lifecycle layer switched on whatever that setting, TASK-237; `Drake.Acceptance`; run by
+    `AcceptanceGate`, TASK-337): before
     a finished task's Done reaches the WAL, `TaskAcceptanceService` holds it to what its own description promises —
     each target file exists and is not empty, each name in its `Exports:` clause is declared in those files. A broken
     promise reopens the task (`AcceptanceAttempts`, plan revised through the WrongApproach route, finished steps kept)
@@ -733,7 +737,7 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   - **Fix tasks** (TASK-223, FEATURE-078 D14): when recovery gives up on a task — a permanent error, or its retries used
     up (`FailureRecoveryJob.GaveUpReason`; not an acceptance failure, which files its own fix of kind `acceptance`,
     nor a fix task) — its Drake
-    files one fix task (`Drake.FileFixTaskAsync`, kind `failure`): `TaskRecord.FixesTaskId` / `FixKind` link it, it takes
+    files one fix task (`Drake.FileFixTaskAsync`, `AcceptanceGate`'s, kind `failure`): `TaskRecord.FixesTaskId` / `FixKind` link it, it takes
     the failed task's priority, and its text never carries the failed task's `[token]` or dependency clause, so it never
     reads as that task. One per task and kind stands until done (a failed fix still stands). Within a priority, fix tasks
     are picked first, the one most tasks wait on (directly or through others, in the Drake's area) first. When a fix is

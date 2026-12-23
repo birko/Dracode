@@ -25,10 +25,10 @@ namespace DraCode.KoboldLair.Orchestrators
             Math.Max(1, (_verification ?? new Models.Configuration.VerificationConfiguration()).MaxAutomaticAttempts);
 
         /// <summary>Whether another automatic attempt at the task is within its budget.</summary>
-        private bool AttemptsLeft(TaskRecord task) => task.AutomaticAttempts < MaxAutomaticAttempts;
+        internal bool AttemptsLeft(TaskRecord task) => task.AutomaticAttempts < MaxAutomaticAttempts;
 
         /// <summary>Counts one automatic attempt, and what it was.</summary>
-        private void CountAttempt(TaskRecord task, string what)
+        internal void CountAttempt(TaskRecord task, string what)
         {
             task.AutomaticAttempts++;
             task.AttemptHistory.Add($"{task.AutomaticAttempts}. {(what.Length > 300 ? what[..300] + "…" : what)}");
@@ -46,7 +46,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// card listing them, which never times out, or fails with a permanent error when no card can be raised. Nothing
         /// more is filed or rerun automatically.
         /// </summary>
-        private async Task GiveUpAttemptsAsync(TaskRecord task, string next)
+        internal async Task GiveUpAttemptsAsync(TaskRecord task, string next)
         {
             var decision = new PendingDecision
             {
