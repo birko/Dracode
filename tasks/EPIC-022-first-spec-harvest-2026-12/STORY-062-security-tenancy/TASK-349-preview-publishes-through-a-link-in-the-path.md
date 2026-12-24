@@ -3,7 +3,7 @@ id: TASK-349
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-199]
-pr: null
+pr: 280
 github-issue: null
 jira-key: null
 ---
@@ -32,8 +32,8 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] A folder reached through a link anywhere between the workspace and it is refused
-- [ ] Tests: a link in the middle of the path, and as the last folder (skipped where links cannot be made)
+- [x] A folder reached through a link anywhere between the workspace and it is refused
+- [x] Tests: a link in the middle of the path, and as the last folder (skipped where links cannot be made)
 
 ## Out of scope
 

@@ -3,7 +3,7 @@ id: TASK-350
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-230]
-pr: null
+pr: 281
 github-issue: null
 jira-key: null
 ---
@@ -32,10 +32,10 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] An ad-hoc run's commands start with the clean environment, and under bubblewrap where it runs
-- [ ] `RequireCommandSandbox` refuses them where it does not
-- [ ] The sandbox's home and caches are not committed to the caller's repository
-- [ ] Tests: a server variable is not visible to an ad-hoc command
+- [x] An ad-hoc run's commands start with the clean environment, and under bubblewrap where it runs
+- [x] `RequireCommandSandbox` refuses them where it does not
+- [x] The sandbox's home and caches are not committed to the caller's repository
+- [x] Tests: a server variable is not visible to an ad-hoc command
 
 ## Out of scope
 
@@ -43,7 +43,7 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+- [ ] On Linux with bubblewrap: an ad-hoc run's command runs, and cannot read the caller's folder outside the worktree
 
 ## Implementation plan
 
