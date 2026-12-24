@@ -58,6 +58,8 @@ public static class ResourceEndpoints
             {
                 if (string.IsNullOrWhiteSpace(dto.Name))
                     return Results.BadRequest(new { error = "name is required" });
+                if (SpecificationService.NameProblem(dto.Name) is { } nameProblem)
+                    return Results.BadRequest(new { error = nameProblem });
 
                 // Validate everything BEFORE any file write, so a rejected request never orphans a
                 // project folder / specification.md on disk.

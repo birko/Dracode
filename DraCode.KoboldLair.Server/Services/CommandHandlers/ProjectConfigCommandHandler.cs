@@ -2,7 +2,9 @@ using Birko.Communication.WebSocket.Messaging;
 using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Data.Repositories;
+using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Services;
+using DraCode.KoboldLair.Validation;
 using System.Text.Json;
 
 namespace DraCode.KoboldLair.Server.Services.CommandHandlers
@@ -178,19 +180,13 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
             var project = _projectRepository.GetById(projectId!)
                 ?? throw new WebSocketCommandException($"Project not found: {projectId}");
 
-            if (data.Value.TryGetProperty("agents", out var agentsElement))
-            {
-                var agents = JsonSerializer.Deserialize<AgentsConfig>(agentsElement.GetRawText(), s_readOptions);
-                if (agents != null)
-                    project.Agents = agents;
-            }
-
-            if (data.Value.TryGetProperty("security", out var securityElement))
-            {
-                var security = JsonSerializer.Deserialize<SecurityConfig>(securityElement.GetRawText(), s_readOptions);
-                if (security != null)
-                    project.Security = security;
-            }
+            // Both are checked before either is set: the project is the registry's own object (TASK-363)
+            var agents = data.Value.TryGetProperty("agents", out var agentsElement) ? ReadAgents(agentsElement) : null;
+            var security = data.Value.TryGetProperty("security", out var securityElement) ? ReadSecurity(securityElement) : null;
+            if (agents != null)
+                project.Agents = agents;
+            if (security != null)
+                project.Security = security;
 
             await _projectRepository.UpdateAsync(project);
 
@@ -206,6 +202,51 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
                     metadata = new { lastUpdated = project.Timestamps.UpdatedAt, createdAt = project.Timestamps.CreatedAt }
                 }
             };
+        }
+
+        /// <summary>The limits as sent, held to <see cref="ProjectConfigValidator"/>; null for a JSON null.</summary>
+        private static AgentsConfig? ReadAgents(JsonElement element)
+        {
+            var agents = Read<AgentsConfig>(element, "agents");
+            if (agents == null)
+                return null;
+            if (agents.Wyrm == null || agents.Wyvern == null || agents.Drake == null || agents.KoboldPlanner == null || agents.Kobold == null)
+                throw new WebSocketCommandException("An agent's configuration cannot be null.");
+            var result = new ProjectConfigValidator().Validate(agents);
+            return result.IsValid ? agents : throw new WebSocketCommandException(
+                "Invalid agent configuration: " + string.Join("; ", result.Errors.Select(e => $"{e.PropertyName}: {e.Message}")));
+        }
+
+        /// <summary>
+        /// The security settings as sent, held to the rules a grant and a mode have elsewhere: a known sandbox mode, and
+        /// absolute external paths that are no filesystem root, stored resolved (TASK-122). Null for a JSON null.
+        /// </summary>
+        private static SecurityConfig? ReadSecurity(JsonElement element)
+        {
+            var security = Read<SecurityConfig>(element, "security");
+            if (security == null)
+                return null;
+            var mode = SandboxModes.Normalize(security.SandboxMode);
+            if (!string.Equals(mode, security.SandboxMode?.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new WebSocketCommandException(
+                    $"Unknown sandbox mode '{security.SandboxMode}'; use {SandboxModes.Workspace}, {SandboxModes.Relaxed} or {SandboxModes.Strict}.");
+            security.SandboxMode = mode;
+            try
+            {
+                security.AllowedExternalPaths = (security.AllowedExternalPaths ?? [])
+                    .Select(SqlProjectRepository.ResolveExternalPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            }
+            catch (ArgumentException ex)
+            {
+                throw new WebSocketCommandException(ex.Message);
+            }
+            return security;
+        }
+
+        private static T? Read<T>(JsonElement element, string what) where T : class
+        {
+            try { return JsonSerializer.Deserialize<T>(element.GetRawText(), s_readOptions); }
+            catch (JsonException) { throw new WebSocketCommandException($"'{what}' is not a valid configuration."); }
         }
 
         public async Task<object> DeleteProjectConfigAsync(JsonElement? data)

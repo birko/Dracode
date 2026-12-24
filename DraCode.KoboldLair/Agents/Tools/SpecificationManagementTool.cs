@@ -277,6 +277,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
             else
             {
+                if (SpecificationService.NameProblem(name) is { } problem)
+                    return $"Error: {problem}";
                 // Create project folder directly in projectsPath
                 projectFolder = Path.Combine(_projectsPath, SanitizeProjectName(name));
                 if (!Directory.Exists(projectFolder))
