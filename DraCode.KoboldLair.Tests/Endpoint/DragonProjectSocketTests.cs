@@ -215,34 +215,6 @@ public class DragonProjectSocketTests : IDisposable
     private static string Text(JsonElement e) => Str(e, "content") ?? Str(e, "message") ?? "";
 
     [Fact]
-    public async Task Selecting_a_project_replays_its_conversation_and_switching_replays_the_other_ones()
-    {
-        var factory = CreateFactory();
-        try
-        {
-            var shop = await CreateProject(factory, UserA, "Shop");
-            var blog = await CreateProject(factory, UserA, "Blog");
-            await SaveConversation(factory, shop, "Build a shop", "Which payment provider?", "Stripe", "Noted: Stripe.");
-            await SaveConversation(factory, blog, "Build a blog", "Static or dynamic?");
-
-            using var client = await Client.ConnectAsync(factory, Token(factory, UserA));
-
-            var (selected, replayed) = await client.SelectAsync(shop, expected: 4);
-            Str(selected, "projectName").Should().Be("Shop");
-            selected.GetProperty("messageCount").GetInt32().Should().Be(4);
-            replayed.Should().Equal("Build a shop", "Which payment provider?", "Stripe", "Noted: Stripe.");
-
-            (selected, replayed) = await client.SelectAsync(blog, expected: 2);
-            Str(selected, "projectName").Should().Be("Blog");
-            replayed.Should().Equal("Build a blog", "Static or dynamic?");
-
-            (_, replayed) = await client.SelectAsync(shop, expected: 4);
-            replayed.Should().Equal("Build a shop", "Which payment provider?", "Stripe", "Noted: Stripe.");
-        }
-        finally { SafeDispose(factory); }
-    }
-
-    [Fact]
     public async Task The_next_project_of_a_deleted_ones_name_starts_with_none_of_its_conversation_or_notifications()
     {
         // TASK-368
@@ -297,6 +269,34 @@ public class DragonProjectSocketTests : IDisposable
             session.MessageHistory.Should().HaveCount(keep ? 2 : 0);
             (await SavedTexts(factory.Services.GetRequiredService<SqlHistoryRepository>().LoadHistoryJsonAsync(folder)))
                 .Should().HaveCount(keep ? 2 : 0);
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
+    public async Task Selecting_a_project_replays_its_conversation_and_switching_replays_the_other_ones()
+    {
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            var blog = await CreateProject(factory, UserA, "Blog");
+            await SaveConversation(factory, shop, "Build a shop", "Which payment provider?", "Stripe", "Noted: Stripe.");
+            await SaveConversation(factory, blog, "Build a blog", "Static or dynamic?");
+
+            using var client = await Client.ConnectAsync(factory, Token(factory, UserA));
+
+            var (selected, replayed) = await client.SelectAsync(shop, expected: 4);
+            Str(selected, "projectName").Should().Be("Shop");
+            selected.GetProperty("messageCount").GetInt32().Should().Be(4);
+            replayed.Should().Equal("Build a shop", "Which payment provider?", "Stripe", "Noted: Stripe.");
+
+            (selected, replayed) = await client.SelectAsync(blog, expected: 2);
+            Str(selected, "projectName").Should().Be("Blog");
+            replayed.Should().Equal("Build a blog", "Static or dynamic?");
+
+            (_, replayed) = await client.SelectAsync(shop, expected: 4);
+            replayed.Should().Equal("Build a shop", "Which payment provider?", "Stripe", "Noted: Stripe.");
         }
         finally { SafeDispose(factory); }
     }
