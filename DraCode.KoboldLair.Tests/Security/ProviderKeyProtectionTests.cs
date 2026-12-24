@@ -56,6 +56,24 @@ public class ProviderKeyProtectionTests
     }
 
     [Fact]
+    public async Task The_superseded_master_is_read_only_to_migrate()
+    {
+        // TASK-367
+        const string placeholder = "${SOME_VARIABLE}";
+        var before = await ProtectionAsync(placeholder);
+        var protection = ProviderKeyProtection.FromMasters("k1", new Dictionary<string, string> { ["k1"] = Base64Master }, placeholder);
+        await protection.InitializeAsync();
+
+        foreach (var stored in new[] { before.Encrypt("claude", "sk-old")!, LegacyEncrypt("sk-old", placeholder) })
+        {
+            FluentActions.Invoking(() => protection.Decrypt("claude", stored)).Should().Throw<CryptographicException>();
+            protection.IsUnderSupersededMaster("claude", stored).Should().BeTrue();
+            protection.Decrypt("claude", protection.Migrate("claude", stored)).Should().Be("sk-old");
+        }
+        protection.IsUnderSupersededMaster("claude", protection.Encrypt("claude", "sk-new")).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Null_or_empty_passes_through_as_null()
     {
         var protection = await ProtectionAsync(Base64Master);

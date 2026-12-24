@@ -143,6 +143,55 @@ public class ProvidersEndpointsTests
         svc.GetProviderSettingsForAgent("dragon").Item2["apiKey"].Should().Be("sk-ant-rotated");
     }
 
+    [Theory]
+    [InlineData("k1")]
+    [InlineData("k2")]
+    public async Task A_key_stored_under_the_placeholders_text_is_re_encrypted_under_the_variables_value(string idNow)
+    {
+        // TASK-367: "${VAR}" was taken as the master itself
+        var variable = "KL_TEST_MASTER_" + Guid.NewGuid().ToString("N");
+        var placeholder = $"${{{variable}}}";
+        var id = Guid.NewGuid().ToString("N");
+        var real = Birko.Security.Encryption.FieldCipher.GenerateMasterSecret();
+        Environment.SetEnvironmentVariable(variable, real);
+        try
+        {
+            var before = DraCode.KoboldLair.Security.ProviderKeyProtection.FromMasters("k1", new Dictionary<string, string> { ["k1"] = placeholder });
+            await before.InitializeAsync();
+            var overrides = new Dictionary<string, string?>
+            {
+                ["KoboldLair:ProviderConfig:MasterKey"] = placeholder,
+                ["KoboldLair:ProviderConfig:MasterKeyId"] = idNow,
+                ["KoboldLair:ProviderConfig:PreviousMasterKeys:k1"] = idNow == "k1" ? null : "an older master",
+            };
+            using (var first = CreateFactory(id, overrides))
+            {
+                (await first.CreateClient().SendAsync(Req(HttpMethod.Post, "/api/v1/providers", MintToken(first, KoboldLairPermissionChecker.ManageConfig),
+                    new { name = "claude", type = "claude", requiresApiKey = true, compatibleAgents = new[] { "all" } }))).EnsureSuccessStatusCode();
+                await first.Services.GetRequiredService<SqlProviderConfigRepository>()
+                    .SetApiKeyCiphertextAsync("claude", before.Encrypt("claude", "sk-ant-old"));
+            }
+
+            using var second = CreateFactory(id, overrides);
+            second.CreateClient();
+            var stored = (await second.Services.GetRequiredService<SqlProviderConfigRepository>().GetProviderAsync("claude"))!.ApiKeyCiphertext!;
+
+            var after = DraCode.KoboldLair.Security.ProviderKeyProtection.FromMasters(idNow, new Dictionary<string, string> { [idNow] = real });
+            await after.InitializeAsync();
+            after.Decrypt("claude", stored).Should().Be("sk-ant-old");
+            FluentActions.Invoking(() => before.Decrypt("claude", stored)).Should().Throw<System.Security.Cryptography.CryptographicException>();
+        }
+        finally { Environment.SetEnvironmentVariable(variable, null); }
+    }
+
+    [Fact]
+    public void A_master_naming_a_variable_that_is_not_set_refuses_to_start()
+    {
+        using var factory = CreateFactory(overrides: new() { ["KoboldLair:ProviderConfig:MasterKey"] = "${KL_TEST_MASTER_UNSET}" });
+
+        FluentActions.Invoking(() => factory.CreateClient()).Should().Throw<InvalidOperationException>().WithMessage("*KL_TEST_MASTER_UNSET is not set*");
+    }
+
     [Fact]
     public async Task Provider_models_can_be_added_and_listed()
     {

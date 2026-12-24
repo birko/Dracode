@@ -27,20 +27,29 @@ namespace DraCode.KoboldLair.Security
         private readonly string _currentKeyId;
         private readonly string[] _previousKeyIds;
         private readonly AesEncryptionProvider _aes = new();
+        private readonly string? _supersededMaster;
+        private FieldCipher? _supersededCipher;
         private FieldCipher? _cipher;
         private List<byte[]> _legacyKeys = new();
 
-        public ProviderKeyProtection(ISecretProvider secrets, string currentKeyId = DefaultKeyId, IEnumerable<string>? previousKeyIds = null)
+        public ProviderKeyProtection(ISecretProvider secrets, string currentKeyId = DefaultKeyId, IEnumerable<string>? previousKeyIds = null,
+            string? supersededMaster = null)
         {
+            _supersededMaster = supersededMaster;
             _secrets = secrets;
             _currentKeyId = currentKeyId;
             _previousKeyIds = (previousKeyIds ?? []).Where(id => id != currentKeyId).Distinct(StringComparer.Ordinal).ToArray();
         }
 
         /// <summary>Protection over the given masters by key id, <paramref name="currentKeyId"/> encrypting.</summary>
-        public static ProviderKeyProtection FromMasters(string currentKeyId, IReadOnlyDictionary<string, string> masters) =>
+        /// <param name="supersededMaster">
+        /// A text that was the master by mistake (TASK-367). Only <see cref="Migrate"/>
+        /// reads with it, never <see cref="Decrypt"/>.
+        /// </param>
+        public static ProviderKeyProtection FromMasters(string currentKeyId, IReadOnlyDictionary<string, string> masters,
+            string? supersededMaster = null) =>
             new(new InMemorySecretProvider(masters.Select(m => new KeyValuePair<string, string?>(SecretNamePrefix + m.Key, m.Value))),
-                currentKeyId, masters.Keys);
+                currentKeyId, masters.Keys, supersededMaster);
 
         /// <summary>True when a master is a passphrase rather than a base64 string of 32 random bytes or more.</summary>
         public bool UsesPassphrase { get; private set; }
@@ -70,6 +79,12 @@ namespace DraCode.KoboldLair.Security
             }
             _legacyKeys = legacy;
             UsesPassphrase = passphrase;
+            if (_supersededMaster != null)
+            {
+                var bytes = MasterBytes(_supersededMaster) ?? SHA256.HashData(Encoding.UTF8.GetBytes(_supersededMaster));
+                // Under every known id, as the id may have been changed together with the master
+                _supersededCipher = new FieldCipher(_currentKeyId, masters.Keys.ToDictionary(id => id, _ => bytes, StringComparer.Ordinal));
+            }
             _cipher = new FieldCipher(_currentKeyId, masters);
         }
 
@@ -108,7 +123,31 @@ namespace DraCode.KoboldLair.Security
 
         /// <summary>The stored value re-encrypted under the current key id.</summary>
         /// <exception cref="CryptographicException">The value does not read for this provider.</exception>
-        public string? Migrate(string providerName, string? stored) => Encrypt(providerName, Decrypt(providerName, stored));
+        public string? Migrate(string providerName, string? stored) => Encrypt(providerName,
+            IsUnderSupersededMaster(providerName, stored, out var plaintext) ? plaintext : Decrypt(providerName, stored));
+
+        /// <summary>
+        /// True for a stored value that only the superseded master reads: it needs <see cref="Migrate"/>, though its key id is
+        /// the current one, and what it protects should be replaced.
+        /// </summary>
+        public bool IsUnderSupersededMaster(string providerName, string? stored) => IsUnderSupersededMaster(providerName, stored, out _);
+
+        private bool IsUnderSupersededMaster(string providerName, string? stored, out string? plaintext)
+        {
+            plaintext = null;
+            if (_supersededCipher == null || string.IsNullOrEmpty(stored))
+                return false;
+            try { Decrypt(providerName, stored); return false; }
+            catch (CryptographicException) { }
+            try
+            {
+                plaintext = FieldCipher.IsEnvelope(stored)
+                    ? _supersededCipher.Decrypt(stored, AssociatedData(providerName))
+                    : _aes.DecryptString(stored, SHA256.HashData(Encoding.UTF8.GetBytes(_supersededMaster!)));
+                return true;
+            }
+            catch (CryptographicException) { return false; }
+        }
 
         private FieldCipher Cipher() => _cipher
             ?? throw new InvalidOperationException("ProviderKeyProtection.InitializeAsync must be called before Encrypt/Decrypt");

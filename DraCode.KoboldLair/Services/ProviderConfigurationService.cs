@@ -622,7 +622,10 @@ namespace DraCode.KoboldLair.Services
             var migrated = 0;
             foreach (var entity in await _repo!.GetAllProvidersAsync())
             {
-                if (!_cipher!.NeedsMigration(entity.ApiKeyCiphertext)) continue;
+                var superseded = _cipher!.IsUnderSupersededMaster(entity.Name, entity.ApiKeyCiphertext);
+                if (superseded)
+                    _logger.LogWarning("The API key of provider {Provider} was stored under the text of the master key's placeholder, which is no secret (TASK-367). It is re-encrypted now; replace the key at the provider if anyone else could read the database", entity.Name);
+                if (!superseded && !_cipher.NeedsMigration(entity.ApiKeyCiphertext)) continue;
                 try
                 {
                     await _repo.SetApiKeyCiphertextAsync(entity.Name, _cipher.Migrate(entity.Name, entity.ApiKeyCiphertext));

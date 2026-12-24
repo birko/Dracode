@@ -1509,6 +1509,9 @@ key whose owner cannot be recorded is removed again; `/register` refuses a taken
     "PreviousMasterKeys": { "k1": "<the old master>" } } } }
 ```
 
+- **From the environment** (TASK-367, `ProviderMasterKeys`). A master written `${ENV_VAR}` is that variable's value; with the
+  variable unset the server refuses to start. The placeholder's text used to be the master itself: keys stored so are
+  re-encrypted at the next start, with a warning to replace them.
 - **Defaults.** `MasterKeyId` is `k1`. `MasterKey` falls back to `KOBOLDLAIR_MASTER_KEY`.
 - **What a master can be.** A base64 string of 32 random bytes or more (`FieldCipher.GenerateMasterSecret`). Anything
   else is a passphrase: it is hashed with SHA-256 as before, and the server warns at startup.
