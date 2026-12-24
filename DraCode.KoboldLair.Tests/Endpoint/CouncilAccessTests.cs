@@ -3,6 +3,7 @@ using Birko.AI.Tools;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Models.Tasks;
+using DraCode.KoboldLair.Server.Auth;
 using DraCode.KoboldLair.Server.Services;
 using DraCode.KoboldLair.Services;
 using FluentAssertions;
@@ -90,18 +91,20 @@ public class CouncilAccessTests : IDisposable
 
     private DragonSession Session(string owner, bool admin = false)
     {
-        var session = new DragonSession { SessionId = Guid.NewGuid().ToString(), OwnerSub = owner, IsAdmin = admin };
+        var session = new DragonSession { SessionId = Guid.NewGuid().ToString(), OwnerSub = owner, IsAdmin = admin,
+            Permissions = admin ? ["*"] : ["view_own", "manage_projects", "execute_agents"] };
         Dragon.CreateSessionAgents(session);
         return session;
     }
 
+    private static List<Tool> ToolsOf(DragonSession session) => new IEnumerable<Tool>[]
+    {
+        session.Sage!.Tools, session.Seeker!.Tools, session.Sentinel!.Tools, session.Warden!.Tools, session.Keeper!.Tools,
+    }.SelectMany(t => t).ToList();
+
     private static Task<string> Run(DragonSession session, string tool, params (string Key, object Value)[] input)
     {
-        var tools = new IEnumerable<Tool>[]
-        {
-            session.Sage!.Tools, session.Seeker!.Tools, session.Sentinel!.Tools, session.Warden!.Tools, session.Keeper!.Tools,
-        }.SelectMany(t => t);
-        return tools.First(t => t.Name == tool).ExecuteAsync("", input.ToDictionary(i => i.Key, i => i.Value));
+        return ToolsOf(session).First(t => t.Name == tool).ExecuteAsync("", input.ToDictionary(i => i.Key, i => i.Value));
     }
 
     /// <summary>Every council tool that takes a project, with its other arguments; the ones ending a project come last.</summary>
@@ -179,6 +182,72 @@ public class CouncilAccessTests : IDisposable
             (await Run(session, tool, [(key, Name), .. rest])).Should()
                 .NotContain("not found", tool).And.NotContain("no project named", tool).And.NotContain("does not exist", tool);
     }
+
+    /// <summary>The actions a tool's schema offers; one null for a tool without any.</summary>
+    private static string?[] ActionsOf(Tool tool)
+    {
+        var schema = System.Text.Json.JsonSerializer.SerializeToElement(tool.InputSchema);
+        return schema.TryGetProperty("properties", out var properties) && properties.TryGetProperty("action", out var action)
+               && action.TryGetProperty("enum", out var values)
+            ? values.EnumerateArray().Select(v => v.GetString()).ToArray()
+            : [null];
+    }
+
+    [Theory]
+    [InlineData(Owner, false, "view_own")]
+    [InlineData("github:8", true, "view_all")]
+    public async Task A_caller_who_may_only_look_changes_nothing_through_any_tool(string sub, bool seesAll, string permission)
+    {
+        var session = Session(sub, seesAll);
+        session.Permissions = [permission];
+        // The first load of a specification settles its lasting id (TASK-226), whoever reads it; nothing after it may write
+        await Run(session, "manage_specification", ("action", "load"), ("name", Name));
+        var before = State();
+        var refused = 0;
+
+        foreach (var tool in ToolsOf(session))
+            foreach (var action in ActionsOf(tool))
+            {
+                var input = new Dictionary<string, object>
+                {
+                    ["project"] = Name, ["project_name"] = Name, ["project_id"] = _project.Id, ["name"] = Name,
+                    ["specification_name"] = Name, ["confirmation"] = "yes", ["confirm"] = "yes", ["content"] = "# overwritten",
+                    ["task_id"] = _failedTask, ["priority"] = "critical", ["path"] = _root,
+                };
+                if (action != null) input["action"] = action;
+                var reply = await tool.ExecuteAsync("", input);
+                var needed = CouncilPermissions.NeededFor(tool.Name, action);
+                if (needed != null && needed != permission)
+                {
+                    reply.Should().Be($"Error: {CouncilPermissions.Refusal(needed)}", $"{tool.Name} {action}");
+                    refused++;
+                }
+                else reply.Should().NotContain("which this user does not have", $"{tool.Name} {action} only reads");
+
+                var after = State();
+                var at = after.Zip(before).TakeWhile(p => p.First == p.Second).Count();
+                (after == before).Should().BeTrue("{0} changed nothing, but: {1}", $"{tool.Name} {action}", after[Math.Max(0, at - 80)..Math.Min(after.Length, at + 80)]);
+            }
+
+        refused.Should().BeGreaterThan(40);
+    }
+
+    [Theory]
+    [InlineData("cancel_project", null, "manage_projects")]
+    [InlineData("git_merge", null, "manage_projects")]
+    [InlineData("manage_specification", "update", "manage_projects")]
+    [InlineData("set_task_priority", null, "manage_projects")]
+    [InlineData("a_tool_nobody_classified", null, "manage_projects")]
+    [InlineData("cancel_task", null, "execute_agents")]
+    [InlineData("retry_failed_task", "retry", "execute_agents")]
+    [InlineData("retry_analysis", "retry", "execute_agents")]
+    [InlineData("pending_decisions", "answer", "execute_agents")]
+    [InlineData("user_settings", "set_provider", "manage_config")]
+    [InlineData("view_notifications", "dismiss", "view_own")]
+    [InlineData("manage_specification", "LOAD", null)]
+    [InlineData("view_task_details", "list", null)]
+    public void A_change_needs_what_it_needs_elsewhere_and_reading_needs_nothing(string tool, string? action, string? permission) =>
+        CouncilPermissions.NeededFor(tool, action).Should().Be(permission);
 
     [Fact]
     public async Task Lists_and_task_ids_reach_only_the_callers_projects()

@@ -16,6 +16,7 @@ using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Models.Tasks;
+using DraCode.KoboldLair.Server.Auth;
 using DraCode.KoboldLair.Services;
 
 namespace DraCode.KoboldLair.Server.Services
@@ -51,10 +52,12 @@ namespace DraCode.KoboldLair.Server.Services
         public bool IsAdmin { get; set; }
 
         /// <summary>
-        /// True when the caller may change the server's configuration (<c>manage_config</c> or <c>*</c>): the providers
-        /// every person's agents use are not one session's to set (TASK-344).
+        /// The permissions the caller holds, none unless said; <c>*</c> is every one. What the council and the socket's own
+        /// messages may change is checked against them on each use (TASK-361).
         /// </summary>
-        public bool CanManageConfig { get; set; }
+        public IReadOnlyCollection<string> Permissions { get; set; } = [];
+
+        public bool Has(string permission) => Permissions.Contains(permission) || Permissions.Contains("*");
 
         /// <summary>
         /// The new folders this session's Sage was given for a specification (TASK-360). Until its project is registered a
@@ -413,13 +416,9 @@ namespace DraCode.KoboldLair.Server.Services
             }
         }
 
-        /// <summary>Refuses a change to the server's configuration; the tool reports the message (TASK-344).</summary>
-        private static void RequireManageConfig(DragonSession session)
-        {
-            if (!session.CanManageConfig)
-                throw new UnauthorizedAccessException(
-                    "the providers are the whole server's, and changing them needs the 'manage_config' permission.");
-        }
+        /// <summary>Why this session's caller may not run a council tool with this action, or null when they may (TASK-361).</summary>
+        private static string? Refusal(DragonSession session, string tool, string? action) =>
+            CouncilPermissions.NeededFor(tool, action) is { } needed && !session.Has(needed) ? CouncilPermissions.Refusal(needed) : null;
 
         public async Task HandleWebSocketAsync(
             WebSocket webSocket,
@@ -429,7 +428,7 @@ namespace DraCode.KoboldLair.Server.Services
             bool isAdmin = false,
             string? ownerName = null,
             string? ownerEmail = null,
-            bool canManageConfig = false)
+            IReadOnlyCollection<string>? permissions = null)
         {
             // Resolve the session owner. When no per-user `sub` is present (e.g. the daemon
             // loopback-dev principal), fall back to the well-known loopback owner (FEATURE-019 D8/D11).
@@ -453,7 +452,7 @@ namespace DraCode.KoboldLair.Server.Services
                         session.LastActivity = DateTime.UtcNow;
                         session.OwnerSub = resolvedOwner;
                         session.IsAdmin = isAdmin;
-                        session.CanManageConfig = canManageConfig;
+                        session.Permissions = permissions ?? [];
                         _sessionWebSockets[existingSessionId] = webSocket;
                         _logger.LogInformation("Dragon session resumed: {SessionId}", existingSessionId);
                     }
@@ -478,7 +477,7 @@ namespace DraCode.KoboldLair.Server.Services
                     SessionId = sessionId,
                     OwnerSub = resolvedOwner,
                     IsAdmin = isAdmin,
-                    CanManageConfig = canManageConfig
+                    Permissions = permissions ?? []
                 };
                 _sessions[sessionId] = session;
                 _sessionWebSockets[sessionId] = webSocket;
@@ -669,7 +668,8 @@ namespace DraCode.KoboldLair.Server.Services
                 },
                 // The history tool reads a specification this session has not loaded, among the caller's projects (TASK-226)
                 loadSpecification: name => LoadVisibleSpecificationAsync(session, name),
-                projects: projects);
+                projects: projects,
+                refuse: (tool, action) => Refusal(session, tool, action));
 
             session.Seeker = new SeekerAgent(
                 ProviderFor("seeker"),
@@ -686,7 +686,8 @@ namespace DraCode.KoboldLair.Server.Services
                             session.CurrentProjectFolder = project.Paths.Output;
                     }
                     return projectId;
-                });
+                },
+                refuse: (tool, action) => Refusal(session, tool, action));
 
             session.Sentinel = new SentinelAgent(
                 ProviderFor("sentinel"),
@@ -703,7 +704,8 @@ namespace DraCode.KoboldLair.Server.Services
                 projectsPath: _projectsPath,
                 // A merged feature goes into the project's changelog (TASK-216)
                 onMerged: async (name, branch) => projects.Find(name) is { } project
-                    && await _projectService.RecordMergeInChangelogAsync(project, branch));
+                    && await _projectService.RecordMergeInChangelogAsync(project, branch),
+                refuse: (tool, action) => Refusal(session, tool, action));
 
             session.Warden = new WardenAgent(
                 ProviderFor("warden"),
@@ -766,7 +768,8 @@ namespace DraCode.KoboldLair.Server.Services
                 pendingDecisionsTool: _decisionDesk != null ? new PendingDecisionsTool(_decisionDesk, () => VisibleProjectRefs(session)) : null,
                 cancelTaskTool: _drakeFactory != null
                     ? new CancelTaskTool(_drakeFactory, projects)
-                    : null);
+                    : null,
+                refuse: (tool, action) => Refusal(session, tool, action));
 
             // How projects and the server are set up is Keeper's; the work going on in them is Warden's (TASK-307)
             session.Keeper = new KeeperAgent(
@@ -814,15 +817,9 @@ namespace DraCode.KoboldLair.Server.Services
                 userSettingsTool: new UserSettingsTool(
                     getUserSettings: () => _providerConfigService.GetUserSettings(),
                     setProviderForAgent: (agentType, provider, model) =>
-                    {
-                        RequireManageConfig(session);
-                        _providerConfigService.SetProviderForAgent(agentType, provider, model);
-                    },
+                        _providerConfigService.SetProviderForAgent(agentType, provider, model),
                     setProviderForKoboldAgentType: (agentType, provider, model) =>
-                    {
-                        RequireManageConfig(session);
-                        _providerConfigService.SetProviderForKoboldAgentType(agentType, provider, model);
-                    },
+                        _providerConfigService.SetProviderForKoboldAgentType(agentType, provider, model),
                     getAvailableProviders: () => _providerConfigService.GetAvailableProviders().Select(p => p.Name).ToList()
                 ),
                 resetProject: async (name, keepHistory) => projects.Find(name) is { } project
@@ -841,7 +838,8 @@ namespace DraCode.KoboldLair.Server.Services
                     ? new PreviewTool(
                         projects,
                         previews)
-                    : null);
+                    : null,
+                refuse: (tool, action) => Refusal(session, tool, action));
 
             // Create Dragon coordinator with delegation function
             session.Dragon = new DragonAgent(
@@ -1560,6 +1558,19 @@ namespace DraCode.KoboldLair.Server.Services
 
                 if (message.Type == "reload")
                 {
+                    // A provider named here becomes the whole server's for Dragon, so it takes what setting it takes (TASK-361)
+                    if (!string.IsNullOrEmpty(message.Provider) && !session.Has(KoboldLairPermissionChecker.ManageConfig))
+                    {
+                        await SendMessageAsync(webSocket, new
+                        {
+                            type = "error",
+                            errorType = "forbidden",
+                            sessionId = session.SessionId,
+                            message = $"Changing Dragon's provider was refused: {CouncilPermissions.Refusal(KoboldLairPermissionChecker.ManageConfig)}",
+                            timestamp = DateTime.UtcNow
+                        });
+                        return;
+                    }
                     await ReloadAgentAsync(session, message.Provider);
                     return;
                 }
@@ -2356,6 +2367,21 @@ namespace DraCode.KoboldLair.Server.Services
 
         private async Task AnswerDecisionAsync(WebSocket webSocket, DragonSession session, string? decisionId, string? answer)
         {
+            // An answer sets agents to work again, as a retry does (TASK-361); "Failed" keeps the card, with the reason
+            if (!session.Has(KoboldLairPermissionChecker.ExecuteAgents))
+            {
+                await SendMessageAsync(webSocket, new
+                {
+                    type = "decision_answer_result",
+                    sessionId = session.SessionId,
+                    decisionId = decisionId ?? "",
+                    result = "Failed",
+                    message = $"The answer was not taken: {CouncilPermissions.Refusal(KoboldLairPermissionChecker.ExecuteAgents)}",
+                    timestamp = DateTime.UtcNow
+                });
+                return;
+            }
+
             DecisionDesk.Reply reply;
             if (_decisionDesk == null)
                 reply = new DecisionDesk.Reply(decisionId ?? "", DecisionAnswerResult.NotFound, "Decisions are not kept on this server.");

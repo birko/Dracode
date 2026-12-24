@@ -105,6 +105,19 @@ namespace DraCode.KoboldLair.Services
         public static bool Knows(string tool) =>
             ReadTools.Contains(tool) || ReadActions.ContainsKey(tool) || ChangeTools.Contains(tool) || OtherTools.Contains(tool);
 
+        /// <summary>
+        /// Whether <paramref name="tool"/> changes something with <paramref name="action"/>: what the receipt reports and
+        /// what a caller needs a permission for (TASK-361).
+        /// </summary>
+        public static bool IsChange(string tool, string? action) => KindOf(tool, action) == Kind.Change;
+
+        /// <summary>The tools read an action in any case, so it is matched so here.</summary>
+        private static Kind KindOf(string tool, string? action) =>
+            OtherTools.Contains(tool) ? Kind.Neither
+            : ReadTools.Contains(tool) ? Kind.Read
+            : ReadActions.TryGetValue(tool, out var reads) ? (action != null && reads.Contains(action.ToLowerInvariant()) ? Kind.Read : Kind.Change)
+            : Kind.Change; // a tool nobody classified is reported as a change, never hidden
+
         private static readonly string[] TargetKeys =
             ["name", "specification_name", "project", "project_name", "project_id", "feature_name", "branch", "task_id", "decision_id"];
 
@@ -116,10 +129,7 @@ namespace DraCode.KoboldLair.Services
             foreach (var e in entries)
             {
                 var action = Value(e.Input, "action");
-                var kind = OtherTools.Contains(e.Tool) ? Kind.Neither
-                    : ReadTools.Contains(e.Tool) ? Kind.Read
-                    : ReadActions.TryGetValue(e.Tool, out var reads) ? (action != null && reads.Contains(action) ? Kind.Read : Kind.Change)
-                    : Kind.Change; // a tool nobody classified is reported as a change, never hidden
+                var kind = KindOf(e.Tool, action);
                 if (kind == Kind.Neither)
                     continue;
                 if (kind == Kind.Read)

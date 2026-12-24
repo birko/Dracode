@@ -3,6 +3,7 @@ using Birko.AI.Agents;
 using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Agents.Tools;
 using DraCode.KoboldLair.Models.Agents;
 using AgentBase = Birko.AI.Agents.Agent;
@@ -51,9 +52,11 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             DecisionGateTool? decisionGateTool = null,
             PreviewTool? previewTool = null,
             DeleteProjectTool? deleteProjectTool = null,
-            Func<string, bool, Task<(bool Success, string Message)>>? resetProject = null)
+            Func<string, bool, Task<(bool Success, string Message)>>? resetProject = null,
+            Func<string, string?, string?>? refuse = null)
             : base(provider, options)
         {
+            _refuse = refuse;
             _getProjectConfig = getProjectConfig;
             _getAllProjects = getAllProjects;
             _setAgentEnabled = setAgentEnabled;
@@ -72,6 +75,9 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             RebuildTools();
         }
 
+        /// <summary>Why the session's caller may not run a tool with an action, or null (TASK-361).</summary>
+        private readonly Func<string, string?, string?>? _refuse;
+
         protected override List<Tool> CreateTools()
         {
             var tools = new List<Tool>
@@ -86,7 +92,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             if (_previewTool != null) tools.Add(_previewTool);
             if (_deleteProjectTool != null) tools.Add(_deleteProjectTool);
             if (_resetProject != null) tools.Add(new ResetProjectTool(_resetProject));
-            return tools;
+            return GuardedTool.Guard(tools, _refuse);
         }
 
         private string GetKeeperSystemPrompt()

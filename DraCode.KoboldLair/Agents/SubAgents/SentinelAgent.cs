@@ -29,15 +29,20 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             AgentOptions? options = null,
             Func<string, string?>? getProjectFolder = null,
             string projectsPath = "./projects",
-            Func<string, string, Task<bool>>? onMerged = null)
+            Func<string, string, Task<bool>>? onMerged = null,
+            Func<string, string?, string?>? refuse = null)
             : base(provider, options)
         {
+            _refuse = refuse;
             _gitService = gitService;
             _getProjectFolder = getProjectFolder;
             _projectsPath = projectsPath ?? "./projects";
             _onMerged = onMerged;
             RebuildTools();
         }
+
+        /// <summary>Why the session's caller may not run a tool with an action, or null (TASK-361).</summary>
+        private readonly Func<string, string?, string?>? _refuse;
 
         protected override List<Tool> CreateTools()
         {
@@ -71,7 +76,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
                         ? "Recorded in the project's CHANGELOG."
                         : null)
             };
-            return tools;
+            return GuardedTool.Guard(tools, _refuse);
         }
 
         private string GetSentinelSystemPrompt()

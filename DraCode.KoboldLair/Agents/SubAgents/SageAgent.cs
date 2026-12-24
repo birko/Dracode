@@ -46,9 +46,11 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             Func<Specification, bool>? lifecycleFor = null,
             Func<Specification, Task>? onLedgerChanged = null,
             Func<string, Task<Specification?>>? loadSpecification = null,
-            CallerProjects? projects = null)
+            CallerProjects? projects = null,
+            Func<string, string?, string?>? refuse = null)
             : base(provider, options)
         {
+            _refuse = refuse;
             _projectsPath = projectsPath ?? "./projects";
             _specifications = specifications ?? new Dictionary<string, Specification>();
             _onSpecificationUpdated = onSpecificationUpdated;
@@ -64,6 +66,9 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             RebuildTools();
         }
 
+        /// <summary>Why the session's caller may not run a tool with an action, or null (TASK-361).</summary>
+        private readonly Func<string, string?, string?>? _refuse;
+
         protected override List<Tool> CreateTools()
         {
             var tools = new List<Tool>
@@ -75,7 +80,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
                 new SpecificationHistoryTool(_specifications, _eventService, _loadSpecification),
                 new ProjectApprovalTool(_approveProject)
             };
-            return tools;
+            return GuardedTool.Guard(tools, _refuse);
         }
 
         private string GetSageSystemPrompt()
