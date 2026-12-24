@@ -68,7 +68,7 @@ public class RunEventsSseTests
         factory.Services.GetRequiredService<ITokenProvider>().GenerateToken(new Dictionary<string, string>
         {
             ["sub"] = sub,
-            ["scope"] = KoboldLairPermissionChecker.ViewOwn
+            ["scope"] = "view_own,execute_agents"
         }).Token;
 
     private static async Task<Guid> StartRunAsync(HttpClient client, string token)

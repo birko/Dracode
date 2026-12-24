@@ -44,7 +44,9 @@ public static class RunsEndpoints
                     return Results.BadRequest(new { error = $"unknown mode '{request.Mode}'" });
 
                 var owner = user.Subject;
-                var caller = new KoboldCaller(owner, IsAdmin(user), user.GetClaim("name"), user.Email);
+                var caller = WebSocketCaller.From(user);
+                if (!handler.TargetVisible(request, caller)) // before the run is registered (TASK-346)
+                    return Results.NotFound(new { error = IKoboldRunModeHandler.NotFoundMessage(request) });
 
                 // Subscribe-before-start: register (which subscribes to the event source) before the run begins,
                 // so no early/terminal events are missed (the event source has no replay).
@@ -69,7 +71,7 @@ public static class RunsEndpoints
                         : Results.Problem(detail: "failed to start run", statusCode: StatusCodes.Status500InternalServerError);
                 }
             })
-            .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
+            .RequirePermission(KoboldLairPermissionChecker.ExecuteAgents);
 
         // GET /api/v1/runs/{id} — current status. 404 (not 403) for unknown OR not-yours, so existence
         // of another caller's run isn't leaked.

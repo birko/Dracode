@@ -61,6 +61,6 @@ public class WebSocketCallerTests
     public void Without_an_authenticated_user_the_caller_is_the_local_owner()
     {
         WebSocketCaller.From(User(authenticated: false))
-            .Should().Be(new Server.Services.KoboldCaller(null, true, null, null));
+            .Should().BeEquivalentTo(new Server.Services.KoboldCaller(null, true, null, null) { Permissions = ["*"] });
     }
 }

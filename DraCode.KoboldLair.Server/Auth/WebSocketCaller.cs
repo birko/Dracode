@@ -15,12 +15,15 @@ public static class WebSocketCaller
     public static KoboldCaller From(ICurrentUser user)
     {
         if (!user.IsAuthenticated)
-            return new KoboldCaller(null, true, null, null);
+            return new KoboldCaller(null, true, null, null) { Permissions = ["*"] };
 
         return new KoboldCaller(
             user.Subject,
             user.SeesEverything(KoboldLairPermissionChecker.ViewAll),
             user.GetClaim("name") ?? user.GetClaim(ClaimTypes.Name),
-            user.GetClaim("email") ?? user.Email);
+            user.GetClaim("email") ?? user.Email)
+        {
+            Permissions = user.Permissions.ToArray()
+        };
     }
 }

@@ -364,9 +364,19 @@ namespace DraCode.KoboldLair.Server.Services
 
         public string Mode => "project";
 
+        /// <summary>A named project is the caller's own, or any for an admin; no id at all is a bad request, said by the start.</summary>
+        public bool TargetVisible(KoboldRunRequest request, KoboldCaller caller) =>
+            string.IsNullOrWhiteSpace(request.ProjectId) || VisibleProject(request, caller) != null;
+
+        private Project? VisibleProject(KoboldRunRequest request, KoboldCaller caller) =>
+            !string.IsNullOrWhiteSpace(request.ProjectId) && _projects.GetById(request.ProjectId) is { } project
+            && Birko.Communication.AspNetCore.OwnerAccess.CanAccess(caller.Sub, project.OwnerId, caller.IsAdmin)
+                ? project
+                : null;
+
         public async Task<KoboldRunStartInfo> StartAsync(KoboldRunRequest request, Guid runId, KoboldCaller caller, CancellationToken ct)
         {
-            var project = string.IsNullOrWhiteSpace(request.ProjectId) ? null : _projects.GetById(request.ProjectId);
+            var project = VisibleProject(request, caller); // another owner's project is one that is not there (TASK-346)
             EnsureRunnable(project, request);
 
             // Find the area task-file that holds the task, build a Drake for it, resolve the task + agent type.
@@ -444,7 +454,7 @@ namespace DraCode.KoboldLair.Server.Services
             if (string.IsNullOrWhiteSpace(request.TaskId))
                 throw new ArgumentException("project mode requires 'taskId'");
             if (project is null)
-                throw new InvalidOperationException($"project '{request.ProjectId}' not found");
+                throw new InvalidOperationException(IKoboldRunModeHandler.NotFoundMessage(request));
             if (project.ExecutionState != ProjectExecutionState.Running)
                 throw new InvalidOperationException(
                     $"project '{project.Name}' is {project.ExecutionState}; resume it before running tasks");

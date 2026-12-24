@@ -902,6 +902,9 @@ ASPNETCORE_ENVIRONMENT=Development|Production
   (`WebSocketCommandException`) is sent as written; an unexpected one only as "failed unexpectedly (error ref XXXXXXXX)",
   and the server log carries the full exception under the same reference
 - `/dragon` - Dragon requirements gathering chat (multi-session support)
+- `/kobold` - starts a run and streams it, like `POST /api/v1/runs`. Starting one takes `execute_agents` on both, and
+  another owner's project is answered like an unknown one (`IKoboldRunModeHandler.TargetVisible`, asked before the run is
+  registered; TASK-346)
 - Token auth: `ws://server/dragon?token=your-token`
 - Keep-alive: 30 seconds
 
