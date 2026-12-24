@@ -1398,7 +1398,8 @@ Anything new that is desktop-only should check `layoutMode()` and re-render on `
   swapped in. A separate static server serves it (TASK-248, at the godzilla release); KoboldLair serves none of it and
   runs no build.
 - **What is copied:** regular files only. Links (symlinks, junctions) and anything whose name starts with a dot are
-  skipped and listed. At most `MaxBytes` (100 MB) and `MaxFiles` (5,000), or nothing.
+  skipped and listed. At most `MaxBytes` (100 MB) and `MaxFiles` (5,000), or nothing. A folder reached through a link
+  anywhere below the workspace (or a workspace that is one) is refused (TASK-349).
 - **Off** until `Previews:Path` and `Previews:Domain` are both set: 409 from REST, and the workspace says so.
 - **Who and where:** the owner or an admin, by an explicit Publish:
   - REST: `GET`/`POST`/`DELETE /api/v1/projects/{id}/preview`, `POST .../preview/keep`;
