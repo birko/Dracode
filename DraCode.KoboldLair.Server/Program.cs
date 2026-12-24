@@ -1242,6 +1242,10 @@ app.MapScalarApiReference("/api/v1/docs", o => o.WithOpenApiRoutePattern("/api/v
             o.AllowDynamicRegistration = oauthConfig.AllowDynamicRegistration;
             o.ConfigureRegistration = b => b.RequirePermission(KoboldLairPermissionChecker.ManageUsers);
             o.OnClientRegistered = ServiceAccounts.RecordOwnerAsync;
+            // An approved device gets no permission its approver lacks (TASK-348), read as every endpoint reads them
+            var http = app.Services.GetRequiredService<IHttpContextAccessor>();
+            o.ResolveUserScopes = _ => KoboldLairPermissionChecker.Expand(
+                http.HttpContext!.RequestServices.GetRequiredService<ICurrentUser>().Permissions);
         });
     }
 }

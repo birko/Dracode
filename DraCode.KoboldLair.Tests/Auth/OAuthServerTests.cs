@@ -210,7 +210,7 @@ public class OAuthServerTests
             ClientId = client.ClientId,
             RedirectUri = "https://app/cb",
             Scope = "read"
-        }, userId: "user-1", approved: true);
+        }, userId: "user-1", approved: true, userScopes: ["read"]);
 
         authResp.Code.Should().NotBeNullOrEmpty();
         return (client.ClientId, client.ClientSecret!, authResp.Code!);
@@ -228,7 +228,7 @@ public class OAuthServerTests
         var pending = () => _server.Token.HandleAsync(new TokenRequest { GrantType = OAuthGrantTypes.DeviceCode, ClientId = client.ClientId, DeviceCode = device.DeviceCode });
         (await pending.Should().ThrowAsync<OAuthServerException>()).Which.ErrorCode.Should().Be(OAuthErrorCodes.AuthorizationPending);
 
-        await _server.DeviceAuthorization.ApproveAsync(device.UserCode, "user-1", approved: true);
+        await _server.DeviceAuthorization.ApproveAsync(device.UserCode, "user-1", approved: true, approverScopes: ["read"]);
         _clock.Advance(TimeSpan.FromSeconds(6)); // clear the polling interval (slow_down)
 
         var resp = await _server.Token.HandleAsync(new TokenRequest { GrantType = OAuthGrantTypes.DeviceCode, ClientId = client.ClientId, DeviceCode = device.DeviceCode });
