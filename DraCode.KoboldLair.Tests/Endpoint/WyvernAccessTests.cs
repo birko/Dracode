@@ -72,10 +72,12 @@ public class WyvernAccessTests : IDisposable
         return (host, project.Id);
     }
 
-    private static async Task<WebSocket> ConnectAsync(WebApplicationFactory<Program> host, string path, string? sub, string? scope)
+    private static async Task<WebSocket> ConnectAsync(WebApplicationFactory<Program> host, string path, string? sub, string? scope,
+        string? sessionId = null)
     {
         var query = sub == null ? "" : "token=" + host.Services.GetRequiredService<ITokenProvider>().GenerateToken(
             new Dictionary<string, string> { ["sub"] = sub, ["scope"] = scope! }).Token;
+        if (sessionId != null) query += (query == "" ? "" : "&") + "sessionId=" + sessionId;
         var uri = new UriBuilder(host.Server.BaseAddress) { Scheme = "ws", Path = path, Query = query }.Uri;
         return await host.Server.CreateWebSocketClient().ConnectAsync(uri, CancellationToken.None);
     }
@@ -135,7 +137,7 @@ public class WyvernAccessTests : IDisposable
     public async Task Another_owners_project_is_answered_like_one_that_is_not_there()
     {
         var (host, project) = await StartAsync();
-        using var _ = host;
+        using var disposed = host;
         using var stranger = await ConnectAsync(host, "/wyvern", Stranger, User);
         var before = JsonSerializer.Serialize(host.Services.GetRequiredService<IProjectRepository>().GetById(project)!);
 
@@ -159,7 +161,7 @@ public class WyvernAccessTests : IDisposable
     public async Task The_owner_an_admin_and_the_local_user_without_sign_in_use_every_project_command(string? sub, string? scope)
     {
         var (host, project) = await StartAsync(signIn: sub != null);
-        using var _ = host;
+        using var disposed = host;
         using var socket = await ConnectAsync(host, "/wyvern", sub, scope);
 
         foreach (var command in ProjectReads.Concat(ProjectChanges))
@@ -175,7 +177,7 @@ public class WyvernAccessTests : IDisposable
     public async Task A_caller_who_may_only_look_reads_a_project_and_changes_nothing(string sub, string scope)
     {
         var (host, project) = await StartAsync();
-        using var _ = host;
+        using var disposed = host;
         using var socket = await ConnectAsync(host, "/wyvern", sub, scope);
 
         foreach (var command in ProjectReads)
@@ -266,7 +268,7 @@ public class WyvernAccessTests : IDisposable
     public async Task The_dragon_socket_changes_only_what_the_callers_token_allows(string? sub, string? scope, bool changes, bool provider)
     {
         var (host, projectId) = await StartAsync(signIn: sub != null);
-        using var _ = host;
+        using var disposed = host;
         using var socket = await ConnectAsync(host, "/dragon", sub, scope);
         Task Send(object message) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
 
@@ -289,5 +291,64 @@ public class WyvernAccessTests : IDisposable
         var refusal = await ReadAsync(socket, m => m.GetProperty("type").GetString() == "error");
         (refusal.TryGetProperty("errorType", out var kind) && kind.GetString() == "forbidden").Should().Be(!provider);
         refusal.GetProperty("message").GetString().Should().Contain(provider ? "no-such-provider" : "'manage_config' permission");
+    }
+
+    private static async Task<string> SessionIdAsync(WebSocket socket)
+    {
+        await socket.SendAsync("""{"type":"answer_decision","decisionId":"none","answer":"x"}"""u8.ToArray(), WebSocketMessageType.Text, true, CancellationToken.None);
+        return (await ReadAsync(socket, m => m.GetProperty("type").GetString() == "decision_answer_result")).GetProperty("sessionId").GetString()!;
+    }
+
+    /// <summary>A Dragon session is resumed by its owner only (TASK-345); its id is not enough.</summary>
+    [Theory]
+    [InlineData(Stranger, User)]
+    [InlineData("github:9", Admin)]
+    public async Task Another_persons_dragon_session_is_answered_like_an_unknown_one(string sub, string scope)
+    {
+        var (host, _) = await StartAsync();
+        using var disposed = host;
+        using var owners = await ConnectAsync(host, "/dragon", Owner, User);
+        var id = await SessionIdAsync(owners);
+        var dragon = host.Services.GetRequiredService<DragonService>();
+        var session = dragon.GetSession(id)!;
+        session.LastActivity = DateTime.UtcNow.AddMinutes(-2);
+        var active = session.LastActivity;
+
+        using var other = await ConnectAsync(host, "/dragon", sub, scope, id);
+        var first = await ReadAsync(other, _ => true);
+
+        first.GetProperty("type").GetString().Should().Be("session_not_found");
+        first.GetProperty("reason").GetString().Should().Be("not_found");
+        first.GetProperty("newSessionId").GetString().Should().NotBe(id);
+        session.OwnerSub.Should().Be(Owner);
+        session.IsAdmin.Should().BeFalse();
+        session.Permissions.Should().BeEquivalentTo(User.Split(','));
+        session.LastActivity.Should().Be(active, "asking does not keep it alive");
+        dragon.GetSession(id).Should().BeSameAs(session);
+        (await SessionIdAsync(owners)).Should().Be(id, "the owner's connection goes on");
+
+        // An expired one says no more, and is not taken from its owner either
+        session.LastActivity = DateTime.UtcNow.AddHours(-1);
+        using var later = await ConnectAsync(host, "/dragon", sub, scope, id);
+        (await ReadAsync(later, _ => true)).GetProperty("reason").GetString().Should().Be("not_found");
+        dragon.GetSession(id).Should().BeSameAs(session);
+    }
+
+    [Theory]
+    [InlineData(Owner, User)]
+    [InlineData(null, null)]
+    public async Task The_owner_resumes_the_session(string? sub, string? scope)
+    {
+        var (host, _) = await StartAsync(signIn: sub != null);
+        using var disposed = host;
+        string id;
+        using (var socket = await ConnectAsync(host, "/dragon", sub, scope))
+            id = await SessionIdAsync(socket);
+
+        using var again = await ConnectAsync(host, "/dragon", sub, scope, id);
+        var first = await ReadAsync(again, _ => true);
+
+        first.GetProperty("type").GetString().Should().Be("session_resumed");
+        first.GetProperty("sessionId").GetString().Should().Be(id);
     }
 }
