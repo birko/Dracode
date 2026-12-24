@@ -19,7 +19,7 @@ namespace DraCode.KoboldLair.Services
     /// </summary>
     public sealed class ProjectCommandSandbox : ICommandSandbox
     {
-        private readonly string _projectFolder;
+        private readonly string _home;
         private readonly IReadOnlyList<string> _writable;
         private readonly bool _allowNetwork;
         private readonly bool _requireBoundary;
@@ -29,11 +29,13 @@ namespace DraCode.KoboldLair.Services
         /// worktrees and the sandbox folder live in it.</param>
         /// <param name="extraWritable">Also writable: an imported project's source folder, the granted paths in relaxed mode.</param>
         /// <param name="bubblewrapAvailable">Whether bubblewrap runs here; <see cref="BubblewrapSandbox.IsAvailable"/> when null.</param>
+        /// <param name="home">Where HOME, TEMP and the caches go; <c>.sandbox</c> in the project's folder when null.</param>
         public ProjectCommandSandbox(string projectFolder, IEnumerable<string> extraWritable, bool allowNetwork,
-            bool requireBoundary, Func<bool>? bubblewrapAvailable = null)
+            bool requireBoundary, Func<bool>? bubblewrapAvailable = null, string? home = null)
         {
-            _projectFolder = Path.GetFullPath(projectFolder);
-            _writable = new[] { _projectFolder }.Concat(extraWritable.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Path.GetFullPath))
+            projectFolder = Path.GetFullPath(projectFolder);
+            _home = home != null ? Path.GetFullPath(home) : Path.Combine(projectFolder, ".sandbox");
+            _writable = new[] { projectFolder }.Concat(extraWritable.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Path.GetFullPath))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             _allowNetwork = allowNetwork;
             _requireBoundary = requireBoundary;
@@ -54,6 +56,19 @@ namespace DraCode.KoboldLair.Services
                 bubblewrapAvailable);
         }
 
+        /// <summary>
+        /// The sandbox for an ad-hoc run (TASK-350): only its <paramref name="worktree"/> is writable, with the network, as a
+        /// project's in <c>workspace</c> mode. HOME and the caches are in <c>.koboldlair/.sandbox</c> of the caller's folder,
+        /// shared by its runs: beside the worktree, so a run's commit never takes them, and ignored by git for the caller's.
+        /// </summary>
+        public static ProjectCommandSandbox ForAdHoc(string cwd, string worktree, bool requireBoundary, Func<bool>? bubblewrapAvailable = null)
+        {
+            var home = Path.Combine(cwd, ".koboldlair", ".sandbox");
+            Directory.CreateDirectory(home);
+            File.WriteAllText(Path.Combine(home, ".gitignore"), "*\n");
+            return new ProjectCommandSandbox(worktree, [home], allowNetwork: true, requireBoundary, bubblewrapAvailable, home);
+        }
+
         /// <summary>The folders a command may write: the project's folder first.</summary>
         public IReadOnlyList<string> WritablePaths => _writable;
 
@@ -62,7 +77,7 @@ namespace DraCode.KoboldLair.Services
             var clean = request with
             {
                 InheritEnvironment = false,
-                Environment = CommandEnvironment.For(Path.Combine(_projectFolder, ".sandbox")),
+                Environment = CommandEnvironment.For(_home),
             };
 
             if (_bubblewrapAvailable())
