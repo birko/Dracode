@@ -117,6 +117,54 @@ public class PreviewServiceTests : IAsyncLifetime
         result.Skipped.Should().Contain("secrets");
     }
 
+    /// <summary>
+    /// A folder reached through a link is refused wherever the link is (TASK-349): in the middle of the path, as its last
+    /// folder, or as the workspace itself. Its files are outside the workspace though its path reads as inside.
+    /// </summary>
+    [Theory]
+    [InlineData("out", "out/site", "'out' is a link")]
+    [InlineData("deep/er/out", "deep/er/out/site", "'deep/er/out' is a link")]
+    [InlineData("deep/er/out", "deep\\er\\..\\er\\out\\site", "'deep/er/out' is a link")]
+    [InlineData("out", "out", "'out' is a link")]
+    [InlineData("", "site", "'workspace' is a link")]
+    [InlineData("", "", "'workspace' is a link")]
+    public async Task A_folder_reached_through_a_link_is_refused(string link, string folder, string said)
+    {
+        var outside = Path.Combine(_dir, "outside");
+        Directory.CreateDirectory(Path.Combine(outside, "site"));
+        File.WriteAllText(Path.Combine(outside, "index.html"), "not the project's");
+        File.WriteAllText(Path.Combine(outside, "site", "index.html"), "not the project's");
+        var project = await ProjectWith("linked", ("deep/er/readme.md", "x"));
+        var at = Path.GetFullPath(Path.Combine(Workspace(project), link));
+        if (link == "")
+            Directory.Delete(at, recursive: true);
+        TryLink(at, outside).Should().BeTrue("the test needs a link to prove one is never followed");
+
+        var result = await Service().PublishAsync(project.Id, folder);
+
+        result.Outcome.Should().Be(PreviewOutcome.Refused);
+        result.Message.Should().Contain(said);
+        Directory.Exists(_previews).Should().BeFalse("nothing was copied");
+    }
+
+    [Fact]
+    public async Task An_imported_projects_source_may_itself_be_a_link_its_owner_gave()
+    {
+        var real = Path.Combine(_dir, "real");
+        var source = Path.Combine(_dir, "source");
+        TryLink(source, real).Should().BeTrue();
+        Directory.CreateDirectory(Path.Combine(real, "dist"));
+        File.WriteAllText(Path.Combine(real, "dist", "index.html"), "<h1>mine</h1>");
+        var project = await ProjectWith("imported");
+        project.Metadata["IsExistingProject"] = "true";
+        project.Metadata["SourcePath"] = source;
+        await _repo.UpdateAsync(project);
+
+        var result = await Service().PublishAsync(project.Id, "dist");
+
+        result.Outcome.Should().Be(PreviewOutcome.Published, result.Message);
+    }
+
     [Theory]
     [InlineData("missing-index")]
     [InlineData("../elsewhere")]

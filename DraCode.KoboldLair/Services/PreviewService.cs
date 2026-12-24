@@ -99,7 +99,9 @@ namespace DraCode.KoboldLair.Services
             var source = System.IO.Path.GetFullPath(System.IO.Path.Combine(workspace, relative));
             if (!IsInside(source, workspace))
                 return new(PreviewOutcome.Refused, $"'{relative}' is outside the project's workspace.");
-            if (!Directory.Exists(source) || IsLink(new DirectoryInfo(source)))
+            if (LinkOnTheWay(workspace, source, project) is { } link)
+                return new(PreviewOutcome.Refused, $"'{link}' is a link; a preview is published only from the workspace's own folders.");
+            if (!Directory.Exists(source))
                 return new(PreviewOutcome.Refused, $"The workspace has no folder '{relative}'.");
             if (!File.Exists(System.IO.Path.Combine(source, "index.html")))
                 return new(PreviewOutcome.Refused, $"'{(relative.Length == 0 ? "the workspace" : relative)}' holds no index.html, so there is nothing to open.");
@@ -229,8 +231,29 @@ namespace DraCode.KoboldLair.Services
             }
         }
 
+        /// <summary>
+        /// The first link on the way from the workspace to <paramref name="source"/>, or null (TASK-349). A path under a link
+        /// reads as inside the workspace while its files are elsewhere. The workspace folder itself counts when it is
+        /// KoboldLair's, since a command can replace it; an imported project's source is the path its owner gave.
+        /// </summary>
+        private static string? LinkOnTheWay(string workspace, string source, Project project)
+        {
+            var own = System.IO.Path.GetFullPath(System.IO.Path.Combine(project.Paths.Output, "workspace"));
+            if (string.Equals(workspace, own, StringComparison.OrdinalIgnoreCase) && IsLink(new DirectoryInfo(workspace)))
+                return "workspace";
+            var at = workspace;
+            foreach (var part in System.IO.Path.GetRelativePath(workspace, source).Split(System.IO.Path.DirectorySeparatorChar))
+            {
+                at = System.IO.Path.Combine(at, part);
+                if (part != "." && IsLink(new DirectoryInfo(at)))
+                    return System.IO.Path.GetRelativePath(workspace, at).Replace('\\', '/');
+            }
+            return null;
+        }
+
+        /// <summary>A folder that does not exist is no link (its attributes read as every flag set).</summary>
         private static bool IsLink(FileSystemInfo entry) =>
-            entry.LinkTarget != null || entry.Attributes.HasFlag(FileAttributes.ReparsePoint);
+            entry.LinkTarget != null || (entry.Exists && entry.Attributes.HasFlag(FileAttributes.ReparsePoint));
 
         private static bool IsInside(string path, string root)
         {
