@@ -12,10 +12,15 @@ namespace DraCode.KoboldLair.Agents.Tools
     {
         private readonly CostTrackingService _costTracker;
         private readonly ProviderRateLimiter? _rateLimiter;
+        private readonly CallerProjects _projects;
 
-        public ViewCostReportTool(CostTrackingService costTracker, ProviderRateLimiter? rateLimiter = null)
+        private const string ServerWideOnly = "That figure is the whole server's, and only an administrator may see it. " +
+            "Use 'summary', 'daily' or 'project' for the user's own projects.";
+
+        public ViewCostReportTool(CostTrackingService costTracker, CallerProjects projects, ProviderRateLimiter? rateLimiter = null)
         {
             _costTracker = costTracker;
+            _projects = projects;
             _rateLimiter = rateLimiter;
         }
 
@@ -55,6 +60,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 "summary" => await ExecuteSummaryAsync(cancellationToken),
                 "daily" => await ExecuteDailyAsync(cancellationToken),
                 "project" => await ExecuteProjectAsync(input, cancellationToken),
+                "budget" or "rate_limits" when !_projects.SeesEverything => ServerWideOnly,
                 "budget" => await ExecuteBudgetAsync(cancellationToken),
                 "rate_limits" => ExecuteRateLimits(),
                 _ => $"Unknown action: {action}. Use: summary, daily, project, budget, rate_limits"
@@ -64,6 +70,9 @@ namespace DraCode.KoboldLair.Agents.Tools
         private async Task<string> ExecuteSummaryAsync(CancellationToken cancellationToken)
         {
             var today = DateTime.UtcNow.Date;
+            if (!_projects.SeesEverything)
+                return await OwnSummaryAsync(today, cancellationToken);
+
             var summary = await _costTracker.GetUsageSummaryAsync(today, today.AddDays(1), cancellationToken);
 
             if (summary.Count == 0)
@@ -87,6 +96,37 @@ namespace DraCode.KoboldLair.Agents.Tools
             return sb.ToString();
         }
 
+        /// <summary>Today's usage of the caller's own projects; the providers' totals are the whole server's (TASK-360).</summary>
+        private async Task<string> OwnSummaryAsync(DateTime today, CancellationToken cancellationToken)
+        {
+            var sb = new StringBuilder("# Today's Usage of Your Projects\n\n| Project | Requests | Total Tokens | Est. Cost |\n|---------|----------|--------------|-----------|\n");
+            var any = false;
+            foreach (var project in _projects.All)
+            {
+                var usage = await _costTracker.GetProjectUsageAsync(project.Id, today, today.AddDays(1), cancellationToken);
+                if (usage == null || usage.TotalRequests == 0)
+                    continue;
+                any = true;
+                sb.AppendLine($"| {project.Name} | {usage.TotalRequests} | {usage.TotalTokens:N0} | ${usage.TotalCostUsd:F4} |");
+            }
+            return any ? sb.ToString() : "No usage recorded today for your projects.";
+        }
+
+        /// <summary>Requests, tokens and cost between two moments: the server's, or the caller's own projects'.</summary>
+        private async Task<(int Requests, int Tokens, double Cost)> TotalsAsync(DateTime from, DateTime to, CancellationToken cancellationToken)
+        {
+            if (_projects.SeesEverything)
+            {
+                var all = await _costTracker.GetUsageSummaryAsync(from, to, cancellationToken);
+                return (all.Sum(s => s.TotalRequests), all.Sum(s => s.TotalTokens), all.Sum(s => s.TotalCostUsd));
+            }
+            var total = (Requests: 0, Tokens: 0, Cost: 0.0);
+            foreach (var project in _projects.All)
+                if (await _costTracker.GetProjectUsageAsync(project.Id, from, to, cancellationToken) is { } usage)
+                    total = (total.Requests + usage.TotalRequests, total.Tokens + usage.TotalTokens, total.Cost + usage.TotalCostUsd);
+            return total;
+        }
+
         private async Task<string> ExecuteDailyAsync(CancellationToken cancellationToken)
         {
             var sb = new StringBuilder();
@@ -99,10 +139,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var date = DateTime.UtcNow.Date.AddDays(-i);
-                var daySummary = await _costTracker.GetUsageSummaryAsync(date, date.AddDays(1), cancellationToken);
-                var dayRequests = daySummary.Sum(s => s.TotalRequests);
-                var dayTokens = daySummary.Sum(s => s.TotalTokens);
-                var dayCost = daySummary.Sum(s => s.TotalCostUsd);
+                var (dayRequests, dayTokens, dayCost) = await TotalsAsync(date, date.AddDays(1), cancellationToken);
                 totalCost += dayCost;
 
                 if (dayRequests > 0)
@@ -120,13 +157,18 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (!input.TryGetValue("project", out var proj) || string.IsNullOrEmpty(proj?.ToString()))
                 return "Error: 'project' is required for the 'project' action.";
 
-            var projectId = proj.ToString()!;
+            // An administrator may also name the id of a project that is gone, whose usage is kept
+            var asked = proj.ToString()!;
+            var project = _projects.Find(asked);
+            if (project == null && !_projects.SeesEverything)
+                return $"Project '{asked}' not found.";
+            var projectId = project?.Id ?? asked;
             var usage = await _costTracker.GetProjectUsageAsync(projectId, DateTime.MinValue, DateTime.UtcNow, cancellationToken);
             if (usage == null || usage.TotalRequests == 0)
-                return $"No usage recorded for project '{projectId}'.";
+                return $"No usage recorded for project '{project?.Name ?? asked}'.";
 
             var sb = new StringBuilder();
-            sb.AppendLine($"# Project Usage: {projectId}\n");
+            sb.AppendLine($"# Project Usage: {project?.Name ?? asked}\n");
             sb.AppendLine($"- **Total Requests**: {usage.TotalRequests}");
             sb.AppendLine($"- **Total Tokens**: {usage.TotalTokens:N0}");
             sb.AppendLine($"- **Estimated Cost**: ${usage.TotalCostUsd:F4}");

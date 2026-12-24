@@ -5,6 +5,7 @@ using Birko.AI.Providers;
 using Birko.AI.Tools;
 using DraCode.KoboldLair.Agents.Tools;
 using DraCode.KoboldLair.Models.Projects;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Services.EventSourcing;
 using AgentBase = Birko.AI.Agents.Agent;
 
@@ -27,6 +28,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         private readonly Func<Specification, bool>? _lifecycleFor;
         private readonly Func<string, Task<Specification?>>? _loadSpecification;
         private readonly Func<Specification, Task>? _onLedgerChanged;
+        private readonly CallerProjects? _projects;
 
         protected override string SystemPrompt => GetSageSystemPrompt();
 
@@ -43,7 +45,8 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             SpecificationEventService? eventService = null,
             Func<Specification, bool>? lifecycleFor = null,
             Func<Specification, Task>? onLedgerChanged = null,
-            Func<string, Task<Specification?>>? loadSpecification = null)
+            Func<string, Task<Specification?>>? loadSpecification = null,
+            CallerProjects? projects = null)
             : base(provider, options)
         {
             _projectsPath = projectsPath ?? "./projects";
@@ -57,6 +60,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             _lifecycleFor = lifecycleFor;
             _onLedgerChanged = onLedgerChanged;
             _loadSpecification = loadSpecification;
+            _projects = projects;
             RebuildTools();
         }
 
@@ -64,7 +68,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
         {
             var tools = new List<Tool>
             {
-                new SpecificationManagementTool(_specifications, _onSpecificationUpdated, _getProjectFolder, _projectsPath, _onProjectLoaded, eventService: _eventService),
+                new SpecificationManagementTool(_specifications, _onSpecificationUpdated, _getProjectFolder, _projectsPath, _onProjectLoaded, eventService: _eventService, projects: _projects),
                 new FeatureManagementTool(_specifications, _eventService, _lifecycleFor, _onLedgerChanged),
                 new DeleteFeatureTool(_specifications, _eventService),
                 new ProcessFeaturesTool(_specifications, _onSpecificationUpdated),

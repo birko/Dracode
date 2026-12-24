@@ -1,4 +1,5 @@
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Models.Projects;
 
 namespace DraCode.KoboldLair.Agents.Tools
@@ -9,21 +10,18 @@ namespace DraCode.KoboldLair.Agents.Tools
     /// </summary>
     public class LifecycleLayerTool : Tool
     {
-        private readonly Func<string, Project?> _findProject;
+        private readonly CallerProjects _projects;
         private readonly Func<string, bool, Task<bool>> _setEnabled;
-        private readonly Func<IReadOnlyList<(string Id, string Name)>> _visibleProjects;
         private readonly Func<string, bool, Task<bool>>? _setCommits;
 
         /// <param name="findProject">A project by name or id.</param>
         /// <param name="setEnabled">Switches the layer of the project with that id; false when it is gone.</param>
         /// <param name="visibleProjects">The caller's projects; any other reads as not found.</param>
         /// <param name="setCommits">Whether KoboldLair commits the project's lifecycle files (TASK-213).</param>
-        public LifecycleLayerTool(Func<string, Project?> findProject, Func<string, bool, Task<bool>> setEnabled,
-            Func<IReadOnlyList<(string Id, string Name)>> visibleProjects, Func<string, bool, Task<bool>>? setCommits = null)
+        public LifecycleLayerTool(CallerProjects projects, Func<string, bool, Task<bool>> setEnabled, Func<string, bool, Task<bool>>? setCommits = null)
         {
-            _findProject = findProject;
+            _projects = projects;
             _setEnabled = setEnabled;
-            _visibleProjects = visibleProjects;
             _setCommits = setCommits;
         }
 
@@ -58,8 +56,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (string.IsNullOrEmpty(name))
                 return "Error: project is required";
 
-            var project = _findProject(name);
-            if (project == null || !_visibleProjects().Any(v => v.Id == project.Id))
+            var project = _projects.Find(name);
+            if (project == null)
                 return $"Project '{name}' not found.";
 
             switch (action)

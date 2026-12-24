@@ -226,7 +226,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
                 p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
 
-            return match.Id ?? projectIdOrName; // Return as-is if no match (might be a new project)
+            return match.Id; // null when the caller has no such project, never the name or id as given (TASK-360)
         }
     }
 }

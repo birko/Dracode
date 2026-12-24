@@ -61,6 +61,13 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     execution/decisions/notifications/verification), KeeperAgent (the setup: agent limits/providers/external paths/costs/
     lifecycle layer/decision gate/preview/reset/delete). Split by TASK-307: Warden held 33 tools; no tool is in both,
     `CouncilSplitTests` pins it
+  - **Whose projects** (TASK-360): the council looks projects up only through its session's `CallerProjects`
+    (`DragonService.ProjectsOf`): the caller's own, every one for an admin. Another owner's project, by name or id, is
+    answered like one that does not exist. Give a new council tool `CallerProjects`, never `ProjectService`, and add it to
+    `CouncilAccessTests`. A name matches whole (id, name, folder name), never in part (TASK-347: `shop-admin` was answered
+    with `shop`). A new or imported project whose name another owner uses is refused as taken. `view_cost_report` counts
+    the caller's projects; the budgets and rate limits are an admin's. Sentinel works in an imported project's own
+    repository, and an unknown name creates nothing
 - **Wyrm (Pre-Analysis)**: Reads specs, provides recommendations → creates `wyrm-recommendation.json` with languages, agent types, tech stack, complexity
   - WyrmRecommendation also includes `Constraints` (explicit spec restrictions) and `OutOfScope` (features explicitly excluded from scope)
   - **Lasting project records** (TASK-215, FEATURE-078 D7; only with the lifecycle layer, TASK-211): Wyrm is given the

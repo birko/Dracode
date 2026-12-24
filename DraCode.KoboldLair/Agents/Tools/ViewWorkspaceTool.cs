@@ -9,11 +9,13 @@ namespace DraCode.KoboldLair.Agents.Tools
     /// </summary>
     public class ViewWorkspaceTool : Tool
     {
-        private readonly ProjectService _projectService;
+        private readonly CallerProjects _projects;
+        private readonly string _projectsPath;
 
-        public ViewWorkspaceTool(ProjectService projectService)
+        public ViewWorkspaceTool(CallerProjects projects, string projectsPath)
         {
-            _projectService = projectService;
+            _projects = projects;
+            _projectsPath = projectsPath;
         }
 
         public override string Name => "view_workspace";
@@ -75,7 +77,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             var resolvedPath = Path.IsPathRooted(workspacePath)
                 ? workspacePath
-                : Path.Combine(_projectService.ProjectsPath, workspacePath);
+                : Path.Combine(_projectsPath, workspacePath);
 
             if (!Directory.Exists(resolvedPath))
                 return Task.FromResult($"Workspace directory does not exist yet: `{workspacePath}`\nKobolds will create it when they start working on tasks.");
@@ -282,16 +284,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
-        private Models.Projects.Project? FindProject(string projectIdOrName)
-        {
-            var project = _projectService.GetProject(projectIdOrName);
-            if (project == null)
-            {
-                var all = _projectService.GetAllProjects();
-                project = all.FirstOrDefault(p => p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
-            }
-            return project;
-        }
+        private Models.Projects.Project? FindProject(string projectIdOrName) => _projects.Find(projectIdOrName);
 
         private static string GetFileIcon(string fileName)
         {

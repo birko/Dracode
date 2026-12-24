@@ -159,12 +159,12 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
         tracker.SaveToFile(file);
         project.Paths.TaskFiles["api"] = file;
         await _projects.UpdateAsync(project);
-        var tool = new CancelTaskTool(_drakes, _service, () => [(project.Id, project.Name)]);
+        var tool = new CancelTaskTool(_drakes, new CallerProjects(() => [project], () => false));
 
         var cancelled = await tool.ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = "api-1", ["reason"] = "out of scope" });
         var refused = await tool.ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = done.Id[..8] });
         var unknown = await tool.ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = "api-9" });
-        var hidden = await new CancelTaskTool(_drakes, _service, () => []).ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = "api-1" });
+        var hidden = await new CancelTaskTool(_drakes, new CallerProjects(() => [], () => false)).ExecuteAsync(_dir, new() { ["project"] = "cancelling", ["task"] = "api-1" });
 
         cancelled.Should().StartWith("Cancelled task api-1");
         refused.Should().Contain("is done").And.Contain("cannot be cancelled");
@@ -280,9 +280,8 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
         var mine = Register("mine", lifecycle: false);
         var theirs = Register("theirs");
         var tool = new LifecycleLayerTool(
-            nameOrId => _service.FindProjectByName(nameOrId) ?? _service.GetProject(nameOrId),
+            new CallerProjects(() => [_projects.GetById(mine.Id)!], () => false),
             (id, on) => _service.SetLifecycleEnabledAsync(id, on),
-            () => [(mine.Id, mine.Name)],
             (id, commits) => _service.SetLifecycleCommitsAsync(id, commits));
 
         (await tool.ExecuteAsync(_dir, new() { ["action"] = "status", ["project"] = "mine" })).Should().Contain("off");

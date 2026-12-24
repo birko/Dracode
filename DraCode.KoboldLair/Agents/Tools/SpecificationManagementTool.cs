@@ -19,6 +19,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly Func<string, Task<string?>>? _onProjectLoaded;
         private readonly IValidator<Specification>? _specificationValidator;
         private readonly SpecificationEventService? _eventService;
+        private readonly CallerProjects? _projects;
 
         public SpecificationManagementTool(
             Dictionary<string, Specification> specifications,
@@ -27,7 +28,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             string? projectsPath = "./projects",
             Func<string, Task<string?>>? onProjectLoaded = null,
             IValidator<Specification>? specificationValidator = null,
-            SpecificationEventService? eventService = null)
+            SpecificationEventService? eventService = null,
+            CallerProjects? projects = null)
         {
             _specifications = specifications;
             _onSpecificationUpdated = onSpecificationUpdated;
@@ -36,6 +38,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             _onProjectLoaded = onProjectLoaded;
             _specificationValidator = specificationValidator;
             _eventService = eventService;
+            _projects = projects;
         }
 
         public override string Name => "manage_specification";
@@ -98,8 +101,23 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
+        /// <summary>
+        /// The folder a specification not loaded yet is read from: the caller's project of that name (TASK-360), or null.
+        /// Without a caller (a host of its own), the folder of that name under the projects path.
+        /// </summary>
+        private string? FolderOf(string name) => _projects == null
+            ? Path.Combine(_projectsPath, SanitizeProjectName(name))
+            : _projects.Find(name)?.Paths.Output is { Length: > 0 } output ? output : null;
+
         private string ListSpecifications()
         {
+            if (_projects != null)
+            {
+                var own = _projects.All.Where(p => !string.IsNullOrEmpty(p.Paths.Output)
+                    && File.Exists(Path.Combine(p.Paths.Output, "specification.md"))).Select(p => $"- {p.Name}").ToList();
+                return own.Count == 0 ? "No specifications found." : "Specifications:\n" + string.Join("\n", own);
+            }
+
             if (string.IsNullOrEmpty(_projectsPath))
             {
                 return "Error: Projects path is not configured.";
@@ -168,10 +186,10 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
 
             // Try consolidated structure: {projectsPath}/{name}/specification.md
-            var projectFolder2 = Path.Combine(_projectsPath, SanitizeProjectName(name));
-            var specPath = Path.Combine(projectFolder2, "specification.md");
+            var projectFolder2 = FolderOf(name);
+            var specPath = projectFolder2 == null ? null : Path.Combine(projectFolder2, "specification.md");
 
-            if (!File.Exists(specPath))
+            if (projectFolder2 == null || !File.Exists(specPath))
             {
                 return $"Error: Specification '{name}' not found";
             }
@@ -247,7 +265,14 @@ namespace DraCode.KoboldLair.Agents.Tools
             // Use callback to get project folder if available
             if (_getProjectFolder != null)
             {
-                projectFolder = _getProjectFolder(name);
+                try
+                {
+                    projectFolder = _getProjectFolder(name);
+                }
+                catch (InvalidOperationException ex) // the name is taken
+                {
+                    return $"Error: {ex.Message}";
+                }
                 fullPath = Path.Combine(projectFolder, "specification.md");
             }
             else
@@ -363,8 +388,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (fullPath == null)
             {
                 // Try consolidated structure
-                var projectFolder = Path.Combine(_projectsPath, SanitizeProjectName(name));
-                var specPath = Path.Combine(projectFolder, "specification.md");
+                var projectFolder = FolderOf(name);
+                var specPath = projectFolder == null ? null : Path.Combine(projectFolder, "specification.md");
 
                 if (File.Exists(specPath))
                 {

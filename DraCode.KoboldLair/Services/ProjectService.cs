@@ -1335,63 +1335,6 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Finds a project by name with fuzzy matching.
-        /// First tries exact/sanitized match via repository, then tries containment matching
-        /// (e.g., "birko.framework-master-specification" contains "birko.framework").
-        /// </summary>
-        /// <param name="name">The project name to search for</param>
-        /// <returns>The matching project, or null if no match found</returns>
-        public Project? FindProjectByName(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name))
-                return null;
-
-            // First try exact/sanitized match
-            var exact = _repository.GetByName(name);
-            if (exact != null)
-                return exact;
-
-            // Try containment matching - check if any existing project name is contained
-            // in the search name, or vice versa. Minimum 3 chars to avoid false positives.
-            var allProjects = _repository.GetAll();
-            var searchLower = name.ToLowerInvariant();
-
-            foreach (var project in allProjects)
-            {
-                var projectNameLower = project.Name.ToLowerInvariant();
-                if (projectNameLower.Length < 3)
-                    continue;
-
-                // Check if search name contains an existing project name
-                // e.g., "birko.framework-master-specification" contains "birko.framework"
-                if (searchLower.Contains(projectNameLower))
-                    return project;
-
-                // Check if existing project name contains search name
-                // e.g., project "birko.framework" contains search "birko"
-                if (searchLower.Length >= 3 && projectNameLower.Contains(searchLower))
-                    return project;
-            }
-
-            // Also try matching by output folder name
-            var sanitizedSearch = SanitizeProjectName(name);
-            if (sanitizedSearch.Length >= 3)
-            {
-                foreach (var project in allProjects)
-                {
-                    if (string.IsNullOrEmpty(project.Paths.Output))
-                        continue;
-
-                    var folderName = Path.GetFileName(project.Paths.Output)?.ToLowerInvariant() ?? "";
-                    if (folderName.Length >= 3 && (sanitizedSearch.Contains(folderName) || folderName.Contains(sanitizedSearch)))
-                        return project;
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>
         /// Gets statistics about projects
         /// </summary>
         public ProjectStatistics GetStatistics()

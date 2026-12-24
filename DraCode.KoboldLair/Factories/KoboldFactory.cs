@@ -256,9 +256,12 @@ namespace DraCode.KoboldLair.Factories
         /// <summary>
         /// Gets statistics about Kobolds
         /// </summary>
-        public KoboldStatistics GetStatistics()
+        public KoboldStatistics GetStatistics() => GetStatistics(_ => true);
+
+        /// <summary>The same, counting only the Kobolds <paramref name="counted"/> takes.</summary>
+        public KoboldStatistics GetStatistics(Func<Kobold, bool> counted)
         {
-            var allKobolds = _kobolds.Values.ToList();
+            var allKobolds = _kobolds.Values.Where(counted).ToList();
 
             return new KoboldStatistics
             {

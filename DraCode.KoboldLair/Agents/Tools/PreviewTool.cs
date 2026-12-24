@@ -10,18 +10,16 @@ namespace DraCode.KoboldLair.Agents.Tools
     /// </summary>
     public class PreviewTool : Tool
     {
-        private readonly Func<string, Project?> _findProject;
-        private readonly Func<IReadOnlyList<(string Id, string Name)>> _visibleProjects;
+        private readonly CallerProjects _projects;
         private readonly PreviewService _previews;
 
         /// <param name="findProject">A project by name or id.</param>
         /// <param name="visibleProjects">The caller's projects; any other reads as not found.</param>
         /// <param name="previews">The preview service.</param>
-        public PreviewTool(Func<string, Project?> findProject, Func<IReadOnlyList<(string Id, string Name)>> visibleProjects,
+        public PreviewTool(CallerProjects projects,
             PreviewService previews)
         {
-            _findProject = findProject;
-            _visibleProjects = visibleProjects;
+            _projects = projects;
             _previews = previews;
         }
 
@@ -57,8 +55,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (string.IsNullOrEmpty(name))
                 return "Error: project is required";
 
-            var project = _findProject(name);
-            if (project == null || !_visibleProjects().Any(v => v.Id == project.Id))
+            var project = _projects.Find(name);
+            if (project == null)
                 return $"Project '{name}' not found.";
 
             switch (action)

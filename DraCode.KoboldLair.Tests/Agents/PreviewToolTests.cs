@@ -45,8 +45,7 @@ public class PreviewToolTests : IAsyncLifetime
     }
 
     private PreviewTool Tool(PreviewService? previews = null) => new(
-        nameOrId => _repo.GetByName(nameOrId) ?? _repo.GetById(nameOrId),
-        () => [(_mine.Id, _mine.Name)],
+        new CallerProjects(() => [_repo.GetById(_mine.Id)!], () => false),
         previews ?? _previews);
 
     private Task<string> RunAsync(string action, string project, string? folder = null, PreviewService? previews = null)

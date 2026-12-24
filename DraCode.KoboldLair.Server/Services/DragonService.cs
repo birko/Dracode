@@ -56,6 +56,12 @@ namespace DraCode.KoboldLair.Server.Services
         /// </summary>
         public bool CanManageConfig { get; set; }
 
+        /// <summary>
+        /// The new folders this session's Sage was given for a specification (TASK-360). Until its project is registered a
+        /// folder belongs to nobody, so this is how the session knows its own from another session's.
+        /// </summary>
+        internal ConcurrentDictionary<string, bool> NewFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         public DragonAgent? Dragon { get; set; }
         public SageAgent? Sage { get; set; }
         public SeekerAgent? Seeker { get; set; }
@@ -622,7 +628,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Creates all agents for a session
         /// </summary>
-        private void CreateSessionAgents(DragonSession session)
+        internal void CreateSessionAgents(DragonSession session)
         {
             var (providerName, config, options) = _providerConfigService.GetProviderSettingsForAgent("dragon");
             // One tracked provider per council member, so usage records tell Dragon, Sage, Seeker, Sentinel, Warden and Keeper apart
@@ -636,6 +642,9 @@ namespace DraCode.KoboldLair.Server.Services
             // Enable verbose mode so iteration/tool events fire to the thinking indicator
             options.Verbose = true;
 
+            // Every lookup of a project by the council goes through this: the caller's own, found by whole name (TASK-360)
+            var projects = ProjectsOf(session);
+
             // Shared specification dictionary for Sage
             var specifications = new Dictionary<string, Specification>();
 
@@ -646,20 +655,21 @@ namespace DraCode.KoboldLair.Server.Services
                 specifications,
                 onSpecificationUpdated: path => _projectService.MarkSpecificationModified(path),
                 // The history names who approved: the session's person (TASK-233)
-                approveProject: name => _projectService.ApproveProject(name, string.IsNullOrEmpty(session.OwnerSub) ? "Dragon" : session.OwnerSub),
+                approveProject: name => projects.Find(name) is { } project && _projectService.ApproveProject(project.Id, string.IsNullOrEmpty(session.OwnerSub) ? "Dragon" : session.OwnerSub),
                 getProjectFolder: name => ResolveProjectFolder(session, name),
                 projectsPath: _projectsPath,
                 onProjectLoaded: projectFolder => OnProjectLoadedAsync(session, projectFolder),
                 getActiveProjectName: () => GetActiveProjectName(session),
                 eventService: _specEventService,
-                lifecycleFor: spec => ProjectOf(spec)?.LifecycleEnabled ?? false,
+                lifecycleFor: spec => ProjectOf(session, spec)?.LifecycleEnabled ?? false,
                 onLedgerChanged: async spec =>
                 {
-                    if (ProjectOf(spec) is { } project)
+                    if (ProjectOf(session, spec) is { } project)
                         await _projectService.RefreshLifecycleLayerAsync(project);
                 },
                 // The history tool reads a specification this session has not loaded, among the caller's projects (TASK-226)
-                loadSpecification: name => LoadVisibleSpecificationAsync(session, name));
+                loadSpecification: name => LoadVisibleSpecificationAsync(session, name),
+                projects: projects);
 
             session.Seeker = new SeekerAgent(
                 ProviderFor("seeker"),
@@ -669,8 +679,10 @@ namespace DraCode.KoboldLair.Server.Services
                     var projectId = _projectService.RegisterExistingProject(name, path, session.OwnerSub);
                     if (projectId != null)
                     {
-                        var project = _projectService.GetProject(projectId);
-                        if (project != null && !string.IsNullOrEmpty(project.Paths.Output))
+                        // Registering answers an existing project of that path or name, whoever's it is (TASK-360)
+                        var project = projects.Find(projectId)
+                            ?? throw new InvalidOperationException($"the name '{name}' or this path is already used by another project.");
+                        if (!string.IsNullOrEmpty(project.Paths.Output))
                             session.CurrentProjectFolder = project.Paths.Output;
                     }
                     return projectId;
@@ -682,44 +694,48 @@ namespace DraCode.KoboldLair.Server.Services
                 options,
                 getProjectFolder: name =>
                 {
-                    var folder = _projectService.CreateProjectFolder(name);
-                    return Directory.Exists(folder) ? folder : null;
+                    // An imported project's own repository, else its folder; nothing is created for an unknown name
+                    if (projects.Find(name) is { } project)
+                        return _projectService.ResolveProjectFolder(project);
+                    var created = NewFolderFor(name);
+                    return session.NewFolders.ContainsKey(created) ? created : null;
                 },
                 projectsPath: _projectsPath,
                 // A merged feature goes into the project's changelog (TASK-216)
-                onMerged: async (name, branch) => _projectService.FindProjectByName(name) is { } project
+                onMerged: async (name, branch) => projects.Find(name) is { } project
                     && await _projectService.RecordMergeInChangelogAsync(project, branch));
 
             session.Warden = new WardenAgent(
                 ProviderFor("warden"),
                 options,
-                getProjectStatus: GetProjectStatusForRetry,
+                getProjectStatus: name => GetProjectStatusForRetry(projects, name),
                 retryAnalysis: (projectIdOrName) =>
                 {
-                    var success = _projectService.RetryAnalysis(projectIdOrName);
+                    var success = projects.Find(projectIdOrName) is { } project && _projectService.RetryAnalysis(project.Id);
                     if (success)
                         _logger.LogInformation("Retry initiated for project: {Project}", projectIdOrName);
                     return success;
                 },
-                getFailedProjects: GetFailedProjects,
-                getRunningAgents: GetRunningAgents,
-                getRunningAgentsForProject: GetRunningAgentsForProject,
-                getGlobalKoboldStats: () => _koboldFactory?.GetStatistics() ?? new KoboldStatistics(),
-                retryFailedTaskTool: _drakeFactory != null ? new RetryFailedTaskTool(_drakeFactory, _projectService) : null,
-                setTaskPriorityTool: _drakeFactory != null ? new SetTaskPriorityTool(_drakeFactory, _projectService) : null,
-                setExecutionState: (projectId, state) => _projectService.SetExecutionState(projectId, state),
-                getProjectsNeedingVerification: GetProjectsNeedingVerification,
-                retryVerification: RetryVerification,
-                getVerificationStatus: GetVerificationStatus,
-                getVerificationReport: GetVerificationReport,
-                skipVerification: SkipVerification,
-                viewTaskDetailsTool: _drakeFactory != null ? new ViewTaskDetailsTool(_drakeFactory, _projectService, _planService) : null,
-                projectProgressTool: _drakeFactory != null ? new ProjectProgressTool(_drakeFactory, _projectService) : null,
-                viewWorkspaceTool: new ViewWorkspaceTool(_projectService),
+                getFailedProjects: () => GetFailedProjects(projects),
+                getRunningAgents: () => GetRunningAgents(projects),
+                getRunningAgentsForProject: name => GetRunningAgentsForProject(projects, name),
+                getGlobalKoboldStats: () => GetKoboldStats(projects),
+                retryFailedTaskTool: _drakeFactory != null ? new RetryFailedTaskTool(_drakeFactory, projects) : null,
+                setTaskPriorityTool: _drakeFactory != null ? new SetTaskPriorityTool(_drakeFactory, projects) : null,
+                setExecutionState: (name, state) => projects.Find(name) is { } project && _projectService.SetExecutionState(project.Id, state),
+                getProjectsNeedingVerification: () => GetProjectsNeedingVerification(projects),
+                retryVerification: name => RetryVerification(projects, name),
+                getVerificationStatus: name => GetVerificationStatus(projects, name),
+                getVerificationReport: name => GetVerificationReport(projects, name),
+                skipVerification: name => SkipVerification(projects, name),
+                viewTaskDetailsTool: _drakeFactory != null ? new ViewTaskDetailsTool(_drakeFactory, projects, _projectService.ProjectsPath, _planService) : null,
+                projectProgressTool: _drakeFactory != null ? new ProjectProgressTool(_drakeFactory, projects, _projectService.ProjectsPath) : null,
+                viewWorkspaceTool: new ViewWorkspaceTool(projects, _projectService.ProjectsPath),
                 notificationsTool: _notificationService != null ? new NotificationsTool(
                     getPendingNotifications: projectName =>
                     {
-                        var notifications = _notificationService.GetPendingNotifications(projectName);
+                        var project = projects.Find(projectName) ?? throw new InvalidOperationException($"project '{projectName}' not found.");
+                        var notifications = _notificationService.GetPendingNotifications(project.Name);
                         return notifications.Select(n => new NotificationInfo
                         {
                             Id = n.Id,
@@ -729,29 +745,27 @@ namespace DraCode.KoboldLair.Server.Services
                             CreatedAt = n.CreatedAt
                         }).ToList();
                     },
-                    markAsRead: (projectName, ids) => _notificationService.MarkAsRead(projectName, ids),
+                    markAsRead: (projectName, ids) =>
+                    {
+                        var project = projects.Find(projectName) ?? throw new InvalidOperationException($"project '{projectName}' not found.");
+                        _notificationService.MarkAsRead(project.Name, ids);
+                    },
                     getAllPendingCounts: () =>
                     {
-                        var projects = _projectService.GetAllProjects();
-                        return projects
+                        return projects.All
                             .Select(p => (p.Name, Count: _notificationService.GetPendingNotifications(p.Name).Count))
                             .Where(x => x.Count > 0)
                             .ToList();
                     }
                 ) : null,
                 viewAnalysisTool: new ViewAnalysisTool(
-                    getProjectFolder: projectNameOrId =>
-                    {
-                        var project = _projectService.FindProjectByName(projectNameOrId)
-                            ?? _projectService.GetProject(projectNameOrId);
-                        return project?.Paths.Output;
-                    },
+                    getProjectFolder: projectNameOrId => projects.Find(projectNameOrId)?.Paths.Output,
                     getAllProjects: () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()
                 ),
-                batchTaskTool: _drakeFactory != null ? new BatchTaskTool(_drakeFactory, _projectService) : null,
+                batchTaskTool: _drakeFactory != null ? new BatchTaskTool(_drakeFactory, projects) : null,
                 pendingDecisionsTool: _decisionDesk != null ? new PendingDecisionsTool(_decisionDesk, () => VisibleProjectRefs(session)) : null,
                 cancelTaskTool: _drakeFactory != null
-                    ? new CancelTaskTool(_drakeFactory, _projectService, () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList())
+                    ? new CancelTaskTool(_drakeFactory, projects)
                     : null);
 
             // How projects and the server are set up is Keeper's; the work going on in them is Warden's (TASK-307)
@@ -794,7 +808,7 @@ namespace DraCode.KoboldLair.Server.Services
                 getExternalPaths: (id) => _projectRepository.GetAllowedExternalPaths(id),
                 getSandboxMode: (id) => _projectRepository.GetSandboxMode(id),
                 deleteProjectTool: new DeleteProjectTool(
-                    getProject: id => _projectService.GetProject(id),
+                    getProject: projects.Find,
                     deleteProject: (id, deleteFiles) => _projectService.DeleteProjectAsync(id, deleteFiles),
                     getAllProjects: () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList()),
                 userSettingsTool: new UserSettingsTool(
@@ -811,22 +825,21 @@ namespace DraCode.KoboldLair.Server.Services
                     },
                     getAvailableProviders: () => _providerConfigService.GetAvailableProviders().Select(p => p.Name).ToList()
                 ),
-                resetProject: async (name, keepHistory) => await _projectService.ResetProjectAsync(name, keepHistory),
-                viewCostReportTool: _costTracker != null ? new ViewCostReportTool(_costTracker, _rateLimiter) : null,
+                resetProject: async (name, keepHistory) => projects.Find(name) is { } project
+                    ? await _projectService.ResetProjectAsync(project.Id, keepHistory)
+                    : (false, $"Project '{name}' not found."),
+                viewCostReportTool: _costTracker != null ? new ViewCostReportTool(_costTracker, projects, _rateLimiter) : null,
                 lifecycleLayerTool: new LifecycleLayerTool(
-                    nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
+                    projects,
                     (id, on) => _projectService.SetLifecycleEnabledAsync(id, on),
-                    () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
                     (id, commits) => _projectService.SetLifecycleCommitsAsync(id, commits)),
                 decisionGateTool: new DecisionGateTool(
-                    nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
-                    () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
+                    projects,
                     () => _decisionGateDefault,
                     (id, policy) => _projectService.SetDecisionGateAsync(id, policy)),
                 previewTool: _projectService.Previews is { } previews
                     ? new PreviewTool(
-                        nameOrId => _projectService.FindProjectByName(nameOrId) ?? _projectService.GetProject(nameOrId),
-                        () => GetVisibleProjects(session).Select(p => (p.Id, p.Name)).ToList(),
+                        projects,
                         previews)
                     : null);
 
@@ -851,8 +864,10 @@ namespace DraCode.KoboldLair.Server.Services
         /// or an existing project with a matching name before creating a new folder.
         /// The session's folder is reused only when it is meant for this spec (TASK-186): it has no specification yet (an
         /// imported project waiting for one), or the project there has this name. A folder Dragon merely loaded keeps
-        /// its spec, and a new name gets a project of its own.
+        /// its spec, and a new name gets a project of its own. Only the caller's projects are looked at, by whole name
+        /// (TASK-347); a name that is another owner's, or a folder already holding a specification, is refused.
         /// </summary>
+        /// <exception cref="InvalidOperationException">The name is taken.</exception>
         internal string ResolveProjectFolder(DragonSession session, string name)
         {
             var current = session.CurrentProjectFolder;
@@ -862,8 +877,7 @@ namespace DraCode.KoboldLair.Server.Services
                 return current;
             }
 
-            // Check if an existing project matches this name (fuzzy)
-            var existing = _projectService.FindProjectByName(name);
+            var existing = ProjectsOf(session).Find(name);
             if (existing != null && !string.IsNullOrEmpty(existing.Paths.Output) && Directory.Exists(existing.Paths.Output))
             {
                 _logger.LogInformation("Found existing project '{Name}' for folder resolution, using: {Folder}", existing.Name, existing.Paths.Output);
@@ -871,9 +885,22 @@ namespace DraCode.KoboldLair.Server.Services
                 return existing.Paths.Output;
             }
 
-            // No existing project found - create a new folder (original behavior)
-            return _projectService.CreateProjectFolder(name);
+            var folder = NewFolderFor(name);
+            if (!session.NewFolders.ContainsKey(folder)
+                && (FindProjectByFolder(folder) != null || File.Exists(Path.Combine(folder, "specification.md"))
+                    || new CallerProjects(_projectService.GetAllProjects, () => true).Find(name) != null))
+                throw new InvalidOperationException($"the name '{name}' is already taken; choose another name for the project.");
+
+            _projectService.CreateProjectFolder(name);
+            session.NewFolders[folder] = true;
+            return folder;
         }
+
+        /// <summary>Where a new project of this name goes, as <see cref="ProjectService.CreateProjectFolder"/> makes it.</summary>
+        private string NewFolderFor(string name) => Path.Combine(_projectService.ProjectsPath, SpecificationService.SanitizeProjectName(name));
+
+        /// <summary>The projects the session's person may see, for its council's tools (TASK-360).</summary>
+        internal CallerProjects ProjectsOf(DragonSession session) => new(() => GetVisibleProjects(session), () => session.IsAdmin);
 
         /// <summary>Whether a spec named <paramref name="name"/> belongs in <paramref name="folder"/>.</summary>
         private bool IsFolderFor(string folder, string name)
@@ -896,8 +923,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// </summary>
         private async Task<Specification?> LoadVisibleSpecificationAsync(DragonSession session, string name)
         {
-            var project = GetVisibleProjects(session).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-                          ?? (_projectService.FindProjectByName(name) is { } found && GetVisibleProjects(session).Any(p => p.Id == found.Id) ? found : null);
+            var project = ProjectsOf(session).Find(name);
             var path = project?.Paths.Specification;
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
                 return null;
@@ -912,8 +938,8 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>The project a specification Sage holds belongs to (TASK-214).</summary>
-        private Project? ProjectOf(Specification spec) =>
-            _projectService.GetProjectBySpecificationPath(spec.FilePath) ?? _projectService.FindProjectByName(spec.Name);
+        private Project? ProjectOf(DragonSession session, Specification spec) =>
+            _projectService.GetProjectBySpecificationPath(spec.FilePath) ?? ProjectsOf(session).Find(spec.Name);
 
         /// <summary>
         /// Gets the active project name from the session's current project folder.
@@ -1661,11 +1687,12 @@ namespace DraCode.KoboldLair.Server.Services
         /// that was written at or after <paramref name="sinceUtc"/>, or null. Compares UTC with UTC: a local file time
         /// against <see cref="DateTime.UtcNow"/> made every spec look new east of Greenwich (TASK-085).
         /// </summary>
-        public static string? FindSpecificationWrittenSince(string projectsPath, DateTime sinceUtc)
+        public static string? FindSpecificationWrittenSince(string projectsPath, DateTime sinceUtc, Func<string, bool>? inFolder = null)
         {
             if (!Directory.Exists(projectsPath)) return null;
 
             return Directory.GetDirectories(projectsPath)
+                .Where(dir => inFolder == null || inFolder(dir))
                 .Select(dir => Path.Combine(dir, "specification.md"))
                 .Where(File.Exists)
                 .Select(path => (Path: path, WrittenUtc: File.GetLastWriteTimeUtc(path)))
@@ -1675,9 +1702,20 @@ namespace DraCode.KoboldLair.Server.Services
                 .FirstOrDefault();
         }
 
+        /// <summary>
+        /// Whether a folder is one this session may have written a specification in: a new one it was given, or a project
+        /// of the caller's; never one another person or session wrote in meanwhile (TASK-360).
+        /// </summary>
+        internal Func<string, bool> FoldersOf(DragonSession session)
+        {
+            var own = GetVisibleProjects(session).Select(p => p.Paths.Output).Concat(session.NewFolders.Keys)
+                .Where(folder => !string.IsNullOrEmpty(folder)).ToList();
+            return dir => own.Any(folder => SameFolder(folder, dir));
+        }
+
         private async Task CheckForNewSpecifications(WebSocket webSocket, DragonSession session, DateTime requestStartedUtc)
         {
-            var latestSpec = FindSpecificationWrittenSince(_projectsPath, requestStartedUtc);
+            var latestSpec = FindSpecificationWrittenSince(_projectsPath, requestStartedUtc, FoldersOf(session));
             if (latestSpec != null)
             {
                 {
@@ -2463,12 +2501,9 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Gets project status and error message for retry tool
         /// </summary>
-        private (bool Success, string? ErrorMessage, string? Status) GetProjectStatusForRetry(string projectIdOrName)
+        private (bool Success, string? ErrorMessage, string? Status) GetProjectStatusForRetry(CallerProjects projects, string projectIdOrName)
         {
-            var projects = _projectService.GetAllProjects();
-            var project = projects.FirstOrDefault(p =>
-                p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
-                p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
+            var project = projects.Find(projectIdOrName);
 
             if (project == null)
             {
@@ -2481,33 +2516,39 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Gets list of failed projects for retry tool
         /// </summary>
-        private List<(string Id, string Name, string Status, string? ErrorMessage)> GetFailedProjects()
+        private List<(string Id, string Name, string Status, string? ErrorMessage)> GetFailedProjects(CallerProjects projects)
         {
-            return _projectService.GetAllProjects()
+            return projects.All
                 .Where(p => p.Status == ProjectStatus.Failed)
                 .Select(p => (p.Id, p.Name, p.Status.ToString(), p.Tracking.ErrorMessage))
                 .ToList();
         }
 
-        /// <summary>What runs in every project, for Warden's agent_status tool (TASK-046: built by <see cref="AgentStatusService"/>).</summary>
-        private List<RunningAgentInfo> GetRunningAgents() =>
-            new AgentStatusService(_koboldFactory, _drakeFactory).Running(_projectService.GetAllProjects());
+        /// <summary>What runs in the caller's projects, for Warden's agent_status tool (TASK-046: built by <see cref="AgentStatusService"/>).</summary>
+        private List<RunningAgentInfo> GetRunningAgents(CallerProjects projects) =>
+            new AgentStatusService(_koboldFactory, _drakeFactory).Running(projects.All);
+
+        /// <summary>The Kobolds counted: every one for an admin, else those of the caller's projects.</summary>
+        private KoboldStatistics GetKoboldStats(CallerProjects projects)
+        {
+            var own = projects.All.Select(p => p.Id).ToHashSet();
+            return _koboldFactory?.GetStatistics(k => projects.SeesEverything || (k.ProjectId != null && own.Contains(k.ProjectId)))
+                ?? new KoboldStatistics();
+        }
 
         /// <summary>What runs in one project, found by name or id.</summary>
-        private RunningAgentInfo? GetRunningAgentsForProject(string projectIdOrName)
+        private RunningAgentInfo? GetRunningAgentsForProject(CallerProjects projects, string projectIdOrName)
         {
-            var project = _projectService.GetAllProjects().FirstOrDefault(p =>
-                p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
-                p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
+            var project = projects.Find(projectIdOrName);
             return project == null ? null : new AgentStatusService(_koboldFactory, _drakeFactory).For(project);
         }
 
         /// <summary>
         /// Gets projects needing verification (AwaitingVerification or Failed verification)
         /// </summary>
-        private List<(string Id, string Name, string Status, string? VerificationStatus)> GetProjectsNeedingVerification()
+        private List<(string Id, string Name, string Status, string? VerificationStatus)> GetProjectsNeedingVerification(CallerProjects projects)
         {
-            return _projectService.GetAllProjects()
+            return projects.All
                 .Where(p => p.Status == ProjectStatus.AwaitingVerification || p.VerificationStatus == VerificationStatus.Failed)
                 .Select(p => (Id: p.Id, Name: p.Name, Status: p.Status.ToString(), VerificationStatus: (string?)p.VerificationStatus.ToString()))
                 .ToList();
@@ -2516,11 +2557,9 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Resets verification state to trigger re-verification
         /// </summary>
-        private bool RetryVerification(string projectIdOrName)
+        private bool RetryVerification(CallerProjects projects, string projectIdOrName)
         {
-            var project = _projectService.GetAllProjects().FirstOrDefault(p =>
-                p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
-                p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
+            var project = projects.Find(projectIdOrName);
 
             if (project == null || project.Status != ProjectStatus.AwaitingVerification)
                 return false;
@@ -2538,11 +2577,9 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Gets verification status summary for a project
         /// </summary>
-        private (bool Success, string? VerificationStatus, DateTime? LastVerified, string? Summary) GetVerificationStatus(string projectIdOrName)
+        private (bool Success, string? VerificationStatus, DateTime? LastVerified, string? Summary) GetVerificationStatus(CallerProjects projects, string projectIdOrName)
         {
-            var project = _projectService.GetAllProjects().FirstOrDefault(p =>
-                p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
-                p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
+            var project = projects.Find(projectIdOrName);
 
             if (project == null)
                 return (false, null, null, null);
@@ -2557,11 +2594,9 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Gets full verification report for a project
         /// </summary>
-        private (bool Success, string? Report) GetVerificationReport(string projectIdOrName)
+        private (bool Success, string? Report) GetVerificationReport(CallerProjects projects, string projectIdOrName)
         {
-            var project = _projectService.GetAllProjects().FirstOrDefault(p =>
-                p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
-                p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
+            var project = projects.Find(projectIdOrName);
 
             if (project == null)
                 return (false, null);
@@ -2572,11 +2607,9 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Skips verification and marks project as Verified
         /// </summary>
-        private bool SkipVerification(string projectIdOrName)
+        private bool SkipVerification(CallerProjects projects, string projectIdOrName)
         {
-            var project = _projectService.GetAllProjects().FirstOrDefault(p =>
-                p.Name.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase) ||
-                p.Id.Equals(projectIdOrName, StringComparison.OrdinalIgnoreCase));
+            var project = projects.Find(projectIdOrName);
 
             if (project == null || project.Status != ProjectStatus.AwaitingVerification)
                 return false;
