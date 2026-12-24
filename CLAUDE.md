@@ -1199,6 +1199,9 @@ holding grants in `workspace` mode moves to `relaxed` once (`ProjectService.Rela
 - **Every OS.** A clean environment (`CommandEnvironment`): PATH, locale and what a Windows process needs, none of the
   server's variables or secrets. HOME, TEMP and every package cache (npm, NuGet, pip, dotnet) are in the project's
   `<Paths.Output>/.sandbox`, never shared between projects.
+- **Ad-hoc runs** (TASK-350, `ProjectCommandSandbox.ForAdHoc`): the same, with the run's worktree in place of the project
+  folder and HOME and the caches in the caller's `.koboldlair/.sandbox`, which ignores itself in git. Under bubblewrap the
+  caller's `.git` is not visible, so git commands do not work there; KoboldLair makes the commit.
 - **Linux, where bubblewrap runs** (`BubblewrapSandbox.IsAvailable`): only the project folder, an imported project's
   source and (in `relaxed`) the granted paths are writable, the system folders read-only, nothing else visible; no
   network in `strict`.

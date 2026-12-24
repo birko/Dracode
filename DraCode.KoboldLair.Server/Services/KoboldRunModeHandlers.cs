@@ -8,7 +8,9 @@ using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Models.Tasks;
 using DraCode.KoboldLair.Server.Models.WebSocket;
 using DraCode.KoboldLair.Services;
+using DraCode.KoboldLair.Models.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace DraCode.KoboldLair.Server.Services
 {
@@ -32,6 +34,7 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly ProviderConfigurationService _providers;
         private readonly RunEvents _eventSource;
         private readonly ILogger<AdHocRunModeHandler> _logger;
+        private readonly bool _requireCommandSandbox;
 
         /// <summary>Off-registry run tracking (criterion: "tracked off-registry by runId").</summary>
         private readonly ConcurrentDictionary<Guid, AdHocRun> _runs = new();
@@ -41,8 +44,10 @@ namespace DraCode.KoboldLair.Server.Services
             GitService git,
             ProviderConfigurationService providers,
             RunEvents eventSource,
-            ILogger<AdHocRunModeHandler> logger)
+            ILogger<AdHocRunModeHandler> logger,
+            IOptions<KoboldLairConfiguration> config)
         {
+            _requireCommandSandbox = config.Value.Security?.RequireCommandSandbox ?? false;
             _koboldFactory = koboldFactory;
             _git = git;
             _providers = providers;
@@ -142,6 +147,8 @@ namespace DraCode.KoboldLair.Server.Services
                 // factory type (e.g. "zai"); the LLM factory is keyed by type.
                 var (providerType, providerCfg, options) = _providers.GetProviderSettingsForKoboldAgentType(agentType, createdPath);
                 var kobold = _koboldFactory.CreateKobold(providerType, agentType, options, providerCfg);
+                // Its commands get no server secrets and see only the worktree, as a project's do (TASK-350)
+                kobold.Agent.CommandSandbox = ProjectCommandSandbox.ForAdHoc(fullCwd, createdPath, _requireCommandSandbox);
                 kobold.AssignRunId(runId); // already subscribed transports see telemetry under this id
                 kobold.AssignTask(Guid.NewGuid(), prompt, projectId: null);
 
