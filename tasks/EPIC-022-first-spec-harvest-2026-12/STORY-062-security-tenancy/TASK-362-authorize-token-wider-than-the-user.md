@@ -3,7 +3,7 @@ id: TASK-362
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: in-progress
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 282
 github-issue: null
 jira-key: null
 ---
@@ -26,8 +26,7 @@ jira-key: null
 Found by the Birko.Framework session while fixing TASK-348 (its TASK-1149). The authorization-code grant narrowed a
 token's scope to the client's allowed scopes and the user's consent, not to what the user holds. The framework's fix
 reads the `ResolveUserScopes` option DraCode sets since TASK-348; DraCode's half is the changed test call and tests over
-its own routes. Done on the local branch `task/TASK-362` (on top of `task/TASK-348`); push it once Birko.Framework
-bc9b9f85 is on its public `main`, since it does not compile without it.
+its own routes. It is in TASK-348's pull request, since each needs the framework the other does.
 
 ## Acceptance criteria
 
