@@ -44,7 +44,12 @@ public class ServiceAccountTests
         {
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(config));
-            builder.ConfigureTestServices(services => services.RemoveAll<IHostedService>());
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                // Each host its own clients: a name is taken once, and the default database is shared by tests and runs
+                services.AddKoboldLairOAuthStores(DraCode.KoboldLair.Data.DataStores.Create("InMemory", ""));
+            });
         });
     }
 

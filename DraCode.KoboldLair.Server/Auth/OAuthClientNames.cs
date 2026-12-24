@@ -19,8 +19,8 @@ public sealed class OAuthClientNames
 
     public OAuthClientNames(IStoreFactory factory) => _clients = new StoreRepository<OAuthClientEntity>(factory);
 
-    /// <summary>True when a client with this name (any case) exists. Throws when it cannot tell, so a caller fails closed.</summary>
-    public async Task<bool> ExistsAsync(string name)
+    /// <summary>True when a client with this name (any case) (other than <paramref name="exceptClientId"/>) exists. Throws when it cannot tell, so a caller fails closed.</summary>
+    public async Task<bool> ExistsAsync(string name, string? exceptClientId = null)
     {
         if (!_schemaReady)
         {
@@ -36,6 +36,6 @@ public sealed class OAuthClientNames
             finally { _schema.Release(); }
         }
         var rows = await _clients.ReadAsync(filter: null, orderBy: null, limit: null, offset: null, ct: CancellationToken.None);
-        return rows.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+        return rows.Any(e => e.ClientId != exceptClientId && string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 }
