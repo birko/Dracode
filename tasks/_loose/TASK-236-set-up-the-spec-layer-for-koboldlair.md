@@ -3,7 +3,7 @@ id: TASK-236
 parent: null
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -29,10 +29,10 @@ layer up here, so later reviews can check that a feature's behaviour landed in t
 
 ## Acceptance criteria
 
-- [ ] `/specs init` gives KoboldLair a spec map with its areas of concern (pipeline agents, Dragon and its council,
+- [x] `/specs init` gives KoboldLair a spec map with its areas of concern (pipeline agents, Dragon and its council,
       the decision chain, the verify gate, storage, REST API, web client…)
-- [ ] A first `/specs regen` writes the specs, each stamped with its sources and `shaped-by` provenance
-- [ ] FEATURE-078's behaviour appears in the specs that cover it (`shaped-by: [FEATURE-078]`)
+- [x] A first `/specs regen` writes the specs, each stamped with its sources and `shaped-by` provenance
+- [x] FEATURE-078's behaviour appears in the specs that cover it (`shaped-by: [FEATURE-078]`)
 
 ## Out of scope
 
