@@ -885,6 +885,8 @@ namespace DraCode.KoboldLair.Server.Services
                 return existing.Paths.Output;
             }
 
+            if (SpecificationService.NameProblem(name) is { } problem)
+                throw new InvalidOperationException(problem);
             var folder = NewFolderFor(name);
             if (!session.NewFolders.ContainsKey(folder)
                 && (FindProjectByFolder(folder) != null || File.Exists(Path.Combine(folder, "specification.md"))

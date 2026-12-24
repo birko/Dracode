@@ -949,6 +949,11 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   with `home_selected` and replayed; an empty one starts with the welcome. While home, every message is saved there,
   even after the chat creates a project and Dragon's folder moves to it; the new project's own conversation starts
   empty. `specification_created` goes out after the project is registered and carries its `projectId`
+- **A project's name gives it a folder of its own** (TASK-363, `SpecificationService.NameProblem`): a name whose folder would
+  be empty, or start or end with a dot, is refused by REST, Dragon and `ProjectService.CreateProjectFolderAsync`.
+  `view_workspace` stays in the project's folder and names a link without opening it. `/wyvern`'s
+  `update_project_config_full` checks both sections before setting either: `ProjectConfigValidator`, a known sandbox
+  mode, and external paths under `ResolveExternalPath`'s rules
 - **Context Isolation**: both routes leave Dragon with only the new project's conversation. `select_project` (above)
   rebuilds it at once. The chat-driven route (Dragon's spec tool loading another project, `OnProjectLoadedAsync`) loads
   the new history and sets `PendingContextReset`; after the reply that announced the switch,

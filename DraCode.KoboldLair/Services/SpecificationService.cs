@@ -202,6 +202,20 @@ namespace DraCode.KoboldLair.Services
             return sanitized.Trim().Replace(" ", "-").ToLowerInvariant();
         }
 
+        /// <summary>
+        /// Why a new project cannot have <paramref name="name"/>, or null when it can (TASK-363): its folder must be one of
+        /// its own directly under the projects path. A name of dots, or with nothing left once sanitized, is the projects path
+        /// or its parent; one starting with a dot is KoboldLair's own (<c>.home</c>); Windows drops a dot at the end, so
+        /// <c>shop.</c> would be <c>shop</c>'s folder; and a backslash is a separator here on every system.
+        /// </summary>
+        public static string? NameProblem(string? name)
+        {
+            var folder = SanitizeProjectName(name ?? "");
+            return folder.Length == 0 || folder[0] == '.' || folder[^1] == '.' || folder.Contains('\\')
+                ? $"'{name}' cannot be a project's name: use letters or digits, and no dot at the start or the end."
+                : null;
+        }
+
         /// <summary>Resolves the consolidated project folder for a spec name: <c>{projectsPath}/{sanitized}</c>.</summary>
         public string ResolveProjectFolder(string name) =>
             Path.Combine(_projectsPath, SanitizeProjectName(name));

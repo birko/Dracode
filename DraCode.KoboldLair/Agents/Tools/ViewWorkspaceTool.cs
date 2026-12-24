@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using Birko.AI.Tools;
+using Birko.Helpers;
 using DraCode.KoboldLair.Services;
 
 namespace DraCode.KoboldLair.Agents.Tools
@@ -99,8 +100,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                 var subPath = input.TryGetValue("path", out var pathVal) ? pathVal?.ToString() : null;
                 var targetPath = string.IsNullOrEmpty(subPath) ? basePath : Path.Combine(basePath, subPath);
 
-                if (!Directory.Exists(targetPath))
-                    return $"Directory not found: `{subPath}`";
+                // One answer for outside the project and not there, so it does not tell which folders exist (TASK-363)
+                if (!PathHelper.IsPathSafe(targetPath, basePath) || !Directory.Exists(targetPath))
+                    return $"Directory not found in the project: `{subPath}`";
 
                 var maxDepth = 3;
                 if (input.TryGetValue("depth", out var depthVal))
@@ -149,6 +151,12 @@ namespace DraCode.KoboldLair.Agents.Tools
                     // Skip common non-essential directories
                     if (dirName is ".git" or "node_modules" or "bin" or "obj" or ".vs")
                         continue;
+                    // A link may lead outside the project; it is named, not opened (TASK-363)
+                    if (new DirectoryInfo(dir).LinkTarget != null)
+                    {
+                        sb.AppendLine($"{indent}🔗 {dirName}");
+                        continue;
+                    }
 
                     var subFiles = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length;
                     sb.AppendLine($"{indent}📁 **{dirName}/** ({subFiles} files)");

@@ -122,8 +122,11 @@ namespace DraCode.KoboldLair.Services
         /// </summary>
         /// <param name="projectName">Name of the project</param>
         /// <returns>The full path to the project folder</returns>
+        /// <exception cref="ArgumentException">The name gives no folder of its own (<see cref="SpecificationService.NameProblem"/>).</exception>
         public async Task<string> CreateProjectFolderAsync(string projectName)
         {
+            if (SpecificationService.NameProblem(projectName) is { } problem)
+                throw new ArgumentException(problem, nameof(projectName));
             var sanitizedName = SanitizeProjectName(projectName);
             var folder = Path.Combine(_projectsPath, sanitizedName);
 
