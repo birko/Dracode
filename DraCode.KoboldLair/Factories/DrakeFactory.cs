@@ -924,6 +924,11 @@ namespace DraCode.KoboldLair.Factories
                 var projectFolder = Path.GetDirectoryName(Path.GetDirectoryName(project.Paths.TaskFiles.Values.First())!)!;
                 await ProjectPlanRenderer.RenderAsync(projectFolder, project.Name, spec.Features, tasks);
             }
+            catch (ProjectFileUnreadableException ex)
+            {
+                // The plan stays as rendered; the layer's refresh below shows the error on the project (TASK-343)
+                _loggerFactory?.CreateLogger<DrakeFactory>().LogWarning(ex, "The plan of project {ProjectId} was not rendered", projectId);
+            }
             finally { gate.Release(); }
             if (AfterPlanRendered != null)
                 await AfterPlanRendered(project);

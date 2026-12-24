@@ -96,6 +96,33 @@ public class ResourceEndpointsTests : IDisposable
         resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task An_unreadable_features_file_is_a_409_that_names_it_and_is_not_saved_over()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "menu", "# Menu");
+        var sidecar = Path.Combine(_projectsPath, "menu", "specification.features.json");
+        File.WriteAllText(sidecar, "{ \"features\": [");
+
+        foreach (var request in new[]
+                 {
+                     Authed(HttpMethod.Get, $"/api/v1/projects/{id}/specification", token),
+                     Authed(HttpMethod.Get, $"/api/v1/projects/{id}/features", token),
+                     Authed(HttpMethod.Post, $"/api/v1/projects/{id}/features", token, new { name = "Pay", description = "Pay" }),
+                     Authed(HttpMethod.Put, $"/api/v1/projects/{id}/specification", token, new { content = "# Gone" }),
+                 })
+        {
+            var resp = await client.SendAsync(request);
+            resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await resp.Content.ReadAsStringAsync()).Should().Contain("specification.features.json").And.NotContain(_projectsPath);
+        }
+
+        File.ReadAllText(sidecar).Should().Be("{ \"features\": [");
+        File.ReadAllText(Path.Combine(_projectsPath, "menu", "specification.md")).Should().Be("# Menu");
+    }
+
     private static async Task<bool> Lifecycle(HttpClient client, string token, string id)
     {
         var resp = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}", token));

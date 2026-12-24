@@ -59,7 +59,10 @@ namespace DraCode.KoboldLair.Services
             WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true
         };
 
-        /// <summary>The records in <paramref name="folder"/>, or none when there are none yet or they cannot be read.</summary>
+        /// <summary>
+        /// The records in <paramref name="folder"/>, or none when there are none yet. A file that does not parse throws
+        /// <see cref="ProjectFileUnreadableException"/>: read as none, the next merge saved over it (TASK-343).
+        /// </summary>
         public static async Task<ProjectConventionsDocument> LoadAsync(string folder)
         {
             var path = Path.Combine(folder, FileName);
@@ -67,11 +70,11 @@ namespace DraCode.KoboldLair.Services
             try
             {
                 return JsonSerializer.Deserialize<ProjectConventionsDocument>(await File.ReadAllTextAsync(path), Json)
-                    ?? new ProjectConventionsDocument();
+                    is { Entries: not null } document ? document : throw new ProjectFileUnreadableException(path);
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
-                return new ProjectConventionsDocument();
+                throw new ProjectFileUnreadableException(path, ex);
             }
         }
 
@@ -97,8 +100,8 @@ namespace DraCode.KoboldLair.Services
         public static async Task SaveAsync(string folder, ProjectConventionsDocument document)
         {
             Directory.CreateDirectory(folder);
-            await File.WriteAllTextAsync(Path.Combine(folder, FileName), JsonSerializer.Serialize(document, Json));
-            await File.WriteAllTextAsync(Path.Combine(folder, PageName), Render(document));
+            await AtomicText.WriteAsync(Path.Combine(folder, FileName), JsonSerializer.Serialize(document, Json));
+            await AtomicText.WriteAsync(Path.Combine(folder, PageName), Render(document));
         }
 
         /// <summary>

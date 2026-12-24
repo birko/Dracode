@@ -314,6 +314,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                     }
                 }
 
+                SpecificationService.EnsureReadable(projectFolder); // before the text is written (TASK-343)
+
                 // Write file (outside lock to avoid holding lock during I/O)
                 await File.WriteAllTextAsync(fullPath, content); // not cancelled: a half-written specification is worse than a late stop
 
@@ -458,6 +460,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                            "update was not saved. Its current text is below: make your change on this text and update again.\n\n" + onDisk;
                 }
             }
+
+            // A features file that does not parse refuses the update before the text is written (TASK-343)
+            SpecificationService.EnsureReadable(held?.ProjectFolder ?? folder ?? Path.GetDirectoryName(fullPath));
 
             // Write file (outside lock)
             await File.WriteAllTextAsync(fullPath, content); // not cancelled: a half-written specification is worse than a late stop

@@ -218,7 +218,7 @@ namespace DraCode.KoboldLair.Services
                 },
                 Status = ProjectStatus.Prototype,
                 // A copy of the specification's stable id, kept in its sidecar (TASK-226)
-                Tracking = new ProjectTracking { SpecificationId = SpecificationService.ReadStoredId(projectFolder) },
+                Tracking = new ProjectTracking { SpecificationId = StoredSpecificationId(projectFolder) },
                 LifecycleEnabled = lifecycleEnabled,
                 LifecycleCommits = true // a project KoboldLair creates commits its lifecycle files (TASK-213)
             };
@@ -313,6 +313,7 @@ namespace DraCode.KoboldLair.Services
                 var spec = new Specification();
                 await SpecificationService.LoadFeaturesAsync(spec, specFolder);
                 var conventions = await ProjectConventions.LoadAsync(specFolder);
+                ClearUnreadableFile(project.Id);
                 var sameFolder = string.Equals(Path.GetFullPath(root).TrimEnd('\\', '/'), specFolder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
                 var plan = sameFolder ? "tasks/" : null; // an imported repository is not given a local path
 
@@ -323,9 +324,45 @@ namespace DraCode.KoboldLair.Services
                 if (project.LifecycleCommits && await _gitService.IsRepositoryAsync(root))
                     await _gitService.CommitFilesAsync(root, "docs: the lifecycle layer, by KoboldLair", written, logger: _logger);
             }
+            catch (ProjectFileUnreadableException ex)
+            {
+                // Nothing is rendered from a file that could not be read: its feature folders stay (TASK-343)
+                ShowUnreadableFile(project.Id, ex);
+            }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Could not refresh the lifecycle layer of project {Name}", project.Name);
+            }
+        }
+
+        /// <summary>Shows a features or records file that does not parse as the project's error (TASK-343).</summary>
+        private void ShowUnreadableFile(string projectId, ProjectFileUnreadableException ex)
+        {
+            if (_repository.GetById(projectId) is not { } project || project.Tracking.ErrorMessage == ex.Message)
+                return;
+            _logger.LogError(ex, "Project {Name}: {Path} cannot be read", project.Name, ex.FilePath);
+            project.Tracking.ErrorMessage = ex.Message;
+            _repository.Update(project);
+        }
+
+        /// <summary>Takes that error off once the project's files read again; any other error stays.</summary>
+        private void ClearUnreadableFile(string projectId)
+        {
+            if (_repository.GetById(projectId) is not { } project ||
+                project.Tracking.ErrorMessage?.StartsWith(ProjectFileUnreadableException.MessagePrefix, StringComparison.Ordinal) != true)
+                return;
+            project.Tracking.ErrorMessage = null;
+            _repository.Update(project);
+        }
+
+        /// <summary>The sidecar's id for a new project's row, a copy: a sidecar that does not parse registers without it.</summary>
+        private string? StoredSpecificationId(string folder)
+        {
+            try { return SpecificationService.ReadStoredId(folder); }
+            catch (ProjectFileUnreadableException ex)
+            {
+                _logger.LogError(ex, "Registering a project whose {Path} cannot be read", ex.FilePath);
+                return null;
             }
         }
 
@@ -596,7 +633,11 @@ namespace DraCode.KoboldLair.Services
             return await FeaturesAwaitDecisionsAsync(projectId);
         }
 
-        /// <summary>Whether a switched-on project has a Draft or Ready feature with an undecided decision (TASK-214).</summary>
+        /// <summary>
+        /// Whether a switched-on project has a Draft or Ready feature with an undecided decision (TASK-214). True too when
+        /// its features file does not parse, shown as the project's error: what waits on the person cannot be told, and one
+        /// project's file never stops the others' cycle (TASK-343).
+        /// </summary>
         public async Task<bool> FeaturesAwaitDecisionsAsync(string projectId)
         {
             var project = _repository.GetById(projectId);
@@ -606,7 +647,16 @@ namespace DraCode.KoboldLair.Services
             if (folder == null || !Directory.Exists(folder))
                 return false;
             var spec = new Specification { Name = project.Name, FilePath = project.Paths.Specification };
-            await SpecificationService.LoadFeaturesAsync(spec, folder);
+            try
+            {
+                await SpecificationService.LoadFeaturesAsync(spec, folder);
+            }
+            catch (ProjectFileUnreadableException ex)
+            {
+                ShowUnreadableFile(projectId, ex);
+                return true;
+            }
+            ClearUnreadableFile(projectId);
             return spec.Features.Any(f => f.Status is FeatureStatus.Draft or FeatureStatus.Ready
                                           && f.Decisions.Any(d => d.State == FeatureDecisionState.Proposed));
         }

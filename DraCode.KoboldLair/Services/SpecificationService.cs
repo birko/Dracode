@@ -157,22 +157,33 @@ namespace DraCode.KoboldLair.Services
             return spec.Id;
         }
 
-        /// <summary>The specification id saved in the sidecar in <paramref name="folderPath"/>, or null (TASK-226).</summary>
+        /// <summary>
+        /// The specification id saved in the sidecar in <paramref name="folderPath"/>, or null when there is none (TASK-226).
+        /// Throws <see cref="ProjectFileUnreadableException"/> when the sidecar does not parse (TASK-343).
+        /// </summary>
         public static string? ReadStoredId(string? folderPath)
+        {
+            var probe = new Specification();
+            if (!string.IsNullOrEmpty(folderPath) && ReadText(Path.Combine(folderPath, FeaturesFileName)) is { } json)
+                Parse(probe, Path.Combine(folderPath, FeaturesFileName), json);
+            return probe.IdStored ? probe.Id : null;
+        }
+
+        /// <summary>
+        /// Throws <see cref="ProjectFileUnreadableException"/> when the sidecar in <paramref name="folderPath"/> exists and
+        /// does not parse: checked before a specification's text is written, so a refused save changes nothing (TASK-343).
+        /// </summary>
+        public static void EnsureReadable(string? folderPath) => ReadStoredId(folderPath);
+
+        /// <summary>A file's text, null when there is none. Shares the file, so a save can replace it meanwhile.</summary>
+        private static string? ReadText(string path)
         {
             try
             {
-                var path = string.IsNullOrEmpty(folderPath) ? null : Path.Combine(folderPath, FeaturesFileName);
-                if (path == null || !File.Exists(path))
-                    return null;
-                using var doc = JsonDocument.Parse(File.ReadAllText(path));
-                return doc.RootElement.ValueKind == JsonValueKind.Object &&
-                       doc.RootElement.TryGetProperty("specificationId", out var id) && id.ValueKind == JsonValueKind.String &&
-                       !string.IsNullOrWhiteSpace(id.GetString())
-                    ? id.GetString()
-                    : null;
+                using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                return reader.ReadToEnd();
             }
-            catch
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 return null;
             }
@@ -201,7 +212,8 @@ namespace DraCode.KoboldLair.Services
         /// Writes the features sidecar for <paramref name="spec"/> in wrapped format
         /// (<c>specificationVersion</c> + <c>specificationContentHash</c> + <c>features</c>). Resolves the
         /// folder from <see cref="Specification.ProjectFolder"/>, falling back to the spec file's directory.
-        /// No-ops when no folder can be determined. Throws on I/O failure (callers decide how to surface it).
+        /// No-ops when no folder can be determined. Throws on I/O failure (callers decide how to surface it), and never
+        /// saves over a sidecar that does not parse (<see cref="ProjectFileUnreadableException"/>, TASK-343).
         /// </summary>
         public static async Task PersistFeaturesAsync(Specification spec)
         {
@@ -210,6 +222,7 @@ namespace DraCode.KoboldLair.Services
                 return;
 
             var featuresPath = Path.Combine(folder, FeaturesFileName);
+            var storedId = ReadStoredId(folder);
             var featuresData = new Dictionary<string, object?>
             {
                 ["specificationVersion"] = spec.Version,
@@ -219,42 +232,45 @@ namespace DraCode.KoboldLair.Services
             if (spec.LifecycleLayer is { } lifecycle)
                 featuresData["lifecycleLayer"] = lifecycle; // TASK-211
             // The specification's stable id (TASK-226): its own once settled, else the one already saved is kept
-            if ((spec.IdStored ? spec.Id : ReadStoredId(folder)) is { } id)
+            if ((spec.IdStored ? spec.Id : storedId) is { } id)
                 featuresData["specificationId"] = id;
             var json = JsonSerializer.Serialize(featuresData, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(featuresPath, json);
+            await AtomicText.WriteAsync(featuresPath, json);
         }
 
         /// <summary>
         /// Loads features from the sidecar into <paramref name="spec"/>. Handles both the wrapped format
-        /// (object with <c>features</c> + version/hash) and the legacy bare-array format. Silently no-ops
-        /// when the file is absent or unreadable (features stay empty) — preserving the prior tool behavior.
+        /// (object with <c>features</c> + version/hash) and the legacy bare-array format. No-ops when the file is
+        /// absent; one that does not parse throws <see cref="ProjectFileUnreadableException"/> and leaves
+        /// <paramref name="spec"/> as it was (TASK-343).
         /// </summary>
-        public static async Task LoadFeaturesAsync(Specification spec, string folderPath)
+        public static Task LoadFeaturesAsync(Specification spec, string folderPath)
         {
-            if (string.IsNullOrEmpty(folderPath))
-                return;
+            if (!string.IsNullOrEmpty(folderPath) && ReadText(Path.Combine(folderPath, FeaturesFileName)) is { } json)
+                Parse(spec, Path.Combine(folderPath, FeaturesFileName), json);
+            return Task.CompletedTask;
+        }
 
+        private static void Parse(Specification spec, string featuresPath, string json)
+        {
             try
             {
-                var featuresPath = Path.Combine(folderPath, FeaturesFileName);
-                if (!File.Exists(featuresPath))
-                    return;
-
-                var json = await File.ReadAllTextAsync(featuresPath);
                 using var doc = JsonDocument.Parse(json);
 
                 if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                     doc.RootElement.TryGetProperty("features", out var featuresProp))
                 {
+                    // Everything is read before anything is set, so a bad file leaves the specification as it was
                     var features = JsonSerializer.Deserialize<List<Feature>>(featuresProp.GetRawText());
+                    int? version = doc.RootElement.TryGetProperty("specificationVersion", out var versionProp) ? versionProp.GetInt32() : null;
+                    var hash = doc.RootElement.TryGetProperty("specificationContentHash", out var hashProp)
+                        ? hashProp.GetString() ?? string.Empty : null;
                     if (features != null)
                         spec.Features = features;
-
-                    if (doc.RootElement.TryGetProperty("specificationVersion", out var versionProp))
-                        spec.Version = versionProp.GetInt32();
-                    if (doc.RootElement.TryGetProperty("specificationContentHash", out var hashProp))
-                        spec.ContentHash = hashProp.GetString() ?? string.Empty;
+                    if (version != null)
+                        spec.Version = version.Value;
+                    if (hash != null)
+                        spec.ContentHash = hash;
                     if (doc.RootElement.TryGetProperty("specificationId", out var idProp) &&
                         idProp.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(idProp.GetString()))
                     {
@@ -268,20 +284,18 @@ namespace DraCode.KoboldLair.Services
                 else
                 {
                     // Legacy bare-array format
-                    var features = JsonSerializer.Deserialize<List<Feature>>(json);
-                    if (features != null)
-                        spec.Features = features;
+                    spec.Features = JsonSerializer.Deserialize<List<Feature>>(json) ?? throw new JsonException("null");
                 }
             }
-            catch
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
-                // Silently ignore load errors — features remain empty (matches prior tool behavior).
+                throw new ProjectFileUnreadableException(featuresPath, ex);
             }
         }
 
         /// <summary>
         /// The person's answer, given to Dragon when the specification in <paramref name="folderPath"/> was created, to
-        /// whether its project uses the lifecycle layer (TASK-211); null when it was not asked or cannot be read.
+        /// whether its project uses the lifecycle layer (TASK-211); null when it was not asked.
         /// </summary>
         public static async Task<bool?> ReadLifecycleChoiceAsync(string folderPath)
         {
@@ -349,6 +363,7 @@ namespace DraCode.KoboldLair.Services
             Directory.CreateDirectory(folder);
             var specPath = Path.Combine(folder, SpecFileName);
 
+            EnsureReadable(folder); // before the text is written (TASK-343)
             var existing = await LoadByNameAsync(name);
             await File.WriteAllTextAsync(specPath, content);
 
