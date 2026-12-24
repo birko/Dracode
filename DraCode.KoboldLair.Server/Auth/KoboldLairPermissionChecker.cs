@@ -32,4 +32,11 @@ public static class KoboldLairPermissionChecker
             .SelectMany(role => RolePermissions[role])
             .Distinct()
             .ToList();
+
+    /// <summary>
+    /// <paramref name="permissions"/> by name, for a check that compares names: <c>*</c> (the local daemon's owner) becomes
+    /// every permission there is.
+    /// </summary>
+    public static IReadOnlyCollection<string> Expand(IReadOnlyCollection<string> permissions) =>
+        permissions.Contains("*") ? RolePermissions.Values.SelectMany(p => p).Union(permissions).ToList() : permissions;
 }

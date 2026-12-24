@@ -131,7 +131,7 @@ public class SqliteOAuthStoreTests : IAsyncLifetime, IDisposable
             .Which.ErrorCode.Should().Be(OAuthErrorCodes.AuthorizationPending);
 
         // approve (GetByUserCodeAsync + UpdateAsync), then poll again after the interval
-        await server.DeviceAuthorization.ApproveAsync(device.UserCode, "user-1", approved: true);
+        await server.DeviceAuthorization.ApproveAsync(device.UserCode, "user-1", approved: true, approverScopes: ["read"]);
         clock.Advance(TimeSpan.FromSeconds(6));
 
         var resp = await server.Token.HandleAsync(new TokenRequest
