@@ -122,6 +122,17 @@ namespace DraCode.KoboldLair.Server.Services
             return marked;
         }
 
+        /// <summary>
+        /// Lets go of a deleted or reset project's notifications (TASK-368), so they are not saved into the next project of
+        /// that name; the next use reads the file again.
+        /// </summary>
+        public void Forget(string projectName)
+        {
+            var path = GetNotificationsPath(projectName);
+            foreach (var name in _pendingNotifications.Keys.Where(k => GetNotificationsPath(k) == path))
+                _pendingNotifications.TryRemove(name, out _);
+        }
+
         /// <summary>The project's in-memory list, loaded from disk on first use.</summary>
         private List<ProjectNotification> ListFor(string projectName) =>
             _pendingNotifications.GetOrAdd(projectName, name => LoadNotifications(name));

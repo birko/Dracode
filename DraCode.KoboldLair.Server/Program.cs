@@ -678,6 +678,7 @@ builder.Services.AddSingleton<ProjectService>(sp =>
     {
         Previews = sp.GetRequiredService<PreviewService>(),
         Decisions = sp.GetService<SqlPendingDecisionRepository>(),
+        History = sp.GetService<SqlHistoryRepository>(),
     };
 });
 

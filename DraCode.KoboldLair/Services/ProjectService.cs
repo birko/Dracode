@@ -981,6 +981,33 @@ namespace DraCode.KoboldLair.Services
         /// <summary>The decision store; a deleted project's decisions go with it (TASK-167). Set by the host.</summary>
         public Data.Repositories.Sql.SqlPendingDecisionRepository? Decisions { get; set; }
 
+        /// <summary>Dragon's saved conversations; a deleted or reset project's goes with it (TASK-368). Set by the host.</summary>
+        public Data.Repositories.Sql.SqlHistoryRepository? History { get; set; }
+
+        /// <summary>
+        /// Raised while a project is deleted or reset, before its stored data goes: who holds some of it in memory lets go, so
+        /// it is not written back.
+        /// </summary>
+        public event Action<ProjectCleared>? Cleared;
+
+        /// <summary>Drops a deleted or reset project's conversation, in open sessions and in the store. False when it could not.</summary>
+        private async Task<bool> ClearConversationAsync(Project project, bool deleted, bool keepHistory)
+        {
+            Cleared?.Invoke(new ProjectCleared(project, deleted, keepHistory));
+            if (keepHistory || History == null || string.IsNullOrEmpty(project.Paths.Output))
+                return true;
+            try
+            {
+                await History.DeleteHistoryAsync(project.Paths.Output);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not remove the Dragon conversation of {Project}", project.Name);
+                return false;
+            }
+        }
+
         /// <summary>
         /// Permanently deletes a cancelled project: its registry row, its task and plan rows, and — when
         /// <paramref name="deleteFiles"/> — its folder under the projects path. A folder outside the projects path (an
@@ -1029,6 +1056,9 @@ namespace DraCode.KoboldLair.Services
                     notes.Add("could not remove its decisions");
                 }
             }
+
+            if (!await ClearConversationAsync(project, deleted: true, keepHistory: false))
+                notes.Add("could not remove its Dragon conversation");
 
             if (deleteFiles)
             {
@@ -1199,6 +1229,7 @@ namespace DraCode.KoboldLair.Services
 
             // 4. Delete generated files (tasks, analysis, plans, workspace, wyrm)
             var deletedItems = new List<string>();
+            var cleared = await ClearConversationAsync(project, deleted: false, keepHistory);
             void TryDelete(string path, string label)
             {
                 try
@@ -1272,6 +1303,8 @@ namespace DraCode.KoboldLair.Services
             _logger.LogInformation("✅ Project '{ProjectName}' reset to New state. {Summary}", project.Name, summary);
 
             var repositoryNote = importedFrom == null ? "" : $"\n\nIts repository '{importedFrom}' was not touched.";
+            if (!cleared)
+                repositoryNote += "\n\nIts Dragon conversation could not be removed; the server log says why.";
             return (true, $"Project '{project.Name}' has been reset. {summary}.{repositoryNote}\n\nSpecification preserved. Wyrm will pick it up for re-analysis on the next cycle.");
         }
 
@@ -1890,6 +1923,9 @@ namespace DraCode.KoboldLair.Services
             return _repository.GetMaxParallel(projectId, "kobold", defaultValue: 1);
         }
     }
+
+    /// <summary>A project being deleted, or reset with or without its conversation (<see cref="ProjectService.Cleared"/>).</summary>
+    public sealed record ProjectCleared(Project Project, bool Deleted, bool KeepHistory);
 
     /// <summary>How <see cref="ProjectService.DeleteProjectAsync"/> ended.</summary>
     public enum ProjectDeletionOutcome { Deleted, NotFound, NotCancelled }

@@ -215,6 +215,65 @@ public class DragonProjectSocketTests : IDisposable
     private static string Text(JsonElement e) => Str(e, "content") ?? Str(e, "message") ?? "";
 
     [Fact]
+    public async Task The_next_project_of_a_deleted_ones_name_starts_with_none_of_its_conversation_or_notifications()
+    {
+        // TASK-368
+        var factory = CreateFactory();
+        try
+        {
+            var projects = factory.Services.GetRequiredService<ProjectService>();
+            var notifications = factory.Services.GetRequiredService<ProjectNotificationService>();
+            var shop = await CreateProject(factory, UserA, "Shop");
+            await SaveConversation(factory, shop, "A private plan", "Noted.");
+            notifications.Notify("Shop", "feature_branch_ready", "A private feature");
+            using var open = await Client.ConnectAsync(factory, Token(factory, UserA));
+            var (selected, _) = await open.SelectAsync(shop, expected: 2);
+            var session = factory.Services.GetRequiredService<DragonService>().GetSession(Str(selected, "sessionId")!)!;
+
+            projects.SetExecutionState(shop, DraCode.KoboldLair.Models.Projects.ProjectExecutionState.Cancelled).Should().BeTrue();
+            (await projects.DeleteProjectAsync(shop, deleteFiles: true)).Outcome.Should().Be(ProjectDeletionOutcome.Deleted);
+            session.CurrentProjectFolder.Should().BeNull();
+            session.MessageHistory.Should().BeEmpty();
+            // The session is still open, and what it says is saved nowhere under the project
+            await open.SendAsync(new { type = "message", message = "still here" });
+            (await open.WaitForAsync(m => Str(m, "type") is "dragon_status" or "dragon_thinking" or "error", 30)).Should().NotBeNull();
+
+            var next = await CreateProject(factory, UserB, "Shop");
+            using var other = await Client.ConnectAsync(factory, Token(factory, UserB));
+            var (opened, _) = await other.SelectAsync(next, expected: 0);
+            opened.GetProperty("messageCount").GetInt32().Should().Be(0);
+            notifications.GetNotifications("Shop").Should().BeEmpty();
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_reset_keeps_the_conversation_only_when_asked_to(bool keep)
+    {
+        // TASK-368
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            await SaveConversation(factory, shop, "Build a shop", "Noted.");
+            using var client = await Client.ConnectAsync(factory, Token(factory, UserA));
+            var (selected, _) = await client.SelectAsync(shop, expected: 2);
+            var session = factory.Services.GetRequiredService<DragonService>().GetSession(Str(selected, "sessionId")!)!;
+            var folder = session.CurrentProjectFolder!;
+
+            (await factory.Services.GetRequiredService<ProjectService>().ResetProjectAsync(shop, keep)).Success.Should().BeTrue();
+
+            session.CurrentProjectFolder.Should().Be(folder, "the project is still there");
+            session.MessageHistory.Should().HaveCount(keep ? 2 : 0);
+            (await SavedTexts(factory.Services.GetRequiredService<SqlHistoryRepository>().LoadHistoryJsonAsync(folder)))
+                .Should().HaveCount(keep ? 2 : 0);
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
     public async Task Selecting_a_project_replays_its_conversation_and_switching_replays_the_other_ones()
     {
         var factory = CreateFactory();

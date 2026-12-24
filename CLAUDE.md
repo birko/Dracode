@@ -965,6 +965,9 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   does not switch: the session keeps the opened project and the client gets `project_switch_offered { projectId,
   projectName }`, which the dock shows as "Open <name>" / "Stay here"; opening is the client's own `select_project`
   (TASK-190). A new spec Dragon writes there is offered the same way
+- **A deleted or reset project's conversation goes with it** (TASK-368): the `dragon_history` row is keyed by folder, so the
+  next project of that name opened with it. `ProjectService.Cleared` tells the open sessions and the notification service
+  to let go first; anything else holding a project's data in memory subscribes too. `keep_history` keeps a reset's
 - **A receipt under each reply** (TASK-234): Birko agent hooks on Dragon and its council record every tool call of the
   turn (`TurnLedger`, `DragonSession.Ledger`, started by `DragonRequest.OnStarted`); `TurnReceipt.Build` classifies each
   tool and action as a change, a read or neither (an unclassified tool counts as a change) and `dragon_message` carries

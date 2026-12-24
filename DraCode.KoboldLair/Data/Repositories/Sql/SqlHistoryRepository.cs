@@ -114,6 +114,28 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
             return entity?.MessagesJson;
         }
 
+        /// <summary>
+        /// Removes a project's conversation (TASK-368): it is kept by folder, so the next project of that name would open with it.
+        /// Returns whether there was one.
+        /// </summary>
+        public async Task<bool> DeleteHistoryAsync(string projectFolder)
+        {
+            var folder = NormalizeFolder(projectFolder);
+            await _writeLock.WaitAsync();
+            try
+            {
+                var entity = await _repository.ReadAsync(e => e.ProjectFolder == folder, CancellationToken.None);
+                if (entity == null)
+                    return false;
+                await _repository.DeleteAsync(entity);
+                return true;
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+        }
+
         private static string NormalizeFolder(string folder) =>
             Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 .Replace('\\', '/');
