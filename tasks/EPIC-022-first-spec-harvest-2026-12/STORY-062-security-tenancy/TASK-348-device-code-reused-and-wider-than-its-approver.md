@@ -3,7 +3,7 @@ id: TASK-348
 parent: STORY-062
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-155, SH-156]
-pr: null
+pr: 282
 github-issue: null
 jira-key: null
 ---
@@ -40,9 +40,9 @@ when this one is picked. The approve route passes only the user's id today.
 
 ## Acceptance criteria
 
-- [ ] A device code gives tokens once; a second redemption is refused
-- [ ] A device token never carries a permission its approver does not hold
-- [ ] Tests for both, two redemptions at the same moment included
+- [x] A device code gives tokens once; a second redemption is refused
+- [x] A device token never carries a permission its approver does not hold
+- [x] Tests for both, two redemptions at the same moment included
 
 ## Out of scope
 
