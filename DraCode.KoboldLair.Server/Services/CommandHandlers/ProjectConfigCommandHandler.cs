@@ -128,9 +128,10 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
             return Task.FromResult<object>(new { projectId, agentType, enabled });
         }
 
-        public Task<object> GetAllProjectConfigsAsync()
+        /// <summary>The defaults, and the configuration of the projects the caller sees (TASK-344).</summary>
+        public Task<object> GetAllProjectConfigsAsync(Func<Project, bool> sees)
         {
-            var projects = _projectRepository.GetAll();
+            var projects = _projectRepository.GetAll().Where(sees).ToList();
             var limits = _providerConfigService.GetDefaultLimits();
 
             return Task.FromResult<object>(new

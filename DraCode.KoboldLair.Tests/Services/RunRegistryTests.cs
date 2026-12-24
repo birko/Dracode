@@ -93,7 +93,7 @@ public class RunRegistryTests
         registry.Register(Run, "user-a", "adhoc");
         var gate = new TaskCompletionSource();
         var kobold = new Kobold(new Birko.AI.Agents.CodingAgent(new GatedProvider(gate.Task),
-            new Birko.AI.AgentOptions { WorkingDirectory = Path.GetTempPath(), Verbose = false }), "coding");
+            new Birko.AI.AgentOptions { WorkingDirectory = Directory.CreateTempSubdirectory("dracode_runregistry_").FullName, Verbose = false }), "coding");
         kobold.SetRunEventSource(events);
         kobold.AssignRunId(Run);
         kobold.AssignTask(Guid.NewGuid(), "say done");
