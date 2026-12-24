@@ -277,8 +277,7 @@ builder.Services.Configure<KoboldLairConfiguration>(
 // construction time — NOT from builder.Configuration pre-Build, so test hosts that inject config via
 // WebApplicationFactory are honoured. In legacy mode the repo/cipher are never resolved (the service goes
 // legacy and the admin endpoints aren't mapped), so these factories never run.
-static string? ResolveProviderMasterKey(IConfiguration cfg) =>
-    cfg["KoboldLair:ProviderConfig:MasterKey"] ?? Environment.GetEnvironmentVariable("KOBOLDLAIR_MASTER_KEY");
+static string? ResolveProviderMasterKey(IConfiguration cfg) => ProviderMasterKeys.Current(cfg);
 
 builder.Services.AddSingleton<SqlProviderConfigRepository>(sp =>
 {
@@ -292,16 +291,7 @@ builder.Services.AddSingleton<SqlProviderConfigRepository>(sp =>
 // The master keys by id (TASK-130): the current one (MasterKeyId, default k1) and PreviousMasterKeys { id: master },
 // read through Birko's ISecretProvider (constructed here, not registered, so it never collides with another
 // ISecretProvider; a Vault provider replaces this one line).
-builder.Services.AddSingleton<ProviderKeyProtection>(sp =>
-{
-    var cfg = sp.GetRequiredService<IConfiguration>();
-    var currentId = cfg["KoboldLair:ProviderConfig:MasterKeyId"] is { Length: > 0 } id ? id : ProviderKeyProtection.DefaultKeyId;
-    var masters = cfg.GetSection("KoboldLair:ProviderConfig:PreviousMasterKeys").GetChildren()
-        .Where(c => !string.IsNullOrEmpty(c.Value))
-        .ToDictionary(c => c.Key, c => c.Value!, StringComparer.Ordinal);
-    masters[currentId] = ResolveProviderMasterKey(cfg) ?? "";
-    return ProviderKeyProtection.FromMasters(currentId, masters);
-});
+builder.Services.AddSingleton<ProviderKeyProtection>(sp => ProviderMasterKeys.Protection(sp.GetRequiredService<IConfiguration>()));
 
 builder.Services.AddSingleton<ProviderConfigurationService>(sp =>
 {
