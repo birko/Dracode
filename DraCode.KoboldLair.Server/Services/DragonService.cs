@@ -299,6 +299,8 @@ namespace DraCode.KoboldLair.Server.Services
                 _notificationService.OnNotification += OnProjectNotificationReceived;
             }
 
+            _projectService.Cleared += OnProjectCleared;
+
             _cleanupTimer = new Timer(CleanupExpiredSessions, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         }
 
@@ -1093,6 +1095,29 @@ namespace DraCode.KoboldLair.Server.Services
                 Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// A project is being deleted or reset (TASK-368): its notifications in memory go, and the sessions on it let go of its
+        /// conversation, which their next message would save again. The home conversation is the person's and stays.
+        /// </summary>
+        private void OnProjectCleared(ProjectCleared cleared)
+        {
+            _notificationService?.Forget(cleared.Project.Name);
+            if (string.IsNullOrEmpty(cleared.Project.Paths.Output))
+                return;
+            foreach (var session in _sessions.Values.Where(s => SameFolder(s.CurrentProjectFolder, cleared.Project.Paths.Output)))
+            {
+                if (cleared.Deleted)
+                    session.CurrentProjectFolder = null;
+                if (cleared.KeepHistory || session.Home)
+                    continue;
+                lock (session._historyLock)
+                {
+                    session.MessageHistory.Clear();
+                }
+                session.PendingContextReset = true;
+            }
+        }
 
         /// <summary>
         /// After a reply: when that request switched project from the chat (<see cref="DragonSession.PendingContextReset"/>),
