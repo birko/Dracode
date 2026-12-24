@@ -37,6 +37,9 @@ public class JwtMiddlewareTests
             ["Authentication:Jwt:Audience"] = "KoboldLair",
             // JSON-file backend avoids SQLite migration + SQL repos for a light test host.
             ["KoboldLair:ProjectsPath"] = projectsPath,
+            // A GitHub session renews only while its person is allowed (TASK-366)
+            ["Authentication:GitHub:Enabled"] = "true",
+            ["Authentication:GitHub:AllowedGitHubIds:0"] = "42",
         };
 
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

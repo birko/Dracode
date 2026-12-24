@@ -888,6 +888,9 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 
 - **GitHub web sign-in** uses Birko's `IOAuthStateStore`, `IOAuthCodeExchanger` and `IGitHubUserClient`. The allowlist and
   user provisioning stay in `GitHubFederationService`.
+- **Renewing** (TASK-366). `/auth/refresh` follows today's configuration: a person taken off the allowlist, or any with GitHub
+  sign-in off, is signed out of every session (an access token already out lives to its expiry), and changed roles
+  apply. `/token`'s refresh grant does the same for a device or app they approved, and never renews a sign-in session. `DefaultRoles` replaces the built-in `user`; it used to add to it. Read it through `Roles()`.
 - **State.** A sign-in's state is tied to the browser that started it, through the `kl_github_signin` cookie (HttpOnly,
   Lax, path `/auth/github`), and lives five minutes.
 - **Scope.** The default scope is `read:user user:email`. A private public email falls back to the verified primary one.

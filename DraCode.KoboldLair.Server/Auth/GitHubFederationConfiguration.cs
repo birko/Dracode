@@ -40,9 +40,23 @@ public class GitHubFederationConfiguration
 
     /// <summary>
     /// Roles granted to a freshly federated human. Expanded to the JWT scope/permission claim via
-    /// <see cref="KoboldLairPermissionChecker.ExpandRolesToPermissions"/>.
+    /// <see cref="KoboldLairPermissionChecker.ExpandRolesToPermissions"/>. Read them through <see cref="Roles"/>. Empty here,
+    /// not <c>user</c>: configuration adds to a list's initial entries, so <c>viewer</c> alone used to give both (TASK-366).
     /// </summary>
-    public List<string> DefaultRoles { get; set; } = ["user"];
+    public List<string> DefaultRoles { get; set; } = [];
+
+    /// <summary>The configured roles, or <c>user</c> when none are.</summary>
+    public IReadOnlyList<string> Roles() => DefaultRoles.Count == 0 ? ["user"] : DefaultRoles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>What a GitHub user's subject starts with; the numeric id follows.</summary>
+    public const string SubjectPrefix = "github:";
+
+    /// <summary>Whether the person with this subject may be signed in now: GitHub sign-in is on and their id is allowed.</summary>
+    public bool Admits(string subject) => Enabled
+        && subject.StartsWith(SubjectPrefix, StringComparison.Ordinal)
+        && long.TryParse(subject.AsSpan(SubjectPrefix.Length), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var id)
+        && AllowedGitHubIds.Contains(id);
 
     /// <summary>
     /// Admission allowlist (FEATURE-019 D13): GitHub numeric user ids permitted to federate.
