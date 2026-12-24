@@ -46,13 +46,7 @@ namespace DraCode.KoboldLair.Services
         public static ProjectCommandSandbox For(Project project, bool requireBoundary, Func<bool>? bubblewrapAvailable = null)
         {
             var mode = project.Security.SandboxMode;
-            var extra = new List<string>();
-            if (project.Metadata.TryGetValue("IsExistingProject", out var existing) && existing == "true"
-                && project.Metadata.TryGetValue("SourcePath", out var source) && !string.IsNullOrWhiteSpace(source))
-                extra.Add(source);
-            if (SandboxModes.GrantsExternalPaths(mode))
-                extra.AddRange(project.Security.AllowedExternalPaths);
-            return new ProjectCommandSandbox(project.Paths.Output, extra, SandboxModes.AllowsNetwork(mode), requireBoundary,
+            return new ProjectCommandSandbox(project.Paths.Output, SandboxModes.OutsideFolders(project), SandboxModes.AllowsNetwork(mode), requireBoundary,
                 bubblewrapAvailable);
         }
 

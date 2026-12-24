@@ -25,6 +25,21 @@ namespace DraCode.KoboldLair.Models.Configuration
         /// <summary>Whether the granted external paths are open to the project's agents.</summary>
         public static bool GrantsExternalPaths(string? mode) => Normalize(mode) == Relaxed;
 
+        /// <summary>
+        /// The folders outside its own that <paramref name="project"/>'s agents may use (TASK-364): an imported project's
+        /// source, which is its own code in every mode, and the granted paths where the mode opens them.
+        /// </summary>
+        public static List<string> OutsideFolders(Projects.Project project)
+        {
+            var folders = new List<string>();
+            if (project.Metadata.TryGetValue("IsExistingProject", out var existing) && existing == "true"
+                && project.Metadata.TryGetValue("SourcePath", out var source) && !string.IsNullOrWhiteSpace(source))
+                folders.Add(source);
+            if (GrantsExternalPaths(project.Security.SandboxMode))
+                folders.AddRange(project.Security.AllowedExternalPaths);
+            return folders;
+        }
+
         /// <summary>Whether the project's commands may use the network.</summary>
         public static bool AllowsNetwork(string? mode) => Normalize(mode) != Strict;
 

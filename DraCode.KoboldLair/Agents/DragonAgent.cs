@@ -244,7 +244,8 @@ Prototype (Sage) → New (queued for Wyrm/Wyvern) → Analyzed (tasks ready) →
 
         /// <summary>
         /// Updates the project context (working directory and allowed external paths) for the current session.
-        /// This allows Dragon to access files in the project's workspace and any configured external paths.
+        /// This allows Dragon to access files in the project's workspace and any configured external paths. The paths replace the
+        /// ones before; none leaves none, so a revoked path or the previous project's do not stay open (TASK-364).
         /// </summary>
         public void UpdateProjectContext(string? workingDirectory, List<string>? allowedExternalPaths = null)
         {
@@ -253,10 +254,7 @@ Prototype (Sage) → New (queued for Wyrm/Wyvern) → Analyzed (tasks ready) →
                 Options.WorkingDirectory = workingDirectory;
             }
 
-            if (allowedExternalPaths != null && allowedExternalPaths.Count > 0)
-            {
-                Options.AllowedExternalPaths = new List<string>(allowedExternalPaths);
-            }
+            Options.AllowedExternalPaths = new List<string>(allowedExternalPaths ?? []);
 
             // Rebuild tools to propagate the updated options
             RebuildTools();

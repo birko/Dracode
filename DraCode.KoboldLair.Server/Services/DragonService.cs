@@ -994,7 +994,7 @@ namespace DraCode.KoboldLair.Server.Services
                 if (currentProject != null)
                 {
                     // Get allowed external paths directly from the project entity
-                    allowedPaths = currentProject.Security.AllowedExternalPaths.ToList();
+                    allowedPaths = SandboxModes.OutsideFolders(currentProject);
                 }
 
                 _logger.LogInformation("Dragon loading project: {ProjectName}, ExternalPaths: {Count}",
@@ -1232,7 +1232,7 @@ namespace DraCode.KoboldLair.Server.Services
             {
                 session.Dragon.ClearContext();
                 session.Dragon.RestoreContext(ConversationFromHistory(history));
-                session.Dragon.UpdateProjectContext(folder, project.Security.AllowedExternalPaths.ToList());
+                session.Dragon.UpdateProjectContext(folder, SandboxModes.OutsideFolders(project));
             }
             _logger.LogInformation("Session {SessionId} selected project {Project} ({Count} saved messages)",
                 sessionId, project.Name, history.Count);
@@ -1398,10 +1398,7 @@ namespace DraCode.KoboldLair.Server.Services
                 return;
 
             // Check if the modified project is the current session's project
-            var allProjects = _projectService.GetAllProjects();
-            var currentProject = allProjects.FirstOrDefault(p =>
-                !string.IsNullOrEmpty(p.Paths.Output) &&
-                string.Equals(p.Paths.Output, session.CurrentProjectFolder, StringComparison.OrdinalIgnoreCase));
+            var currentProject = FindProjectByFolder(session.CurrentProjectFolder);
 
             if (currentProject == null)
                 return;
@@ -1414,7 +1411,9 @@ namespace DraCode.KoboldLair.Server.Services
                 return;
 
             // Get updated external paths directly from the project entity
-            var allowedPaths = currentProject.Security.AllowedExternalPaths.ToList();
+            var allowedPaths = SandboxModes.OutsideFolders(currentProject);
+            if (allowedPaths.SequenceEqual(session.Dragon.Options.AllowedExternalPaths))
+                return;
 
             // Update Dragon's context
             session.Dragon.UpdateProjectContext(session.CurrentProjectFolder, allowedPaths);
@@ -1448,7 +1447,7 @@ namespace DraCode.KoboldLair.Server.Services
                     if (currentProject != null)
                     {
                         // Get allowed external paths directly from the project entity
-                        var allowedPaths = currentProject.Security.AllowedExternalPaths.ToList();
+                        var allowedPaths = SandboxModes.OutsideFolders(currentProject);
 
                         if (allowedPaths.Count > 0)
                         {
@@ -1637,7 +1636,13 @@ namespace DraCode.KoboldLair.Server.Services
                 // Dragon's reply joins the session history (and so the project's saved conversation) like the user's
                 // message did. A project switch waits for this request (SelectProjectAsync), so the reply stays with
                 // the project it answers.
-                dragonRequest.OnStarted = session.Ledger.Start;
+                dragonRequest.OnStarted = () =>
+                {
+                    session.Ledger.Start();
+                    // A path granted or revoked elsewhere (another session, the settings) holds from the next turn (TASK-364)
+                    if (session.CurrentProjectFolder is { Length: > 0 } open && FindProjectByFolder(open) is { } current)
+                        RefreshDragonContextForProject(session, current.Id);
+                };
                 // A turn that ends without Dragon's reply (stopped, timed out) still reports what its tools did (TASK-250)
                 dragonRequest.BuildReceipt = () => DraCode.KoboldLair.Services.TurnReceipt.Build(session.Ledger.Entries);
                 dragonRequest.OnResponse = (reply, isStreamed) =>

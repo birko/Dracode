@@ -1218,6 +1218,10 @@ Unified format combining project metadata and agent configuration:
 Granting a path to a project in `workspace` mode moves it to `relaxed` (the reply says so). At startup, a project already
 holding grants in `workspace` mode moves to `relaxed` once (`ProjectService.RelaxProjectsWithGrantedPathsAsync`).
 
+Dragon and its council follow the same rule (TASK-364, `SandboxModes.OutsideFolders`: an imported project's source always,
+the granted paths only in `relaxed`), read again at the start of each turn, so a revoked path is closed to every open
+session. A path is revoked with or without a separator at its end.
+
 **Commands** (TASK-245): a Kobold's `run_command` (`Kobold.Agent.CommandSandbox`, set by Drake), a verification step
 (`VerificationCheckRunner`) and Drake's check after each task (`Drake.RunVerificationStepsAsync`, TASK-278) run in
 `ProjectCommandSandbox`, on Birko's `ICommandSandbox` (Birko TASK-1076); both checks start a step through
