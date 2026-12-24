@@ -148,6 +148,90 @@ public class KeysEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Seeing_every_key_is_not_enough_to_revoke_another_persons()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var created = await Json(await Send(client, HttpMethod.Post, "/api/v1/keys", Token(factory, Alice, UserScopes), new { name = "alice-ci" }));
+        var (id, secret) = (created.GetProperty("clientId").GetString()!, created.GetProperty("clientSecret").GetString()!);
+
+        (await Send(client, HttpMethod.Post, $"/api/v1/keys/{id}/revoke", Token(factory, Bob, "view_all")))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await TokenFor(client, id, secret)).StatusCode.Should().Be(HttpStatusCode.OK, "the key still works");
+
+        (await Send(client, HttpMethod.Post, $"/api/v1/keys/{id}/revoke", Token(factory, "admin-1", "view_all,manage_users")))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await TokenFor(client, id, secret)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_key_cannot_create_keys_and_one_that_did_takes_them_along_when_revoked()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var alice = Token(factory, Alice, UserScopes);
+        var key = await Json(await Send(client, HttpMethod.Post, "/api/v1/keys", alice, new { name = "alice-ci" }));
+        var asKey = (await Json(await TokenFor(client, key.GetProperty("clientId").GetString()!, key.GetProperty("clientSecret").GetString()!)))
+            .GetProperty("access_token").GetString()!;
+
+        (await Send(client, HttpMethod.Post, "/api/v1/keys", asKey, new { name = "second" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // One made while a key still could, and one made by that one
+        var registry = factory.Services.GetRequiredService<ServiceKeyRegistry>();
+        var children = new List<(string Id, string Secret)>();
+        foreach (var (name, owner) in new[] { ("child", "service:alice-ci"), ("grandchild", "service:child"), ("other", "service:someone") })
+        {
+            var r = await factory.Services.GetRequiredService<Birko.Security.OAuth.Server.OAuthServer>().ClientRegistration.RegisterAsync(
+                new() { Name = name, AllowedGrantTypes = ["client_credentials"], AllowedScopes = ["view_own"] });
+            await registry.AddAsync(new ServiceKey(r.ClientId, owner, name, r.CreatedAt));
+            children.Add((r.ClientId, r.ClientSecret!));
+        }
+        (await Send(client, HttpMethod.Post, $"/api/v1/keys/{key.GetProperty("clientId").GetString()}/revoke", alice))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await TokenFor(client, children[0].Id, children[0].Secret)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await TokenFor(client, children[1].Id, children[1].Secret)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await TokenFor(client, children[2].Id, children[2].Secret)).StatusCode.Should().Be(HttpStatusCode.OK, "another key's is left alone");
+    }
+
+    [Fact]
+    public async Task A_key_whose_owner_cannot_be_recorded_does_not_stay()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var alice = Token(factory, Alice, UserScopes);
+        (await Send(client, HttpMethod.Get, "/api/v1/keys", alice)).StatusCode.Should().Be(HttpStatusCode.OK); // makes the table
+        using (var db = new SqliteConnection($"Data Source={Path.Combine(_dir, "koboldlair.db")}"))
+        {
+            db.Open();
+            using var refuse = db.CreateCommand();
+            refuse.CommandText = "CREATE TRIGGER refuse BEFORE INSERT ON service_keys BEGIN SELECT RAISE(ABORT, 'refused'); END";
+            refuse.ExecuteNonQuery();
+        }
+
+        (await Send(client, HttpMethod.Post, "/api/v1/keys", alice, new { name = "alice-ci" }))
+            .StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+
+        (await factory.Services.GetRequiredService<OAuthClientNames>().ExistsAsync("alice-ci")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Register_refuses_a_name_another_client_has()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var admin = Token(factory, "admin-1", "manage_users");
+        await Send(client, HttpMethod.Post, "/api/v1/keys", Token(factory, Alice, UserScopes), new { name = "alice-ci" });
+
+        var reply = await Send(client, HttpMethod.Post, "/register", admin,
+            new { name = "Alice-CI", allowedGrantTypes = new[] { "client_credentials" }, allowedScopes = new[] { "view_own" } });
+
+        reply.StatusCode.Should().Be(HttpStatusCode.BadRequest, "it would act as alice's service:alice-ci");
+        (await reply.Content.ReadAsStringAsync()).Should().NotContain("client_secret");
+        (await Json(await Send(client, HttpMethod.Get, "/api/v1/keys", admin))).GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_key_never_holds_a_permission_its_creator_lacks()
     {
         using var factory = CreateFactory();

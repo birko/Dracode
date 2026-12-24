@@ -1481,6 +1481,8 @@ The API keys tab (TASK-162, `#/settings/keys`) is for every signed-in user: `GET
 OAuth client acting as `service:<name>` (names unique across every OAuth client, `/register`'s and older ones included, TASK-194), with view_own, manage_projects and execute_agents narrowed to its
 creator's; its secret is returned once. Owners live in the `service_keys` table (`ServiceKeyRegistry`), as the OAuth
 client store cannot be listed; `/register` records its admin as owner.
+A key cannot create keys, revoking another person's takes `manage_users`, revoking one takes along keys it created, and a
+key whose owner cannot be recorded is removed again; `/register` refuses a taken name (TASK-365).
 
 ### Provider keys at rest (TASK-130)
 
