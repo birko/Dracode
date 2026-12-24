@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Birko.Security;
+using Birko.Security.OAuth.Server;
+using Birko.Security.OAuth.Server.Endpoints.Authorize;
 using DraCode.KoboldLair.Server.Auth;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
@@ -17,8 +19,9 @@ using Microsoft.Extensions.Hosting;
 namespace DraCode.KoboldLair.Tests.Auth;
 
 /// <summary>
-/// Signing a device in over the server's own routes (TASK-348): its token carries at most what the person who approved it
-/// holds, and an approved code is exchanged once.
+/// Signing a device or an app in over the server's own routes: a device's token carries at most what the person who
+/// approved it holds, and an approved code is exchanged once (TASK-348); an app's token from <c>/authorize</c> carries at
+/// most what the signed-in user holds (TASK-362).
 /// </summary>
 public class DeviceApprovalTests : IDisposable
 {
@@ -145,5 +148,76 @@ public class DeviceApprovalTests : IDisposable
         var again = await RedeemAsync(clientId, deviceCode);
         again.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await Json(again)).GetProperty("error").GetString().Should().Be("invalid_grant");
+    }
+
+    private const string Callback = "https://app/cb";
+
+    /// <summary>An app an admin allowed everything, which the user agreed to when they held everything.</summary>
+    private async Task<(string ClientId, string Secret)> AppWithWideConsentAsync()
+    {
+        string[] all = ["view_own", "view_all", "manage_config"];
+        var registered = await PostAsAsync("manage_users", "/register", new
+        {
+            name = "app", clientType = 1, redirectUris = new[] { Callback },
+            allowedGrantTypes = new[] { "authorization_code", "refresh_token" }, allowedScopes = all,
+        });
+        registered.StatusCode.Should().Be(HttpStatusCode.Created, await registered.Content.ReadAsStringAsync());
+        var app = await Json(registered);
+        var clientId = app.GetProperty("client_id").GetString()!;
+        using var scope = _host.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<OAuthServer>().Authorize.HandleConsentAsync(
+            new AuthorizeRequest { ResponseType = "code", ClientId = clientId, RedirectUri = Callback }, "github:1", approved: true, userScopes: all);
+        return (clientId, app.GetProperty("client_secret").GetString()!);
+    }
+
+    private async Task<HttpResponseMessage> AuthorizeAsAsync(string scope, string clientId)
+    {
+        var token = _host.Services.GetRequiredService<ITokenProvider>()
+            .GenerateToken(new Dictionary<string, string> { ["sub"] = "github:1", ["scope"] = scope }).Token;
+        return await _client.SendAsync(new HttpRequestMessage(HttpMethod.Get,
+            $"/authorize?response_type=code&client_id={clientId}&redirect_uri={Uri.EscapeDataString(Callback)}")
+        { Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token) } });
+    }
+
+    [Theory]
+    [InlineData("view_own,manage_projects", "view_own")]
+    [InlineData("*", "view_own view_all manage_config")]
+    public async Task An_app_gets_at_most_the_signed_in_users_permissions(string user, string granted)
+    {
+        var (clientId, secret) = await AppWithWideConsentAsync();
+
+        var authorized = await AuthorizeAsAsync(user, clientId);
+        authorized.StatusCode.Should().Be(HttpStatusCode.OK, await authorized.Content.ReadAsStringAsync());
+        async Task<JsonElement> Exchange(Dictionary<string, string> form)
+        {
+            form["client_id"] = clientId;
+            form["client_secret"] = secret;
+            var r = await _client.PostAsync("/token", new FormUrlEncodedContent(form));
+            r.StatusCode.Should().Be(HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
+            return await Json(r);
+        }
+        var pair = await Exchange(new()
+        {
+            ["grant_type"] = "authorization_code", ["redirect_uri"] = Callback,
+            ["code"] = (await Json(authorized)).GetProperty("code").GetString()!,
+        });
+        var renewed = await Exchange(new()
+        {
+            ["grant_type"] = "refresh_token", ["refresh_token"] = pair.GetProperty("refresh_token").GetString()!,
+        });
+
+        pair.GetProperty("scope").GetString()!.Split(' ').Should().BeEquivalentTo(granted.Split(' '));
+        renewed.GetProperty("scope").GetString()!.Split(' ').Should().BeEquivalentTo(granted.Split(' '));
+    }
+
+    [Fact]
+    public async Task A_user_with_none_of_the_apps_permissions_gets_no_code()
+    {
+        var (clientId, _) = await AppWithWideConsentAsync();
+
+        var refused = await AuthorizeAsAsync("execute_agents", clientId);
+
+        refused.IsSuccessStatusCode.Should().BeFalse();
+        (await Json(refused)).GetProperty("error").GetString().Should().Be("access_denied");
     }
 }

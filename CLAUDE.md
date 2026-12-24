@@ -865,7 +865,8 @@ ASPNETCORE_ENVIRONMENT=Development|Production
   grant's, space-delimited, which `ClaimsCurrentUser` splits) and `RecordOwnerAsync` (the registering admin owns the
   key, TASK-162; should it fail, Birko deletes the client and sends no 201). Token responses carry `no-store`; a bad
   client authenticated with HTTP Basic is a 401 with a Basic challenge. An approved device code gives tokens once, with at
-  most its approver's permissions (TASK-348, Birko TASK-1148: `ResolveUserScopes`, required). A service token lives
+  most its approver's permissions (TASK-348, Birko TASK-1148: `ResolveUserScopes`, required); a code from `/authorize`
+  carries at most the signed-in user's, by the same option (TASK-362, Birko TASK-1149). A service token lives
   `Authentication:OAuth:AccessTokenLifetimeSeconds`
 
 - **GitHub web sign-in** uses Birko's `IOAuthStateStore`, `IOAuthCodeExchanger` and `IGitHubUserClient`. The allowlist and

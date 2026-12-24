@@ -210,7 +210,7 @@ public class OAuthServerTests
             ClientId = client.ClientId,
             RedirectUri = "https://app/cb",
             Scope = "read"
-        }, userId: "user-1", approved: true);
+        }, userId: "user-1", approved: true, userScopes: ["read"]);
 
         authResp.Code.Should().NotBeNullOrEmpty();
         return (client.ClientId, client.ClientSecret!, authResp.Code!);
