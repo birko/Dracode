@@ -1109,7 +1109,8 @@ namespace DraCode.KoboldLair.Services
         /// <summary>
         /// Resets a project to its initial state (Prototype) so it can be reprocessed from the beginning.
         /// Stops all active agents, clears analysis/tasks/plans/workspace, preserves the project registration
-        /// and the specification file.
+        /// and the specification file. Only KoboldLair's own folder for the project is cleared, never an imported project's
+        /// repository (TASK-342).
         /// </summary>
         /// <param name="projectIdOrName">Project ID or name</param>
         /// <param name="keepHistory">If true, preserves dragon-history.json for conversation context</param>
@@ -1124,18 +1125,24 @@ namespace DraCode.KoboldLair.Services
             if (project.ExecutionState == ProjectExecutionState.Cancelled)
                 return (false, $"Cannot reset cancelled project '{project.Name}'. Delete and recreate instead.");
 
+            // 1. Resolve the folder first, so a refused reset changes nothing
+            var importedFrom = ImportedSource(project);
+            var projectFolder = importedFrom == null
+                ? ResolveProjectFolder(project)
+                : string.IsNullOrEmpty(project.Paths.Output) ? null : Path.GetFullPath(project.Paths.Output);
+            if (string.IsNullOrEmpty(projectFolder) || !Directory.Exists(projectFolder))
+                return (false, $"Project folder not found for '{project.Name}'.");
+            if (importedFrom != null && IsSameOrInside(importedFrom, projectFolder))
+                return (false, $"Cannot reset '{project.Name}': its repository '{importedFrom}' is in KoboldLair's own folder for " +
+                    "the project, so a reset would delete the repository's files.");
+
             _logger.LogInformation("🔄 Resetting project '{ProjectName}' to initial state...", project.Name);
 
-            // 1-2. Stop all active Drakes (which stops their Kobolds) and clear the Wyvern assignment
+            // 2-3. Stop all active Drakes (which stops their Kobolds) and clear the Wyvern assignment
             var (removedCount, _) = ReleaseAgents(project);
             if (removedCount > 0)
                 _logger.LogInformation("🛑 Stopped {Count} Drake(s) for project '{ProjectName}'", removedCount, project.Name);
             project.Tracking.WyvernId = null;
-
-            // 3. Resolve project folder
-            var projectFolder = ResolveProjectFolder(project);
-            if (string.IsNullOrEmpty(projectFolder) || !Directory.Exists(projectFolder))
-                return (false, $"Project folder not found for '{project.Name}'.");
 
             // 4. Delete generated files (tasks, analysis, plans, workspace, wyrm)
             var deletedItems = new List<string>();
@@ -1211,7 +1218,21 @@ namespace DraCode.KoboldLair.Services
 
             _logger.LogInformation("✅ Project '{ProjectName}' reset to New state. {Summary}", project.Name, summary);
 
-            return (true, $"Project '{project.Name}' has been reset. {summary}.\n\nSpecification preserved. Wyrm will pick it up for re-analysis on the next cycle.");
+            var repositoryNote = importedFrom == null ? "" : $"\n\nIts repository '{importedFrom}' was not touched.";
+            return (true, $"Project '{project.Name}' has been reset. {summary}.{repositoryNote}\n\nSpecification preserved. Wyrm will pick it up for re-analysis on the next cycle.");
+        }
+
+        /// <summary>The source folder an imported project was registered from, whether or not it still exists; null for one KoboldLair created.</summary>
+        private static string? ImportedSource(Project project) =>
+            project.Metadata.TryGetValue("IsExistingProject", out var imported) && imported == "true"
+            && project.Metadata.TryGetValue("SourcePath", out var source) && !string.IsNullOrWhiteSpace(source)
+                ? Path.GetFullPath(source)
+                : null;
+
+        private static bool IsSameOrInside(string path, string folder)
+        {
+            static string Normal(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)) + Path.DirectorySeparatorChar;
+            return Normal(path).StartsWith(Normal(folder), StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
