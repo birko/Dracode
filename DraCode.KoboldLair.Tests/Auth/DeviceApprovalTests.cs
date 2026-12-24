@@ -41,6 +41,10 @@ public class DeviceApprovalTests : IDisposable
             ["Authentication:Jwt:Audience"] = "KoboldLair",
             ["Authentication:OAuth:Enabled"] = "true",
             ["Authentication:OAuth:AllowDynamicRegistration"] = "true",
+            // The approver, github:1, may sign in; what a person approved renews only while they may (TASK-366)
+            ["Authentication:GitHub:Enabled"] = "true",
+            ["Authentication:GitHub:AllowedGitHubIds:0"] = "1",
+            ["Authentication:GitHub:DefaultRoles:0"] = "admin",
             ["KoboldLair:ProjectsPath"] = _dir,
             ["KoboldLair:Data:SqLitePath"] = db,
         };
@@ -168,6 +172,55 @@ public class DeviceApprovalTests : IDisposable
         await scope.ServiceProvider.GetRequiredService<OAuthServer>().Authorize.HandleConsentAsync(
             new AuthorizeRequest { ResponseType = "code", ClientId = clientId, RedirectUri = Callback }, "github:1", approved: true, userScopes: all);
         return (clientId, app.GetProperty("client_secret").GetString()!);
+    }
+
+    private Task<HttpResponseMessage> RenewAsync(string clientId, string? secret, string refreshToken)
+    {
+        var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["client_id"] = clientId, ["refresh_token"] = refreshToken };
+        if (secret != null) form["client_secret"] = secret;
+        return _client.PostAsync("/token", new FormUrlEncodedContent(form));
+    }
+
+    [Fact]
+    public async Task What_a_person_approved_renews_with_todays_roles_and_ends_with_their_sign_in()
+    {
+        // TASK-366
+        var gitHub = _host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<GitHubFederationConfiguration>>().Value;
+        (gitHub.Enabled, gitHub.AllowedGitHubIds, gitHub.DefaultRoles) = (true, [1], ["admin"]);
+        var (clientId, secret) = await AppWithWideConsentAsync();
+        string refresh;
+        using (var scope = _host.Services.CreateScope())
+            refresh = (await scope.ServiceProvider.GetRequiredService<OAuthServer>().Token.IssueForSubjectAsync(
+                clientId, "github:1", "view_own view_all manage_config", new Dictionary<string, string>())).RefreshToken!;
+
+        var renewed = await RenewAsync(clientId, secret, refresh);
+        renewed.StatusCode.Should().Be(HttpStatusCode.OK, await renewed.Content.ReadAsStringAsync());
+        (await Json(renewed)).GetProperty("scope").GetString()!.Split(' ').Should().BeEquivalentTo("view_own", "view_all", "manage_config");
+
+        gitHub.DefaultRoles = ["user"];
+        renewed = await RenewAsync(clientId, secret, (await Json(renewed)).GetProperty("refresh_token").GetString()!);
+        renewed.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(renewed)).GetProperty("scope").GetString().Should().Be("view_own");
+
+        gitHub.AllowedGitHubIds.Clear();
+        var last = (await Json(renewed)).GetProperty("refresh_token").GetString()!;
+        (await RenewAsync(clientId, secret, last)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        gitHub.AllowedGitHubIds.Add(1);
+        (await RenewAsync(clientId, secret, last)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "the session ended");
+    }
+
+    [Fact]
+    public async Task The_public_token_route_does_not_renew_a_sign_in_session()
+    {
+        // TASK-366
+        var gitHub = _host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<GitHubFederationConfiguration>>().Value;
+        (gitHub.Enabled, gitHub.AllowedGitHubIds) = (true, [1]);
+        var sessions = _host.Services.GetRequiredService<FederatedSessions>();
+        var login = await sessions.IssueAsync("github:1", "x", ["user"], null);
+
+        (await RenewAsync(FederatedSessions.ClientId, null, login.RefreshToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await sessions.RefreshAsync(login.RefreshToken)).Should().NotBeNull("its own route still does");
     }
 
     private async Task<HttpResponseMessage> AuthorizeAsAsync(string scope, string clientId)

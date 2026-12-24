@@ -6,6 +6,7 @@ using Birko.Security.OAuth.Server.Stores;
 using Birko.Time;
 using DraCode.KoboldLair.Server.Auth;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DraCode.KoboldLair.Tests.Auth;
@@ -24,7 +25,8 @@ internal static class FederatedSessionsHarness
 
     /// <param name="dbPath">A SQLite file, or null for the in-memory stores.</param>
     public static (FederatedSessions sessions, IRefreshTokenStore refreshTokens) Build(
-        string? dbPath = null, IDateTimeProvider? clock = null, int refreshLifetimeSeconds = 1209600)
+        string? dbPath = null, IDateTimeProvider? clock = null, int refreshLifetimeSeconds = 1209600,
+        GitHubFederationConfiguration? gitHub = null)
     {
         var services = new ServiceCollection();
         services.AddKoboldLairOAuthStores(dbPath != null
@@ -50,7 +52,9 @@ internal static class FederatedSessionsHarness
             deviceVerificationUri: "https://localhost/device",
             clock: clock ?? new SystemDateTimeProvider());
         var refreshTokens = sp.GetRequiredService<IRefreshTokenStore>();
-        return (new FederatedSessions(server, sp.GetRequiredService<IOAuthClientStore>(), refreshTokens), refreshTokens);
+        gitHub ??= new GitHubFederationConfiguration { Enabled = true, AllowedGitHubIds = [42] };
+        return (new FederatedSessions(server, sp.GetRequiredService<IOAuthClientStore>(), refreshTokens,
+            Microsoft.Extensions.Options.Options.Create(gitHub)), refreshTokens);
     }
 }
 
@@ -103,6 +107,77 @@ public class FederatedSessionsTests : IDisposable
 
         (await sessions.RefreshAsync(login.RefreshToken)).Should().BeNull("a used refresh token is revoked");
         (await sessions.RefreshAsync(first.RefreshToken)).Should().BeNull("reuse revokes every token of the family");
+    }
+
+    [Fact]
+    public async Task A_person_taken_off_the_allowlist_is_signed_out_of_every_session()
+    {
+        var gitHub = new GitHubFederationConfiguration { Enabled = true, AllowedGitHubIds = [42, 43] };
+        var (sessions, _) = FederatedSessionsHarness.Build(_dbPath, gitHub: gitHub);
+        var laptop = await sessions.IssueAsync("github:42", "octocat", ["user"], null);
+        var phone = await sessions.IssueAsync("github:42", "octocat", ["user"], null);
+        var other = await sessions.IssueAsync("github:43", "hubot", ["user"], null);
+
+        gitHub.AllowedGitHubIds.Remove(42);
+
+        (await sessions.RefreshAsync(laptop.RefreshToken)).Should().BeNull();
+        gitHub.AllowedGitHubIds.Add(42);
+        (await sessions.RefreshAsync(phone.RefreshToken)).Should().BeNull("their other sessions ended too");
+        (await sessions.RefreshAsync(other.RefreshToken)).Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("github:7")]
+    [InlineData("github:+42")]
+    [InlineData("someone")]
+    public async Task Only_an_allowed_GitHub_id_renews(string sub)
+    {
+        var (sessions, _) = FederatedSessionsHarness.Build();
+        var login = await sessions.IssueAsync(sub, "x", ["user"], null);
+
+        (await sessions.RefreshAsync(login.RefreshToken)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task With_GitHub_sign_in_off_no_session_renews()
+    {
+        var (sessions, _) = FederatedSessionsHarness.Build(gitHub: new() { Enabled = false, AllowedGitHubIds = [42] });
+        var login = await sessions.IssueAsync("github:42", "octocat", ["user"], null);
+
+        (await sessions.RefreshAsync(login.RefreshToken)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_renewal_carries_todays_roles_and_goes_on_renewing()
+    {
+        var gitHub = new GitHubFederationConfiguration { Enabled = true, AllowedGitHubIds = [42], DefaultRoles = ["admin"] };
+        var (sessions, _) = FederatedSessionsHarness.Build(_dbPath, gitHub: gitHub);
+        var login = await sessions.IssueAsync("github:42", "The Octocat", ["admin"], "octo@example.com");
+        gitHub.DefaultRoles = ["viewer"];
+
+        var renewed = await sessions.RefreshAsync(login.RefreshToken);
+
+        renewed!.Roles.Should().Equal("viewer");
+        var claims = ClaimsOf(renewed.Token);
+        claims["scope"].Should().Be(KoboldLairPermissionChecker.ViewAll);
+        claims["name"].Should().Be("The Octocat");
+        claims["email"].Should().Be("octo@example.com");
+        (await sessions.RefreshAsync(renewed.RefreshToken))!.Roles.Should().Equal("viewer");
+        (await sessions.RefreshAsync(login.RefreshToken)).Should().BeNull("a used refresh token is still revoked");
+    }
+
+    [Theory]
+    [InlineData(null, "user")]
+    [InlineData("viewer", "viewer")]
+    [InlineData("admin", "admin")]
+    public void The_configured_roles_replace_the_built_in_one(string? configured, string expected)
+    {
+        var settings = new Dictionary<string, string?> { ["Enabled"] = "true" };
+        if (configured != null) settings["DefaultRoles:0"] = configured;
+
+        var gitHub = new ConfigurationBuilder().AddInMemoryCollection(settings).Build().Get<GitHubFederationConfiguration>()!;
+
+        gitHub.Roles().Should().Equal(expected);
     }
 
     [Fact]

@@ -39,7 +39,7 @@ public sealed class GitHubFederationService(
             throw new FederationDeniedException(
                 $"GitHub user {gh.Login} (id {gh.Id}) is not permitted to sign in.");
 
-        var sub = $"github:{gh.Id}";
+        var sub = $"{GitHubFederationConfiguration.SubjectPrefix}{gh.Id}";
         var email = gh.Email ?? await PrimaryEmailAsync(gitHubAccessToken, ct).ConfigureAwait(false);
 
         // Created-on-first-login, reused-after (AC #3). Null off-SQLite — ownership still keys on `sub`.
@@ -57,7 +57,7 @@ public sealed class GitHubFederationService(
 
         // The session's scope carries the expanded role permissions, which ClaimsCurrentUser.Permissions +
         // PermissionEndpointFilter enforce per endpoint.
-        return await sessions.IssueAsync(sub, gh.Name ?? gh.Login, _gitHub.DefaultRoles, email, ct).ConfigureAwait(false);
+        return await sessions.IssueAsync(sub, gh.Name ?? gh.Login, _gitHub.Roles(), email, ct).ConfigureAwait(false);
     }
 
     /// <summary>
