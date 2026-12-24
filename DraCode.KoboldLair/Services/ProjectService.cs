@@ -1493,6 +1493,8 @@ namespace DraCode.KoboldLair.Services
 
             // Auto-configure external paths from project references
             AutoConfigureExternalPaths(project, sourcePath);
+            // As any grant does; until TASK-364 only the next server start did it
+            SandboxModes.RelaxForGrantedPaths(project.Security);
 
             // Save the project again with the external paths that were added
             _repository.Update(project);

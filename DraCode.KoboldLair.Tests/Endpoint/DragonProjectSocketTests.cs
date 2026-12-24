@@ -243,6 +243,46 @@ public class DragonProjectSocketTests : IDisposable
     }
 
     [Fact]
+    public async Task Dragons_outside_folders_are_the_open_projects_own_and_follow_a_revoke()
+    {
+        // TASK-364
+        var granted = Path.Combine(_projectsPath, "outside");
+        Directory.CreateDirectory(granted);
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            var blog = await CreateProject(factory, UserA, "Blog");
+            var repository = factory.Services.GetRequiredService<DraCode.KoboldLair.Data.Repositories.IProjectRepository>();
+            await repository.AddAllowedExternalPathAsync(shop, granted);
+            using var client = await Client.ConnectAsync(factory, Token(factory, UserA));
+            var (selected, _) = await client.SelectAsync(shop, expected: 0);
+            var session = factory.Services.GetRequiredService<DragonService>().GetSession(Str(selected, "sessionId")!)!;
+            List<string> Open() => session.Dragon!.Options.AllowedExternalPaths;
+            Open().Should().Equal(granted);
+
+            await client.SelectAsync(blog, expected: 0);
+            Open().Should().BeEmpty("the other project's grant does not come along");
+
+            await client.SelectAsync(shop, expected: 0);
+            Open().Should().Equal(granted);
+            await repository.SetSandboxModeAsync(shop, "strict");
+            await client.SelectAsync(shop, expected: 0);
+            Open().Should().BeEmpty("strict opens no granted path");
+
+            await repository.SetSandboxModeAsync(shop, "relaxed");
+            await client.SelectAsync(shop, expected: 0);
+            // Revoked elsewhere, written with a separator at the end; the open session's next turn no longer has it
+            (await repository.RemoveAllowedExternalPathAsync(shop, granted + Path.DirectorySeparatorChar)).Should().BeTrue();
+            await client.SendAsync(new { type = "message", message = "hello" });
+            (await client.WaitForAsync(m => Str(m, "type") is "dragon_thinking" or "dragon_status" or "error" or "dragon_message", 30)).Should().NotBeNull();
+            for (var i = 0; i < 100 && Open().Count > 0; i++) await Task.Delay(50);
+            Open().Should().BeEmpty();
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
     public async Task Client_ready_after_selecting_a_project_asks_for_decisions_and_does_not_wake_Dragon()
     {
         // TASK-160: the web dock sends client_ready after project_selected for its decision cards. With the welcome

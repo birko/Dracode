@@ -148,6 +148,33 @@ public class SandboxModeTests : IAsyncLifetime
         reply.Should().Contain("was 'workspace'").And.Contain("now 'relaxed'");
     }
 
+    [Theory]
+    [InlineData("workspace", false)]
+    [InlineData("strict", false)]
+    [InlineData("relaxed", true)]
+    public void An_imported_projects_source_is_open_in_every_mode_and_its_grants_only_in_relaxed(string mode, bool grants)
+    {
+        var project = new Project { Name = "imported", Metadata = { ["IsExistingProject"] = "true", ["SourcePath"] = _dir } };
+        project.Security.SandboxMode = mode;
+        project.Security.AllowedExternalPaths.Add(_granted);
+
+        SandboxModes.OutsideFolders(project).Should().Equal(grants ? [_dir, _granted] : [_dir]);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_path_is_revoked_with_or_without_a_separator_at_its_end(bool stored, bool asked)
+    {
+        var separator = Path.DirectorySeparatorChar.ToString();
+        var project = await ProjectIn("relaxed", _granted + (stored ? separator : ""));
+
+        (await _repo.RemoveAllowedExternalPathAsync(project.Id, _granted + (asked ? separator : ""))).Should().BeTrue();
+
+        _repo.GetAllowedExternalPaths(project.Id).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Granting_a_path_in_strict_mode_leaves_the_mode_alone()
     {

@@ -374,16 +374,17 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
         {
             if (string.IsNullOrEmpty(path)) return false;
 
-            var canonicalPath = Path.GetFullPath(path);
+            // A separator at the end, in what is asked or in what an older version stored, is the same folder (TASK-364)
+            static string Folder(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p));
+            var canonicalPath = Folder(path);
             var project = GetById(projectId);
             if (project == null) return false;
 
-            var existing = project.Security.AllowedExternalPaths
-                .FirstOrDefault(p => p.Equals(canonicalPath, StringComparison.OrdinalIgnoreCase));
+            var removed = project.Security.AllowedExternalPaths.RemoveAll(
+                p => !string.IsNullOrWhiteSpace(p) && Folder(p).Equals(canonicalPath, StringComparison.OrdinalIgnoreCase));
 
-            if (existing != null)
+            if (removed > 0)
             {
-                project.Security.AllowedExternalPaths.Remove(existing);
                 await UpdateAsync(project);
                 return true;
             }
