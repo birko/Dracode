@@ -1,7 +1,7 @@
 # Suspected bugs from the first spec harvest, 2026-12-23
 
-Raised while harvesting `docs/specs/` from the code at 5e2e449 (TASK-236), filed under EPIC-022. 30 are confirmed by
-reading the code and name their task; the rest are unverified and belong to TASK-359. Nothing was run.
+Raised while harvesting `docs/specs/` from the code at 5e2e449 (TASK-236), filed under EPIC-022. Each says its state:
+confirmed with its task, already fixed, or unverified, which belong to TASK-359. Nothing was run during the harvest.
 
 ## task-scheduling-and-state
 
@@ -194,7 +194,7 @@ dragonCallback and the council callbacks capture the webSocket of the connection
 ### SH-27: Dragon keeps the previous project's external paths when the next project has none, or when the last path is removed
 
 - **Where:** `DraCode.KoboldLair/Agents/DragonAgent.cs:256`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-364
 
 UpdateProjectContext replaces Options.AllowedExternalPaths only when the new list is non-empty. Select project A with path X, then project B with an empty list: Dragon's read_file/list_files can still read X. The same after Keeper removes a project's only path.
 
@@ -229,14 +229,14 @@ With a project selected, the client sends reload: CreateSessionAgents builds a n
 ### SH-32: Any chat user can change Dragon's provider for the whole server with reload
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:2137`
-- **State:** unverified, TASK-359
+- **State:** already fixed on main (checked 2026-12-24)
 
 A non-admin sends { type: 'reload', provider: 'x' }: SetProviderForAgent changes and persists the server-wide user settings with no permission check; the settings pages require manage_config for the same change.
 
 ### SH-33: view_workspace tree can list folders outside the project
 
 - **Where:** `DraCode.KoboldLair/Agents/Tools/ViewWorkspaceTool.cs:98`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-363
 
 path is combined with the project folder without a check: path '..' lists the other projects' folders, and an absolute path such as C:/Users replaces the base entirely.
 
@@ -387,7 +387,7 @@ ResetProjectAsync deletes the tasks/ folder but never calls _taskRepository.Dele
 ### SH-54: Reset without keep_history does not clear the Dragon conversation
 
 - **Where:** `DraCode.KoboldLair/Services/ProjectService.cs:1186`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-368
 
 Only dragon-history.json is deleted, but the server stores and loads conversations in the dragon_history table (SqlHistoryRepository, DragonService.LoadProjectHistoryAsync). keep_history=false therefore keeps the conversation. DeleteProjectAsync does not remove the row either, and it is keyed by folder, so a new project of the same name loads the deleted project's conversation.
 
@@ -422,14 +422,14 @@ SetExecutionState, ResetProjectAsync, ApproveProjectAsync and RetryAnalysis look
 ### SH-59: Importing under a name another person uses attaches the session to that person's project and reports success
 
 - **Where:** `DraCode.KoboldLair/Services/ProjectService.cs:1447`
-- **State:** unverified, TASK-359
+- **State:** already fixed on main (checked 2026-12-24)
 
 RegisterExistingProject returns byName.Id (or the project with the same source path) with no owner check. add_existing_project then replies 'registered ... Status: Prototype' though nothing was created, and DragonService sets session.CurrentProjectFolder to the other owner's folder.
 
 ### SH-60: Full configuration update stores unvalidated limits, sandbox modes and external paths
 
 - **Where:** `DraCode.KoboldLair.Server/Services/CommandHandlers/ProjectConfigCommandHandler.cs:180`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-363
 
 update_project_config_full with kobold.maxParallel 0 or -1, or security.allowedExternalPaths ['C:\\'], is saved as sent. ProjectConfigValidator is registered in Program.cs but nothing resolves it, and the root and relative path refusal in SqlProjectRepository.ResolveExternalPath is bypassed.
 
@@ -450,7 +450,7 @@ Disable all three on a project whose Wyvern has no provider override (the defaul
 ### SH-63: An external path given with a trailing separator cannot be removed
 
 - **Where:** `DraCode.KoboldLair/Data/Repositories/Sql/SqlProjectRepository.cs:377`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-364
 
 Adding 'C:\\libs\\' stores 'C:\\libs' (ResolveExternalPath trims it). Removing 'C:\\libs\\' compares Path.GetFullPath's 'C:\\libs\\' with the stored value, finds no match and reports the path was not in the allowed list, so access stays.
 
@@ -624,7 +624,7 @@ With KoboldLair:Data:Provider=PostgreSQL or MongoDB and a projects.json present,
 ### SH-87: A provider master key written as ${KOBOLDLAIR_MASTER_KEY}, as the example file ships it, is used literally as the key
 
 - **Where:** `DraCode.KoboldLair.Server/Program.cs:281`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-367
 
 ResolveProviderMasterKey returns the config value without expanding ${...}, unlike JwtAuthenticationConfiguration.ResolveSecret. appsettings.local.example.json line 20 sets MasterKey to "${KOBOLDLAIR_MASTER_KEY}". After copying it, the literal public text is non-null, so the environment variable is ignored and provider API keys are encrypted under a known passphrase.
 
@@ -705,7 +705,7 @@ With sign-in on, a non-admin user asks Dragon to list or load specifications. Li
 ### SH-98: A project name of '..', or one made only of invalid characters, resolves outside its own folder
 
 - **Where:** `DraCode.KoboldLair/Services/SpecificationService.cs:191`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-363
 
 SanitizeProjectName('..') returns '..' and SanitizeProjectName('///') returns ''. POST /api/v1/projects only refuses a blank name, so CreateProjectFolderAsync and SaveContentAsync use the parent of the projects path (or the projects path itself): git init runs there and specification.md is written there. SpecificationManagementTool.cs:225 has the same rule.
 
@@ -1044,14 +1044,14 @@ RevokeAsync only marks the refresh token revoked. If another tab or a timer stil
 ### SH-145: Configured default roles are added to the built-in `user` role instead of replacing it
 
 - **Where:** `DraCode.KoboldLair.Server/Auth/GitHubFederationConfiguration.cs:45`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-366
 
 DefaultRoles is initialised to ["user"], and the configuration binder appends to an existing list (checked with the .NET 9 binder: DefaultRoles:0=viewer binds to user,viewer). An operator who sets only `viewer` still gives everyone manage_projects and execute_agents. The shipped setting ["user"] should therefore bind to user,user, so the roles would be listed twice.
 
 ### SH-146: A caller with the read-only `viewer` role can revoke anyone's API key
 
 - **Where:** `DraCode.KoboldLair.Server/Api/KeysEndpoints.cs:100`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-365
 
 The revoke route has no RequirePermission, and its owner check passes for view_all, which is all that `viewer` grants. POST /api/v1/keys/{id}/revoke by such a caller disables another person's key.
 
@@ -1065,21 +1065,21 @@ The revoke route has no RequirePermission, and its owner check passes for view_a
 ### SH-148: A failure to record a new key's owner leaves an enabled client behind and its name taken
 
 - **Where:** `DraCode.KoboldLair.Server/Api/KeysEndpoints.cs:85`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-365
 
 The OAuth client is created at line 73, then registry.AddAsync can throw (a database error). Nothing removes the client: the secret is lost, the client is in no list and cannot be revoked through /keys, and a retry with the same name gets 409 because OAuthClientNames finds it. The /register route removes the client in the same case.
 
 ### SH-149: An API key can create further keys that survive its revocation and are hidden from the person
 
 - **Where:** `DraCode.KoboldLair.Server/Api/KeysEndpoints.cs:47`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-365
 
 POST /keys checks only that the caller has a subject. A token acting as service:ci can create key ci2, owned by service:ci. When the person revokes ci, ci2 keeps working, and their GET /keys does not list it. Only a view_all caller using scope=all sees it.
 
 ### SH-150: POST /register does not check the client name, so two service accounts can share one identity
 
 - **Where:** `DraCode.KoboldLair.Server/Program.cs:1240`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-365
 
 The uniqueness check (TASK-194) runs only in POST /keys. With dynamic registration on, an admin who registers a client_credentials client named like an existing key gets tokens with the same subject service:<name> (ServiceAccounts.ShapeToken), and so access to that key's projects.
 
@@ -1100,7 +1100,7 @@ Tokens are issued by the OAuth server, whose TokenEndpointHandler uses Authentic
 ### SH-153: Taking an account off the GitHub allowlist does not stop a session it already has
 
 - **Where:** `DraCode.KoboldLair.Server/Auth/FederatedSessions.cs:60`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-366
 
 RefreshAsync checks neither the allowlist nor the current roles, and each refresh issues a new 14-day token. An account removed from AllowedGitHubIds keeps its old permissions for as long as its client keeps refreshing, also after a restart.
 
@@ -1253,7 +1253,7 @@ Task ids are full GUIDs (TaskRecord.cs:8). The list prints only the first 8 char
 ### SH-174: retry_failed_task lists and retries tasks of every owner's projects, not only the caller's.
 
 - **Where:** `DraCode.KoboldLair/Agents/Tools/RetryFailedTaskTool.cs:98`
-- **State:** unverified, TASK-359
+- **State:** already fixed on main (checked 2026-12-24)
 
 list and retry loop over ProjectService.GetAllProjects(), and retry_all takes any project id. DragonService.cs:691 builds the tool with no user or owner filter. A signed-in user without view_all can see another person's failed tasks, texts and errors in chat and reset them, while POST /api/v1/tasks/{id}/retry answers 404 for the same task.
 
@@ -1413,14 +1413,14 @@ UpdateFeatureStatus uses `var projectName = _projectId ?? "unknown"`. DrakeExecu
 ### SH-196: view_notifications is not owner-scoped: any user's chat lists, reads and dismisses other owners' notifications
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:716`
-- **State:** unverified, TASK-359
+- **State:** already fixed on main (checked 2026-12-24)
 
 The callbacks given to NotificationsTool use _projectService.GetAllProjects() and pass the named project straight to GetPendingNotifications and MarkAsRead. The decision gate and preview tools beside it use GetVisibleProjects(session). A non-admin's chat running action 'list' gets every project's name and unread count, and 'dismiss_all' with another person's project name marks theirs as read.
 
 ### SH-197: Project reset and deletion do not clear notifications held in memory; they come back, and a later project of the same name inherits them
 
 - **Where:** `DraCode.KoboldLair.Server/Services/ProjectNotificationService.cs:155`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-368
 
 ResetProjectAsync only deletes notifications.json (ProjectService.cs:1161) and DeleteProjectAsync only deletes the folder. Nothing removes the entry in _pendingNotifications. The next Notify, or PersistAll at shutdown, writes the old list back, re-creating a deleted project's folder. A new project with the deleted one's name, possibly another person's, shows the old notifications.
 
@@ -1652,7 +1652,7 @@ getProjectFolder calls ProjectService.CreateProjectFolder(name), which returns {
 ### SH-229: manage_external_paths can list, grant and revoke paths on another owner's project when given its id
 
 - **Where:** `DraCode.KoboldLair/Agents/Tools/ExternalPathTool.cs:229`
-- **State:** unverified, TASK-359
+- **State:** already fixed on main (checked 2026-12-24)
 
 ResolveProjectId matches only the session's visible projects but returns an unmatched value as given; the callbacks (DragonService.cs:759-778) pass it to IProjectRepository, whose GetById has no owner check. A non-admin who gives another owner's exact project id reads or changes that project's allowed paths. It also makes the tool's own 'Project not found' branches unreachable: 'list' for an unknown project answers 'No external paths are allowed'.
 
@@ -1666,7 +1666,7 @@ CommandSandbox is set only in Drake.SummonKoboldAsync (Drake.cs:470). RunAdhocAs
 ### SH-231: A path given with a trailing separator cannot be revoked
 
 - **Where:** `DraCode.KoboldLair/Data/Repositories/Sql/SqlProjectRepository.cs:377`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-364
 
 Adding stores Path.TrimEndingDirectorySeparator(GetFullPath(path)); removing compares plain GetFullPath(path), which keeps the separator. Add 'C:\\b\\' stores 'C:\\b'; remove 'C:\\b\\' answers that the path was not in the allowed list, and access stays.
 
@@ -1687,14 +1687,14 @@ AutoConfigureExternalPaths adds the source and referenced folders to AllowedExte
 ### SH-234: Dragon keeps external paths after the last one is revoked, or after switching to a project with none
 
 - **Where:** `DraCode.KoboldLair/Agents/DragonAgent.cs:256`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-364
 
 UpdateProjectContext replaces Options.AllowedExternalPaths only when the new list has entries. After the only path is revoked (RefreshDragonContextForProject passes an empty list), or select_project moves from a project with grants to one without, Dragon's read_file and list_files still accept the old paths until select_home.
 
 ### SH-235: Dragon reads granted external paths whatever the project's sandbox mode
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:1184`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-364
 
 DragonService passes project.Security.AllowedExternalPaths unfiltered to UpdateProjectContext (also lines 946 and 1366), with no SandboxModes.GrantsExternalPaths check. For a strict project with a stored path, Dragon's file tools can read it, while SandboxModes describes the mode as applying to the file tools.
 
