@@ -159,7 +159,7 @@ public class FederatedSessionsTests : IDisposable
 
         renewed!.Roles.Should().Equal("viewer");
         var claims = ClaimsOf(renewed.Token);
-        claims["scope"].Should().Be(KoboldLairPermissionChecker.ViewAll);
+        claims["scope"].Split(' ', ',').Should().BeEquivalentTo(KoboldLairPermissionChecker.ViewAll, KoboldLairPermissionChecker.ViewOwn);
         claims["name"].Should().Be("The Octocat");
         claims["email"].Should().Be("octo@example.com");
         (await sessions.RefreshAsync(renewed.RefreshToken))!.Roles.Should().Equal("viewer");

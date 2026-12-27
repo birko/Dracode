@@ -38,6 +38,9 @@ public static class NotificationEndpoints
                     var notification = notifications.GetNotifications(project.Name).FirstOrDefault(n => n.Id == id);
                     if (notification == null)
                         continue;
+                    // Read is read for everyone, so it is the owner's to say, not a viewer's (TASK-370)
+                    if (!ProjectVisibility.MayChange(user, project))
+                        return Results.Json(new { error = "Only the project's owner, or someone who manages projects, can mark its notifications read." }, statusCode: 403);
                     notifications.MarkAsRead(project.Name, new[] { id });
                     return Results.Ok(View(project, notification));
                 }

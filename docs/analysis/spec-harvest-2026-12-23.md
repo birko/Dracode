@@ -638,7 +638,7 @@ PUT /layouts/current is a literal route and wins over PUT /layouts/{name}. The w
 ### SH-89: The viewer role cannot read anything under the core /api/v1 routes
 
 - **Where:** `DraCode.KoboldLair.Server/Api/ResourceEndpoints.cs:53`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-370
 
 KoboldLairPermissionChecker gives viewer only view_all, while every read route here requires view_own and the permission filter accepts only that exact permission or *. A token minted for role viewer gets 403 on GET /projects, /whoami, /projects/{id} and so on, though the handlers mean view_all to see everything.
 
@@ -1058,7 +1058,7 @@ The revoke route has no RequirePermission, and its owner check passes for view_a
 ### SH-147: The `viewer` role alone cannot read almost anything over REST, yet counts as an admin on WebSockets
 
 - **Where:** `DraCode.KoboldLair.Server/Auth/KoboldLairPermissionChecker.cs:21`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-370
 
 `viewer` grants only view_all, while the REST read routes require view_own (whoami, projects, notifications, stats), and PermissionEndpointFilter does not let view_all stand in for it, so they answer 403. WebSocketCaller.From line 22 turns the same view_all into IsAdmin = true on /dragon, /wyvern and /kobold, which require only an authenticated caller.
 
