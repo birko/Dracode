@@ -2,6 +2,23 @@
 id: TASK-370
 parent: STORY-062
 feature: null
+# status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
+status: verify
+priority: P1
+# assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
+assignee: agent
+created: 2026-12-27
+# depends-on: task or story ids this task waits for — see the tasks skill's slicing.md § Where the edges live
+depends-on: []
+blocks: []
+# findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
+# field use with no pass behind it at all. Prefixes: see /tasks intake
+findings: [SH-89, SH-147]
+pr: 290
+github-issue: null
+jira-key: null
+---
+
 # A viewer reads every project and changes none
 
 ## Context
