@@ -72,10 +72,11 @@ public class ClassifiedFailureTests : IDisposable
         var shortWait = Failed(tracker, "rate limited", new LlmFailure(LlmFailureKind.RateLimited, 429, TimeSpan.FromSeconds(5)));
         shortWait.NextRetryAt.Should().BeOnOrAfter(before.AddMinutes(1), "never sooner than the first backoff");
 
-        // A later failure (retries already counted): the backoff the job set stands unless Retry-After is later
+        // A later failure (retries already counted): its longer backoff, unless Retry-After is later still (TASK-352)
         var retried = tracker.AddTask("[api-2] build more");
         retried.RetryCount = 2;
-        retried.NextRetryAt = before.AddMinutes(5);
+        tracker.SetError(retried, "rate limited", new LlmFailure(LlmFailureKind.RateLimited, 429, TimeSpan.FromSeconds(5)));
+        retried.NextRetryAt.Should().BeOnOrAfter(before.AddMinutes(5)).And.BeBefore(before.AddMinutes(6));
         tracker.SetError(retried, "rate limited", new LlmFailure(LlmFailureKind.RateLimited, 429, TimeSpan.FromMinutes(20)));
         retried.NextRetryAt.Should().BeOnOrAfter(before.AddMinutes(20));
         tracker.SetError(retried, "rate limited", new LlmFailure(LlmFailureKind.RateLimited, 429, TimeSpan.FromSeconds(1)));

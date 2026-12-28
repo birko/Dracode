@@ -133,6 +133,44 @@ public class BlockedAreaDrakeTests : IAsyncLifetime
         var api1 = Read(taskFile, "api-1");
         api1.Status.Should().Be(TaskStatus.Unassigned);
         api1.RetryCount.Should().Be(1);
+        api1.ErrorMessage.Should().Be("Retry 1/5 - Previous error: connection reset by peer", "the previous error is kept (TASK-352)");
+    }
+
+    [Fact]
+    public async Task Each_retry_that_fails_too_makes_the_next_one_wait_longer()
+    {
+        // TASK-352: the wait was cleared as the retry started, so a failing task was retried on every cycle
+        var (project, taskFile) = await ProjectWithApi1((tracker, api1) =>
+        {
+            tracker.UpdateTask(api1, TaskStatus.Failed);
+            tracker.SetError(api1, "connection reset by peer");
+        });
+        await _cycle.RunAsync();
+        var drake = _drakes.GetDrakesByProject(project.Id).Single();
+        var task = drake.GetAllTasks().Single(t => TaskTags.Of(t.Task) == "api-1");
+        var job = new FailureRecoveryJob(NullLogger<FailureRecoveryJob>.Instance, _repo, _projects,
+            new ProviderCircuitBreaker(), _drakes);
+        Task Recover() => job.ExecuteAsync(new JobContext(Guid.NewGuid(), 1, DateTime.UtcNow));
+
+        foreach (var (retry, minutes) in new[] { (1, 2), (2, 5), (3, 15), (4, 30), (5, 30) })
+        {
+            await Recover();
+            task.Status.Should().Be(TaskStatus.Failed, "retry {0} has to wait", retry);
+            task.NextRetryAt = DateTime.UtcNow.AddSeconds(-1); // the wait passes
+            await Recover();
+            task.Status.Should().Be(TaskStatus.Unassigned);
+            task.RetryCount.Should().Be(retry);
+
+            var failedAt = DateTime.UtcNow;
+            await drake.UpdateTaskWithWalAsync(task, TaskStatus.Failed, "coding", $"network failure {retry}");
+            task.NextRetryAt.Should().BeCloseTo(failedAt.AddMinutes(minutes), TimeSpan.FromSeconds(20));
+        }
+
+        task.NextRetryAt = DateTime.UtcNow.AddSeconds(-1);
+        await Recover();
+        task.RetryCount.Should().Be(5, "its retries are used up");
+        await drake.SaveTasksToFileAsync();
+        Read(taskFile, "api-1").ErrorMessage.Should().Be("network failure 5");
     }
 
     [Fact]

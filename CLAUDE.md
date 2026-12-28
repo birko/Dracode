@@ -751,7 +751,9 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   - Respects `Retry-After` header; configurable via `RetryPolicy`
 - **Failure Recovery System** (added 2026-02-09)
   - Automatic retry of failed tasks with transient errors
-  - Exponential backoff: 1min, 2min, 5min, 15min, 30min (max 5 retries)
+  - Exponential backoff: 1min, 2min, 5min, 15min, 30min (max 5 retries), counted from each failure by `TaskTracker.SetError`
+    (`RetryBackoff`, TASK-352; the job used to set it as the retry began, and lost it at once). `StartRetry` keeps the
+    previous error in the task's message
   - Circuit breaker pattern: 3 failures = 10 minute pause
   - Error classification (TASK-129): a failed model call is judged by its provider's classification (Birko's
     `LlmFailure`), carried from `Kobold.Failure` through Drake and the WAL to `TaskTracker.SetError`, which stores

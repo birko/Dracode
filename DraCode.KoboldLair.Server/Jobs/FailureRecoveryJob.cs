@@ -24,7 +24,6 @@ namespace DraCode.KoboldLair.Server.Jobs
         private readonly ProviderCircuitBreaker _circuitBreaker;
         private readonly DrakeFactory _drakeFactory;
         private readonly int _maxRetryAttempts;
-        private readonly TimeSpan[] _retryBackoffSchedule;
 
         public FailureRecoveryJob(
             ILogger<FailureRecoveryJob> logger,
@@ -40,16 +39,6 @@ namespace DraCode.KoboldLair.Server.Jobs
             _circuitBreaker = circuitBreaker;
             _drakeFactory = drakeFactory;
             _maxRetryAttempts = maxRetryAttempts;
-
-            // Exponential backoff schedule: 1min, 2min, 5min, 15min, 30min
-            _retryBackoffSchedule =
-            [
-                TimeSpan.FromMinutes(1),
-                TimeSpan.FromMinutes(2),
-                TimeSpan.FromMinutes(5),
-                TimeSpan.FromMinutes(15),
-                TimeSpan.FromMinutes(30)
-            ];
         }
 
         /// <summary>
@@ -268,19 +257,7 @@ namespace DraCode.KoboldLair.Server.Jobs
                 taskPreview,
                 Truncate(task.ErrorMessage ?? "unknown", 100));
 
-            // Update retry metadata
-            task.RetryCount++;
-            task.LastRetryAttempt = DateTime.UtcNow;
-
-            // Calculate next retry time using exponential backoff
-            var backoffIndex = Math.Min(task.RetryCount, _retryBackoffSchedule.Length) - 1;
-            task.NextRetryAt = DateTime.UtcNow + _retryBackoffSchedule[backoffIndex];
-
-            // Reset task to Unassigned so Drake will pick it up again
-            drake.UpdateTask(task, TaskStatus.Unassigned);
-
-            // Clear error message so it doesn't show as errored while retrying
-            task.ErrorMessage = $"Retry {task.RetryCount}/{_maxRetryAttempts} - Previous error: {task.ErrorMessage}";
+            drake.RetryFailedTask(task, _maxRetryAttempts);
 
             // Clear escalation alerts from the associated plan (if any) to prevent stale escalation history
             await drake.ClearEscalationsForTaskAsync(task.Id);
