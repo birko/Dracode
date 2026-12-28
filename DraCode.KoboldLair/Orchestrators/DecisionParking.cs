@@ -34,7 +34,43 @@ namespace DraCode.KoboldLair.Orchestrators
         // Parking checks then writes; two escalations for one task (a Kobold's reflect and the monitor) must not both park it
         private readonly SemaphoreSlim _parkLock = new(1, 1);
 
+        // Tasks whose decision is being applied, with how many callers apply one (TASK-353)
+        private readonly Dictionary<string, int> _settling = new();
+
         internal DecisionParking(Drake drake) => _drake = drake;
+
+        /// <summary>
+        /// Marks the task's decision as being applied until disposed. It is resolved in the store while the task is still
+        /// parked, for as long as a model is asked, and a reconcile meanwhile would apply it a second time (TASK-353).
+        /// </summary>
+        private Settling Settle(string taskId)
+        {
+            lock (_settling)
+                _settling[taskId] = _settling.GetValueOrDefault(taskId) + 1;
+            return new Settling(this, taskId);
+        }
+
+        private bool IsSettling(string taskId)
+        {
+            lock (_settling)
+                return _settling.ContainsKey(taskId);
+        }
+
+        private sealed class Settling(DecisionParking parking, string taskId) : IDisposable
+        {
+            public void Dispose()
+            {
+                lock (parking._settling)
+                {
+                    if (--parking._settling[taskId] == 0)
+                        parking._settling.Remove(taskId);
+                }
+            }
+        }
+
+        /// <summary>Whether the task waits on a decision nobody has answered yet.</summary>
+        internal async Task<bool> HasOpenDecisionAsync(string taskId) =>
+            _drake._pendingDecisions != null && await _drake._pendingDecisions.GetUnresolvedForTaskAsync(taskId) != null;
 
         /// <summary>
         /// Parks a task on a pending decision: the decision is stored first, as the source of truth, then the task
@@ -143,13 +179,17 @@ namespace DraCode.KoboldLair.Orchestrators
                 }
                 else if (shouldBeParked && task.Status != parkedAs)
                 {
+                    // Answered since the decisions were read: parked again, it would be applied again (TASK-353)
+                    if (IsSettling(task.Id) || !await HasOpenDecisionAsync(task.Id))
+                        continue;
                     // Parked as its decision says: a review in verify (TASK-210; also moves a review parked before it)
                     await _drake.UpdateTaskWithWalAsync(task, parkedAs, task.AssignedAgent);
                     _drake._taskToKoboldMap.TryRemove(task.Id, out _);
                     changed = true;
                 }
                 // A task waiting for another proposal (TASK-260) has no open decision only until the new card is raised
-                else if (!shouldBeParked && TaskLifecycle.IsParked(task.Status) && !_drake._router.IsReproposing(task.Id))
+                else if (!shouldBeParked && TaskLifecycle.IsParked(task.Status) && !_drake._router.IsReproposing(task.Id)
+                         && !IsSettling(task.Id))
                 {
                     // Answered while no Drake held the task: "Handle it automatically" still runs its automatic route,
                     // and a review is applied rather than rerun
@@ -172,7 +212,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     if (answered is { ResolutionKind: PendingDecisionResolution.Answered }
                         && answered.Resolution == PendingDecisionNotification.HandleAutomatically)
                         await RunAutomaticRouteAsync(answered);
-                    await UnparkAsync(task);
+                    await UnparkSettledAsync(task);
                     changed = true;
                 }
             }
@@ -199,6 +239,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 var task = _drake._taskTracker.GetTaskById(decision.TaskId);
                 if (decision.ProjectId != _drake._projectId || task == null)
                     continue;
+                using var settling = Settle(task.Id);
                 if (!await _drake._pendingDecisions.ResolveAsync(decision.Id, PendingDecisionResolution.TimedOut, null, now))
                     continue;
 
@@ -216,7 +257,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 else
                 {
                     await RunAutomaticRouteAsync(decision);
-                    await UnparkAsync(task);
+                    await UnparkSettledAsync(task);
                 }
                 decision.ResolutionKind = PendingDecisionResolution.TimedOut;
                 decision.ResolvedAt = now;
@@ -250,6 +291,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 return DecisionAnswerResult.InvalidAnswer;
 
             var at = DateTime.UtcNow;
+            using var settling = Settle(task.Id);
             if (!await _drake._pendingDecisions.ResolveAsync(decision.Id, PendingDecisionResolution.Answered, answer, at))
                 return DecisionAnswerResult.AlreadyResolved;
             decision.Resolution = answer;
@@ -294,7 +336,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 await RecordAnswerOnPlanAsync(decision, answer);
             }
 
-            await UnparkAsync(task);
+            await UnparkSettledAsync(task);
             // A wrong-type escalation answered with an agent type runs as that type (TASK-258)
             if (answer != PendingDecisionNotification.HandleAutomatically)
                 await _drake._router.ApplyChosenAgentTypeAsync(task, decision, answer);
@@ -538,6 +580,13 @@ namespace DraCode.KoboldLair.Orchestrators
                 return;
             await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
             _drake.SaveTasksToFile();
+        }
+
+        /// <summary>Unparks a task whose decision was applied, unless another decision holds it by now (TASK-353).</summary>
+        private async Task UnparkSettledAsync(TaskRecord task)
+        {
+            if (TaskLifecycle.IsParked(task.Status) && !await HasOpenDecisionAsync(task.Id))
+                await UnparkAsync(task);
         }
 
         private async Task<PendingDecision?> LatestResolvedAsync(string taskId)

@@ -29,8 +29,10 @@ namespace DraCode.KoboldLair.Orchestrators
 
             var proposal = await ProposeRefinementAsync(task, alert);
 
-            // The run went on meanwhile: a finished, cancelled or parked task is not changed under it
-            if (task.Status is TaskStatus.Done or TaskStatus.Cancelled || TaskLifecycle.IsParked(task.Status))
+            // The run went on meanwhile: a finished, cancelled or parked task is not changed under it. A task still parked on
+            // the decision this answers ("Handle it automatically", a timeout) is what the refinement is for (TASK-353)
+            if (task.Status is TaskStatus.Done or TaskStatus.Cancelled
+                || (TaskLifecycle.IsParked(task.Status) && (disposition == null || await _drake.HasOpenDecisionAsync(task.Id))))
                 return $"Wyvern refinement: no change — the task became {TaskLifecycle.State(task.Status)} meanwhile";
 
             // An unusable answer is no decision: a person makes it (TASK-269)
@@ -78,6 +80,7 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             if (proposal.Action == RefinementAction.Remove)
             {
+                await _drake.UnparkAsync(task); // a parked task is not cancellable, and its decision is settled here
                 var cancel = await _drake.CancelTaskAsync(task.Id, $"removed by Wyvern: {proposal.Reason}");
                 return cancel.Outcome == TaskCancelOutcome.Cancelled
                     ? $"Wyvern refinement: removed — {proposal.Reason}"
