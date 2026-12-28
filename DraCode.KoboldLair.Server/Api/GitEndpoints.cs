@@ -76,12 +76,7 @@ public static class GitEndpoints
                 var changelog = await projects.RecordMergeInChangelogAsync(project, branch, BaseBranch);
                 var deleted = await git.TryDeleteBranchAsync(folder, branch);
                 // Its "ready to merge" notification is done with: it leaves the bell and Needs you (TASK-147)
-                var ready = notifications.GetPendingNotifications(project.Name)
-                    .Where(n => n.Type == "feature_branch_ready" && n.Metadata.TryGetValue("branchName", out var b) && b == branch)
-                    .Select(n => n.Id)
-                    .ToList();
-                if (ready.Count > 0)
-                    notifications.MarkAsRead(project.Name, ready);
+                notifications.RetireFeatureBranch(project.Name, branch);
                 return Results.Ok(new { merged = true, branch, mergeCommit = merge.MergeCommitSha, deleted, changelog });
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);

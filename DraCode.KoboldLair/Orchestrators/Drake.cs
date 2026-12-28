@@ -49,7 +49,6 @@ namespace DraCode.KoboldLair.Orchestrators
         private readonly bool _filterFilesByPlan;
         private readonly PlanFileFilterService _fileFilterService;
         private readonly Models.Configuration.PlanningConfiguration? _planningConfig;
-        private readonly Action<string, string, string>? _onFeatureBranchReady;
 
         /// <summary>The acceptance check's settings; null when it is switched off (TASK-025, FEATURE-031 D5).</summary>
         internal readonly Models.Configuration.VerificationConfiguration? _verification;
@@ -140,7 +139,6 @@ namespace DraCode.KoboldLair.Orchestrators
             SharedPlanningContextService? sharedPlanningContext = null,
             ProjectImplementationService? implementationService = null,
             Models.Configuration.PlanningConfiguration? planningConfig = null,
-            Action<string, string, string>? onFeatureBranchReady = null,
             Action<string, EscalationAlert, string>? onEscalationNotify = null,
             IEventBus? eventBus = null,
             SqlPendingDecisionRepository? pendingDecisions = null,
@@ -169,7 +167,6 @@ namespace DraCode.KoboldLair.Orchestrators
             _sharedPlanningContext = sharedPlanningContext;
             _implementationService = implementationService;
             _planningConfig = planningConfig;
-            _onFeatureBranchReady = onFeatureBranchReady;
             _onEscalationNotify = onEscalationNotify;
             _eventBus = eventBus;
             _pendingDecisions = pendingDecisions;
@@ -858,6 +855,12 @@ namespace DraCode.KoboldLair.Orchestrators
         internal readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _settledKobolds = new();
 
         /// <summary>
+        /// The tasks set Done whose commit is still being made (TASK-351): a save meanwhile already writes them Done, but
+        /// their feature is not complete, and its branch not ready to merge, until the commit is in it.
+        /// </summary>
+        internal readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _committingTasks = new();
+
+        /// <summary>
         /// Stops every run of <paramref name="task"/> and releases its Kobolds, none of which writes the task's state again.
         /// </summary>
         internal void TakeTaskFromItsKobolds(TaskRecord task)
@@ -1539,7 +1542,6 @@ namespace DraCode.KoboldLair.Orchestrators
 
                         // Sync final task state
                         SaveTasksToFile();
-                        UpdateFeatureStatus();
 
                         // Return null for Kobold since parallel execution manages its own Kobolds
                         return (messages, kobold); // Kobold reference is stale but kept for API compatibility
@@ -1599,9 +1601,6 @@ namespace DraCode.KoboldLair.Orchestrators
 
             // After the commit (if any): remove the worktree only when nothing in it would be lost
             await ReleaseWorktreeAsync(task, worktreePath);
-
-            // Update feature status if Wyvern is available
-            UpdateFeatureStatus();
 
             return (messages, kobold);
         }
@@ -1859,9 +1858,6 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             SaveTasksToFile();
-
-            // Update feature status if Wyvern is available
-            UpdateFeatureStatus();
         }
 
         /// <summary>
@@ -1873,42 +1869,6 @@ namespace DraCode.KoboldLair.Orchestrators
         public void MonitorTasks()
         {
             MonitorTasksAsync().ConfigureAwait(false).GetAwaiter().GetResult();
-        }
-
-        /// <summary>
-        /// Updates feature status based on current task statuses
-        /// </summary>
-        private void UpdateFeatureStatus()
-        {
-            if (_wyvern == null)
-                return;
-
-            var allTasks = _taskTracker.GetAllTasks();
-            var taskStatuses = allTasks.ToDictionary(t => t.Id, t => t.Status);
-
-            var newlyCompleted = _wyvern.UpdateFeatureStatus(taskStatuses);
-
-            // Notify about newly completed features with branches ready for merge
-            if (_onFeatureBranchReady != null)
-            {
-                var projectName = _projectId ?? "unknown";
-                foreach (var (featureName, gitBranch) in newlyCompleted)
-                {
-                    if (!string.IsNullOrEmpty(gitBranch))
-                    {
-                        _logger?.LogInformation("Feature '{FeatureName}' completed, branch '{Branch}' ready for merge",
-                            featureName, gitBranch);
-                        try
-                        {
-                            _onFeatureBranchReady(projectName, featureName, gitBranch);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger?.LogWarning(ex, "Error notifying feature branch ready for {Feature}", featureName);
-                        }
-                    }
-                }
-            }
         }
 
         /// <summary>
@@ -2167,8 +2127,8 @@ namespace DraCode.KoboldLair.Orchestrators
         internal bool LifecycleOn => LifecycleEnabled?.Invoke() ?? true;
 
         /// <summary>
-        /// Called after each save of the task file (TASK-212): the factory re-renders the project's plan in the lifecycle
-        /// layout. Its failure is logged and never stops the Drake.
+        /// Called after each save of the task file: the factory brings the features' status up to date (TASK-351) and
+        /// re-renders the project's plan in the lifecycle layout (TASK-212). Its failure is logged and never stops the Drake.
         /// </summary>
         public Func<Task>? OnTasksSaved { get; set; }
 

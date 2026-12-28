@@ -707,9 +707,14 @@ namespace DraCode.KoboldLair.Server.Services
                     return session.NewFolders.ContainsKey(created) ? created : null;
                 },
                 projectsPath: _projectsPath,
-                // A merged feature goes into the project's changelog (TASK-216)
-                onMerged: async (name, branch) => projects.Find(name) is { } project
-                    && await _projectService.RecordMergeInChangelogAsync(project, branch),
+                // A merged feature goes into the project's changelog (TASK-216), and is no longer offered for merging (TASK-351)
+                onMerged: async (name, branch) =>
+                {
+                    if (projects.Find(name) is not { } project)
+                        return false;
+                    _notificationService?.RetireFeatureBranch(project.Name, branch);
+                    return await _projectService.RecordMergeInChangelogAsync(project, branch);
+                },
                 refuse: (tool, action) => Refusal(session, tool, action));
 
             session.Warden = new WardenAgent(

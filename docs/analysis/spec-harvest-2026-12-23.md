@@ -1427,7 +1427,7 @@ ResetProjectAsync only deletes notifications.json (ProjectService.cs:1161) and D
 ### SH-198: Merging a feature through the chat leaves its merge_ready item unread in Needs you
 
 - **Where:** `DraCode.KoboldLair.Server/Services/DragonService.cs:673`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-351
 
 The REST merge marks the branch's feature_branch_ready notification as read (GitEndpoints.cs:79-84). Sentinel's onMerged hook only calls RecordMergeInChangelogAsync. After git_merge from the chat, an unread feature_branch_ready for that branch still reads as ready to merge.
 
