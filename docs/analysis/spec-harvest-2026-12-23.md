@@ -914,7 +914,7 @@ workspacePath = worktreePath ?? the Kobold's working directory. ExecuteTaskAsync
 ### SH-127: A fix task does not carry the failed task's FeatureId, so it runs outside the feature's worktree
 
 - **Where:** `DraCode.KoboldLair/Orchestrators/AcceptanceGate.cs:324`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-371
 
 FileFixTaskAsync sets FixesTaskId, FixKind and ProjectId only; nothing in the code sets FeatureId on a fix task later. SetupFeatureBranchWorktreeAsync then finds no branch (its text match against the analysis does not normally match a '[fix-...] Fix what made ...' text), so the fix works and commits in the main workspace, where the unmerged feature files are absent. An advisory fix task for a feature task then fails its own target-file check ('Target file X is missing') although the task it tidies is Done.
 

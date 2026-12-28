@@ -177,10 +177,11 @@ namespace DraCode.KoboldLair.Orchestrators
             return false;
         }
 
+        /// <summary>Adds a part or a dependency of <paramref name="original"/>, worked in the same feature's branch (TASK-371).</summary>
         private void AddRefinedTask(TaskRecord original, string tag, RefinedTask refined, List<string> dependencies)
         {
             var added = _drake._taskTracker.AddTask(Compose(tag, $"{refined.Title.TrimEnd('.')}. {refined.Description}", dependencies),
-                original.Priority, dependencies);
+                original.Priority, dependencies, original.FeatureId);
             added.ProjectId = original.ProjectId ?? _drake._projectId;
         }
 

@@ -190,7 +190,7 @@ public class TaskRefinementTests : IAsyncLifetime
         var db1 = tracker.AddTask("[db-1] Create the users table");
         tracker.UpdateTask(db1, TaskStatus.Done, "sql");
         tracker.AddTask("[db-2] Create the sessions table (depends on: db-1)");
-        var task = tracker.AddTask(ApiTask);
+        var task = tracker.AddTask(ApiTask, featureId: "f-auth");
         tracker.UpdateTask(task, TaskStatus.Working, "typescript");
         var taskFile = Path.Combine(_dir, "tasks", "backend-tasks.md");
         var drake = new Drake(_kobolds, tracker, taskFile, "ollama", projectId: ProjectId, planService: plans);
@@ -251,6 +251,7 @@ public class TaskRefinementTests : IAsyncLifetime
         parts[0].Dependencies.Should().Equal("db-1");
         parts[1].Dependencies.Should().Equal("db-1", "api-1-s1");
         parts.Should().OnlyContain(p => p.Status == TaskStatus.Unassigned && p.Priority == s.Task.Priority);
+        parts.Should().OnlyContain(p => p.FeatureId == "f-auth", "its parts are the same feature's work (TASK-371)");
 
         s.Task.Task.Should().StartWith("[api-1] Wire the auth routes into src/api/auth.ts");
         s.Task.Dependencies.Should().Equal("db-1", "api-1-s1", "api-1-s2");
@@ -320,6 +321,7 @@ public class TaskRefinementTests : IAsyncLifetime
         var mailer = s.Tracker.GetAllTasks().Should().ContainSingle(t => TaskTags.Of(t.Task) == "api-1-d1").Subject;
         mailer.Task.Should().StartWith("[api-1-d1] Mailer").And.Contain("sendMail");
         mailer.Dependencies.Should().Equal("db-1");
+        mailer.FeatureId.Should().Be("f-auth", "the task waiting on it works in that feature's branch (TASK-371)");
         s.Task.Dependencies.Should().Equal("db-1", "api-1-d1");
     }
 

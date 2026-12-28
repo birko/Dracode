@@ -1160,6 +1160,8 @@ KoboldLair manages git automatically throughout the project lifecycle:
       saved task files: InProgress once a task was started, Completed when all are done or cancelled, saved in the
       features file; a task counts once its commit is made, and an unreadable area changes nothing. The offer goes when
       the branch is merged (Git tab or chat) or a task is reopened (RetireFeatureBranch); a deleted branch is not offered
+   └→ A fix task, a split part and an added dependency take the feature of the task they come from (TASK-371), so they
+      work in its branch; an open fix task holds the feature back, a failed one does not
    └→ Pushed to Dragon client (or on reconnect if offline)
 
 7. MERGE (user-initiated)     Dragon → Sentinel → git_merge tool (or the Git tab, POST .../git/branches/{name}/merge)

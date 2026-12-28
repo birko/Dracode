@@ -285,6 +285,33 @@ public class FeatureCompletionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_fix_task_works_in_its_features_branch_which_is_offered_once_it_is_done()
+    {
+        // TASK-371: it carried no feature, so it worked on main, where the unmerged feature's files are not
+        var (api, task) = Area("api");
+        var fix = (await api.FileFixTaskAsync(task, "acceptance", "an export is missing"))!;
+
+        await Finish(api, task);
+        (await Login()).Should().Be(FeatureStatus.InProgress, "the fix still has to go into the branch");
+        (await Offered()).Should().Be(0);
+
+        await Finish(api, fix);
+        Git(_folder, "ls-tree", "-r", "--name-only", Branch).Should().Contain(fix.Id + ".js").And.Contain(task.Id + ".js");
+        Git(_folder, "ls-tree", "-r", "--name-only", "main").Should().NotContain(fix.Id + ".js");
+        (await Login()).Should().Be(FeatureStatus.Completed);
+        (await Offered()).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(TaskStatus.Done, TaskStatus.Failed, FeatureStatus.Completed)]
+    [InlineData(TaskStatus.Done, TaskStatus.Unassigned, FeatureStatus.InProgress)]
+    [InlineData(TaskStatus.Failed, TaskStatus.Failed, FeatureStatus.InProgress)]
+    public void A_fix_that_was_given_up_does_not_hold_a_feature_whose_tasks_are_done(TaskStatus task, TaskStatus fix, FeatureStatus expected) =>
+        FeatureProgress.Changes([new Feature { Id = "f1", Status = FeatureStatus.AssignedToWyvern }],
+            [new TaskRecord { Id = "t1", FeatureId = "f1", Status = task }, new TaskRecord { FeatureId = "f1", FixesTaskId = "t1", Status = fix }])
+            .Single().Status.Should().Be(expected);
+
+    [Fact]
     public async Task A_branch_that_is_gone_is_not_offered()
     {
         var (api, task) = Area("api");
