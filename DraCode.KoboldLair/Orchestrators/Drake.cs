@@ -2430,6 +2430,13 @@ namespace DraCode.KoboldLair.Orchestrators
             SaveTasksToFile();
         }
 
+        /// <summary>Sends a failed task back to run as its next automatic retry; <see cref="TaskTracker.StartRetry"/>.</summary>
+        public void RetryFailedTask(TaskRecord task, int maxRetries)
+        {
+            _taskTracker.StartRetry(task, maxRetries);
+            SaveTasksToFile();
+        }
+
         /// <summary>
         /// Sets a task's priority (TASK-154); the work picker orders by it on its next pass.
         /// </summary>

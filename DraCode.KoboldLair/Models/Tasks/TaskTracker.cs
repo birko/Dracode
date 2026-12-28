@@ -182,8 +182,8 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// <summary>
         /// Marks a task as failed with <paramref name="errorMessage"/>. Its category (retried or not) comes from
         /// <paramref name="failure"/>, the provider's classification of a failed model call (TASK-129); a failure that is
-        /// only text goes through <see cref="Services.ErrorClassifier"/>. A transient one is retried no sooner than a
-        /// minute after the first failure, nor sooner than the provider's Retry-After.
+        /// only text goes through <see cref="Services.ErrorClassifier"/>. A transient one is retried no sooner than its backoff,
+        /// counted from this failure (<see cref="RetryBackoff"/>, TASK-352), nor sooner than the provider's Retry-After.
         /// </summary>
         public void SetError(TaskRecord task, string errorMessage, LlmFailure? failure = null,
             Services.ErrorClassifier.ErrorCategory? category = null)
@@ -201,12 +201,40 @@ namespace DraCode.KoboldLair.Models.Tasks
 
                 if (category == Services.ErrorClassifier.ErrorCategory.Transient)
                 {
-                    DateTime? asked = failure?.RetryAfter is { } wait ? now + wait : null;
-                    if (task.RetryCount == 0)
-                        task.NextRetryAt = asked is { } a && a > now.AddMinutes(1) ? a : now.AddMinutes(1);
-                    else if (asked is { } later && later > (task.NextRetryAt ?? DateTime.MinValue))
-                        task.NextRetryAt = later; // the backoff the recovery job set stands unless the provider asks for longer
+                    var wait = RetryBackoff[Math.Min(task.RetryCount, RetryBackoff.Length - 1)];
+                    if (failure?.RetryAfter is { } asked && asked > wait)
+                        wait = asked;
+                    // A longer wait already set by the same failure stands
+                    if (task.NextRetryAt is not { } set || set < now + wait)
+                        task.NextRetryAt = now + wait;
                 }
+
+                SyncToRepository(task);
+            }
+        }
+
+        /// <summary>How long a task waits after its first failure, then after each retry that failed too.</summary>
+        internal static readonly TimeSpan[] RetryBackoff =
+        [
+            TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)
+        ];
+
+        /// <summary>
+        /// Sends a failed task back to run as its next automatic retry (TASK-352): the retry is counted, its error state goes,
+        /// and its message says which retry this is and what the failure was.
+        /// </summary>
+        public void StartRetry(TaskRecord task, int maxRetries)
+        {
+            lock (_lock)
+            {
+                var now = DateTime.UtcNow;
+                task.RetryCount++;
+                task.LastRetryAttempt = now;
+                task.Status = TaskStatus.Unassigned;
+                task.ErrorMessage = $"Retry {task.RetryCount}/{maxRetries} - Previous error: {task.ErrorMessage}";
+                task.ErrorCategory = null;
+                task.NextRetryAt = null;
+                task.UpdatedAt = now;
 
                 SyncToRepository(task);
             }

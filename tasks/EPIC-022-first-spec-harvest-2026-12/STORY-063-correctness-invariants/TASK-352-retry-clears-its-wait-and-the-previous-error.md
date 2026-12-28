@@ -3,7 +3,7 @@ id: TASK-352
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-171, SH-172]
-pr: null
+pr: 294
 github-issue: null
 jira-key: null
 ---
@@ -39,9 +39,9 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] After a retry fails, the next one waits the configured backoff, or Retry-After when that is later
-- [ ] The retried task's message carries the previous error
-- [ ] Tests: two failures in a row, and the message
+- [x] After a retry fails, the next one waits the configured backoff, or Retry-After when that is later
+- [x] The retried task's message carries the previous error
+- [x] Tests: two failures in a row, and the message
 
 ## Out of scope
 
@@ -49,8 +49,10 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by `BlockedAreaDrakeTests` (the recovery job through a Drake, five failures in a row) and `ClassifiedFailureTests`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-352` — leave empty until then._
+The wait is set when the failure is recorded (`TaskTracker.SetError`), from the retries made so far, so all five steps are
+used and nothing done as the retry starts can lose it. `TaskTracker.StartRetry` makes the retry's changes in one step, the
+task store's copy included.
