@@ -18,7 +18,7 @@ public static class KoboldLairPermissionChecker
     {
         ["admin"] = [ManageProjects, ExecuteAgents, ViewAll, ViewOwn, ManageUsers, ManageConfig],
         ["user"] = [ManageProjects, ExecuteAgents, ViewOwn],
-        ["viewer"] = [ViewAll]
+        ["viewer"] = [ViewAll, ViewOwn] // reading: /api/v1 asks view_own to read at all, view_all shows every project (TASK-370)
     };
 
     /// <summary>

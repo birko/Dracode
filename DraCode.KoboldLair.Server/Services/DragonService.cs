@@ -217,12 +217,13 @@ namespace DraCode.KoboldLair.Server.Services
         internal void AddSession(DragonSession session) => _sessions[session.SessionId] = session;
 
         /// <summary>
-        /// Whether <paramref name="caller"/> may control the session (TASK-250): an admin, or its owner (the local single-user
+        /// Whether <paramref name="caller"/> may control the session (TASK-250): an admin (who manages projects as well as
+        /// seeing them, TASK-370), or its owner (the local single-user
         /// owner when there is no per-user identity). False for a session that does not exist, and for no caller.
         /// </summary>
         public bool MayControlSession(string sessionId, KoboldCaller? caller) =>
             caller != null && _sessions.TryGetValue(sessionId, out var session)
-            && (caller.IsAdmin || session.OwnerSub == (caller.Sub ?? LoopbackOwnerSub));
+            && (caller.IsAdmin && caller.Has(KoboldLairPermissionChecker.ManageProjects) || session.OwnerSub == (caller.Sub ?? LoopbackOwnerSub));
         private readonly ConcurrentDictionary<string, WebSocket> _sessionWebSockets;
         private readonly ProviderConfigurationService _providerConfigService;
         private readonly ProjectService _projectService;
@@ -754,6 +755,8 @@ namespace DraCode.KoboldLair.Server.Services
                     markAsRead: (projectName, ids) =>
                     {
                         var project = projects.Find(projectName) ?? throw new InvalidOperationException($"project '{projectName}' not found.");
+                        if (!MayChange(session, project))
+                            throw new InvalidOperationException("only the project's owner, or someone who manages projects, can dismiss its notifications.");
                         _notificationService.MarkAsRead(project.Name, ids);
                     },
                     getAllPendingCounts: () =>
@@ -902,6 +905,14 @@ namespace DraCode.KoboldLair.Server.Services
 
         /// <summary>Where a new project of this name goes, as <see cref="ProjectService.CreateProjectFolder"/> makes it.</summary>
         private string NewFolderFor(string name) => Path.Combine(_projectService.ProjectsPath, SpecificationService.SanitizeProjectName(name));
+
+        /// <summary>
+        /// Whether the session may change what is kept for <paramref name="project"/> beside the project itself: its Dragon
+        /// conversation and its notifications (TASK-370). Its owner, or one who manages projects; one who only sees every
+        /// project talks to Dragon about it, and nothing of that is saved.
+        /// </summary>
+        private static bool MayChange(DragonSession session, Project project) =>
+            project.OwnerId == session.OwnerSub || session.Has(KoboldLairPermissionChecker.ManageProjects);
 
         /// <summary>The projects the session's person may see, for its council's tools (TASK-360).</summary>
         internal CallerProjects ProjectsOf(DragonSession session) => new(() => GetVisibleProjects(session), () => session.IsAdmin);
@@ -2102,7 +2113,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// Sends any pending project notifications to the client.
         /// Called after welcome message and project switches.
         /// </summary>
-        private async Task SendPendingNotificationsAsync(WebSocket webSocket, DragonSession session)
+        internal async Task SendPendingNotificationsAsync(WebSocket webSocket, DragonSession session)
         {
             if (_notificationService == null || string.IsNullOrEmpty(session.CurrentProjectFolder))
                 return;
@@ -2110,16 +2121,17 @@ namespace DraCode.KoboldLair.Server.Services
             try
             {
                 // Get project name from active project
-                var projectName = _projectService.GetAllProjects()
+                var project = _projectService.GetAllProjects()
                     .FirstOrDefault(p =>
                     {
                         var folder = Path.Combine(_projectsPath, p.Name.ToLowerInvariant().Replace(" ", "-"));
                         return string.Equals(folder, session.CurrentProjectFolder, StringComparison.OrdinalIgnoreCase)
                             || string.Equals(p.Name, Path.GetFileName(session.CurrentProjectFolder), StringComparison.OrdinalIgnoreCase);
-                    })?.Name;
+                    });
 
-                if (string.IsNullOrEmpty(projectName))
+                if (project == null || string.IsNullOrEmpty(project.Name))
                     return;
+                var projectName = project.Name;
 
                 // Decision cards are sent from the decision store on client_ready instead, and retired when answered
                 var notifications = _notificationService.GetPendingNotifications(projectName)
@@ -2146,7 +2158,9 @@ namespace DraCode.KoboldLair.Server.Services
                 }
 
                 // Only what was sent is read: a notification that arrived meanwhile, or one not sent, stays pending
-                _notificationService.MarkAsRead(projectName, sentIds);
+                // and only by someone it was for: a viewer looking in leaves it unread for the owner (TASK-370)
+                if (MayChange(session, project))
+                    _notificationService.MarkAsRead(projectName, sentIds);
                 if (sentIds.Count < notifications.Count)
                     _logger.LogWarning("Sent {Sent} of {Count} pending notifications for project {Project}; the rest stay pending",
                         sentIds.Count, notifications.Count, projectName);
@@ -2204,7 +2218,8 @@ namespace DraCode.KoboldLair.Server.Services
                 else
                     _ = Task.Run(() => session.SaveHistoryToFileAsync(HomeFolder(session.OwnerSub), _logger));
             }
-            else if (!string.IsNullOrEmpty(session.CurrentProjectFolder))
+            else if (!string.IsNullOrEmpty(session.CurrentProjectFolder)
+                && (FindProjectByFolder(session.CurrentProjectFolder) is not { } project || MayChange(session, project)))
             {
                 if (_historyRepository != null)
                 {

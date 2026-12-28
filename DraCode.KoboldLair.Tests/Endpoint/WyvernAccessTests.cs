@@ -1,9 +1,11 @@
+using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Birko.Security;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Models.Projects;
+using DraCode.KoboldLair.Server.Auth;
 using DraCode.KoboldLair.Server.Services;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
@@ -29,7 +31,8 @@ public class WyvernAccessTests : IDisposable
     private const string Stranger = "github:2";
     private const string User = "view_own,manage_projects,execute_agents";
     private const string ReadOnly = "view_own";
-    private const string Viewer = "view_all";
+    /// <summary>The viewer role's own permissions, whatever they are (TASK-370).</summary>
+    private static readonly string Viewer = string.Join(',', KoboldLairPermissionChecker.ExpandRolesToPermissions(["viewer"]));
     private const string Admin = User + ",view_all,manage_users,manage_config";
     private const string ProjectName = "secret-shop";
     private const string Refused = "permission";
@@ -76,7 +79,7 @@ public class WyvernAccessTests : IDisposable
         string? sessionId = null)
     {
         var query = sub == null ? "" : "token=" + host.Services.GetRequiredService<ITokenProvider>().GenerateToken(
-            new Dictionary<string, string> { ["sub"] = sub, ["scope"] = scope! }).Token;
+            new Dictionary<string, string> { ["sub"] = sub, ["scope"] = scope == "viewer" ? Viewer : scope! }).Token;
         if (sessionId != null) query += (query == "" ? "" : "&") + "sessionId=" + sessionId;
         var uri = new UriBuilder(host.Server.BaseAddress) { Scheme = "ws", Path = path, Query = query }.Uri;
         return await host.Server.CreateWebSocketClient().ConnectAsync(uri, CancellationToken.None);
@@ -173,7 +176,7 @@ public class WyvernAccessTests : IDisposable
 
     [Theory]
     [InlineData(Owner, ReadOnly)]
-    [InlineData("github:8", Viewer)]
+    [InlineData("github:8", "viewer")]
     public async Task A_caller_who_may_only_look_reads_a_project_and_changes_nothing(string sub, string scope)
     {
         var (host, project) = await StartAsync();
@@ -207,7 +210,7 @@ public class WyvernAccessTests : IDisposable
 
     [Theory]
     [InlineData(Owner, User, false, false)]
-    [InlineData("github:8", Viewer, true, false)]
+    [InlineData("github:8", "viewer", true, false)]
     [InlineData("github:9", Admin, true, true)]
     [InlineData(null, null, true, true)]
     public async Task Server_wide_figures_take_view_all_and_the_providers_manage_config(string? sub, string? scope, bool figures, bool providers)
@@ -260,7 +263,7 @@ public class WyvernAccessTests : IDisposable
 
     /// <summary>What <c>/dragon</c> itself takes, and that the token's permissions reach the session's tools (TASK-361).</summary>
     [Theory]
-    [InlineData("github:8", Viewer, false, false)]
+    [InlineData("github:8", "viewer", false, false)]
     [InlineData(Owner, ReadOnly, false, false)]
     [InlineData(Owner, User, true, false)]
     [InlineData("github:9", Admin, true, true)]
@@ -291,6 +294,105 @@ public class WyvernAccessTests : IDisposable
         var refusal = await ReadAsync(socket, m => m.GetProperty("type").GetString() == "error");
         (refusal.TryGetProperty("errorType", out var kind) && kind.GetString() == "forbidden").Should().Be(!provider);
         refusal.GetProperty("message").GetString().Should().Contain(provider ? "no-such-provider" : "'manage_config' permission");
+    }
+
+    /// <summary>
+    /// Seeing every project is no right to change what is kept for one (TASK-370): its conversation and its notifications
+    /// are the owner's, or of one who manages projects.
+    /// </summary>
+    [Theory]
+    [InlineData("github:8", "viewer", false)]
+    [InlineData("github:9", Admin, true)]
+    [InlineData(Owner, ReadOnly, true)]
+    public async Task Opening_a_project_in_Dragon_changes_what_is_kept_for_it_only_for_who_may(string sub, string scope, bool may)
+    {
+        var (host, projectId) = await StartAsync();
+        using var disposed = host;
+        var folder = host.Services.GetRequiredService<IProjectRepository>().GetById(projectId)!.Paths.Output;
+        var histories = host.Services.GetRequiredService<DraCode.KoboldLair.Data.Repositories.Sql.SqlHistoryRepository>();
+        var notifications = host.Services.GetRequiredService<ProjectNotificationService>();
+        await histories.SaveHistoryAsync(folder, [new SessionMessage("m1", "user_message",
+            new Dictionary<string, object> { ["role"] = "user", ["content"] = "the owner's plan" }, DateTime.UtcNow)]);
+        var kept = await histories.LoadHistoryJsonAsync(folder);
+        notifications.Notify(ProjectName, "feature_branch_ready", "Feature ready");
+        using var socket = await ConnectAsync(host, "/dragon", sub, scope);
+        Task Send(object message) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
+
+        await Send(new { type = "select_project", projectId });
+        var selected = await ReadAsync(socket, m => m.GetProperty("type").GetString() == "project_selected");
+        await Send(new { type = "clear_context" });
+        await ReadAsync(socket, m => m.GetProperty("type").GetString() == "context_cleared");
+
+        // Saving is not awaited by the socket: what must not happen gets the time in which it otherwise does
+        for (var i = 0; i < (may ? 100 : 10) && await histories.LoadHistoryJsonAsync(folder) == kept; i++) await Task.Delay(100);
+        ((await histories.LoadHistoryJsonAsync(folder)) == kept).Should().Be(!may);
+
+        // Sent with the welcome, which needs a model: sent here without one
+        var dragon = host.Services.GetRequiredService<DragonService>();
+        var session = dragon.GetSession(selected.GetProperty("sessionId").GetString()!)!;
+        using var sent = new MemoryStream();
+        await dragon.SendPendingNotificationsAsync(WebSocket.CreateFromStream(sent, new WebSocketCreationOptions { IsServer = true }), session);
+        Encoding.UTF8.GetString(sent.ToArray()).Should().Contain("Feature ready", "everyone who sees the project is told");
+        notifications.GetPendingNotifications(ProjectName).Should().HaveCount(may ? 0 : 1);
+
+        if (may) notifications.Notify(ProjectName, "feature_branch_ready", "Another");
+        var dismissed = await session.Warden!.Tools.Single(t => t.Name == "view_notifications")
+            .ExecuteAsync("", new Dictionary<string, object> { ["action"] = "dismiss_all", ["project"] = ProjectName });
+        if (!may) dismissed.Should().Contain("owner");
+        notifications.GetPendingNotifications(ProjectName).Should().HaveCount(may ? 0 : 1);
+    }
+
+    [Theory]
+    [InlineData("github:8", "viewer", false)]
+    [InlineData(Stranger, User, false)]
+    [InlineData(Owner, ReadOnly, true)]
+    [InlineData("github:9", Admin, true)]
+    public async Task A_dragon_session_is_stopped_only_by_its_owner_or_an_admin(string sub, string scope, bool may)
+    {
+        var (host, _) = await StartAsync();
+        using var disposed = host;
+        using var owners = await ConnectAsync(host, "/dragon", Owner, User);
+        var id = await SessionIdAsync(owners);
+
+        host.Services.GetRequiredService<DragonService>().MayControlSession(id, new KoboldCaller(sub,
+            (scope == "viewer" ? Viewer : scope).Split(',').Contains("view_all"), null, null)
+            { Permissions = (scope == "viewer" ? Viewer : scope).Split(',') }).Should().Be(may);
+    }
+
+    [Fact]
+    public async Task A_viewer_reads_every_project_over_REST_and_changes_nothing()
+    {
+        var (host, id) = await StartAsync();
+        using var disposed = host;
+        var notifications = host.Services.GetRequiredService<ProjectNotificationService>();
+        notifications.Notify(ProjectName, "feature_branch_ready", "Feature ready");
+        var notification = notifications.GetNotifications(ProjectName).Single().Id;
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", host.Services.GetRequiredService<ITokenProvider>().GenerateToken(
+            new Dictionary<string, string> { ["sub"] = "github:8", ["scope"] = Viewer }).Token);
+
+        foreach (var path in new[] { "projects?scope=all", "notifications?scope=all" })
+            (await client.GetStringAsync("/api/v1/" + path)).Should().Contain(ProjectName, path);
+        foreach (var path in new[] { "whoami", "stats?scope=all", "needs-you?scope=all", "runs?scope=all", $"projects/{id}", $"projects/{id}/tasks",
+                     $"projects/{id}/stats", $"projects/{id}/decision-gate", "cost-report", "layouts/current" })
+            ((int)(await client.GetAsync("/api/v1/" + path)).StatusCode).Should().BeInRange(200, 204, path);
+
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+                 {
+                     (HttpMethod.Post, $"notifications/{notification}/read", null),
+                     (HttpMethod.Post, "projects", new { name = "mine" }),
+                     (HttpMethod.Patch, $"projects/{id}/execution", new { state = "Paused" }),
+                     (HttpMethod.Patch, $"projects/{id}/lifecycle", new { enabled = true }),
+                     (HttpMethod.Put, $"projects/{id}/specification", new { content = "x" }),
+                     (HttpMethod.Delete, $"projects/{id}", null),
+                     (HttpMethod.Post, "runs", new { mode = "project", projectId = id }),
+                     (HttpMethod.Get, "budgets", null),
+                 })
+        {
+            using var request = new HttpRequestMessage(method, "/api/v1/" + path) { Content = body == null ? null : JsonContent.Create(body) };
+            (await client.SendAsync(request)).StatusCode.Should().Be(System.Net.HttpStatusCode.Forbidden, $"{method} {path}");
+        }
+        notifications.GetPendingNotifications(ProjectName).Should().ContainSingle();
     }
 
     private static async Task<string> SessionIdAsync(WebSocket socket)

@@ -103,7 +103,8 @@ public class WyvernCommandTests : IDisposable
 
     private static readonly KoboldCaller Owner = new("user-a", false, null, null);
     private static readonly KoboldCaller Other = new("user-b", false, null, null);
-    private static readonly KoboldCaller Admin = new("admin-1", true, null, null);
+    private static readonly KoboldCaller Admin = new("admin-1", true, null, null)
+        { Permissions = DraCode.KoboldLair.Server.Auth.KoboldLairPermissionChecker.ExpandRolesToPermissions(["admin"]).ToArray() };
 
     [Fact]
     public async Task Cancel_dragon_request_drops_a_waiting_request_in_the_queue_Dragon_actually_uses()

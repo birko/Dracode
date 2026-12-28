@@ -12,6 +12,13 @@ namespace DraCode.KoboldLair.Server.Api;
 public static class ProjectVisibility
 {
     /// <summary>
+    /// Whether the caller may change what is kept for a project they see (TASK-370): its owner, or one who manages projects.
+    /// Seeing every project is not enough.
+    /// </summary>
+    public static bool MayChange(ICurrentUser user, Project project) =>
+        user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ManageProjects);
+
+    /// <summary>
     /// The caller's projects; every project for an admin asking with <c>scope=all</c> (or with no identity).
     /// </summary>
     public static IEnumerable<Project> VisibleProjects(ICurrentUser user, IProjectRepository repo, string? scope)
