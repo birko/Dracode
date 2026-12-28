@@ -40,7 +40,7 @@ namespace DraCode.KoboldLair.Orchestrators
         internal async Task<bool> PassesAcceptanceAsync(TaskRecord task, Kobold? kobold, string? worktreePath)
         {
             _drake.EnsureDescription(task); // the check holds the task to its full description (TASK-268)
-            var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake.ResolveWorkspacePath();
+            var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake._worktrees.CodeFolderOrProjects(worktreePath);
             AcceptanceResult result;
             try
             {

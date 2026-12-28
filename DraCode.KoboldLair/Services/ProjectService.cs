@@ -178,6 +178,20 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
+        /// Enables a new project's pipeline agents now, not only at the next startup
+        /// (<see cref="InitializeProjectConfigurationsAsync"/>): otherwise a project created (TASK-090) or imported (TASK-355)
+        /// while the server runs is never analyzed. Provider stays null, which resolves to the global default per agent.
+        /// </summary>
+        private static void EnablePipelineAgents(Project project)
+        {
+            project.Agents.Wyrm.Enabled = true;
+            project.Agents.Wyvern.Enabled = true;
+            project.Agents.Drake.Enabled = true;
+            project.Agents.KoboldPlanner.Enabled = true;
+            project.Agents.Kobold.Enabled = true;
+        }
+
+        /// <summary>
         /// Registers a new project when Dragon creates a specification.
         /// With consolidated folders, the specification should already be at {projectFolder}/specification.md
         /// </summary>
@@ -226,14 +240,7 @@ namespace DraCode.KoboldLair.Services
                 LifecycleCommits = true // a project KoboldLair creates commits its lifecycle files (TASK-213)
             };
 
-            // Enable the pipeline agents now, not only at the next startup (InitializeProjectConfigurationsAsync)
-            // — otherwise a project created while the server runs is never analyzed (TASK-090). Provider stays
-            // null, which resolves to the global default per agent.
-            project.Agents.Wyrm.Enabled = true;
-            project.Agents.Wyvern.Enabled = true;
-            project.Agents.Drake.Enabled = true;
-            project.Agents.KoboldPlanner.Enabled = true;
-            project.Agents.Kobold.Enabled = true;
+            EnablePipelineAgents(project);
 
             _repository.Add(project);
             _logger.LogInformation("✨ Registered new project: {ProjectName} (ID: {ProjectId}, Owner: {OwnerId})", projectName, project.Id, ownerId);
@@ -475,16 +482,8 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>A new Wyvern for the project, with its project-specific provider and model settings.</summary>
-        private Wyvern CreateWyvernFor(Project project)
-        {
-            string? workspaceScanPath = null;
-            if (project.Metadata.TryGetValue("IsExistingProject", out var isExisting) && isExisting == "true" &&
-                project.Metadata.TryGetValue("SourcePath", out var srcPath) && Directory.Exists(srcPath))
-            {
-                workspaceScanPath = srcPath;
-            }
-
-            return _wyvernFactory.CreateWyvern(
+        private Wyvern CreateWyvernFor(Project project) =>
+            _wyvernFactory.CreateWyvern(
                 project.Name,
                 project.Paths.Specification,
                 project.Paths.Output,
@@ -493,8 +492,9 @@ namespace DraCode.KoboldLair.Services
                 _repository.GetProjectProvider(project.Id, "wyrm"),
                 _repository.GetProjectModel(project.Id, "wyrm"),
                 projectId: project.Id,
-                workspaceScanPath: workspaceScanPath);
-        }
+                // An imported project's source: what Wyvern scans, and the repository its feature branches belong in
+                workspaceScanPath: ProjectWorkspace.ImportedSource(project),
+                featureBranches: ProjectWorkspace.HasFeatureBranches(project));
 
         public async Task<Wyvern> AssignWyvernAsync(string projectId)
         {
@@ -516,37 +516,7 @@ namespace DraCode.KoboldLair.Services
 
             try
             {
-                // Get project-specific provider/model settings for Wyvern
-                var wyvernProvider = _repository.GetProjectProvider(projectId, "wyvern");
-                var wyvernModel = _repository.GetProjectModel(projectId, "wyvern");
-
-                // Get project-specific provider/model settings for Wyrm
-                var wyrmProvider = _repository.GetProjectProvider(projectId, "wyrm");
-                var wyrmModel = _repository.GetProjectModel(projectId, "wyrm");
-
-                _logger.LogDebug("Creating Wyvern for project {ProjectName} with Wyvern provider={WyvernProvider}, Wyrm provider={WyrmProvider}",
-                    project.Name, wyvernProvider ?? "default", wyrmProvider ?? "default");
-
-                // For existing projects, pass the source path so Wyvern scans the actual codebase
-                string? workspaceScanPath = null;
-                if (project.Metadata.TryGetValue("IsExistingProject", out var isExisting) && isExisting == "true" &&
-                    project.Metadata.TryGetValue("SourcePath", out var srcPath) && Directory.Exists(srcPath))
-                {
-                    workspaceScanPath = srcPath;
-                }
-
-                // Create wyvern for this project with project-specific settings
-                var wyvern = _wyvernFactory.CreateWyvern(
-                    project.Name,
-                    project.Paths.Specification,
-                    project.Paths.Output,
-                    wyvernProvider,
-                    wyvernModel,
-                    wyrmProvider,
-                    wyrmModel,
-                    projectId: projectId,
-                    workspaceScanPath: workspaceScanPath
-                );
+                var wyvern = CreateWyvernFor(project);
 
                 // Update project
                 project.Tracking.WyvernId = wyvern.ProjectName; // Using project name as wyvern ID
@@ -1521,6 +1491,8 @@ namespace DraCode.KoboldLair.Services
                     ["ImportedAt"] = DateTime.UtcNow.ToString("O")
                 }
             };
+
+            EnablePipelineAgents(project);
 
             _repository.Add(project);
 

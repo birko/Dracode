@@ -83,7 +83,8 @@ namespace DraCode.KoboldLair.Factories
             string? wyrmProvider = null,
             string? wyrmModel = null,
             string? projectId = null,
-            string? workspaceScanPath = null)
+            string? workspaceScanPath = null,
+            bool featureBranches = true)
         {
             lock (_lock)
             {
@@ -159,6 +160,7 @@ namespace DraCode.KoboldLair.Factories
                 {
                     TaskRepository = _taskRepository,
                     ProjectId = projectId,
+                    FeatureBranches = featureBranches,
                     LifecycleEnabled = projectId != null && ProjectLifecycle is { } lifecycle ? () => lifecycle(projectId) : null
                 };
 

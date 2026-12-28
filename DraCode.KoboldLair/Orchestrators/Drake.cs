@@ -369,9 +369,8 @@ namespace DraCode.KoboldLair.Orchestrators
 
             string? workspace = null;
             if (!string.IsNullOrEmpty(taskId) && _taskTracker.GetTaskById(taskId) is { } task
-                && (await SetupFeatureBranchWorktreeAsync(task)).WorktreePath is { } worktreePath
-                && Directory.Exists(Path.Combine(worktreePath, "workspace")))
-                workspace = Path.Combine(worktreePath, "workspace");
+                && (await SetupFeatureBranchWorktreeAsync(task)).WorktreePath is { } worktreePath)
+                workspace = _worktrees.CodeFolderOrProjects(worktreePath);
             return _plannerAgent!.InWorkspace(workspace ?? ResolveWorkspacePath(), GrantedPathsFor(_projectId));
         }
 
@@ -381,7 +380,8 @@ namespace DraCode.KoboldLair.Orchestrators
                 ? _projectRepository?.GetAllowedExternalPaths(projectId) ?? Array.Empty<string>()
                 : Array.Empty<string>();
 
-        public async Task<Kobold?> SummonKoboldAsync(TaskRecord task, string agentType, string? provider = null)
+        /// <param name="workspace">The folder the run works in, a feature worktree's code folder; the project's when null.</param>
+        public async Task<Kobold?> SummonKoboldAsync(TaskRecord task, string agentType, string? provider = null, string? workspace = null)
         {
             // Resolve provider: explicit override > agent-type-specific > global default
             var effectiveProvider = provider
@@ -410,7 +410,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var effectiveOptions = _defaultOptions?.Clone() ?? new AgentOptions();
 
             // Set working directory: existing projects use source path, new projects use workspace subfolder
-            var resolvedWorkspace = ResolveWorkspacePath();
+            var resolvedWorkspace = workspace ?? ResolveWorkspacePath();
             if (!string.IsNullOrEmpty(resolvedWorkspace))
             {
                 // A new project's workspace/ is made only by the first file written, so a first step that runs a command
@@ -680,9 +680,10 @@ namespace DraCode.KoboldLair.Orchestrators
                     extInfo.AppendLine("## External Referenced Projects");
                     extInfo.AppendLine();
 
-                    if (project.Metadata.TryGetValue("SourcePath", out var srcPath))
+                    if (resolvedWorkspace != null)
                     {
-                        extInfo.AppendLine($"Working directory: `{srcPath}`");
+                        // The run's own folder: in a feature worktree, not the person's source (TASK-355)
+                        extInfo.AppendLine($"Working directory: `{resolvedWorkspace}`");
                     }
                     if (project.Metadata.TryGetValue("ProjectType", out var projType))
                     {
@@ -1414,8 +1415,10 @@ namespace DraCode.KoboldLair.Orchestrators
             // Set up a worktree for the feature branch (safe for parallel execution)
             var (featureBranch, worktreePath) = await SetupFeatureBranchWorktreeAsync(task);
 
-            // Summon Kobold (may return null if resource limit reached)
-            var kobold = await SummonKoboldAsync(task, agentType, provider);
+            // Summon Kobold (may return null if resource limit reached),
+            // working in the worktree's code folder when there is one
+            var kobold = await SummonKoboldAsync(task, agentType, provider,
+                worktreePath != null ? _worktrees.CodeFolder(worktreePath) : null);
 
             if (kobold == null)
             {
@@ -1429,15 +1432,6 @@ namespace DraCode.KoboldLair.Orchestrators
             // subscribed to this run's telemetry receives it under the id it is watching.
             if (runId.HasValue)
                 kobold.AssignRunId(runId.Value);
-
-            // If we have a worktree, redirect the Kobold's workspace to it
-            if (worktreePath != null)
-            {
-                var worktreeWorkspace = Path.Combine(worktreePath, "workspace");
-                if (!Directory.Exists(worktreeWorkspace))
-                    Directory.CreateDirectory(worktreeWorkspace);
-                kobold.Agent.Options.WorkingDirectory = worktreeWorkspace;
-            }
 
             if (featureBranch != null)
                 messageCallback?.Invoke("info", $"🐉 Drake summoned Kobold {kobold.Id.ToString()[..8]} on branch `{featureBranch}` (worktree) for task {task.Id.ToString()[..8]}");
@@ -1538,7 +1532,8 @@ namespace DraCode.KoboldLair.Orchestrators
                         var analyzer = new Birko.AI.Orchestration.Services.StepDependencyAnalyzer();
                         messages = await ExecuteTaskParallelAsync(
                             task, plan, analyzer, agentType, maxIterations, provider,
-                            messageCallback, cancellationToken) ?? new List<Message>();
+                            messageCallback, cancellationToken,
+                            worktreePath != null ? _worktrees.CodeFolder(worktreePath) : null) ?? new List<Message>();
 
                         // Sync final task state
                         SaveTasksToFile();
@@ -1617,6 +1612,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="provider">LLM provider (optional)</param>
         /// <param name="messageCallback">Callback for progress messages</param>
         /// <param name="cancellationToken">Cancellation token</param>
+        /// <param name="workspace">The folder every batch works in, the task's feature worktree's code folder; the project's when null</param>
         /// <returns>All messages from parallel execution, or null if setup failed</returns>
         internal async Task<List<Message>?> ExecuteTaskParallelAsync(
             TaskRecord task,
@@ -1626,7 +1622,8 @@ namespace DraCode.KoboldLair.Orchestrators
             int maxIterations,
             string? provider,
             Action<string, string>? messageCallback,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? workspace = null)
         {
             var allMessages = new List<Message>();
             var parallelGroups = analyzer.AnalyzeParallelGroups(plan);
@@ -1682,7 +1679,7 @@ namespace DraCode.KoboldLair.Orchestrators
                                 ? await StepBatchRunner(task, batch, cancellationToken)
                                 : await ExecuteStepBatchAsync(
                                     task, batch, agentType, maxIterations, provider,
-                                    messageCallback, cancellationToken);
+                                    messageCallback, cancellationToken, workspace);
                         }
                         finally
                         {
@@ -1777,6 +1774,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="provider">LLM provider (optional)</param>
         /// <param name="messageCallback">Callback for progress messages</param>
         /// <param name="cancellationToken">Cancellation token</param>
+        /// <param name="workspace">The folder the batch works in; the project's when null</param>
         /// <returns>Messages from execution and the Kobold</returns>
         private async Task<(List<Message> messages, Kobold kobold)?> ExecuteStepBatchAsync(
             TaskRecord task,
@@ -1785,10 +1783,11 @@ namespace DraCode.KoboldLair.Orchestrators
             int maxIterations,
             string? provider,
             Action<string, string>? messageCallback,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? workspace)
         {
             // Summon Kobold
-            var kobold = await SummonKoboldAsync(task, agentType, provider);
+            var kobold = await SummonKoboldAsync(task, agentType, provider, workspace);
             if (kobold == null) return null;
 
             // Set assigned step indices (convert to 0-based)

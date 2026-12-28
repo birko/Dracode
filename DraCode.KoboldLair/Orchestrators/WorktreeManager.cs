@@ -117,6 +117,24 @@ namespace DraCode.KoboldLair.Orchestrators
             return (null, null);
         }
 
+        /// <summary>The folder of the project's code in its feature worktree; <see cref="ProjectWorkspace.InWorktree"/>.</summary>
+        internal string CodeFolder(string worktreePath) => ProjectWorkspace.InWorktree(Project, worktreePath);
+
+        /// <summary>
+        /// Where a task's checks read its work when no Kobold says (orphan recovery): its worktree's code folder when there
+        /// is one, else the project's.
+        /// </summary>
+        internal string? CodeFolderOrProjects(string? worktreePath) =>
+            worktreePath != null && CodeFolder(worktreePath) is var folder && Directory.Exists(folder)
+                ? folder
+                : _drake.ResolveWorkspacePath();
+
+        /// <summary>Whether the project is an imported one whose source is there.</summary>
+        internal bool IsImported => Project is { } project && ProjectWorkspace.ImportedSource(project) != null;
+
+        private Project? Project =>
+            string.IsNullOrEmpty(_drake._projectId) ? null : _drake._projectRepository?.GetById(_drake._projectId);
+
         /// <summary>Runs of this Drake using each feature worktree right now (TASK-168): a worktree is shared by its feature's tasks.</summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _worktreeUsers =
             new(StringComparer.OrdinalIgnoreCase);
@@ -192,17 +210,8 @@ namespace DraCode.KoboldLair.Orchestrators
         internal string? GetProjectFolder()
         {
             // For external projects, git operations target the external source directory
-            if (_drake._projectRepository != null && !string.IsNullOrEmpty(_drake._projectId))
-            {
-                var project = _drake._projectRepository.GetById(_drake._projectId);
-                if (project?.Metadata.TryGetValue("IsExistingProject", out var isExisting) == true &&
-                    isExisting == "true" &&
-                    project.Metadata.TryGetValue("SourcePath", out var sourcePath) == true &&
-                    Directory.Exists(sourcePath))
-                {
-                    return sourcePath;
-                }
-            }
+            if (Project is { } project && ProjectWorkspace.ImportedSource(project) is { } source)
+                return source;
 
             // For new projects: go up from tasks/ to the project root
             var tasksDir = Path.GetDirectoryName(_drake._outputMarkdownPath);

@@ -102,7 +102,14 @@ namespace DraCode.KoboldLair.Orchestrators
         // Git integration
         private readonly GitService? _gitService;
 
-        // For existing projects: scan the actual source directory instead of workspace
+        /// <summary>
+        /// Whether each feature gets a git branch (TASK-355, <see cref="Models.Projects.ProjectWorkspace.HasFeatureBranches"/>);
+        /// set by <see cref="Factories.WyvernFactory"/>.
+        /// </summary>
+        public bool FeatureBranches { get; init; } = true;
+
+        // For existing projects: the actual source directory, scanned instead of workspace; also the repository that holds
+        // the project's feature branches, where its worktrees, the Git tab and merges look (TASK-355)
         private readonly string? _workspaceScanPath;
 
         private WyvernAnalysis? _analysis;
@@ -288,7 +295,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         private async Task CreateFeatureBranchAsync(Feature feature)
         {
-            if (_gitService == null)
+            if (_gitService == null || !FeatureBranches)
                 return;
 
             try
@@ -296,14 +303,15 @@ namespace DraCode.KoboldLair.Orchestrators
                 if (!await _gitService.IsGitInstalledAsync())
                     return;
 
-                if (!await _gitService.IsRepositoryAsync(_outputPath))
+                var repository = _workspaceScanPath ?? _outputPath;
+                if (!await _gitService.IsRepositoryAsync(repository))
                     return;
 
                 // Create branch name: feature/{id}-{sanitized-name}
                 var branchName = ProjectGit.CreateFeatureBranchName(feature.Id, feature.Name);
 
                 // Create the branch
-                var created = await _gitService.TryCreateBranchAsync(_outputPath, branchName);
+                var created = await _gitService.TryCreateBranchAsync(repository, branchName, _logger);
                 if (created)
                 {
                     feature.GitBranch = branchName;
@@ -475,7 +483,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var structure = new ProjectStructure();
             var excludedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                ".git", "node_modules", "bin", "obj", ".vs", ".vscode",
+                ".git", ".worktrees", "node_modules", "bin", "obj", ".vs", ".vscode",
                 "dist", "build", "target", "__pycache__", ".next", ".nuxt"
             };
 

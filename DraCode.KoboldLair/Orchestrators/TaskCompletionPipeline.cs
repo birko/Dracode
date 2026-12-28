@@ -275,7 +275,8 @@ namespace DraCode.KoboldLair.Orchestrators
             if (verificationSteps == null || !verificationSteps.Any())
                 return [];
 
-            var workspacePath = worktreePath
+            // An imported project's steps run in its code folder, which may be a subfolder of the repository (TASK-355)
+            var workspacePath = (worktreePath != null && _drake._worktrees.IsImported ? _drake._worktrees.CodeFolder(worktreePath) : worktreePath)
                 ?? (kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake.ResolveWorkspacePath());
             if (string.IsNullOrEmpty(workspacePath) || !Directory.Exists(workspacePath))
                 return [];
@@ -525,7 +526,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 _drake._committingTasks[task.Id] = 0;
                 await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Done, task.AssignedAgent);
-                await WriteHandoffNoteAsync(task, null);
+                await WriteHandoffNoteAsync(task, null, worktreePath);
                 await CommitTaskCompletionAsync(null, task, worktreePath);
             }
             finally
@@ -539,11 +540,11 @@ namespace DraCode.KoboldLair.Orchestrators
         /// Stores what the finished task leaves for the tasks that depend on it (TASK-274). A note that cannot be written
         /// leaves none; the task stays Done.
         /// </summary>
-        internal async Task WriteHandoffNoteAsync(TaskRecord task, Kobold? kobold)
+        internal async Task WriteHandoffNoteAsync(TaskRecord task, Kobold? kobold, string? worktreePath = null)
         {
             if (_drake.HandoffNotes == null)
                 return;
-            var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake.ResolveWorkspacePath();
+            var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake._worktrees.CodeFolderOrProjects(worktreePath);
             if (string.IsNullOrEmpty(workspace))
                 return;
             try
