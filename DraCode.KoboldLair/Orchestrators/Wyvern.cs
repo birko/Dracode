@@ -618,11 +618,15 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             if (lifecycleOn)
                 newFeatures = newFeatures.Where(f => FeatureLedger.Buildable(f) is not { Count: 0 }).ToList();
 
-            // On re-analysis, show the work already planned so the model adds only what the new features need
+            // On re-analysis, show the work already planned so the model adds only what the new features need, or, with none,
+            // what a changed specification asks and no task covers (TASK-354)
             var existingTasks = LoadExistingTaskSummaries(_outputPath);
             if (existingTasks.Any())
             {
-                prompt += "\n\n## Existing Tasks (already planned — do NOT re-emit; create tasks only for New Features):\n\n";
+                prompt += newFeatures.Count > 0
+                    ? "\n\n## Existing Tasks (already planned — do NOT re-emit; create tasks only for New Features):\n\n"
+                    : "\n\n## Existing Tasks (already planned — do NOT re-emit; create tasks only for what the specification asks and " +
+                      "none of these covers; when they cover all of it, answer with \"areas\": []):\n\n";
                 foreach (var existing in existingTasks)
                 {
                     prompt += $"- [{existing.Id}] {existing.Name} — {existing.Status}\n";
@@ -699,12 +703,15 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 }
             }
 
+            // A changed specification may need no new task: everything is planned and no feature waits for its tasks (TASK-354)
+            var mayAddNothing = existingTasks.Count > 0 && newFeatures.Count == 0;
+
             string analysisJson;
             var webProject = WebStack.Names(wyrmRecommendation);
             try
             {
                 if (AnalyzesInParts)
-                    analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject);
+                    analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject, mayAddNothing);
                 else
                 {
                     try
@@ -717,7 +724,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                         _logger?.LogWarning("Wyvern's analysis of {ProjectName} was cut at {Characters} characters; producing it in parts",
                             _projectName, cut.CharactersReceived);
                         AnalyzesInParts = true;
-                        analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject);
+                        analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject, mayAddNothing);
                     }
                 }
             }
@@ -762,15 +769,21 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     return parsed;
                 }
 
-                _analysis = parsed;
-
-                // A reply that parses but carries no tasks is not "nothing to do" — it is a reply we could not use
-                if (_analysis.Areas.All(a => a.Tasks.Count == 0))
+                // A reply that parses but carries no tasks is not "nothing to do" — it is a reply we could not use, unless
+                // the project is planned already, no feature waits for tasks and the reply is an analysis (TASK-354)
+                if (parsed.Areas.All(a => a.Tasks.Count == 0))
                 {
-                    LogUnusableReply("analysis has no tasks");
-                    throw new InvalidOperationException(
-                        "Wyvern analysis contained no tasks — the model reply was empty or not in the expected shape");
+                    if (!mayAddNothing || !NamesAreas(analysisJson))
+                    {
+                        LogUnusableReply("analysis has no tasks");
+                        throw new InvalidOperationException(
+                            "Wyvern analysis contained no tasks — the model reply was empty or not in the expected shape");
+                    }
+                    _logger?.LogInformation("Wyvern's re-analysis of {ProjectName} adds no task to the {Count} planned", _projectName, existingTasks.Count);
+                    await KeepPlannedWorkAsync(parsed);
                 }
+
+                _analysis = parsed;
 
                 // Link tasks to features, then assign only the features that received a task: one the model left
                 // without work stays Ready, so the next analysis offers it again. Persist once — the sidecar is what
@@ -855,6 +868,29 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         }
 
         /// <summary>
+        /// Carries the planned tasks of the last analysis into one that adds none (TASK-354): <c>analysis.json</c> holds
+        /// their descriptions and test plans, and the empty one would replace it.
+        /// </summary>
+        private async Task KeepPlannedWorkAsync(WyvernAnalysis analysis)
+        {
+            if (await LoadAnalysisAsync() is not { } planned)
+                return;
+            analysis.Areas = planned.Areas;
+            analysis.TotalTasks = planned.TotalTasks;
+            foreach (var (requirement, task) in planned.RequirementsCoverage)
+                analysis.RequirementsCoverage.TryAdd(requirement, task);
+        }
+
+        /// <summary>Whether a reply has the analysis's <c>areas</c> list, empty or not; <c>{}</c> is no analysis.</summary>
+        private static bool NamesAreas(string analysisJson)
+        {
+            using var reply = JsonDocument.Parse(analysisJson,
+                new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            return reply.RootElement.EnumerateObject().Any(p =>
+                p.Name.Equals("areas", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.Array);
+        }
+
+        /// <summary>
         /// Whether this project's analyses are made in parts (TASK-329): set when a whole breakdown was cut at the model's
         /// output limit, so the next analysis does not spend a call on a reply that cannot fit.
         /// </summary>
@@ -868,7 +904,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         /// JSON, read on as the one reply's is. An area cut at the output limit is written in batches (TASK-331); a batch still
         /// cut at the smallest size, or another part cut, fails as <see cref="AnalysisCutException"/>.
         /// </summary>
-        private async Task<string> AnalyzeInPartsAsync(string prompt, bool mayAsk, bool webProject)
+        private async Task<string> AnalyzeInPartsAsync(string prompt, bool mayAsk, bool webProject, bool mayAddNothing)
         {
             var outline = await ParsePartAsync<WyvernOutline>(await _analyzerAgent.AnalyzeOutlineAsync(prompt, mayAsk, webProject), "outline");
             var analysis = WyvernAnalysisParts.Start(outline);
@@ -877,6 +913,9 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 analysis.Questions = outline.Questions;
                 return JsonSerializer.Serialize(analysis, _jsonOptions);
             }
+            // A real outline that plans no area has nothing to add (TASK-354)
+            if (outline.Areas.Count == 0 && mayAddNothing && outline.Requirements.Count > 0)
+                return JsonSerializer.Serialize(analysis, _jsonOptions);
             if (outline.Areas.Count == 0)
                 throw new InvalidOperationException("Wyvern's outline for an analysis in parts named no areas");
 
@@ -1141,10 +1180,14 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                         }
                     }
 
-                    // An area whose tasks all exist already adds no new file — it is done, not pending
-                    if (added == 0 && !areaFileExists)
+                    // An area whose tasks all exist already adds no new file — it is done, not pending. Its file, if it has
+                    // one, is left as it is: a Drake may be writing it, and an older copy would go over that (TASK-354)
+                    if (added == 0)
                     {
-                        _areasWithoutNewTasks.Add(area.Name);
+                        if (areaFileExists)
+                            taskFiles[area.Name] = areaOutputPath;
+                        else
+                            _areasWithoutNewTasks.Add(area.Name);
                         continue;
                     }
 

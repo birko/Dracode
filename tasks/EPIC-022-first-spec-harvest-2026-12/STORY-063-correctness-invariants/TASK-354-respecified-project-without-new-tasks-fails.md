@@ -3,7 +3,7 @@ id: TASK-354
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -32,9 +32,9 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] A re-analysis that finds nothing to add keeps the project's tasks and its working status
-- [ ] A first analysis with no tasks still fails with its reason
-- [ ] Tests: both
+- [x] A re-analysis that finds nothing to add keeps the project's tasks and its working status
+- [x] A first analysis with no tasks still fails with its reason
+- [x] Tests: both
 
 ## Out of scope
 
@@ -42,8 +42,16 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by `ReanalysisAddingNothingTests`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-354` — leave empty until then._
+An analysis with no tasks is accepted only when tasks are planned, no feature waits for its tasks and the reply has an
+`areas` list. What came with it:
+
+- `analysis.json` keeps the planned tasks (descriptions, test plans, coverage); the empty analysis would have replaced it.
+- An analysis made in parts accepts an outline with requirements and no areas in the same case.
+- The prompt asks for tasks the changed text needs and no task covers, so an added requirement is planned, not dropped.
+- A task file nothing is added to is no longer rewritten.
+- A project whose tasks were all done before the change got no Drake, and only a Drake's cycle checked completion: it would
+  have stayed Analyzed. The check now runs without one.
