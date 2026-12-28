@@ -158,7 +158,9 @@ namespace DraCode.KoboldLair.Server.Services
             if (drakesWithNames.Count == 0)
             {
                 _logger.LogWarning("[Drake] No Drakes created for project {ProjectName} - no task files found or all areas complete/blocked", project.Name);
-                ReportUnreadableTaskFiles(project, CountTasksFromAllFiles(project, _logger)); // TASK-291: an unreadable area gets no Drake
+                // Reports an unreadable area, which gets no Drake (TASK-291), and finishes a project whose tasks were all
+                // done before this cycle, as after a changed specification that needed no new task (TASK-354)
+                await CheckProjectCompletionAsync(project, drakesWithNames);
                 return;
             }
 

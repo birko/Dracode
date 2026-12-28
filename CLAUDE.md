@@ -102,6 +102,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Requirements traceability**: Every spec requirement must map to at least one task
   - **Rich task descriptions**: Task descriptions must include acceptance criteria, target files, and public API signatures
   - **Task granularity guidelines**: Avoids shared dump files, splits large integration tasks
+  - **A re-analysis may add nothing** (TASK-354): with tasks planned and no feature waiting for its tasks, a reply (or an
+    outline) naming no areas is accepted: the planned tasks stay in `analysis.json`, the task files are not rewritten and
+    the project goes on. A first analysis, a waiting feature or a reply without an `areas` list still fails. A project
+    whose tasks were all done already finishes without a Drake (`DrakeExecutionService`)
   - **Web file rules only for a web stack** (TASK-305, `WebStack`): "JavaScript → js/", "CSS → css/" and the rest
     (`WebStack.FileRules`) reach Wyvern's analysis only when Wyrm's recommendation names a web language, stack or agent
     type (`WebStack.Names`), and the planner's and the Kobold's default rules only for a web agent type
