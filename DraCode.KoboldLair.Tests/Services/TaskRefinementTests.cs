@@ -124,19 +124,23 @@ public class TaskRefinementTests : IAsyncLifetime
     /// <summary>Answers every call with one reply and records each request's text.</summary>
     private sealed class CannedProvider(string reply) : ILlmProvider
     {
+        /// <summary>What happens while Wyvern is thinking.</summary>
+        public Func<Task>? Meanwhile { get; set; }
         public List<string> Sent { get; } = new();
         public string Name => "canned";
         public Action<string, string>? MessageCallback { get; set; }
 
-        public Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
+        public async Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
             CancellationToken cancellationToken = default)
         {
             Sent.Add(System.Text.Json.JsonSerializer.Serialize(messages));
-            return Task.FromResult(new LlmResponse
+            if (Meanwhile != null)
+                await Meanwhile();
+            return new LlmResponse
             {
                 StopReason = "end_turn",
                 Content = new List<ContentBlock> { new() { Type = "text", Text = reply } }
-            });
+            };
         }
 
         public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
@@ -181,7 +185,7 @@ public class TaskRefinementTests : IAsyncLifetime
 
     private sealed record Setup(Drake Drake, TaskTracker Tracker, TaskRecord Task, KoboldPlanService Plans, string TaskFile);
 
-    private Setup NewDrake(string wyvernReply)
+    private Setup NewDrake(string wyvernReply, SqlPendingDecisionRepository? decisions = null)
     {
         var projects = new ProjectRepository(_dir);
         projects.Add(new Project { Id = ProjectId, Name = "shop", OwnerId = "o", Paths = { Output = _dir } });
@@ -193,9 +197,118 @@ public class TaskRefinementTests : IAsyncLifetime
         var task = tracker.AddTask(ApiTask, featureId: "f-auth");
         tracker.UpdateTask(task, TaskStatus.Working, "typescript");
         var taskFile = Path.Combine(_dir, "tasks", "backend-tasks.md");
-        var drake = new Drake(_kobolds, tracker, taskFile, "ollama", projectId: ProjectId, planService: plans);
+        var drake = new Drake(_kobolds, tracker, taskFile, "ollama", projectId: ProjectId, planService: plans,
+            pendingDecisions: decisions);
         drake.SetWyvern(WyvernAnswering(wyvernReply).Wyvern);
         return new Setup(drake, tracker, task, plans, taskFile);
+    }
+
+    // --- a parked task's answer or timeout (TASK-353) -------------------------------------------------
+
+    private const string ParkedSplitReply = """
+        { "action": "split", "reason": "too much at once", "remaining": "Wire the auth routes together",
+          "subtasks": [ { "title": "Login and logout", "description": "src/api/login.ts" },
+                        { "title": "Refresh and reset", "description": "src/api/refresh.ts" } ] }
+        """;
+    private const string ReviseReply = """{ "action": "revise", "reason": "no SMS provider", "revised": "Create the auth API with email reset only" }""";
+    private const string DependencyReply = """{ "action": "add_dependency", "reason": "needs the sessions table", "dependsOn": "db-2" }""";
+    private const string RemoveReply = """{ "action": "remove", "reason": "the specification dropped it" }""";
+
+    private async Task<(Setup S, SqlPendingDecisionRepository Decisions, PendingDecision Card, CannedProvider Wyvern)> Parked(
+        EscalationType type, string reply)
+    {
+        var decisions = new SqlPendingDecisionRepository(Path.Combine(_dir, "koboldlair.db"));
+        await decisions.InitializeAsync();
+        var s = NewDrake(reply, decisions);
+        var (wyvern, provider) = WyvernAnswering(reply);
+        s.Drake.SetWyvern(wyvern);
+        (await s.Drake.ParkTaskAsync(s.Task, new PendingDecision
+        {
+            Disposition = EscalationDisposition.HumanDecisionRequired, Source = PendingDecisionSource.Escalation,
+            Question = "too much for one task", Escalation = Alert(type, s.Task.Id), Timeout = TimeSpan.FromHours(1)
+        })).Should().BeTrue();
+        TaskLifecycle.IsParked(s.Task.Status).Should().BeTrue();
+        return (s, decisions, (await decisions.GetUnresolvedForProjectAsync(ProjectId)).Single(), provider);
+    }
+
+    private static async Task Settle(Setup s, SqlPendingDecisionRepository decisions, PendingDecision card, bool byTimeout)
+    {
+        if (!byTimeout)
+        {
+            (await s.Drake.ResolvePendingDecisionAsync(card.Id, PendingDecisionNotification.HandleAutomatically))
+                .Should().Be(DecisionAnswerResult.Resolved);
+            return;
+        }
+        (await s.Drake.ExpirePendingDecisionsAsync(DateTime.UtcNow.AddHours(2))).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(EscalationType.NeedsSplit, ParkedSplitReply, false)]
+    [InlineData(EscalationType.NeedsSplit, ParkedSplitReply, true)]
+    [InlineData(EscalationType.TaskInfeasible, ReviseReply, false)]
+    [InlineData(EscalationType.TaskInfeasible, ReviseReply, true)]
+    [InlineData(EscalationType.MissingDependency, DependencyReply, false)]
+    [InlineData(EscalationType.MissingDependency, DependencyReply, true)]
+    [InlineData(EscalationType.TaskInfeasible, RemoveReply, false)]
+    [InlineData(EscalationType.TaskInfeasible, RemoveReply, true)]
+    public async Task Handled_automatically_or_timed_out_a_parked_task_is_refined(EscalationType type, string reply, bool byTimeout)
+    {
+        var (s, decisions, card, _) = await Parked(type, reply);
+
+        await Settle(s, decisions, card, byTimeout);
+
+        s.Task.Status.Should().Be(reply == RemoveReply ? TaskStatus.Cancelled : TaskStatus.Unassigned);
+        switch (reply)
+        {
+            case ParkedSplitReply:
+                s.Task.Task.Should().Contain("Wire the auth routes together");
+                s.Task.Dependencies.Should().Equal("db-1", "api-1-s1", "api-1-s2");
+                break;
+            case ReviseReply:
+                s.Task.Task.Should().Contain("email reset only");
+                break;
+            case DependencyReply:
+                s.Task.Dependencies.Should().Equal("db-1", "db-2");
+                break;
+        }
+        (await decisions.GetUnresolvedForProjectAsync(ProjectId)).Should().BeEmpty("it is not sent back to the person");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_reload_while_Wyvern_is_asked_does_not_refine_the_task_a_second_time(bool byTimeout)
+    {
+        var (s, decisions, card, wyvern) = await Parked(EscalationType.NeedsSplit, ParkedSplitReply);
+        TaskStatus? during = null;
+        wyvern.Meanwhile = async () =>
+        {
+            wyvern.Meanwhile = null;
+            await s.Drake.ReconcilePendingDecisionsAsync();
+            during = s.Task.Status;
+        };
+
+        await Settle(s, decisions, card, byTimeout);
+
+        during.Should().Be(TaskStatus.AwaitingHumanDecision, "it waits for its refinement");
+        wyvern.Sent.Should().ContainSingle();
+        s.Tracker.GetAllTasks().Count(t => t.Task.StartsWith("[api-1-s")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_task_waiting_on_another_decision_by_then_is_left_alone()
+    {
+        var (s, decisions, card, wyvern) = await Parked(EscalationType.NeedsSplit, ParkedSplitReply);
+        wyvern.Meanwhile = () => decisions.CreateAsync(new PendingDecision
+        {
+            ProjectId = ProjectId, TaskId = s.Task.Id, Disposition = EscalationDisposition.HumanDecisionRequired,
+            Source = PendingDecisionSource.Escalation, Question = "another question"
+        });
+
+        await Settle(s, decisions, card, byTimeout: false);
+
+        s.Task.Task.Should().Be(ApiTask);
+        s.Task.Status.Should().Be(TaskStatus.AwaitingHumanDecision, "its other decision is still open");
     }
 
     /// <summary>A Kobold running the task, with its run registered as Drake's executor registers it.</summary>

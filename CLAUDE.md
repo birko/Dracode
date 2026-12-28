@@ -225,6 +225,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
         cycle) or a new `[tag-dN]` task;
       - **revise:** the text is rewritten, keeping its tag and dependencies;
       - **remove:** `CancelTaskAsync`.
+      A parked task is refined too when its own decision is answered "Handle it automatically" or times out (TASK-353). While
+      a decision is being applied the reconcile leaves its task alone (`DecisionParking.Settle`), so nothing applies it twice.
+
       A change stops the task's run at once, and the run's end writes nothing over it (`_settledKobolds`, shared with
       the cancel). The task goes back to Unassigned on a fresh plan (split, revise) or its own plan (a dependency), and
       hears TASK-026's note (`ForRefinement`), which a replaced plan hands to the next. No change, or an answer that

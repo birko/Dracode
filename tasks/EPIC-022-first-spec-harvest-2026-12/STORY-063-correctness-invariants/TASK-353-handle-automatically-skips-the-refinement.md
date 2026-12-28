@@ -3,7 +3,7 @@ id: TASK-353
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -34,9 +34,9 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] The answer, and a decision that timed out, apply Wyvern's refinement to the parked task
-- [ ] A task parked on another decision meanwhile is still left alone
-- [ ] Tests: each of the three kinds, by answer and by timeout
+- [x] The answer, and a decision that timed out, apply Wyvern's refinement to the parked task
+- [x] A task parked on another decision meanwhile is still left alone
+- [x] Tests: each of the three kinds, by answer and by timeout
 
 ## Out of scope
 
@@ -44,8 +44,14 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by `TaskRefinementTests` (each kind, by answer and by timeout, and a removal).
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-353` — leave empty until then._
+`RefineEscalatedTaskAsync` refines a task still parked on the decision being settled, and leaves one with another open
+decision alone. Three things came with it:
+
+- A removal unparks the task first: a parked task cannot be cancelled.
+- While a decision is applied, the reconcile leaves its task alone. It used to start the same route again (harmless only
+  because nothing was applied), or to unpark a timed-out task in the middle of it.
+- A task is not unparked after its decision is applied while another decision of it is open.

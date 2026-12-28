@@ -2321,6 +2321,8 @@ namespace DraCode.KoboldLair.Orchestrators
 
         internal Task UnparkAsync(TaskRecord task) => _parking.UnparkAsync(task);
 
+        internal Task<bool> HasOpenDecisionAsync(string taskId) => _parking.HasOpenDecisionAsync(taskId);
+
         /// <summary>The fix kind of the advisory findings' fix task (TASK-266).</summary>
         public const string AdvisoryFixKind = AcceptanceGate.AdvisoryFixKind;
 
