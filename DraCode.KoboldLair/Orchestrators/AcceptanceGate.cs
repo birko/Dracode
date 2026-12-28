@@ -295,7 +295,8 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>
         /// Files a fix task for <paramref name="failed"/> (TASK-223, FEATURE-078 D14): <paramref name="kind"/> is what failed
         /// (<c>failure</c> when recovery gave up, <c>monitor-…</c> for a repeated monitor alert), <paramref name="what"/> says
-        /// how. It takes the failed task's priority and is worked before other work of that priority. Returns null when a fix
+        /// how. It takes the failed task's priority and feature, so it works in the branch that holds the task's files (TASK-371),
+        /// and is worked before other work of that priority. Returns null when a fix
         /// of that kind for that task already stands: one not Done (a failed fix still stands), or one Done since the task
         /// last changed, which reopens it at the next pick.
         /// </summary>
@@ -320,7 +321,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     ? $"Tidy what the checks noted on {name} ({kind}; the task itself is done): {what}\n\n"
                     : $"Fix what made {name} fail ({kind}): {what}\n\n") +
                 (kind == AdvisoryFixKind ? TaskAcceptanceService.TidiedTaskMarker : "The failed task: ") + description,
-                priority ?? failed.Priority, dependencies: new List<string>());
+                priority ?? failed.Priority, dependencies: new List<string>(), featureId: failed.FeatureId);
             fix.FixesTaskId = failed.Id;
             fix.FixKind = kind;
             fix.ProjectId = failed.ProjectId ?? _drake._projectId;

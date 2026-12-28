@@ -85,7 +85,7 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// <param name="task">Task description (may include dependencies clause)</param>
         /// <param name="priority">Task priority (default: Normal)</param>
         /// <param name="dependencies">Optional explicit dependencies (overrides parsed ones)</param>
-        public TaskRecord AddTask(string task, TaskPriority priority = TaskPriority.Normal, List<string>? dependencies = null)
+        public TaskRecord AddTask(string task, TaskPriority priority = TaskPriority.Normal, List<string>? dependencies = null, string? featureId = null)
         {
             lock (_lock)
             {
@@ -98,6 +98,7 @@ namespace DraCode.KoboldLair.Models.Tasks
                     Status = TaskStatus.Unassigned,
                     Priority = priority,
                     Dependencies = taskDependencies,
+                    FeatureId = featureId,
                     CreatedAt = DateTime.UtcNow
                 };
                 _tasks.Add(record);

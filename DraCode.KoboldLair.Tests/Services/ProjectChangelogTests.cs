@@ -41,6 +41,19 @@ public class ProjectChangelogTests
         text.IndexOf("### Added", StringComparison.Ordinal).Should().BeLessThan(text.IndexOf("### Fixed", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(TaskStatus.Failed)]
+    [InlineData(TaskStatus.Unassigned)]
+    public void A_fix_task_of_the_feature_not_done_leaves_the_feature_whole(TaskStatus status)
+    {
+        var order = Task("[a-1] Order", "f-1");
+
+        var text = ProjectChangelog.Add(Seeded, new Feature { Id = "f-1", Name = "Ordering" },
+            [order, Task("[fix-1a2b-c3d4e5] Tidy what the checks noted", "f-1", status, fixes: order.Id)]);
+
+        text.Should().Contain("- **Ordering**\n").And.NotContain("(in part)");
+    }
+
     [Fact]
     public void A_feature_with_a_decision_ledger_lists_what_was_decided_to_be_built()
     {

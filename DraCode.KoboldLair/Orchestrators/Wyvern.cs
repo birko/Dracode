@@ -1123,9 +1123,8 @@ Respond with ONLY valid JSON (no markdown, no explanations):
 
                         // Parse priority from string to enum
                         var priority = ParsePriority(task.Priority);
-                        var taskRecord = tracker.AddTask(taskDescription, priority);
+                        var taskRecord = tracker.AddTask(taskDescription, priority, featureId: task.FeatureId);
                         taskRecord.Description = task.Description ?? "";
-                        taskRecord.FeatureId = task.FeatureId;
 
                         // Capture specification version for drift detection
                         if (_specification != null)

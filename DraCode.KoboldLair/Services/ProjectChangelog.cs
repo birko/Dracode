@@ -43,7 +43,7 @@ namespace DraCode.KoboldLair.Services
             var featureTaskIds = featureTasks.Select(t => t.Id).ToHashSet();
             var done = featureTasks.Where(t => t.Status == TaskStatus.Done && t.FixesTaskId == null).ToList();
             // A feature merged before all its work is done claims only what is done (TASK-216)
-            var whole = featureTasks.All(t => t.Status is TaskStatus.Done or TaskStatus.Cancelled);
+            var whole = featureTasks.All(t => t.FixesTaskId != null || t.Status is TaskStatus.Done or TaskStatus.Cancelled);
             var built = whole && FeatureLedger.Buildable(feature) is { } decisions
                 ? decisions.Select(d => d.Text)
                 : done.Select(t => ProjectPlanRenderer.Title(t.Task));
