@@ -331,68 +331,6 @@ namespace DraCode.KoboldLair.Orchestrators
             return _specification?.Features.FirstOrDefault(f => f.Id == featureId)?.Name;
         }
 
-        /// <summary>
-        /// Updates feature status based on task completion.
-        /// Returns list of features that just transitioned to Completed (name, gitBranch).
-        /// </summary>
-        /// <param name="taskStatuses">Dictionary of task IDs to their status</param>
-        /// <returns>List of newly completed features with their branch names</returns>
-        public List<(string Name, string? GitBranch)> UpdateFeatureStatus(Dictionary<string, TaskStatus> taskStatuses)
-        {
-            var newlyCompleted = new List<(string Name, string? GitBranch)>();
-
-            if (_specification == null || _analysis == null)
-                return newlyCompleted;
-
-            foreach (var feature in _specification.Features.Where(f => f.Status != FeatureStatus.Completed))
-            {
-                var featureTasks = GetTasksForFeature(feature.Id);
-
-                if (!featureTasks.Any())
-                    continue;
-
-                // Check if any task is being worked on
-                var hasWorkingTasks = featureTasks.Any(taskId =>
-                    taskStatuses.TryGetValue(taskId, out var status) &&
-                    (status == TaskStatus.Working || status == TaskStatus.NotInitialized));
-
-                // Check if all tasks are done
-                var allTasksDone = featureTasks.All(taskId =>
-                    taskStatuses.TryGetValue(taskId, out var status) &&
-                    status == TaskStatus.Done);
-
-                // Update feature status
-                if (allTasksDone && feature.Status != FeatureStatus.Completed)
-                {
-                    feature.Status = FeatureStatus.Completed;
-                    feature.UpdatedAt = DateTime.UtcNow;
-                    newlyCompleted.Add((feature.Name, feature.GitBranch));
-                }
-                else if (hasWorkingTasks && feature.Status == FeatureStatus.AssignedToWyvern)
-                {
-                    feature.Status = FeatureStatus.InProgress;
-                    feature.UpdatedAt = DateTime.UtcNow;
-                }
-            }
-
-            return newlyCompleted;
-        }
-
-        /// <summary>
-        /// Gets all task IDs associated with a feature
-        /// </summary>
-        private List<string> GetTasksForFeature(string featureId)
-        {
-            if (_analysis == null)
-                return new List<string>();
-
-            return _analysis.Areas
-                .SelectMany(area => area.Tasks)
-                .Where(task => task.FeatureId == featureId)
-                .Select(task => task.Id)
-                .ToList();
-        }
-
         private readonly HashSet<string> _areasWithoutNewTasks = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>

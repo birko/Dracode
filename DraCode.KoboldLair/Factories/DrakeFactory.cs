@@ -53,6 +53,12 @@ namespace DraCode.KoboldLair.Factories
         public Action<string, string, string>? OnFeatureBranchReady { get; set; }
 
         /// <summary>
+        /// Optional callback invoked when a completed feature has unfinished work again (TASK-351): its branch is no longer
+        /// ready for merge. Parameters: projectName, branchName
+        /// </summary>
+        public Action<string, string>? OnFeatureBranchReopened { get; set; }
+
+        /// <summary>
         /// Optional callback invoked when an escalation is raised and handled by Drake.
         /// Parameters: projectName, escalationAlert, resolution
         /// </summary>
@@ -332,7 +338,6 @@ namespace DraCode.KoboldLair.Factories
                 _sharedPlanningContext,
                 implementationService,
                 _koboldLairConfig.Planning,
-                OnFeatureBranchReady,
                 OnEscalation,
                 _eventBus,
                 _pendingDecisions,
@@ -358,7 +363,7 @@ namespace DraCode.KoboldLair.Factories
             if (!string.IsNullOrEmpty(projectId) && _projectRepository is { } projects)
             {
                 drake.LifecycleEnabled = () => projects.GetById(projectId)?.LifecycleEnabled ?? false;
-                drake.OnTasksSaved = () => RenderPlanAsync(projectId);
+                drake.OnTasksSaved = () => AfterTasksSavedAsync(projectId);
             }
 
             // The project's Wyvern, with its saved analysis and Wyrm's recommendation (TASK-225): Kobolds' constraints and
@@ -654,7 +659,7 @@ namespace DraCode.KoboldLair.Factories
                 tracker.UpdateTask(task, TaskStatus.Unassigned);
                 tracker.ClearError(task);
                 await tracker.SaveToFileAsync(filePath);
-                await RenderPlanQuietlyAsync(projectId); // the plan follows a change made outside a Drake (TASK-212)
+                await AfterTasksSavedAsync(projectId); // a change made outside a Drake
                 break;
             }
             if (_taskRepository != null && await _taskRepository.GetByIdAsync(taskId) is { } row
@@ -890,10 +895,88 @@ namespace DraCode.KoboldLair.Factories
         /// </summary>
         public Func<Models.Projects.Project, Task>? AfterPlanRendered { get; set; }
 
+        /// <summary>What follows a save of a project's tasks: its features' status (TASK-351), then its plan, which shows it.</summary>
+        private async Task AfterTasksSavedAsync(string projectId)
+        {
+            try { await UpdateFeatureProgressAsync(projectId); }
+            catch (Exception ex) { _loggerFactory?.CreateLogger<DrakeFactory>().LogWarning(ex, "Could not update the features' status of project {ProjectId}", projectId); }
+            await RenderPlanQuietlyAsync(projectId);
+        }
+
         /// <summary>
-        /// Renders a project's plan in the lifecycle layout (TASK-212, <see cref="ProjectPlanRenderer"/>) from its area task
-        /// files and its specification's features, when its lifecycle layer is on. One rendering of a project at a time.
+        /// Brings the features' status in the specification's features file up to the project's tasks (TASK-351,
+        /// <see cref="FeatureProgress"/>), and says when a feature's branch is ready to merge or no longer is. Told from the
+        /// saved task files of every area, so a feature whose tasks lie in several completes with the last of them, whichever
+        /// Drake saves it. While an area's file is missing or cannot be read nothing changes: its tasks are unknown.
         /// </summary>
+        public async Task UpdateFeatureProgressAsync(string projectId)
+        {
+            var project = _projectRepository?.GetById(projectId);
+            if (project is null || project.Paths.TaskFiles.Count == 0 || string.IsNullOrEmpty(project.Paths.Specification))
+                return;
+            var folder = Path.GetDirectoryName(project.Paths.Specification)!;
+            var spec = new Models.Projects.Specification { Name = project.Name, FilePath = project.Paths.Specification, ProjectFolder = folder };
+            await SpecificationService.LoadFeaturesAsync(spec, folder);
+            if (await FeatureChangesAsync(project, spec) is not { Count: > 0 })
+                return;
+
+            // Read again alone on the project, so an edit of the features meanwhile is kept
+            var changes = await SpecificationService.EditAsync(spec, async () =>
+            {
+                var found = await FeatureChangesAsync(project, spec);
+                var applied = found.Select(c => (c.Feature, Before: c.Feature.Status, c.Status)).ToList();
+                foreach (var (feature, _, status) in applied)
+                {
+                    feature.Status = status;
+                    feature.UpdatedAt = DateTime.UtcNow;
+                }
+                if (applied.Count > 0)
+                    await SpecificationService.PersistFeaturesAsync(spec);
+                return applied;
+            });
+
+            var logger = _loggerFactory?.CreateLogger<DrakeFactory>();
+            foreach (var (feature, before, status) in changes)
+            {
+                logger?.LogInformation("Feature '{Feature}' of project {Project} is {Status}", feature.Name, project.Name, status);
+                if (string.IsNullOrEmpty(feature.GitBranch))
+                    continue;
+                if (before == FeatureStatus.Completed)
+                    OnFeatureBranchReopened?.Invoke(project.Name, feature.GitBranch);
+                // A branch merged and deleted before its feature was seen complete has nothing left to merge
+                else if (status == FeatureStatus.Completed && await BranchExistsAsync(project, folder, feature.GitBranch))
+                    OnFeatureBranchReady?.Invoke(project.Name, feature.Name, feature.GitBranch);
+            }
+        }
+
+        private async Task<List<(Feature Feature, FeatureStatus Status)>> FeatureChangesAsync(
+            Models.Projects.Project project, Models.Projects.Specification spec)
+        {
+            var committing = GetDrakesForProject(project.Id).SelectMany(d => d.Drake._committingTasks.Keys).ToHashSet();
+            var tasks = new List<TaskRecord>();
+            foreach (var file in project.Paths.TaskFiles.Values)
+            {
+                var tracker = new TaskTracker();
+                if (!File.Exists(file) && !File.Exists(Path.ChangeExtension(file, ".json")))
+                    return [];
+                try { await tracker.LoadFromFileAsync(file); }
+                catch (TaskFileUnreadableException) { return []; }
+                tasks.AddRange(tracker.GetAllTasks());
+            }
+            foreach (var task in tasks.Where(t => committing.Contains(t.Id)))
+                task.Status = TaskStatus.Working;
+            return FeatureProgress.Changes(spec.Features, tasks);
+        }
+
+        private async Task<bool> BranchExistsAsync(Models.Projects.Project project, string folder, string branch)
+        {
+            if (_gitService == null)
+                return true;
+            var repository = project.Metadata.TryGetValue("IsExistingProject", out var imported) && imported == "true"
+                && project.Metadata.TryGetValue("SourcePath", out var source) && Directory.Exists(source) ? source : folder;
+            return await _gitService.HasBranchAsync(repository, branch);
+        }
+
         /// <summary><see cref="RenderPlanAsync"/>, its failure logged rather than failing the change that triggered it.</summary>
         private async Task RenderPlanQuietlyAsync(string projectId)
         {
@@ -901,6 +984,10 @@ namespace DraCode.KoboldLair.Factories
             catch (Exception ex) { _loggerFactory?.CreateLogger<DrakeFactory>().LogWarning(ex, "Could not render the plan of project {ProjectId}", projectId); }
         }
 
+        /// <summary>
+        /// Renders a project's plan in the lifecycle layout (TASK-212, <see cref="ProjectPlanRenderer"/>) from its area task
+        /// files and its specification's features, when its lifecycle layer is on. One rendering of a project at a time.
+        /// </summary>
         public async Task RenderPlanAsync(string projectId)
         {
             var project = _projectRepository?.GetById(projectId);
@@ -964,7 +1051,7 @@ namespace DraCode.KoboldLair.Factories
                 tracker.UpdateTask(task, TaskStatus.Cancelled);
                 tracker.SetError(task, message);
                 await tracker.SaveToFileAsync(filePath);
-                await RenderPlanQuietlyAsync(project.Id); // the plan follows a change made outside a Drake (TASK-212)
+                await AfterTasksSavedAsync(project.Id); // a change made outside a Drake
                 if (_taskRepository != null)
                 {
                     // The message first: SetErrorAsync also marks a row Failed
@@ -1018,7 +1105,7 @@ namespace DraCode.KoboldLair.Factories
                 tracker.UpdateTask(task, TaskStatus.Unassigned);
                 tracker.ClearError(task);
                 await tracker.SaveToFileAsync(filePath);
-                await RenderPlanQuietlyAsync(project.Id); // the plan follows a change made outside a Drake (TASK-212)
+                await AfterTasksSavedAsync(project.Id); // a change made outside a Drake
                 if (_taskRepository != null)
                 {
                     await _taskRepository.ClearErrorAsync(taskId);
@@ -1070,7 +1157,7 @@ namespace DraCode.KoboldLair.Factories
                 var previous = task.Priority;
                 tracker.SetPriority(task, priority);
                 await tracker.SaveToFileAsync(filePath);
-                await RenderPlanQuietlyAsync(project.Id); // the plan follows a change made outside a Drake (TASK-212)
+                await AfterTasksSavedAsync(project.Id); // a change made outside a Drake
                 await SetStoredPriorityAsync(taskId, priority);
                 return new(TaskPriorityOutcome.Set, task, previous);
             }

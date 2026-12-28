@@ -138,10 +138,11 @@ namespace DraCode.KoboldLair.Server.Services
             _pendingNotifications.GetOrAdd(projectName, name => LoadNotifications(name));
 
         /// <summary>
-        /// Helper to create a feature-branch-ready notification.
+        /// Helper to create a feature-branch-ready notification; an earlier one of the branch is done with.
         /// </summary>
         public void NotifyFeatureBranchReady(string projectName, string featureName, string branchName)
         {
+            RetireFeatureBranch(projectName, branchName);
             Notify(projectName, "feature_branch_ready",
                 $"Feature \"{featureName}\" is complete! Branch `{branchName}` is ready for merge into main.",
                 new Dictionary<string, string>
@@ -149,6 +150,20 @@ namespace DraCode.KoboldLair.Server.Services
                     ["featureName"] = featureName,
                     ["branchName"] = branchName
                 });
+        }
+
+        /// <summary>
+        /// Marks a branch's "ready to merge" notifications read, so it leaves the bell and Needs you (TASK-147): it was merged,
+        /// from the Git tab or the chat, or its feature has unfinished work again (TASK-351).
+        /// </summary>
+        public void RetireFeatureBranch(string projectName, string branchName)
+        {
+            var ready = GetPendingNotifications(projectName)
+                .Where(n => n.Type == "feature_branch_ready" && n.Metadata.TryGetValue("branchName", out var b) && b == branchName)
+                .Select(n => n.Id)
+                .ToList();
+            if (ready.Count > 0)
+                MarkAsRead(projectName, ready);
         }
 
         /// <summary>

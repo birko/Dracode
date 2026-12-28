@@ -1155,7 +1155,11 @@ KoboldLair manages git automatically throughout the project lifecycle:
                                 that commits and leaves it clean removes it
 
 6. NOTIFY (automatic)         ProjectNotificationService
-   └→ Feature complete → notification persisted to notifications.json
+   └→ Feature complete → notification persisted to notifications.json, under the project's name
+   └→ Told after each task save (TASK-351, DrakeFactory.UpdateFeatureProgressAsync, FeatureProgress) from every area's
+      saved task files: InProgress once a task was started, Completed when all are done or cancelled, saved in the
+      features file; a task counts once its commit is made, and an unreadable area changes nothing. The offer goes when
+      the branch is merged (Git tab or chat) or a task is reopened (RetireFeatureBranch); a deleted branch is not offered
    └→ Pushed to Dragon client (or on reconnect if offline)
 
 7. MERGE (user-initiated)     Dragon → Sentinel → git_merge tool (or the Git tab, POST .../git/branches/{name}/merge)

@@ -56,6 +56,7 @@ namespace DraCode.KoboldLair.Orchestrators
             }
             finally
             {
+                _drake._committingTasks.TryRemove(kobold.TaskId.Value.ToString(), out _);
                 gate.Release();
             }
         }
@@ -101,6 +102,10 @@ namespace DraCode.KoboldLair.Orchestrators
             if (_drake.Acceptance != null && previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess
                 && !await _drake._gate.PassesAcceptanceAsync(task, kobold, worktreePath))
                 return;
+
+            // Its feature does not count it as done before its commit is made (TASK-351)
+            if (previousStatus != TaskStatus.Done && taskStatus == TaskStatus.Done && kobold.IsSuccess)
+                _drake._committingTasks[task.Id] = 0;
 
             // Update task with WAL logging for crash safety
             await _drake.UpdateTaskWithWalAsync(task, taskStatus, task.AssignedAgent, kobold.HasError ? (kobold.ErrorMessage ?? "Unknown error") : null,
@@ -214,8 +219,10 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             // Persist final state. Read task.Status (not the local taskStatus) since side-effects above
-            // may have demoted Done -> Failed. Immediate save for terminal states prevents race with
+            // may have demoted Done -> Failed; its feature counts the task from this save on (TASK-351).
+            // Immediate save for terminal states prevents race with
             // ReloadTasksFromFileAsync; debounced save is fine for in-flight transitions.
+            _drake._committingTasks.TryRemove(task.Id, out _);
             if (task.Status == TaskStatus.Done || task.Status == TaskStatus.Failed)
             {
                 await _drake.SaveTasksToFileAsync();
@@ -516,12 +523,14 @@ namespace DraCode.KoboldLair.Orchestrators
                 if (_drake.Acceptance != null && !await _drake._gate.PassesAcceptanceAsync(task, null, worktreePath))
                     return;
 
+                _drake._committingTasks[task.Id] = 0;
                 await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Done, task.AssignedAgent);
                 await WriteHandoffNoteAsync(task, null);
                 await CommitTaskCompletionAsync(null, task, worktreePath);
             }
             finally
             {
+                _drake._committingTasks.TryRemove(task.Id, out _);
                 await _drake._worktrees.ReleaseWorktreeAsync(task, worktreePath);
             }
         }

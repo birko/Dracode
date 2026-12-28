@@ -533,6 +533,7 @@ builder.Services.AddSingleton<DrakeFactory>(sp =>
     {
         notificationService.NotifyFeatureBranchReady(projectName, featureName, branchName);
     };
+    factory.OnFeatureBranchReopened = (projectName, branchName) => notificationService.RetireFeatureBranch(projectName, branchName);
 
     // The decision gate (TASK-023): each escalation and question reads its project's policy over the server default,
     // so a change applies to the next one
