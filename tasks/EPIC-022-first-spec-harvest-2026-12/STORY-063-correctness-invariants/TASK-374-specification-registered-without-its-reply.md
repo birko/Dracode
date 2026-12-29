@@ -3,7 +3,7 @@ id: TASK-374
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-21]
-pr: null
+pr: 304
 github-issue: null
 jira-key: null
 ---
@@ -32,8 +32,8 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-21 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-21 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -41,8 +41,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-374` — leave empty until then._
+`DragonRequest.OnTurnEnded` replaces the callback that ran only after a delivered reply: the queue runs it once at the end of
+every turn (answered, not delivered, failed, stopped, timed out, session ended), and the server's stop waits a few seconds
+for it. `specification_created` goes to the session's current socket, so a reloaded page hears it too.

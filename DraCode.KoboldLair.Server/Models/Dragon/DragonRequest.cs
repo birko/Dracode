@@ -29,10 +29,11 @@ namespace DraCode.KoboldLair.Server.Models.Dragon
         public Action<string, string>? StatusCallback { get; set; }
 
         /// <summary>
-        /// Optional callback called after the response is successfully sent
-        /// Used for post-response processing like checking for new specifications
+        /// Called once at the end of every turn that ran, after its reply or error was sent, and also when nobody received it,
+        /// the turn failed, was stopped or timed out, or its session ended (TASK-374): a new specification it wrote becomes
+        /// a project here.
         /// </summary>
-        public Func<Task>? OnResponseCallback { get; set; }
+        public Func<Task>? OnTurnEnded { get; set; }
 
         /// <summary>
         /// Called with Dragon's final reply (and whether it was streamed) before the reply is sent, so the session's

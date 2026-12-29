@@ -1711,16 +1711,17 @@ namespace DraCode.KoboldLair.Server.Services
                     return Task.CompletedTask;
                 };
 
-                // Set up post-response callback to check for new specifications
-                dragonRequest.OnResponseCallback = async () =>
+                // A new specification the turn wrote becomes a project, whatever became of the reply (TASK-374). The page
+                // may have been reloaded meanwhile, so it is told on the session's socket of now
+                dragonRequest.OnTurnEnded = async () =>
                 {
                     try
                     {
-                        await CheckForNewSpecifications(webSocket, session, dragonRequest.QueuedAt);
+                        await CheckForNewSpecifications(_sessionWebSockets.GetValueOrDefault(sessionId, webSocket), session, dragonRequest.QueuedAt);
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogError(ex, "Error in CheckForNewSpecifications callback");
+                        _logger.LogError(ex, "Could not register the specification a turn wrote in session {SessionId}", sessionId);
                     }
                 };
 
