@@ -3,7 +3,7 @@ id: TASK-359
 parent: STORY-064
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -32,10 +32,10 @@ Start with the ones about access (SH-32, SH-146, SH-149, SH-174, SH-196, SH-229)
 
 ## Acceptance criteria
 
-- [ ] Every finding listed above is marked in the report as confirmed, a duplicate (of which one), or dropped with
+- [x] Every finding listed above is marked in the report as confirmed, a duplicate (of which one), or dropped with
       the reason
-- [ ] Each confirmed one is in a task, grouped by root cause
-- [ ] A spec requirement that turned out to be wrong is corrected through `/specs regen`
+- [x] Each confirmed one is in a task, grouped by root cause
+- [x] A spec requirement that turned out to be wrong is corrected through `/specs regen`
 
 ## Out of scope
 
@@ -43,8 +43,17 @@ Start with the ones about access (SH-32, SH-146, SH-149, SH-174, SH-196, SH-229)
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — nothing runs differently; the results are the report and the tasks it filed.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-359` — leave empty until then._
+Each finding was read again against the code at 433f1a4b (2026-12-29), trying to refute it:
+
+- 158 confirmed, in TASK-373 – TASK-411, grouped so that one change set fixes a task (5 P1, 24 P2, 10 P3);
+- 6 already fixed, 1 a duplicate (SH-68 of SH-51), 2 dropped (SH-19, SH-154).
+
+Seven agents did the reading. The P1 findings and about half of the P2 ones were then checked a second time; nothing was
+reproduced by running it, so each fix starts by confirming its finding. SH-115 and SH-138 went from P1 to P2 in that check.
+TASK-380 and TASK-381 wait on a decision by the person.
+
+No spec requirement turned out to be wrong. Specs whose sources changed since are regenerated separately.
