@@ -308,7 +308,12 @@ namespace DraCode.KoboldLair.Orchestrators
                     return;
 
                 // Create branch name: feature/{id}-{sanitized-name}
-                var branchName = ProjectGit.CreateFeatureBranchName(feature.Id, feature.Name);
+                // A feature with no branch of its own never takes one that exists: after a reset the old branch still holds
+                // the code of the earlier build, and git would have reused it silently (TASK-375)
+                var baseName = ProjectGit.CreateFeatureBranchName(feature.Id, feature.Name);
+                var branchName = feature.GitBranch ?? baseName;
+                for (var n = 2; feature.GitBranch == null && await _gitService.BranchExistsAsync(repository, branchName); n++)
+                    branchName = $"{baseName}-{n}";
 
                 // Create the branch
                 var created = await _gitService.TryCreateBranchAsync(repository, branchName, _logger);

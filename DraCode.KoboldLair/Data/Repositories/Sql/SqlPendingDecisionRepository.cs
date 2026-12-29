@@ -104,14 +104,15 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
         /// <summary>
         /// Removes every decision of a project, open or resolved (TASK-167): they are kept for the project's life, since
         /// Kobolds hear a task's past answers on every run and dependent tasks inherit them, and go with it. Returns how
-        /// many were removed.
+        /// many were removed. With <paramref name="ofTasksOnly"/> (a reset, TASK-375) those about the whole project stay: the
+        /// person's answers to the analysis' questions, which the next analysis hears.
         /// </summary>
-        public async Task<int> DeleteForProjectAsync(string projectId)
+        public async Task<int> DeleteForProjectAsync(string projectId, bool ofTasksOnly = false)
         {
             var entities = await _repository.ReadAsync(
                 filter: e => e.ProjectId == projectId, orderBy: null, limit: null, offset: null);
             var removed = 0;
-            foreach (var entity in entities)
+            foreach (var entity in entities.Where(e => !ofTasksOnly || !string.IsNullOrEmpty(e.TaskId)))
             {
                 await _repository.DeleteAsync(entity);
                 removed++;

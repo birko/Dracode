@@ -988,6 +988,10 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
 - **A deleted or reset project's conversation goes with it** (TASK-368): the `dragon_history` row is keyed by folder, so the
   next project of that name opened with it. `ProjectService.Cleared` tells the open sessions and the notification service
   to let go first; anything else holding a project's data in memory subscribes too. `keep_history` keeps a reset's
+- **What a reset keeps** (TASK-375): the specification, its features (those begun go back to Ready, without tasks and
+  branch) with their decision ledgers, and answers about the whole project; the task and plan rows and the decisions of
+  tasks go. Git branches stay, and a rebuilt feature gets a new one (`feature/…-2`), never the old build's. A features
+  file that does not parse refuses the reset
 - **A receipt under each reply** (TASK-234): Birko agent hooks on Dragon and its council record every tool call of the
   turn (`TurnLedger`, `DragonSession.Ledger`, started by `DragonRequest.OnStarted`); `TurnReceipt.Build` classifies each
   tool and action as a change, a read or neither (an unclassified tool counts as a change) and `dragon_message` carries

@@ -18,6 +18,7 @@ namespace DraCode.KoboldLair.Tests.Telemetry;
 /// first /dragon connection, so every later reply's model call was filed under that first connection's trace, found
 /// in the Aspire dashboard. Each reply is now a "dragon reply" span whose parent is the trace its request was made in.
 /// </summary>
+[Collection("process-wide activity listeners")] // one listens to every source, the other checks nobody does
 public class DragonReplyTraceTests
 {
     /// <summary>Records the trace each model call runs in.</summary>

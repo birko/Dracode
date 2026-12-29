@@ -21,8 +21,9 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public override string Description =>
             "Resets a project to its initial state so it can be reprocessed from the beginning. " +
-            "Stops all active agents, clears analysis, tasks, plans, and workspace. " +
-            "The specification is preserved — Wyrm and Wyvern will re-analyze it. Requires confirmation.";
+            "Stops all active agents, clears analysis, tasks (with the questions answered for them), plans, and workspace. " +
+            "The specification, its features and their decisions are preserved, the features to be built again; commits and " +
+            "branches in git stay — Wyrm and Wyvern will re-analyze it. Requires confirmation.";
 
         public override object? InputSchema => new
         {
