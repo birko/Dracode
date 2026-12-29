@@ -3,7 +3,7 @@ id: TASK-356
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-106]
-pr: null
+pr: 298
 github-issue: null
 jira-key: null
 ---
@@ -32,8 +32,8 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] A PATCH leaves every setting it does not name as it was, the two approval settings included
-- [ ] Tests: each setting survives a PATCH of another
+- [x] A PATCH leaves every setting it does not name as it was, the two approval settings included
+- [x] Tests: each setting survives a PATCH of another
 
 ## Out of scope
 
@@ -41,8 +41,12 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by `DecisionGateEndpointsTests.Every_knob_survives_a_patch_of_another`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-356` — leave empty until then._
+The endpoint and Keeper's `decision_gate` tool each copied the policy by hand, and the endpoint's copy had not followed the two
+settings TASK-255 added. Both now use `DecisionGatePolicy.Copy()`, which clones, so a new setting cannot be left out. The
+test sets all seven, changes each alone and compares the rest; it fails when a setting is added without it.
+
+Settings lost before this fix are not restored: nothing stored says what they were.

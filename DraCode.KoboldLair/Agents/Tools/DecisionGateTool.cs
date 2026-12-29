@@ -71,7 +71,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 return "Error: action must be status, set or clear";
 
             var knob = Arg(input, "knob")?.ToLowerInvariant();
-            var policy = Copy(project.DecisionGate);
+            var policy = project.DecisionGate?.Copy() ?? new DecisionGatePolicy();
             var error = action == "clear" ? Clear(policy, knob) : Set(policy, knob, Arg(input, "value"));
             if (error != null)
                 return $"Error: {error}";
@@ -157,17 +157,6 @@ namespace DraCode.KoboldLair.Agents.Tools
                     return KnobList;
             }
         }
-
-        private static DecisionGatePolicy Copy(DecisionGatePolicy? p) => new()
-        {
-            PersonDecidesFromPriority = p?.PersonDecidesFromPriority,
-            PersonDecidesBelowConfidence = p?.PersonDecidesBelowConfidence,
-            AllowAskHuman = p?.AllowAskHuman,
-            MaxQuestionsPerTask = p?.MaxQuestionsPerTask,
-            DecisionTimeoutMinutes = p?.DecisionTimeoutMinutes,
-            PlanRevisionApproval = p?.PlanRevisionApproval,
-            TaskRefinementApproval = p?.TaskRefinementApproval,
-        };
 
         private const string KnobList =
             "knob must be priority, confidence, ask, max_questions, timeout_minutes, plan_revision_approval or task_refinement_approval";

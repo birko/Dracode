@@ -125,6 +125,43 @@ public class DecisionGateEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_knob_survives_a_patch_of_another()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = Token(factory, UserA);
+        var id = await CreateProject(client, token);
+        var url = $"/api/v1/projects/{id}/decision-gate";
+        var first = new Dictionary<string, string>
+        {
+            ["personDecidesFromPriority"] = "\"Low\"", ["personDecidesBelowConfidence"] = "40", ["allowAskHuman"] = "true",
+            ["maxQuestionsPerTask"] = "3", ["decisionTimeoutMinutes"] = "15", ["planRevisionApproval"] = "true",
+            ["taskRefinementApproval"] = "true",
+        };
+        var second = new Dictionary<string, string>
+        {
+            ["personDecidesFromPriority"] = "\"Critical\"", ["personDecidesBelowConfidence"] = "10", ["allowAskHuman"] = "false",
+            ["maxQuestionsPerTask"] = "5", ["decisionTimeoutMinutes"] = "0", ["planRevisionApproval"] = "false",
+            ["taskRefinementApproval"] = "false",
+        };
+        static string Body(IEnumerable<KeyValuePair<string, string>> knobs) =>
+            "{" + string.Join(",", knobs.Select(k => $"\"{k.Key}\":{k.Value}")) + "}";
+        async Task<Dictionary<string, string>> Patch(string body) =>
+            (await Json(await client.SendAsync(Authed(HttpMethod.Patch, url, token, body)))).GetProperty("overrides")
+                .EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetRawText());
+
+        var expected = await Patch(Body(first));
+        expected.Should().BeEquivalentTo(first, "every knob the gate has is set here; add a new one to both lists");
+
+        foreach (var knob in second)
+        {
+            expected[knob.Key] = knob.Value;
+            (await Patch(Body([knob]))).Should().BeEquivalentTo(expected, $"only {knob.Key} was sent");
+        }
+        (await Patch("{}")).Should().BeEquivalentTo(second);
+    }
+
+    [Fact]
     public async Task Patch_sets_the_approval_knobs_and_the_servers_Drakes_read_them()
     {
         using var factory = CreateFactory();

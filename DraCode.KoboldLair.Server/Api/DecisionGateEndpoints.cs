@@ -48,7 +48,7 @@ public static class DecisionGateEndpoints
                     return Results.BadRequest(new { error = "the body is not JSON" });
                 }
 
-                var overrides = Copy(project.DecisionGate);
+                var overrides = project.DecisionGate?.Copy() ?? new DecisionGatePolicy();
                 if (Apply(overrides, body) is { } error)
                     return Results.BadRequest(new { error });
                 if (!await projects.SetDecisionGateAsync(project.Id, overrides))
@@ -76,15 +76,6 @@ public static class DecisionGateEndpoints
         decisionTimeoutMinutes = p.DecisionTimeoutMinutes,
         planRevisionApproval = p.PlanRevisionApproval,
         taskRefinementApproval = p.TaskRefinementApproval,
-    };
-
-    private static DecisionGatePolicy Copy(DecisionGatePolicy? p) => new()
-    {
-        PersonDecidesFromPriority = p?.PersonDecidesFromPriority,
-        PersonDecidesBelowConfidence = p?.PersonDecidesBelowConfidence,
-        AllowAskHuman = p?.AllowAskHuman,
-        MaxQuestionsPerTask = p?.MaxQuestionsPerTask,
-        DecisionTimeoutMinutes = p?.DecisionTimeoutMinutes,
     };
 
     /// <summary>
