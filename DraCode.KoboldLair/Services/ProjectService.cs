@@ -1053,12 +1053,30 @@ namespace DraCode.KoboldLair.Services
                 }
             }
 
+            var (tasks, plans) = await DeleteTaskAndPlanRowsAsync(projectId);
+            if (tasks is { } removedTasks)
+                notes.Add($"{removedTasks} task(s) removed");
+            if (plans is { } removedPlans)
+                notes.Add($"{removedPlans} plan(s) removed");
+
+            await _repository.DeleteAsync(projectId);
+            _logger.LogInformation("Project {Name} ({Id}) deleted: {Notes}", project.Name, projectId, string.Join("; ", notes));
+            return new ProjectDeletionResult(ProjectDeletionOutcome.Deleted, string.Join("; ", notes));
+        }
+
+        /// <summary>
+        /// Removes the project's tasks and plans from the database, for a deletion and a reset (TASK-375). Returns how many
+        /// of each; null for a store this host has not.
+        /// </summary>
+        private async Task<(int? Tasks, int? Plans)> DeleteTaskAndPlanRowsAsync(string projectId)
+        {
+            int? removedTasks = null, removedPlans = null;
             if (_taskRepository != null)
             {
                 var tasks = await _taskRepository.GetByProjectAsync(projectId);
                 foreach (var task in tasks)
                     await _taskRepository.DeleteTaskAsync(task.Id);
-                notes.Add($"{tasks.Count} task(s) removed");
+                removedTasks = tasks.Count;
             }
 
             if (_planRepository != null)
@@ -1066,12 +1084,36 @@ namespace DraCode.KoboldLair.Services
                 var plans = await _planRepository.GetPlansForProjectAsync(projectId);
                 foreach (var plan in plans)
                     await _planRepository.DeletePlanAsync(projectId, plan.TaskId);
-                notes.Add($"{plans.Count} plan(s) removed");
+                removedPlans = plans.Count;
             }
+            return (removedTasks, removedPlans);
+        }
 
-            await _repository.DeleteAsync(projectId);
-            _logger.LogInformation("Project {Name} ({Id}) deleted: {Notes}", project.Name, projectId, string.Join("; ", notes));
-            return new ProjectDeletionResult(ProjectDeletionOutcome.Deleted, string.Join("; ", notes));
+        /// <summary>
+        /// Puts the features back to where no task was planned for them (TASK-375): Ready again when they were being built or
+        /// built, without their tasks and branch; their text, decision ledger and the specification's id and version stay.
+        /// Returns how many features there are. A file that does not parse throws and is left as it is.
+        /// </summary>
+        private static async Task<int> ResetFeaturesAsync(Project project, string folder)
+        {
+            if (!File.Exists(Path.Combine(folder, "specification.features.json")))
+                return 0;
+            var spec = new Specification { Name = project.Name, FilePath = project.Paths.Specification, ProjectFolder = folder };
+            return await SpecificationService.EditAsync(spec, async () =>
+            {
+                foreach (var feature in spec.Features)
+                {
+                    if (feature.Status is FeatureStatus.AssignedToWyvern or FeatureStatus.InProgress or FeatureStatus.Completed)
+                    {
+                        feature.Status = FeatureStatus.Ready;
+                        feature.UpdatedAt = DateTime.UtcNow;
+                    }
+                    feature.TaskIds.Clear();
+                    feature.GitBranch = null;
+                }
+                await SpecificationService.PersistFeaturesAsync(spec);
+                return spec.Features.Count;
+            });
         }
 
         /// <summary>
@@ -1162,8 +1204,9 @@ namespace DraCode.KoboldLair.Services
 
         /// <summary>
         /// Resets a project to its initial state (Prototype) so it can be reprocessed from the beginning.
-        /// Stops all active agents, clears analysis/tasks/plans/workspace, preserves the project registration
-        /// and the specification file. Only KoboldLair's own folder for the project is cleared, never an imported project's
+        /// Stops all active agents, clears analysis/tasks/plans/workspace, their rows and the decisions of those tasks
+        /// (TASK-375), and preserves the project registration, the specification with its features and their decisions
+        /// (<see cref="ResetFeaturesAsync"/>), and the answers given about the whole project. Only KoboldLair's own folder for the project is cleared, never an imported project's
         /// repository (TASK-342).
         /// </summary>
         /// <param name="projectIdOrName">Project ID or name</param>
@@ -1190,6 +1233,19 @@ namespace DraCode.KoboldLair.Services
                 return (false, $"Cannot reset '{project.Name}': its repository '{importedFrom}' is in KoboldLair's own folder for " +
                     "the project, so a reset would delete the repository's files.");
 
+            // The features live beside the specification
+            var featuresFolder = !string.IsNullOrWhiteSpace(project.Paths.Specification)
+                                 && Path.GetDirectoryName(Path.GetFullPath(project.Paths.Specification)) is { } specFolder
+                                 && Directory.Exists(specFolder) ? specFolder : projectFolder;
+            try
+            {
+                SpecificationService.EnsureReadable(featuresFolder);
+            }
+            catch (ProjectFileUnreadableException ex)
+            {
+                return (false, $"Cannot reset '{project.Name}', nothing was changed: {ex.Message}");
+            }
+
             _logger.LogInformation("🔄 Resetting project '{ProjectName}' to initial state...", project.Name);
 
             // 2-3. Stop all active Drakes (which stops their Kobolds) and clear the Wyvern assignment
@@ -1197,6 +1253,11 @@ namespace DraCode.KoboldLair.Services
             if (removedCount > 0)
                 _logger.LogInformation("🛑 Stopped {Count} Drake(s) for project '{ProjectName}'", removedCount, project.Name);
             project.Tracking.WyvernId = null;
+
+            var features = await ResetFeaturesAsync(project, featuresFolder);
+            var (removedTasks, _) = await DeleteTaskAndPlanRowsAsync(project.Id);
+            if (Decisions != null)
+                await Decisions.DeleteForProjectAsync(project.Id, ofTasksOnly: true);
 
             // 4. Delete generated files (tasks, analysis, plans, workspace, wyrm)
             var deletedItems = new List<string>();
@@ -1221,8 +1282,7 @@ namespace DraCode.KoboldLair.Services
             TryDelete(Path.Combine(projectFolder, "kobold-plans"), "kobold-plans/");
             TryDelete(Path.Combine(projectFolder, "planning-context.json"), "planning-context");
             TryDelete(Path.Combine(projectFolder, "notifications.json"), "notifications");
-            TryDelete(Path.Combine(projectFolder, "specification.features.json"), "features");
-            // Keep specification.md — user wants to preserve the spec and restart processing
+            // Keep specification.md and specification.features.json: the person wrote them (TASK-375)
             // Keep project-conventions.json and conventions.md: Wyrm's lasting records, updated by the next analysis (TASK-215)
 
             // Optionally clear workspace
@@ -1267,6 +1327,8 @@ namespace DraCode.KoboldLair.Services
 
             _repository.Update(project);
 
+            if (removedTasks > 0)
+                deletedItems.Add($"{removedTasks} task(s) in the database");
             var summary = deletedItems.Count > 0
                 ? $"Cleared: {string.Join(", ", deletedItems)}"
                 : "No files to clear";
@@ -1276,7 +1338,7 @@ namespace DraCode.KoboldLair.Services
             var repositoryNote = importedFrom == null ? "" : $"\n\nIts repository '{importedFrom}' was not touched.";
             if (!cleared)
                 repositoryNote += "\n\nIts Dragon conversation could not be removed; the server log says why.";
-            return (true, $"Project '{project.Name}' has been reset. {summary}.{repositoryNote}\n\nSpecification preserved. Wyrm will pick it up for re-analysis on the next cycle.");
+            return (true, $"Project '{project.Name}' has been reset. {summary}.{repositoryNote}\n\nSpecification preserved{(features > 0 ? $", with its {features} feature(s) and their decisions" : "")}. Commits and branches in git stay. Wyrm will pick it up for re-analysis on the next cycle.");
         }
 
         /// <summary>The source folder an imported project was registered from, whether or not it still exists; null for one KoboldLair created.</summary>

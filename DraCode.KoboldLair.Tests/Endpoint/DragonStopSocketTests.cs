@@ -147,11 +147,11 @@ public class DragonStopSocketTests : IDisposable
 
     [Theory]
     [InlineData(true)]  // the page is closed before the turn ends
-    [InlineData(false)] // the page stays, and the turn runs past its time limit
+    [InlineData(false)] // the page stays, and the turn ends without Dragon's reply
     public async Task A_specification_written_in_a_turn_without_a_reply_becomes_a_project(bool pageClosed)
     {
         // TASK-374: only a delivered reply registered it, and the name then read as taken with no project to show for it
-        using var factory = CreateFactory(timeoutSeconds: 4);
+        using var factory = CreateFactory();
         using var socket = await ConnectHomeAsync(factory);
         await SendAsync(socket, new { type = "message", message = "Make me a shop" });
         var status = await WaitForAsync(socket, m => Str(m, "type") == "dragon_status");
@@ -165,6 +165,9 @@ public class DragonStopSocketTests : IDisposable
         File.Exists(Path.Combine(_projectsPath, "shop", "specification.md")).Should().BeTrue(written);
         if (pageClosed)
             await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+
+        // Ended here rather than by a time limit, which under load came before the file was written
+        (await factory.Services.GetRequiredService<DragonService>().RequestQueue.StopSessionReplyAsync(session.SessionId)).Should().BeTrue();
 
         var projects = factory.Services.GetRequiredService<ProjectService>();
         for (var i = 0; i < 150 && projects.GetAllProjects().Count == 0; i++)

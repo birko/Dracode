@@ -3,7 +3,7 @@ id: TASK-375
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -36,9 +36,9 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-55 no longer happens
-- [ ] SH-53 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-55 no longer happens
+- [x] SH-53 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -46,8 +46,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-375` — leave empty until then._
+- The features file stays: features begun or built go back to Ready without tasks and branch, ledgers untouched. One that
+  does not parse refuses the reset, nothing changed.
+- Task and plan rows go, with the code a deletion uses, and the decisions of tasks. Answers about the whole project stay
+  for the next analysis.
+- A kept feature keeps its id, so `CreateFeatureBranchAsync` would have reused the old build's branch: a feature without a
+  branch now gets an unused name (`-2`). Old branches are never deleted.

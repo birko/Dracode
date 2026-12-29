@@ -13,6 +13,7 @@ namespace DraCode.KoboldLair.Tests.Telemetry;
 /// ones today and Birko.AI's) is listened to, so its spans and metrics reach the Aspire dashboard; other libraries'
 /// sources stay out unless added.
 /// </summary>
+[Collection("process-wide activity listeners")] // one listens to every source, the other checks nobody does
 public class ServiceDefaultsTelemetryTests
 {
     [Theory]
