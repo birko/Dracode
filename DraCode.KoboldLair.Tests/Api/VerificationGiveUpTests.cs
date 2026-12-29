@@ -58,7 +58,7 @@ public class VerificationGiveUpTests : IDisposable
         }).Token;
 
     /// <summary>A project waiting on verification whose one step runs <paramref name="command"/>.</summary>
-    private static async Task<Project> ProjectVerifying(WebApplicationFactory<Program> factory, string command)
+    private static async Task<Project> ProjectVerifying(WebApplicationFactory<Program> factory, string command, string priority = "Critical")
     {
         var client = factory.CreateClient();
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/projects")
@@ -73,7 +73,7 @@ public class VerificationGiveUpTests : IDisposable
         Directory.CreateDirectory(Path.Combine(project.Paths.Output, "workspace"));
         await File.WriteAllTextAsync(Path.Combine(project.Paths.Output, "wyrm-recommendation.json"), JsonSerializer.Serialize(new
         {
-            VerificationSteps = new[] { new { CheckType = "test", Command = command, Priority = "Critical", TimeoutSeconds = 60 } }
+            VerificationSteps = new[] { new { CheckType = "test", Command = command, Priority = priority, TimeoutSeconds = 60 } }
         }));
         projects.UpdateProjectStatus(id, ProjectStatus.AwaitingVerification);
         return projects.GetProject(id)!;
@@ -129,6 +129,42 @@ public class VerificationGiveUpTests : IDisposable
         (await FixTaskCount(project)).Should().Be(2, "no third fix task");
         factory.Services.GetRequiredService<ProjectNotificationService>().GetPendingNotifications(project.Name)
             .Should().Contain(n => n.Type == ProjectNotificationService.VerificationFailedType && n.Message.Contains("test"));
+    }
+
+    [Theory]
+    [InlineData("Critical")]
+    [InlineData("High")]
+    public async Task A_verification_cut_off_by_the_servers_stop_leaves_nothing_and_runs_again(string priority)
+    {
+        // TASK-358: a Critical step cut off filed a fix task, and a High one let the project complete unverified
+        using var factory = CreateFactory();
+        var project = await ProjectVerifying(factory, "echo x >> runs; test -f go || sleep 50", priority);
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        var workspace = Path.Combine(project.Paths.Output, "workspace");
+        using var stop = new CancellationTokenSource();
+
+        var run = Service(factory).RunVerificationAsync(project, stop.Token);
+        for (var i = 0; i < 200 && !File.Exists(Path.Combine(workspace, "runs")); i++)
+            await Task.Delay(100);
+        File.Exists(Path.Combine(workspace, "runs")).Should().BeTrue("the step is running");
+        await stop.CancelAsync();
+        await run.WaitAsync(TimeSpan.FromSeconds(20));
+
+        var after = projects.GetProject(project.Id)!;
+        after.Status.Should().Be(ProjectStatus.AwaitingVerification);
+        after.VerificationStatus.Should().Be(VerificationStatus.NotStarted);
+        after.VerificationStartedAt.Should().BeNull();
+        after.VerificationCompletedAt.Should().BeNull();
+        after.VerificationReport.Should().BeNullOrEmpty();
+        after.VerificationChecks.Should().BeEmpty();
+        (await FixTaskCount(project)).Should().Be(0);
+
+        await File.WriteAllTextAsync(Path.Combine(workspace, "go"), "");
+        await Service(factory).RunVerificationAsync(after, CancellationToken.None);
+
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.Completed);
+        projects.GetProject(project.Id)!.VerificationChecks.Should().ContainSingle(c => c.Passed);
+        (await File.ReadAllLinesAsync(Path.Combine(workspace, "runs"))).Should().HaveCount(2, "the step ran once more");
     }
 
     [Fact]

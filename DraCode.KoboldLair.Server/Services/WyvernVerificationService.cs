@@ -62,6 +62,7 @@ namespace DraCode.KoboldLair.Server.Services
         protected internal virtual async Task RunVerificationAsync(Project project, CancellationToken stoppingToken)
         {
             await _projectThrottle.WaitAsync(stoppingToken);
+            var (statusBefore, startedBefore) = (project.VerificationStatus, project.VerificationStartedAt);
             try
             {
                 _logger.LogInformation("Starting verification: {Name}", project.Name);
@@ -167,6 +168,15 @@ namespace DraCode.KoboldLair.Server.Services
                     _projectService.UpdateProjectStatus(project.Id, ProjectStatus.Completed);
                     _logger.LogInformation("Project {Name} completed (verification {Status})", project.Name, project.VerificationStatus);
                 }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Cut off by the server's stop (TASK-358): no result, no fix task, and the project still awaits its
+                // verification, which starts again after the restart. A step cut off used to count as failed
+                _logger.LogInformation("Verification of {Name} stopped with the server; it runs again after the restart", project.Name);
+                project.VerificationStatus = statusBefore;
+                project.VerificationStartedAt = startedBefore;
+                _projectService.UpdateProject(project);
             }
             catch (Exception ex)
             {

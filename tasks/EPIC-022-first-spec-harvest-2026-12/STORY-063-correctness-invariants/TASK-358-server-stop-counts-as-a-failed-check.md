@@ -3,7 +3,7 @@ id: TASK-358
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-178]
-pr: null
+pr: 300
 github-issue: null
 jira-key: null
 ---
@@ -34,9 +34,9 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] A verification cut off by a stop records no result and runs again after the restart
-- [ ] No fix task is filed and the project's status does not change
-- [ ] Tests: a stop during a Critical step and during a High one
+- [x] A verification cut off by a stop records no result and runs again after the restart
+- [x] No fix task is filed and the project's status does not change
+- [x] Tests: a stop during a Critical step and during a High one
 
 ## Out of scope
 
@@ -44,8 +44,13 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by `VerificationGiveUpTests.A_verification_cut_off_by_the_servers_stop_leaves_nothing_and_runs_again`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-358` — leave empty until then._
+The check runner lets a stop through instead of recording a failed check, and the service then puts the project's
+verification status back and leaves it awaiting verification, which the next start picks up. The whole verification runs again,
+its finished steps too.
+
+A step that ended by itself while the server was stopping is not trusted either: Ctrl+C reaches the step's process, which
+then exits as if it had failed. That case is not covered by a test.

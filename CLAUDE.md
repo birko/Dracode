@@ -1375,6 +1375,9 @@ A failed project verification adds its fix tasks to the `verification-fixes` are
 (TASK-178), via `TaskTracker` like any area, so Drake loads them from the JSON. One fix per check type stays open: a
 re-run that fails again adds a fix only for a check whose earlier fix is Done.
 
+A verification the server's stop cut off leaves no result and files nothing (TASK-358): the project still awaits it, and it runs
+again after the restart.
+
 It never loops (TASK-263): a check gives up when:
 - it reached `Verification:MaxFixRounds` (3) fixes;
 - it fails with the same output right after its fix;
