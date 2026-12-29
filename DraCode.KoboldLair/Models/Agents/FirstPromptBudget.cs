@@ -18,7 +18,7 @@ namespace DraCode.KoboldLair.Models.Agents
 
         /// <summary>Folders never listed, at any depth: Birko's default (<c>.git</c>, <c>node_modules</c>, <c>bin</c>, <c>obj</c>) and <c>.vs</c>.</summary>
         internal static readonly IReadOnlyList<string> IgnoredDirectories =
-            [.. Birko.AI.AgentOptions.DefaultIgnoredDirectories, ".vs"];
+            [.. Birko.AI.AgentOptions.DefaultIgnoredDirectories, ".vs", ".worktrees"];
 
         /// <summary>
         /// The specification context as a first prompt carries it: whole when it fits. Else the specification's own text

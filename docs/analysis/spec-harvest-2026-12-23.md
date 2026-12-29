@@ -15,7 +15,7 @@ Frontend area: F1 depends on backend api-1 (Failed), so F1 is BlockedByFailure; 
 ### SH-2: Parallel execution mode runs its step batches in the project's main workspace instead of the task's feature worktree
 
 - **Where:** `DraCode.KoboldLair/Orchestrators/Drake.cs:1792`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-355
 
 Planning:ExecutionMode = parallel and a task with a feature branch. ExecuteTaskAsync redirects only the initial Kobold to the worktree (line 1436). That Kobold is then removed, and ExecuteStepBatchAsync summons new ones whose working directory is ResolveWorkspacePath(), never the worktree. The code lands in the main workspace, while CompleteOrphanedTaskAsync commits in the worktree, finds nothing to commit and leaves the task Done with nothing on the feature branch.
 
@@ -329,7 +329,7 @@ With Planning:CoherenceCheck on, step 4 expects 'GetUserById' and is rewritten t
 ### SH-46: For an imported project, module APIs given to the planner can come from other branches' worktrees inside the repository.
 
 - **Where:** `DraCode.KoboldLair/Models/Agents/PlanningContextGatherer.cs:150`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-355
 
 An imported project's workspace is its SourcePath, and feature worktrees live in SourcePath/.worktrees. IsModuleSource ignores only .git, node_modules, bin, obj, .vs and test folders. A task without a feature, planned while a worktree exists, can get signatures listed as .worktrees/feature-x/..., and these use up part of the 30-file limit. The workspace file list has the same gap (FirstPromptBudget.IgnoredDirectories).
 
@@ -594,7 +594,7 @@ With planning off, or after EnsurePlanAsync threw something other than PlanningF
 ### SH-83: Parallel step batches work in the project's main workspace instead of the feature branch's worktree
 
 - **Where:** `DraCode.KoboldLair/Orchestrators/Drake.cs:1792`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-355
 
 Found while following calls out of the area. In ExecutionMode 'parallel' for a task with a feature branch, only the first Kobold's WorkingDirectory is redirected to the worktree (line 1436), and that Kobold is removed before the batches start. ExecuteStepBatchAsync summons new Kobolds, whose WorkingDirectory is ResolveWorkspacePath() (project workspace or imported source), and never redirects them, so their files are written outside the feature's worktree.
 
@@ -900,7 +900,7 @@ ResolveConfiguredProvider and GetProviderSettingsByName match by name only and n
 ### SH-125: A feature task finished without a live Kobold (orphan recovery, or the end of a parallel run) has its acceptance check run on the project's main workspace, not its feature worktree
 
 - **Where:** `DraCode.KoboldLair/Orchestrators/AcceptanceGate.cs:43`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-355
 
 CompleteOrphanedTaskAsync calls PassesAcceptanceAsync(task, null, worktreePath). With a null Kobold the workspace is ResolveWorkspacePath() (<project>/workspace) and worktreePath is used only for the commit. The Kobold wrote its files in <worktree>/workspace, so target files read as missing and the finished task is reopened or escalated. WriteHandoffNoteAsync (TaskCompletionPipeline.cs:537) picks its folder the same way.
 
@@ -1629,7 +1629,7 @@ MergeAsync checks out the original branch again after merging into main. `git br
 ### SH-226: A task with no feature worktree may commit .worktrees/ entries into the project's repository
 
 - **Where:** `DraCode.KoboldLair/Orchestrators/TaskCompletionPipeline.cs:303`
-- **State:** unverified, TASK-359
+- **State:** confirmed, TASK-355
 
 CommitTaskCompletionAsync runs `git add -A` in the project folder when there is no worktree. Worktrees live in <repo>/.worktrees and no code writes an ignore rule for that folder in project repositories (only the ad-hoc /kobold mode does, for .koboldlair). While any feature worktree exists, git adds it as an embedded repository (gitlink), which also makes a run that changed nothing look like it had something to commit. Based on git's documented behaviour, not reproduced.
 

@@ -40,12 +40,30 @@ namespace DraCode.KoboldLair.Services
         public static async Task<string?> TryCreateWorktreeAsync(this GitService git, string path, string branch,
             string? worktreePath = null, ILogger? logger = null)
         {
-            try { return await git.CreateWorktreeAsync(path, branch, worktreePath); }
+            try
+            {
+                if (worktreePath == null)
+                    IgnoreWorktrees(path);
+                return await git.CreateWorktreeAsync(path, branch, worktreePath);
+            }
             catch (Exception ex) when (IsGitFailure(ex))
             {
                 logger?.LogWarning(ex, "Could not create a worktree for {Branch} in {Path}", branch, path);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Has <c>.worktrees/</c> ignore itself, so a commit in the repository's own folder never takes the worktrees in
+        /// (TASK-355). The repository, which may be a person's own, gets no ignore rule of KoboldLair's.
+        /// </summary>
+        private static void IgnoreWorktrees(string repository)
+        {
+            var ignore = Path.Combine(repository, ".worktrees", ".gitignore");
+            if (File.Exists(ignore))
+                return;
+            Directory.CreateDirectory(Path.GetDirectoryName(ignore)!);
+            File.WriteAllText(ignore, "*\n");
         }
 
         /// <summary>

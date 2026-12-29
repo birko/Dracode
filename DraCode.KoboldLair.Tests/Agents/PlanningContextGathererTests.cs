@@ -152,6 +152,7 @@ public class PlanningContextGathererTests : IDisposable
     [InlineData("src/bin/Debug/Store.cs", false)]
     [InlineData("src/obj/Store.cs", false)]
     [InlineData(".git/hooks/pre.js", false)]
+    [InlineData(".worktrees/feature-x/src/Store.cs", false)]
     public void A_file_is_module_source_by_its_folder_and_file_names_not_by_letters_in_them(string path, bool source)
     {
         PlanningContextGatherer.IsModuleSource(path).Should().Be(source);

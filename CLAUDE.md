@@ -1149,7 +1149,8 @@ KoboldLair manages git automatically throughout the project lifecycle:
 
 3. WORKTREE (automatic)       WorktreeManager.SetupFeatureBranchWorktreeAsync() (TASK-341)
    └→ git worktree add .worktrees/{branch} {branch}
-   └→ Kobold workspace → worktree/workspace/
+   └→ Kobold workspace → worktree/workspace/ (an imported project's source folder in the worktree, TASK-355)
+   └→ .worktrees/ ignores itself in git, so a commit in the repository's own folder never takes it in
    └→ Parallel-safe: each feature branch gets isolated copy
 
 4. COMMIT (automatic)         Drake.CommitTaskCompletionAsync()
@@ -1181,6 +1182,15 @@ KoboldLair manages git automatically throughout the project lifecycle:
 ```
 
 **External Projects**: For imported codebases (`IsExistingProject=true`), git operations target the external `SourcePath` (e.g., `C:\Source\MyApp\`) instead of the KoboldLair metadata folder. Worktrees are created under the external repo's `.worktrees/` directory.
+- **From the import on** (TASK-355): an imported project's agents are on at once, as a created one's; they used to wait for
+  the next server start. Its feature branches are made in its own repository (`Wyvern` got KoboldLair's folder), so its
+  tasks work in worktrees, never on the person's checked-out branch.
+- **Where the code is.** `ProjectWorkspace.InWorktree` gives a run's folder in its worktree: the source folder, which may be a
+  subfolder of the repository, or `workspace/` for a new project. The Kobold, a parallel run's batches, the planner of a
+  revision and orphan recovery's checks all use it.
+- **No branches when code refers outside the repository** (`ProjectWorkspace.HasFeatureBranches`: a discovered reference
+  such as `../../Shared`): a worktree is deeper than the source, so such references would not resolve and nothing would
+  build. That project's tasks work and commit in the source folder, on the branch checked out there.
 
 **Parallel Safety**: Multiple Drakes can work on different feature branches simultaneously. Each gets its own git worktree (isolated filesystem copy sharing the same `.git` object store). No branch checkout conflicts.
 
