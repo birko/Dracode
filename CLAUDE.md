@@ -309,6 +309,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
       stays, `null` inherits again, a value sets it; GET carries the overrides, the server default and the policy in
       force), Keeper's `decision_gate` (status / set / clear), and the Settings tab's "When you decide"
       (`kobold-decision-gate-panel`).
+      A change starts from `DecisionGatePolicy.Copy()`, never a copy listing the knobs by hand (TASK-356: a PATCH of one
+      knob cleared the two approvals).
     - A change applies to the next escalation; waiting tasks stay as they are.
     - **Approving a change** (TASK-255):
       - with `PlanRevisionApproval` / `TaskRefinementApproval` on, a plan revision or task refinement answering an

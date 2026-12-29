@@ -47,6 +47,13 @@ namespace DraCode.KoboldLair.Models.Projects
         /// <summary>A task refinement answering an escalation waits for a person's approval, as a plan revision does (TASK-255).</summary>
         public bool? TaskRefinementApproval { get; set; }
 
+        /// <summary>
+        /// A copy to change and then store whole (TASK-356). Every knob is a value, so the clone shares nothing, and a knob
+        /// added later comes along: a copy listing them by hand had left the two approvals out, and a change of any other
+        /// knob over REST cleared them.
+        /// </summary>
+        public DecisionGatePolicy Copy() => (DecisionGatePolicy)MemberwiseClone();
+
         /// <summary>True when no knob is set.</summary>
         public bool IsEmpty => PersonDecidesFromPriority == null && PersonDecidesBelowConfidence == null && AllowAskHuman == null
                                && MaxQuestionsPerTask == null && DecisionTimeoutMinutes == null
