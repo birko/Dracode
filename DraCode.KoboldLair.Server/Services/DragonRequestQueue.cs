@@ -311,7 +311,9 @@ namespace DraCode.KoboldLair.Server.Services
                     if (completedTask == timeoutTask && shutdownToken.IsCancellationRequested)
                     {
                         // The queue is being disposed: Dispose cancelled the request, so the reply stops (TASK-249) and
-                        // sends nothing (_stopping); the worker does not wait for it.
+                        // sends nothing (_stopping). The worker waits a little for it, within Dispose's own wait: what
+                        // the turn wrote is still registered (TASK-374).
+                        await Task.WhenAny(processingTask, Task.Delay(TimeSpan.FromSeconds(4)));
                         _ = processingTask.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
                     }
                     else if (completedTask == timeoutTask)
@@ -515,6 +517,7 @@ namespace DraCode.KoboldLair.Server.Services
                 if (request.SessionEnded)
                 {
                     // Its session is gone: nobody is listening
+                    await TurnEndedAsync(request);
                 }
                 else if (stopped)
                 {
@@ -533,6 +536,7 @@ namespace DraCode.KoboldLair.Server.Services
                         }
                     }
                     await SendResponseAsync(request, StoppedNote, false, stopped: true);
+                    await TurnEndedAsync(request);
                     await SendStatusAsync(request, DragonStatusUpdate.STATUS_COMPLETE, "Stopped");
                     Interlocked.Increment(ref _totalRequestsCancelled);
                 }
@@ -550,12 +554,14 @@ namespace DraCode.KoboldLair.Server.Services
                         }
                     }
                     await SendResponseAsync(request, response!, isStreamed);
+                    await TurnEndedAsync(request);
                     await SendStatusAsync(request, DragonStatusUpdate.STATUS_COMPLETE, "Response complete");
                     Interlocked.Increment(ref _totalRequestsProcessed);
                 }
                 else
                 {
                     await SendErrorAsync(request, errorType ?? "unknown", errorMessage ?? "Unknown error");
+                    await TurnEndedAsync(request);
                     await SendStatusAsync(request, DragonStatusUpdate.STATUS_ERROR, $"Error: {errorMessage}");
                     Interlocked.Increment(ref _totalRequestsErrored);
                 }
@@ -604,6 +610,22 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>
+        /// Runs the request's <see cref="DragonRequest.OnTurnEnded"/>, whatever became of its reply (TASK-374).
+        /// </summary>
+        private async Task TurnEndedAsync(DragonRequest request)
+        {
+            if (request.OnTurnEnded == null) return;
+            try
+            {
+                await request.OnTurnEnded();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in OnTurnEnded for request: {RequestId}", request.RequestId);
+            }
+        }
+
+        /// <summary>
         /// Sends a response to the client
         /// </summary>
         private async Task SendResponseAsync(DragonRequest request, string response, bool isStreamed, bool stopped = false)
@@ -629,20 +651,6 @@ namespace DraCode.KoboldLair.Server.Services
                 if (!await request.WebSocket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger))
                 {
                     _logger.LogWarning("Dragon response for request {RequestId} was not delivered: the connection is gone", request.RequestId);
-                    return;
-                }
-
-                // Call post-response callback (e.g., to check for new specifications)
-                if (request.OnResponseCallback != null)
-                {
-                    try
-                    {
-                        await request.OnResponseCallback();
-                    }
-                    catch (Exception callbackEx)
-                    {
-                        _logger.LogError(callbackEx, "Error in OnResponseCallback for request: {RequestId}", request.RequestId);
-                    }
                 }
             }
             catch (Exception ex)

@@ -7,6 +7,7 @@ using Birko.Security;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Server.Services;
 using DraCode.KoboldLair.Server.Models.Dragon;
+using DraCode.KoboldLair.Services;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -142,6 +143,36 @@ public class DragonStopSocketTests : IDisposable
         Str(error!.Value, "errorType").Should().Be("timeout");
         Str(error.Value.GetProperty("receipt"), "summary").Should().Be("Nothing was changed.",
             "a timed-out turn reports what its tools did (TASK-250)");
+    }
+
+    [Theory]
+    [InlineData(true)]  // the page is closed before the turn ends
+    [InlineData(false)] // the page stays, and the turn runs past its time limit
+    public async Task A_specification_written_in_a_turn_without_a_reply_becomes_a_project(bool pageClosed)
+    {
+        // TASK-374: only a delivered reply registered it, and the name then read as taken with no project to show for it
+        using var factory = CreateFactory(timeoutSeconds: 4);
+        using var socket = await ConnectHomeAsync(factory);
+        await SendAsync(socket, new { type = "message", message = "Make me a shop" });
+        var status = await WaitForAsync(socket, m => Str(m, "type") == "dragon_status");
+        var session = factory.Services.GetRequiredService<DragonService>().GetSession(Str(status!.Value, "sessionId")!)!;
+
+        // Sage's tool, as the turn's delegation runs it
+        var written = await session.Sage!.Tools.Single(t => t.Name == "manage_specification").ExecuteAsync("", new Dictionary<string, object>
+        {
+            ["action"] = "create", ["name"] = "Shop", ["content"] = "# Shop", ["lifecycle_layer"] = false
+        });
+        File.Exists(Path.Combine(_projectsPath, "shop", "specification.md")).Should().BeTrue(written);
+        if (pageClosed)
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        for (var i = 0; i < 150 && projects.GetAllProjects().Count == 0; i++)
+            await Task.Delay(100);
+        projects.GetAllProjects().Should().ContainSingle().Which.OwnerId.Should().Be(User);
+        if (!pageClosed)
+            Str((await WaitForAsync(socket, m => Str(m, "type") == "specification_created"))!.Value, "projectId")
+                .Should().Be(projects.GetAllProjects().Single().Id);
     }
 
     [Fact]

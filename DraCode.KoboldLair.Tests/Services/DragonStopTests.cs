@@ -47,7 +47,7 @@ public class DragonStopTests
             string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingSocket : WebSocket
+    private class RecordingSocket : WebSocket
     {
         private readonly List<JsonElement> _sent = new();
         public override WebSocketCloseStatus? CloseStatus => null;
@@ -154,5 +154,43 @@ public class DragonStopTests
         error.GetProperty("errorType").GetString().Should().Be("timeout");
         error.GetProperty("receipt").GetProperty("summary").GetString().Should().Contain("Sage updated the specification",
             "changes made before the time limit are reported");
+    }
+
+    private sealed class ClosedSocket : RecordingSocket { public override WebSocketState State => WebSocketState.Closed; }
+
+    [Theory]
+    [InlineData("answered")]
+    [InlineData("not delivered")]
+    [InlineData("stopped")]
+    [InlineData("timed out")]
+    [InlineData("session ended")]
+    [InlineData("server stopping")]
+    public async Task Every_turn_ends_once_whatever_became_of_its_reply(string how)
+    {
+        // TASK-374: what follows a turn (registering the specification it wrote) ran only once its reply was delivered
+        var provider = new HangProvider();
+        var dragon = new DragonAgent(provider, new AgentOptions { Verbose = false });
+        var queue = new DragonRequestQueue(NullLogger.Instance, requestTimeoutSeconds: how == "timed out" ? 1 : 600);
+        var ended = 0;
+        var answers = how is "answered" or "not delivered";
+        var request = Request(answers ? "hello" : "please hang", dragon, how == "not delivered" ? new ClosedSocket() : new RecordingSocket());
+        request.OnTurnEnded = () => { Interlocked.Increment(ref ended); return Task.CompletedTask; };
+
+        await queue.EnqueueAsync(request);
+        if (!answers)
+            await WaitUntil(() => provider.HangsStarted == 1);
+        if (how == "stopped")
+            await queue.StopSessionReplyAsync("s-1");
+        if (how == "session ended")
+            await queue.EndSessionAsync("s-1");
+        if (how == "server stopping")
+        {
+            queue.Dispose();
+            ended.Should().Be(1, "the server's stop waits for it");
+        }
+
+        await WaitUntil(() => request.IsProcessed);
+        ended.Should().Be(1);
+        queue.Dispose();
     }
 }

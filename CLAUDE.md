@@ -965,7 +965,9 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   stored per owner (`dragon_history` row `home:<sub>`, or `{ProjectsPath}/.home/<sub>/dragon-history.json`), answered
   with `home_selected` and replayed; an empty one starts with the welcome. While home, every message is saved there,
   even after the chat creates a project and Dragon's folder moves to it; the new project's own conversation starts
-  empty. `specification_created` goes out after the project is registered and carries its `projectId`
+  empty. `specification_created` goes out after the project is registered and carries its `projectId`.
+  Registering runs at the end of every turn, also one nobody received, stopped, timed out or failed
+  (`DragonRequest.OnTurnEnded`, TASK-374)
 - **A project's name gives it a folder of its own** (TASK-363, `SpecificationService.NameProblem`): a name whose folder would
   be empty, or start or end with a dot, is refused by REST, Dragon and `ProjectService.CreateProjectFolderAsync`.
   `view_workspace` stays in the project's folder and names a link without opening it. `/wyvern`'s
