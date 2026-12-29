@@ -3,7 +3,7 @@ id: TASK-373
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-1, SH-9, SH-10]
-pr: null
+pr: 303
 github-issue: null
 jira-key: null
 ---
@@ -40,10 +40,11 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-1 no longer happens
-- [ ] SH-9 no longer happens
-- [ ] SH-10 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-1 no longer happens
+- [x] SH-9 no longer happens
+- [x] SH-10 no longer happens
+- [x] A project whose tasks are all finished goes to verification without a server restart (found while fixing SH-9)
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -51,8 +52,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-373` — leave empty until then._
+- `HasTasksNeedingADrake` counts a blocked task, so its area's Drake is made and kept (it holds no work slot meanwhile);
+- the removal of a finished area's Drake uses the same test as its creation (`AllFinished`), cancelled tasks included;
+- the completion check runs before a cycle starts the areas' work. Run after, it always found every area at work (its
+  reload had just begun), so a finished project never went to verification until a restart: 60 cycles, five times;
+- a replayed Done clears the task's error.

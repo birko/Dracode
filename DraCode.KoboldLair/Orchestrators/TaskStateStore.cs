@@ -277,6 +277,10 @@ namespace DraCode.KoboldLair.Orchestrators
                             Tracker.SetError(task, entry.ErrorMessage, entry.Failure,
                                 Enum.TryParse<ErrorClassifier.ErrorCategory>(entry.ErrorCategory, out var category) ? category : null);
                         }
+                        else if (newStatus == TaskStatus.Done)
+                        {
+                            Tracker.ClearError(task); // the file still held the error of the attempt before (TASK-373)
+                        }
 
                         _logger?.LogDebug("WAL recovery: {TaskId} → {NewStatus}", entry.TaskId, entry.NewStatus);
                     }

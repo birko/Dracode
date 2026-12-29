@@ -189,12 +189,14 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     working from an earlier cycle is skipped, so nothing within a project overlaps itself, and `StopAsync` waits for
     every project's runs to save and end before the flush (TASK-121). Within a project each area's work (its
     Drake's reload, orphan recovery and runs, whole) goes on by itself (TASK-321): a ready task in one area no longer waits
-    for another area's run, a Drake at work is never removed, the project's completion waits for its areas, and
+    for another area's run, a Drake at work is never removed, the project's completion waits for its areas
+    (checked before a cycle starts their work, never after, TASK-373), and
     `MaxConcurrentProjects` bounds the areas at work at once. Wyrm's, Wyvern's (analyses and re-analyses)
     and the verification cycles do the same (TASK-322): each project's work goes through `ProjectWork`, held by
     `PeriodicBackgroundService`, whose `StopAsync` waits for it; each service keeps its `MaxConcurrentProjects`. An area whose
     unassigned tasks are none of them ready unloads its Drake only when nothing in it needs one
-    (`MayUnloadIdleDrake`: no failed, parked, running or orphaned task, the rule its creation follows); failure
+    (`MayUnloadIdleDrake`: no failed, blocked, parked, running or orphaned task, the rule its creation follows; a task
+    blocked by another area's failure is unblocked only by its Drake, TASK-373); failure
     recovery and decision expiry work only through live Drakes (TASK-287: such an area's failed task was never retried).
     The project's Drake limit (`MaxParallelDrakes`, or its `drake.maxParallel`) bounds the Drakes **doing work**, not the
     Drakes that exist (TASK-316): every area that is not complete and not fully blocked gets its Drake, and a Drake
