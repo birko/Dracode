@@ -144,7 +144,7 @@ namespace DraCode.KoboldLair.Server.Services
         {
             RetireFeatureBranch(projectName, branchName);
             Notify(projectName, "feature_branch_ready",
-                $"Feature \"{featureName}\" is complete! Branch `{branchName}` is ready for merge into main.",
+                $"Feature \"{featureName}\" is complete! Branch `{branchName}` is ready to merge.",
                 new Dictionary<string, string>
                 {
                     ["featureName"] = featureName,

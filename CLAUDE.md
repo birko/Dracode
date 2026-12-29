@@ -1135,7 +1135,11 @@ DraCode's callers act on:
 - the server's options (`ServerOptions`): KoboldLair is the committer of every commit and merge, over any git
   configuration, so a server user with none commits (TASK-270, Birko TASK-1091); the author stays the Kobold;
 - `CreateFeatureBranchName`;
-- the Git tab's branch list and per-file diff, in the JSON the client reads.
+- the Git tab's branch list and per-file diff, in the JSON the client reads;
+- the repository's own base branch (`GetBaseBranchAsync`, TASK-372): `origin`'s default branch when it is here too, else the
+  first of `main`, `master`, `develop`, `trunk`, else the checked-out one. The Git tab, a merge, the CHANGELOG entry and
+  Sentinel's tools (`BaseBranchTool`, when a call names no target) use it; never write `main` for it. A project KoboldLair
+  creates is on `main`.
 
 Birko's merge normally refuses a working tree with local changes. A project's repository holds KoboldLair's own
 changing files, so the server turns on `MergeWithLocalChanges`: git judges the local changes, and a merge that would
@@ -1148,7 +1152,7 @@ KoboldLair manages git automatically throughout the project lifecycle:
    └→ git init -b main        When project folder is created
 
 2. BRANCH (automatic)         Wyvern.AssignFeaturesAsync()
-   └→ git branch feature/{id}-{name}    Per feature, from main
+   └→ git branch feature/{id}-{name}    Per feature, from the checked-out branch
 
 3. WORKTREE (automatic)       WorktreeManager.SetupFeatureBranchWorktreeAsync() (TASK-341)
    └→ git worktree add .worktrees/{branch} {branch}

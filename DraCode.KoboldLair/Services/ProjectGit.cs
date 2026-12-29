@@ -19,8 +19,8 @@ namespace DraCode.KoboldLair.Services
     /// <summary>
     /// How DraCode uses Birko's <see cref="GitService"/> (TASK-132, Birko TASK-534/1049). Birko's calls throw on a failed
     /// git command; these give the answers DraCode's callers act on (created or not, the path or null, the commit's
-    /// outcome), log the failure, and add KoboldLair's commit author and its view of a branch for the Git tab. No git
-    /// command runs here that Birko's service does not run.
+    /// outcome), log the failure, and add KoboldLair's commit author and its view of a branch for the Git tab. The one
+    /// git command run here that Birko's service has no method for is the remote's default branch.
     /// </summary>
     public static class ProjectGit
     {
@@ -154,15 +154,53 @@ namespace DraCode.KoboldLair.Services
             return (author, Regex.Replace(author.ToLowerInvariant(), "[^a-z0-9-]", "-") + "@koboldlair.local");
         }
 
+        /// <summary>
+        /// The branch a repository's work is merged into (TASK-372): the remote's default branch when it is here too, else the
+        /// first of <c>main</c>, <c>master</c>, <c>develop</c> and <c>trunk</c> it has, else the one checked out, unless that is
+        /// a feature's. A repository none of these settles, a new one included, gets KoboldLair's own <c>main</c>.
+        /// </summary>
+        public static async Task<string> GetBaseBranchAsync(this GitService git, string path, CancellationToken ct = default)
+        {
+            try
+            {
+                if (await RemoteDefaultBranchAsync(path, ct) is { } remote && await git.BranchExistsAsync(path, remote, ct))
+                    return remote;
+                foreach (var name in new[] { git.DefaultBranch, "master", "develop", "trunk" })
+                    if (await git.BranchExistsAsync(path, name, ct))
+                        return name;
+                if (await git.GetCurrentBranchAsync(path, ct) is { } current && !current.StartsWith("feature/", StringComparison.Ordinal))
+                    return current;
+            }
+            catch (Exception ex) when (IsGitFailure(ex)) { }
+            return git.DefaultBranch;
+        }
+
+        /// <summary>What <c>origin</c> called its default branch when it was cloned; null with no such remote.</summary>
+        private static async Task<string?> RemoteDefaultBranchAsync(string path, CancellationToken ct)
+        {
+            const string prefix = "refs/remotes/origin/";
+            var result = await Birko.Helpers.ProcessRunner.RunAsync(
+                new Birko.Helpers.ProcessRunRequest("git", ["symbolic-ref", "--quiet", prefix + "HEAD"])
+                {
+                    WorkingDirectory = path,
+                    Timeout = TimeSpan.FromSeconds(30)
+                }, ct);
+            var name = result.StandardOutput.Trim();
+            return result.Succeeded && name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : null;
+        }
+
         private static readonly Regex FeatureBranch = new("^feature/([^-]+)-(.+)$", RegexOptions.Compiled);
 
         /// <summary>
         /// The Git tab's branch list (TASK-156): Birko's summaries, each with whether it merges cleanly into the base
-        /// (computed read-only) and the feature its name belongs to (<c>feature/{id}-{name}</c>). Empty outside a repository.
+        /// (computed read-only) and the feature its name belongs to (<c>feature/{id}-{name}</c>). Empty outside a repository,
+        /// and in one without the base.
         /// </summary>
         public static async Task<List<BranchSummary>> ListBranchReviewsAsync(this GitService git, string path, string baseBranch)
         {
             var branches = new List<BranchSummary>();
+            if (!await git.HasBranchAsync(path, baseBranch))
+                return branches; // nothing to compare with: only a feature's branch is here, say
             foreach (var branch in await git.ListBranchesAsync(path, baseBranch))
             {
                 var (clean, conflicts) = await git.TryCheckMergeAsync(path, branch.Name, baseBranch);

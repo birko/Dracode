@@ -409,10 +409,10 @@ namespace DraCode.KoboldLair.Services
         /// <summary>
         /// Records a merged feature branch in the CHANGELOG.md at the project's repository root (TASK-216, FEATURE-078 D12;
         /// <see cref="ProjectChangelog"/>), and commits it when <see cref="Project.LifecycleCommits"/> says so. Only with the
-        /// lifecycle layer on, for a branch a feature owns, and while the repository is on <paramref name="baseBranch"/> (the
-        /// entry belongs there). Returns whether an entry was written; a failure is logged and the merge stands.
+        /// lifecycle layer on, for a branch a feature owns, and while the repository is on <paramref name="baseBranch"/>, by
+        /// default its own (<see cref="ProjectGit.GetBaseBranchAsync"/>; the entry belongs there). Returns whether an entry was written; a failure is logged and the merge stands.
         /// </summary>
-        public async Task<bool> RecordMergeInChangelogAsync(Project project, string branch, string baseBranch = "main")
+        public async Task<bool> RecordMergeInChangelogAsync(Project project, string branch, string? baseBranch = null)
         {
             if (!project.LifecycleEnabled)
                 return false;
@@ -430,6 +430,7 @@ namespace DraCode.KoboldLair.Services
                 var feature = spec.Features.FirstOrDefault(f => string.Equals(f.GitBranch, branch, StringComparison.OrdinalIgnoreCase));
                 if (feature == null)
                     return false; // not a feature's branch
+                baseBranch ??= await _gitService.GetBaseBranchAsync(root);
                 if (await _gitService.GetCurrentBranchAsync(root) is { } current && current != baseBranch)
                 {
                     _logger.LogWarning("Changelog of {Name} not updated for {Branch}: the repository is on {Current}, not {Base}",

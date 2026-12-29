@@ -27,6 +27,8 @@ interface Server {
   /** TASK-157: what a merge answers, and the branches merged. */
   mergeAnswer?: (name: string) => { status: number; json: object };
   merges?: string[];
+  /** TASK-372: the repository's own base branch; main unless given. */
+  base?: string;
 }
 
 async function serve(page: Page, server: Server): Promise<void> {
@@ -47,7 +49,7 @@ async function serve(page: Page, server: Server): Promise<void> {
       server.diffRequests.push(name);
       return server.diffs[name] ? route.fulfill({ json: server.diffs[name] }) : route.fulfill({ status: 404, body: '' });
     }
-    if (path.endsWith('/git/branches')) return route.fulfill({ json: { repository: server.repository, baseBranch: 'main', branches: server.branches } });
+    if (path.endsWith('/git/branches')) return route.fulfill({ json: { repository: server.repository, baseBranch: server.base ?? 'main', branches: server.branches } });
     return route.fulfill({ json: { id: 'p-1', name: 'Shop', ownerId: 'u-1', status: 'InProgress', executionState: 'Running', createdAt: '2026-11-20T10:00:00Z' } });
   });
 }
@@ -177,6 +179,22 @@ test('a merge that recorded its feature in the changelog says so', async ({ page
 
   await expect(tab(page).locator('.merged')).toHaveText(
     'Merged feature/f1-login into main (a1b2c3d4); the branch was deleted. Its feature is recorded in CHANGELOG.md.');
+});
+
+// TASK-372: an imported repository may be on master
+test('a repository on master is merged into master, and says so', async ({ page }) => {
+  const server: Server = {
+    base: 'master', branches: BRANCHES, repository: true, diffs: { 'feature/f1-login': { ...LOGIN_DIFF, base: 'master' } }, diffRequests: [],
+    mergeAnswer: () => ({ status: 200, json: { merged: true, branch: 'feature/f1-login', mergeCommit: 'a1b2c3d4e5f6', deleted: true } }),
+  };
+  await serve(page, server);
+  await page.goto('/#/projects/p-1/git');
+  await branch(page, 'feature/f1-login').click();
+  await expect(tab(page).locator('b-button.merge')).toHaveText('Merge into master');
+  await tab(page).locator('b-button.merge').click();
+  await tab(page).locator('b-button.merge-confirm').click();
+
+  await expect(tab(page).locator('.merged')).toHaveText('Merged feature/f1-login into master (a1b2c3d4); the branch was deleted.');
 });
 
 test('Cancel leaves the branch unmerged', async ({ page }) => {
