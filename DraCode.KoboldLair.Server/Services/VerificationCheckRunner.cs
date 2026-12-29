@@ -12,6 +12,11 @@ namespace DraCode.KoboldLair.Server.Services
     /// </summary>
     public static class VerificationCheckRunner
     {
+        /// <summary>
+        /// The step's result; a failure to run it is a failed check. A server stop is neither: it throws
+        /// <see cref="OperationCanceledException"/> (TASK-358), also when the step ended by itself while the server was
+        /// stopping, as Ctrl+C reaches the step's process too.
+        /// </summary>
         public static async Task<VerificationCheck> RunAsync(
             Project project, VerificationStepDefinition step, int defaultTimeoutSeconds, CancellationToken stoppingToken,
             bool requireCommandSandbox = false)
@@ -39,10 +44,15 @@ namespace DraCode.KoboldLair.Server.Services
 
                 var timeout = step.TimeoutSeconds > 0 ? step.TimeoutSeconds : defaultTimeoutSeconds;
                 var (exitCode, output) = await RunCommandAsync(project, step.Command, workingDir, timeout, requireCommandSandbox, stoppingToken);
+                stoppingToken.ThrowIfCancellationRequested();
 
                 check.ExitCode = exitCode;
                 check.Output = output;
                 check.Passed = EvaluateSuccessCriteria(step.SuccessCriteria, exitCode, output);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
