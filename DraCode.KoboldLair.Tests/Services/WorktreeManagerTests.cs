@@ -80,13 +80,19 @@ public class WorktreeManagerTests : IAsyncLifetime
     private (WorktreeManager worktrees, TaskTracker tracker) NewManager(string? projectFolder = null, bool git = true,
         string? projectId = "proj-wtm")
     {
+        var (drake, tracker) = NewDrake(projectFolder, git, projectId);
+        return (drake._worktrees, tracker);
+    }
+
+    private (Drake drake, TaskTracker tracker) NewDrake(string? projectFolder = null, bool git = true, string? projectId = "proj-wtm")
+    {
         var folder = projectFolder ?? _repo;
         Directory.CreateDirectory(Path.Combine(folder, "tasks"));
         var tracker = new TaskTracker();
         var drake = new Drake(_kobolds, tracker, Path.Combine(folder, "tasks", "backend-tasks.md"), "ollama",
             specificationPath: Path.Combine(folder, "specification.md"), projectId: projectId,
             projectRepository: _projects, gitService: git ? _git : null);
-        return (drake._worktrees, tracker);
+        return (drake, tracker);
     }
 
     [Fact]
@@ -153,6 +159,49 @@ public class WorktreeManagerTests : IAsyncLifetime
         NewManager().worktrees.GetProjectFolder().Should().Be(_repo);
         NewManager(projectId: imported.Id).worktrees.GetProjectFolder().Should().Be(source);
         NewManager(projectId: gone.Id).worktrees.GetProjectFolder().Should().Be(_repo, "a source that is gone is not used");
+    }
+
+    /// <summary>One Critical step for the drake's project, which passes only in a folder holding <paramref name="file"/>.</summary>
+    /// <remarks>The file is not named whole, or a step run elsewhere would be skipped as not applicable yet (TASK-277).</remarks>
+    private static void RequireInFolder(Drake drake, string file) =>
+        typeof(Drake).GetField("_wyrmRecommendation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(drake, new DraCode.KoboldLair.Models.Agents.WyrmRecommendation
+            {
+                VerificationSteps =
+                [
+                    new() { CheckType = "build", Command = $"ls | grep -q {Path.GetFileNameWithoutExtension(file)}", Priority = "Critical",
+                        SuccessCriteria = "exit_code_0", TimeoutSeconds = 60, Description = "Build" }
+                ]
+            });
+
+    private static bool PosixShell => !VerificationShell.Describe().StartsWith("powershell", StringComparison.OrdinalIgnoreCase);
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Critical_steps_run_in_the_folder_the_Kobold_worked_in(bool feature, bool liveKobold)
+    {
+        if (!PosixShell) return;
+        var (drake, tracker) = NewDrake();
+        var task = tracker.AddTask("[api-1] Build the store");
+        task.FeatureId = feature ? "f1" : null;
+        var worktree = (await drake._worktrees.SetupFeatureBranchWorktreeAsync(task)).WorktreePath;
+        (worktree != null).Should().Be(feature);
+        var code = Path.Combine(worktree ?? _repo, "workspace");
+        Directory.CreateDirectory(code);
+        await File.WriteAllTextAsync(Path.Combine(code, "storefront.js"), "module.exports = {};");
+        var kobold = liveKobold
+            ? _kobolds.CreateKobold("ollama", "javascript", new Birko.AI.AgentOptions { WorkingDirectory = code }, projectId: "proj-wtm")
+            : null;
+
+        RequireInFolder(drake, "storefront.js");
+        (await drake._completion.PostTaskVerificationFailuresAsync(kobold, task, worktree)).Should().BeEmpty("the code is there");
+
+        RequireInFolder(drake, "README.md");
+        (await drake._completion.PostTaskVerificationFailuresAsync(kobold, task, worktree))
+            .Should().ContainSingle("the repository's root holds that, not the code folder");
     }
 
     [Fact]

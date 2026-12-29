@@ -254,5 +254,16 @@ public class ImportedProjectPipelineTests : IAsyncLifetime
 
         drake._worktrees.CodeFolderOrProjects(worktree).Should().Be(Path.Combine(worktree, "apps", "cli"));
         drake._worktrees.CodeFolderOrProjects(null).Should().Be(source);
+
+        // Wyrm's Critical steps run there too (TASK-357): only the source's folder has the README
+        if (VerificationShell.Describe().StartsWith("powershell", StringComparison.OrdinalIgnoreCase)) return;
+        typeof(DraCode.KoboldLair.Orchestrators.Drake).GetField("_wyrmRecommendation",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(drake, new DraCode.KoboldLair.Models.Agents.WyrmRecommendation
+            {
+                VerificationSteps = [new() { CheckType = "build", Command = "ls | grep -q README", Priority = "Critical",
+                    SuccessCriteria = "exit_code_0", TimeoutSeconds = 60, Description = "Build" }]
+            });
+        (await drake._completion.PostTaskVerificationFailuresAsync(null, task, worktree)).Should().BeEmpty();
     }
 }

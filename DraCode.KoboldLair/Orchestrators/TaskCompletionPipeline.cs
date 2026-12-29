@@ -275,9 +275,9 @@ namespace DraCode.KoboldLair.Orchestrators
             if (verificationSteps == null || !verificationSteps.Any())
                 return [];
 
-            // An imported project's steps run in its code folder, which may be a subfolder of the repository (TASK-355)
-            var workspacePath = (worktreePath != null && _drake._worktrees.IsImported ? _drake._worktrees.CodeFolder(worktreePath) : worktreePath)
-                ?? (kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake.ResolveWorkspacePath());
+            // Where the Kobold worked, as the acceptance check: in a worktree that is its code folder, not its root, where a
+            // build found no project and a type check no tsconfig.json (TASK-357)
+            var workspacePath = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake._worktrees.CodeFolderOrProjects(worktreePath);
             if (string.IsNullOrEmpty(workspacePath) || !Directory.Exists(workspacePath))
                 return [];
 

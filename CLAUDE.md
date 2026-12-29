@@ -412,7 +412,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     `MaxAcceptanceReopens`), whether or not that check is on (TASK-285; it used to log and leave the task Done). A step naming a file not
     written yet (a later task's) is skipped as not yet applicable, never a failure (TASK-277,
     `Drake.VerificationStepApplies`: tokens with an extension, not options, URLs, globs, redirect targets or `-c` code;
-    a command with `cd` is not checked)
+    a command with `cd` is not checked). The steps run where the Kobold worked, in a feature worktree its code folder
+    (TASK-357: they ran in the worktree's root, where a build found no project)
   - **Acceptance check** (TASK-025, FEATURE-031; runs when `KoboldLair:Verification:TaskAcceptanceEnabled` is on, or for
     a project with the lifecycle layer switched on whatever that setting, TASK-237; `Drake.Acceptance`; run by
     `AcceptanceGate`, TASK-337): before
