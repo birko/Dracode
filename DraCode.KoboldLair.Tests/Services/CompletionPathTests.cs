@@ -248,6 +248,22 @@ public class CompletionPathTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_replayed_done_drops_the_error_of_the_attempt_before()
+    {
+        // TASK-373 (SH-10): the file still says "Retry 1/5 - …" when the server dies before the save
+        var task = await CrashedAfter(DoneEntry);
+        var saved = new TaskTracker();
+        await saved.LoadFromFileAsync(TaskFile);
+        saved.GetTaskById(task.Id)!.ErrorMessage = "Retry 1/5 - Previous error: connection reset by peer";
+        await saved.SaveToFileAsync(TaskFile);
+
+        var replayed = await Replayed(task, git: false);
+
+        replayed.Status.Should().Be(TaskStatus.Done);
+        replayed.ErrorMessage.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_replayed_error_keeps_the_category_it_was_written_with()
     {
         var task = await CrashedAfter(t => new WalEntry(DateTime.UtcNow, t.Id, "Working", "Failed", "typescript",

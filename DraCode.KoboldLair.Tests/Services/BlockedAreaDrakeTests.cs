@@ -186,6 +186,51 @@ public class BlockedAreaDrakeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_area_blocked_by_another_areas_failure_goes_on_once_that_task_is_done()
+    {
+        // TASK-373 (SH-1): api-2 stays blocked with api-3 waiting on it, and the area got no Drake to unblock them
+        var (project, taskFile) = await ProjectWithApi1((tracker, api1) => tracker.UpdateTask(api1, TaskStatus.Done));
+        var db = new TaskTracker();
+        var db1 = db.AddTask("[db-1] create the tables");
+        db.UpdateTask(db1, TaskStatus.Failed);
+        db.SaveToFile(Path.Combine(Path.GetDirectoryName(taskFile)!, "db-tasks.md"));
+        var api = new TaskTracker();
+        api.LoadFromFile(taskFile);
+        var api2 = api.GetAllTasks().Single(t => TaskTags.Of(t.Task) == "api-2");
+        (api2.Task, api2.Dependencies) = ("[api-2] build the orders endpoint (depends on: db-1)", ["db-1"]);
+        api.SaveToFile(taskFile);
+
+        await _cycle.RunAsync();
+        var drake = _drakes.GetDrakesByProject(project.Id).Should().ContainSingle("something has to unblock api-2").Subject;
+        drake.GetAllTasks().Single(t => TaskTags.Of(t.Task) == "api-2").Status.Should().Be(TaskStatus.BlockedByFailure);
+
+        db.UpdateTask(db1, TaskStatus.Done);
+        db.SaveToFile(Path.Combine(Path.GetDirectoryName(taskFile)!, "db-tasks.md"));
+
+        drake.GetUnassignedTasks().Select(t => TaskTags.Of(t.Task.Task)).Should().Equal("api-2");
+    }
+
+    [Theory]
+    [InlineData(TaskStatus.Done)]
+    [InlineData(TaskStatus.Cancelled)] // SH-9: only an area of done tasks gave up its Drake
+    public async Task A_finished_area_gives_up_its_Drake_and_the_project_goes_to_verification(TaskStatus last)
+    {
+        // TASK-373: the check came right after the cycle had started the area's work, so the area always read as at work
+        // and the project finished only after a restart
+        var (project, _) = await ProjectWithApi1((tracker, api1) => tracker.UpdateTask(api1, TaskStatus.AwaitingHumanDecision));
+        await _cycle.RunAsync();
+        var drake = _drakes.GetDrakesByProject(project.Id).Should().ContainSingle().Subject;
+        foreach (var task in drake.GetAllTasks())
+            drake.UpdateTask(task, TaskTags.Of(task.Task) == "api-3" ? last : TaskStatus.Done);
+        await drake.SaveTasksToFileAsync();
+
+        await _cycle.RunAsync();
+
+        _drakes.GetDrakesByProject(project.Id).Should().BeEmpty();
+        _projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.AwaitingVerification);
+    }
+
+    [Fact]
     public void An_area_whose_tasks_only_wait_on_another_areas_task_may_still_unload_its_Drake()
     {
         var tracker = new TaskTracker();
@@ -222,6 +267,7 @@ public class BlockedAreaDrakeTests : IAsyncLifetime
 
     [Theory]
     [InlineData(TaskStatus.Failed)]
+    [InlineData(TaskStatus.BlockedByFailure)]
     [InlineData(TaskStatus.AwaitingHumanDecision)]
     [InlineData(TaskStatus.Verify)]
     [InlineData(TaskStatus.Working)]

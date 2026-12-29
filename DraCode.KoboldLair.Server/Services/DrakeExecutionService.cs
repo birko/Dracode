@@ -171,17 +171,18 @@ namespace DraCode.KoboldLair.Server.Services
                 _logger.LogInformation("📋 Project {ProjectName} transitioned to InProgress", project.Name);
             }
 
+            // Check if all tasks are complete and clean up finished Drakes. Before this cycle starts any work (TASK-373):
+            // checked after, every area read as at work, its reload having just begun, so no project finished
+            await CheckProjectCompletionAsync(project, drakesWithNames);
+
             // Each area's work goes on past this project's work (TASK-321): an area whose work is still going is not
             // started again, and a ready task in another area of the project no longer waits for it
-            foreach (var (drake, drakeName) in drakesWithNames)
+            foreach (var (drake, drakeName) in drakesWithNames.Where(d => _drakeFactory.GetDrake(d.Name) != null))
                 if (!ProjectWork.TryStart(drakeName, () => RunAreaAsync(drake, drakeName, project, cancellationToken)))
                     _logger.LogDebug("[Drake] {DrakeName} is still working from an earlier cycle", drakeName);
 
             var projectDuration = DateTime.UtcNow - projectStart;
             _logger.LogDebug("[Drake] Project {ProjectName} cycle completed in {Duration}ms", project.Name, projectDuration.TotalMilliseconds.ToString("F0"));
-
-            // Check if all tasks are complete and clean up finished Drakes
-            await CheckProjectCompletionAsync(project, drakesWithNames);
         }
 
         /// <summary>
@@ -470,11 +471,9 @@ namespace DraCode.KoboldLair.Server.Services
             {
                 if (busy.Contains(drakeName))
                     continue;
-                var stats = drake.GetStatistics();
 
-                // Check if this individual Drake has completed all its tasks
-                // Only remove if all tasks are done and no Kobolds are still working
-                if (stats.TotalTasks > 0 && stats.DoneTasks == stats.TotalTasks && stats.WorkingTasks == 0)
+                // Remove a Drake whose tasks are all finished
+                if (AllFinished(drake.GetAllTasks()))
                 {
                     drakesToRemove.Add(drakeName);
                 }
@@ -555,9 +554,7 @@ namespace DraCode.KoboldLair.Server.Services
                     return false;
                 }
 
-                var tasks = tracker.GetAllTasks();
-                // A cancelled task won't be done (TASK-210), so it finishes its area like a done one
-                return tasks.Count > 0 && tasks.All(t => t.Status is TaskStatus.Done or TaskStatus.Cancelled);
+                return AllFinished(tracker.GetAllTasks());
             }
             catch (Exception ex)
             {
@@ -567,12 +564,21 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>
+        /// Whether an area has tasks and all are finished: a cancelled task won't be done (TASK-210), so it finishes its
+        /// area like a done one.
+        /// </summary>
+        private static bool AllFinished(IReadOnlyCollection<TaskRecord> tasks) =>
+            tasks.Count > 0 && tasks.All(t => t.Status is TaskStatus.Done or TaskStatus.Cancelled);
+
+        /// <summary>
         /// Whether an area needs a live Drake whatever its unassigned tasks' dependencies say: to continue work with
         /// existing Kobolds, recover orphaned tasks (NotInitialized/Working with no active Kobold), report failed tasks,
-        /// or time out a parked task's decision (only a Drake runs that sweep, FEATURE-027 D4).
+        /// time out a parked task's decision (only a Drake runs that sweep, FEATURE-027 D4), or unblock a task once the
+        /// failed task it waits on is no longer failed, which may be in another area (TASK-373).
         /// </summary>
         public static bool HasTasksNeedingADrake(IEnumerable<TaskRecord> tasks) =>
             tasks.Any(t => t.Status is TaskStatus.NotInitialized or TaskStatus.Working or TaskStatus.Failed
+                or TaskStatus.BlockedByFailure
                 || TaskLifecycle.IsParked(t.Status));
 
         /// <summary>
