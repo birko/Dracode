@@ -1075,6 +1075,9 @@ using (var scope = app.Services.CreateScope())
                                "Set KoboldLair:Security:RequireCommandSandbox to refuse them instead");
     }
 
+    // Projects made inside another repository keep committing there; say so (TASK-376)
+    await projectService.WarnAboutSharedRepositoriesAsync();
+
     // Prune stale git worktrees left by previous crashes
     var gitService = scope.ServiceProvider.GetRequiredService<GitService>();
     foreach (var project in projectService.GetAllProjects())
