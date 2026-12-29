@@ -1,11 +1,11 @@
 /**
- * The workspace's Git tab (TASK-156, FEATURE-026 D20): the project's branches other than main — how far ahead and behind
- * main each is, whether it merges cleanly (or the files it would conflict in), its last commit — and, for the branch
- * chosen, the files it changes and its diff against main, file by file (`git diff main...branch`, what merging would
+ * The workspace's Git tab (TASK-156, FEATURE-026 D20): the project's branches other than its base (main, master, …) — how far ahead
+ * and behind it each is, whether it merges cleanly (or the files it would conflict in), its last commit — and, for the branch
+ * chosen, the files it changes and its diff against the base, file by file (`git diff base...branch`, what merging would
  * bring). Data from `GET /api/v1/projects/{id}/git/branches` and `.../git/branches/{name}/diff`. Loaded when the tab
  * opens and on Refresh (each listing runs a merge check per branch, so it does not poll).
  *
- * Merging (TASK-157): the chosen branch has "Merge into main", confirmed in the page (not a browser dialog), then
+ * Merging (TASK-157): the chosen branch has "Merge into <base>", confirmed in the page (not a browser dialog), then
  * `POST .../git/branches/{name}/merge`: a merged branch is deleted and leaves the list, and its ready-to-merge item leaves
  * the bell and Needs you; a conflict lists the files, and the repository is left as it was.
  */
@@ -260,6 +260,7 @@ export class GitTab extends KoboldComponent {
   }
 
   private async merge(branch: string): Promise<void> {
+    const base = this._list.kind === 'loaded' ? this._list.base : 'the main branch';
     this._merge = { kind: 'merging' };
     this.update();
     try {
@@ -267,7 +268,7 @@ export class GitTab extends KoboldComponent {
         `/projects/${encodeURIComponent(this.projectId)}/git/branches/${encodeURIComponent(branch)}/merge`);
       if (response.ok) {
         const commit = response.data?.mergeCommit ? ` (${response.data.mergeCommit.slice(0, 8)})` : '';
-        this._merged = `Merged ${branch} into main${commit}; ${response.data?.deleted === false ? 'the branch could not be deleted.' : 'the branch was deleted.'}`
+        this._merged = `Merged ${branch} into ${base}${commit}; ${response.data?.deleted === false ? 'the branch could not be deleted.' : 'the branch was deleted.'}`
           // The feature went into the project's changelog (TASK-216)
           + (response.data?.changelog ? ' Its feature is recorded in CHANGELOG.md.' : '');
         this._merge = { kind: 'idle' };

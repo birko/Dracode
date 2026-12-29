@@ -16,7 +16,7 @@ const PROJECTS = [
 const ITEMS = (): Item[] => [
   { id: 'i-1', kind: 'failed_task', projectId: 'p-1', projectName: 'Shop', title: 'Build the API', createdAt: minutesAgo(50) },
   { id: 'i-2', kind: 'decision', projectId: 'p-2', projectName: 'Blog', title: 'Which theme should the blog use?', createdAt: minutesAgo(5) },
-  { id: 'i-3', kind: 'merge_ready', projectId: 'p-1', projectName: 'Shop', title: 'Feature "Checkout" is complete! Branch `feature/checkout` is ready for merge into main.', createdAt: minutesAgo(10) },
+  { id: 'i-3', kind: 'merge_ready', projectId: 'p-1', projectName: 'Shop', title: 'Feature "Checkout" is complete! Branch `feature/checkout` is ready to merge.', createdAt: minutesAgo(10) },
   { id: 'i-4', kind: 'blocked_task', projectId: 'p-3', projectName: 'Wiki', title: 'Wire the search', createdAt: minutesAgo(30) },
 ];
 
@@ -50,7 +50,7 @@ test('the homepage lists what needs you, grouped by project, newest first, each 
   await expect(groups(page).locator('h3')).toHaveText(['Blog', 'Shop', 'Wiki']); // the project with the newest item first
   await expect(groups(page).nth(1).locator('.needs-item b-badge')).toHaveText(['Ready to merge', 'Failed']);
   await expect(groups(page).nth(1).locator('.needs-title')).toHaveText([
-    'Feature "Checkout" is complete! Branch `feature/checkout` is ready for merge into main.', 'Build the API']);
+    'Feature "Checkout" is complete! Branch `feature/checkout` is ready to merge.', 'Build the API']);
   await expect(groups(page).nth(0).locator('b-badge')).toHaveText('Decision');
   await expect(groups(page).nth(2).locator('b-badge')).toHaveText('Blocked');
   await expect(groups(page).nth(0).locator('.needs-when')).toHaveText('5 min ago');

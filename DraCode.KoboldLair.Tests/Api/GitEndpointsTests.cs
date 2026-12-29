@@ -265,6 +265,38 @@ public class GitEndpointsTests : IDisposable
             "the merged branch's ready-to-merge notification is read; the other stays");
     }
 
+    [Fact]
+    public async Task A_repository_on_master_is_listed_compared_and_merged_against_master()
+    {
+        // TASK-372: everything here was asked of a main such a repository does not have
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = Token(factory, GitHubOwner);
+        var id = await CreateProject(client, token, "Shop");
+        var folder = SeedRepository(factory, id);
+        Git(folder, "branch", "-m", "main", "master");
+        await FeatureOwning(factory, id, "Login", "feature/f1-login");
+
+        var list = await Get(client, token, $"/api/v1/projects/{id}/git/branches");
+        list.GetProperty("baseBranch").GetString().Should().Be("master");
+        list.GetProperty("branches").EnumerateArray()
+            .Select(b => (b.GetProperty("name").GetString(), b.GetProperty("ahead").GetInt32(), b.GetProperty("mergesCleanly").GetBoolean()))
+            .Should().BeEquivalentTo(new[] { ("feature/f1-login", 2, true), ("feature/f2-greeting", 1, false) });
+
+        var diff = await Get(client, token, $"/api/v1/projects/{id}/git/branches/{Uri.EscapeDataString("feature/f1-login")}/diff");
+        diff.GetProperty("base").GetString().Should().Be("master");
+        diff.GetProperty("files").GetArrayLength().Should().Be(2);
+
+        (await Merge(client, token, id, "master")).StatusCode.Should().Be(HttpStatusCode.NotFound, "the base is not merged into itself");
+        var merged = await Merge(client, token, id, "feature/f1-login");
+        merged.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var doc = JsonDocument.Parse(await merged.Content.ReadAsStringAsync()))
+            doc.RootElement.GetProperty("changelog").GetBoolean().Should().BeTrue();
+        Git(folder, "log", "--format=%s", "master").Should().Contain("Merge branch 'feature/f1-login' into master");
+        Git(folder, "show", "master:CHANGELOG.md").Should().Contain("**Login**");
+        Git(folder, "branch", "--list", "main").Trim().Should().BeEmpty();
+    }
+
     /// <summary>Gives the project a feature that owns <paramref name="branch"/>, with one done task (TASK-216).</summary>
     private static async Task FeatureOwning(WebApplicationFactory<Program> factory, string projectId, string name, string branch)
     {

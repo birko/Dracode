@@ -123,7 +123,7 @@ public class NeedsYouEndpointsTests : IDisposable
         var items = await List(client, token);
 
         items.Select(i => (Str(i, "kind"), Str(i, "projectName"), Str(i, "title"))).Should().Equal(
-            ("merge_ready", "Shop", "Feature \"Checkout\" is complete! Branch `feature/checkout` is ready for merge into main."),
+            ("merge_ready", "Shop", "Feature \"Checkout\" is complete! Branch `feature/checkout` is ready to merge."),
             ("decision", "Blog", "Which theme?"),
             ("blocked_task", "Shop", "Wire the frontend"),
             ("failed_task", "Shop", "Build the API"));

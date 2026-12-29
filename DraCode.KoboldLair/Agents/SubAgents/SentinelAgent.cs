@@ -67,14 +67,15 @@ namespace DraCode.KoboldLair.Agents.SubAgents
 
             var tools = new List<Tool>
             {
-                new Birko.VersionControl.Git.Tools.GitStatusTool(_gitService, getFolder),
-                new Birko.VersionControl.Git.Tools.GitDiffTool(_gitService, getFolder),
+                // Against the project's own base branch unless the call names a target (TASK-372)
+                new BaseBranchTool(new Birko.VersionControl.Git.Tools.GitStatusTool(_gitService, getFolder), _gitService, getFolder),
+                new BaseBranchTool(new Birko.VersionControl.Git.Tools.GitDiffTool(_gitService, getFolder), _gitService, getFolder),
                 new Birko.VersionControl.Git.Tools.GitCommitTool(_gitService, getFolder),
                 // After a merge the feature goes into the project's CHANGELOG (TASK-216), said in the tool's reply
-                new Birko.VersionControl.Git.Tools.GitMergeTool(_gitService, getFolder, _onMerged == null ? null : async (merged, _) =>
+                new BaseBranchTool(new Birko.VersionControl.Git.Tools.GitMergeTool(_gitService, getFolder, _onMerged == null ? null : async (merged, _) =>
                     merged.Project != null && await _onMerged(merged.Project, merged.Branch)
                         ? "Recorded in the project's CHANGELOG."
-                        : null)
+                        : null), _gitService, getFolder)
             };
             return GuardedTool.Guard(tools, _refuse);
         }
@@ -92,7 +93,7 @@ Your role is to protect code integrity through git operations. You manage branch
 2. **Preview changes** - view diffs and commit logs before merging
 3. **Create commits** - stage and commit changes in project repos
 4. **Check merge conflicts** - test if branches can merge cleanly
-5. **Merge branches** - merge feature branches to main
+5. **Merge branches** - merge feature branches to the project's main branch
 6. **Delete branches** - cleanup merged branches
 
 ## Process:
@@ -110,7 +111,7 @@ Your role is to protect code integrity through git operations. You manage branch
 
 ## Branch Naming:
 - Feature branches: feature/{{id}}-{{name}}
-- Main branch: main
+- Main branch: the repository's own (main, master, …). Leave target_branch out and the tools use it; name one only when the user does
 
 ## Style:
 - Be cautious and protective

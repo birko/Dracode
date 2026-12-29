@@ -4,6 +4,7 @@ using Birko.AI.Providers;
 using Birko.AI.Tools;
 using Birko.VersionControl.Git;
 using DraCode.KoboldLair.Agents.SubAgents;
+using DraCode.KoboldLair.Services;
 using FluentAssertions;
 
 namespace DraCode.KoboldLair.Tests.Agents;
@@ -66,7 +67,7 @@ public class SentinelGitToolsTests : IDisposable
     [Fact]
     public void Sentinel_offers_Birkos_four_git_tools()
     {
-        Sentinel().Sentinel.Tools.Select(t => (t.Name, t.GetType().Namespace))
+        Sentinel().Sentinel.Tools.Select(t => (t.Name, ((t as DraCode.KoboldLair.Agents.Tools.BaseBranchTool)?.Inner ?? t).GetType().Namespace))
             .Should().BeEquivalentTo(new[]
             {
                 ("git_status", "Birko.VersionControl.Git.Tools"), ("git_diff", "Birko.VersionControl.Git.Tools"),
@@ -89,6 +90,78 @@ public class SentinelGitToolsTests : IDisposable
         reply.Should().Contain("Recorded in the project's CHANGELOG.");
         merged.Should().Equal(("Shop", "feature/f1-login"));
         Git(Repo, "log", "--format=%s", "main").Should().Contain("Add login");
+    }
+
+    [Fact]
+    public async Task The_tools_work_against_the_repositorys_own_base_branch_unless_a_target_is_named()
+    {
+        // TASK-372: without a target they asked for a main this repository does not have
+        Seed();
+        Git(Repo, "branch", "-m", "main", "master");
+        Git(Repo, "branch", "release");
+        var (sentinel, merged) = Sentinel();
+        Task<string> Run(string tool, params (string Key, object Value)[] input) => sentinel.Tools.Single(t => t.Name == tool)
+            .ExecuteAsync(_dir, input.Append(("project_name", "Shop")).ToDictionary(i => i.Item1, i => i.Item2));
+
+        (await Run("git_status", ("action", "branches"))).Should().Contain("feature/f1-login").And.NotContain("Error");
+        (await Run("git_status", ("action", "check_merge"), ("branch_name", "feature/f1-login"))).Should().Contain("merges cleanly");
+        (await Run("git_diff", ("branch_name", "feature/f1-login"))).Should().Contain("1 file(s) changed");
+        (await Run("git_merge", ("branch_name", "feature/f1-login"), ("target_branch", "release"))).Should().Contain("into release");
+        Git(Repo, "log", "--format=%s", "master").Should().NotContain("Add login", "the call named another target");
+        (await Run("git_merge", ("branch_name", "feature/f1-login"))).Should().Contain("into master");
+        Git(Repo, "log", "--format=%s", "master").Should().Contain("Add login");
+    }
+
+    [Theory]
+    [InlineData("main", "main", "master", "feature/f1-login")]
+    [InlineData("master", "master", "develop", "feature/f1-login")]
+    [InlineData("develop", "develop", "feature/f1-login")]
+    [InlineData("release", "release", "feature/f1-login")]
+    [InlineData("main", "feature/f1-login")]
+    public async Task The_base_branch_is_the_repositorys_own(string expected, params string[] branches)
+    {
+        Seed();
+        Git(Repo, "branch", "-D", "feature/f1-login");
+        Git(Repo, "branch", "-m", "main", branches[0]); // the one checked out
+        foreach (var b in branches.Skip(1)) Git(Repo, "branch", b);
+
+        (await new GitService().GetBaseBranchAsync(Repo)).Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task The_remotes_default_branch_comes_first_when_it_is_here_too()
+    {
+        Seed();
+        Git(Repo, "branch", "develop");
+        var clone = Path.Combine(_dir, "clone");
+        Git(Repo, "checkout", "-q", "develop");
+        Git(_dir, "clone", "-q", Repo, clone); // origin's default branch is develop
+        Git(clone, "branch", "main", "origin/main");
+
+        (await new GitService().GetBaseBranchAsync(clone)).Should().Be("develop");
+        Git(clone, "checkout", "-q", "main");
+        Git(clone, "branch", "-D", "develop");
+        (await new GitService().GetBaseBranchAsync(clone)).Should().Be("main", "nothing can be merged into a branch that is not here");
+    }
+
+    [Fact]
+    public async Task A_repository_with_no_commit_yet_has_main_and_no_branches()
+    {
+        Directory.CreateDirectory(Repo);
+        Git(Repo, "init", "-q", "-b", "main");
+
+        (await new GitService().GetBaseBranchAsync(Repo)).Should().Be("main");
+        (await new GitService().ListBranchReviewsAsync(Repo, "main")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_repository_without_its_base_branch_lists_no_branches_rather_than_fail()
+    {
+        Seed();
+        Git(Repo, "checkout", "-q", "feature/f1-login");
+        Git(Repo, "branch", "-D", "main");
+
+        (await new GitService().ListBranchReviewsAsync(Repo, "main")).Should().BeEmpty();
     }
 
     [Fact]
