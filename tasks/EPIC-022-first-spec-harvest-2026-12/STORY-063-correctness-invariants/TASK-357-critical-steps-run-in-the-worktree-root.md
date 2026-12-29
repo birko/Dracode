@@ -3,7 +3,7 @@ id: TASK-357
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -33,9 +33,9 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Acceptance criteria
 
-- [ ] Critical steps after a feature task run in the folder its Kobold worked in
-- [ ] A task without a feature, and an imported project, keep the folder they use now
-- [ ] Tests: a step that passes only in the code folder
+- [x] Critical steps after a feature task run in the folder its Kobold worked in
+- [x] A task without a feature, and an imported project, keep the folder they use now
+- [x] Tests: a step that passes only in the code folder
 
 ## Out of scope
 
@@ -43,8 +43,13 @@ Found by the first spec harvest (code at 5e2e449). Confirmed by reading the code
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by `WorktreeManagerTests.Critical_steps_run_in_the_folder_the_Kobold_worked_in` and, for an imported project,
+`ImportedProjectPipelineTests`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-357` — leave empty until then._
+The steps now use the rule the acceptance check and the handoff note use since TASK-355: the Kobold's own folder, else
+(orphan recovery, a parallel run) the worktree's code folder, else the project's.
+
+A type check that was skipped in the worktree's root now runs, so a feature task with type errors is reopened where it used
+to pass.

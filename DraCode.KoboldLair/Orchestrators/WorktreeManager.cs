@@ -129,9 +129,6 @@ namespace DraCode.KoboldLair.Orchestrators
                 ? folder
                 : _drake.ResolveWorkspacePath();
 
-        /// <summary>Whether the project is an imported one whose source is there.</summary>
-        internal bool IsImported => Project is { } project && ProjectWorkspace.ImportedSource(project) != null;
-
         private Project? Project =>
             string.IsNullOrEmpty(_drake._projectId) ? null : _drake._projectRepository?.GetById(_drake._projectId);
 
