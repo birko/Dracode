@@ -692,6 +692,7 @@ namespace DraCode.KoboldLair.Services
                 wyvern = await AssignWyvernAsync(project.Id);
             }
 
+            _analysing[project.Id] = false;
             try
             {
                 // Determine if we're reprocessing pending areas or doing full analysis
@@ -820,23 +821,34 @@ namespace DraCode.KoboldLair.Services
                     project.Tracking.ErrorMessage = null;
                 }
 
-                if (allAreasComplete)
+                lock (_statusGate)
                 {
-                    project.Status = ProjectStatus.Analyzed;
-                    project.Timestamps.AnalyzedAt = DateTime.UtcNow;
-                    _logger.LogInformation("✅ Wyvern analysis completed for project: {ProjectName}. Tasks: {TaskCount}, Areas: {AreaCount}",
-                        project.Name, analysis.TotalTasks, allAreas.Count);
-                }
-                else
-                {
-                    // Keep as WyrmAssigned - will be reprocessed on next service cycle
-                    project.Status = ProjectStatus.WyrmAssigned;
+                    if (_analysing.GetValueOrDefault(project.Id))
+                    {
+                        // The specification changed while it was analysed (TASK-385): the change is analysed next, whole
+                        project.Status = ProjectStatus.SpecificationModified;
+                        project.Tracking.PendingAreas = [];
+                        project.Timestamps.AnalyzedAt = DateTime.UtcNow;
+                        _logger.LogInformation("📝 The specification of {ProjectName} changed during its analysis; it is analysed again", project.Name);
+                    }
+                    else if (allAreasComplete)
+                    {
+                        project.Status = ProjectStatus.Analyzed;
+                        project.Timestamps.AnalyzedAt = DateTime.UtcNow;
+                        _logger.LogInformation("✅ Wyvern analysis completed for project: {ProjectName}. Tasks: {TaskCount}, Areas: {AreaCount}",
+                            project.Name, analysis.TotalTasks, allAreas.Count);
+                    }
+                    else
+                    {
+                        // Keep as WyrmAssigned - will be reprocessed on next service cycle
+                        project.Status = ProjectStatus.WyrmAssigned;
 
-                    _logger.LogInformation("⏸️ Wyvern analysis partial for project: {ProjectName}. {PendingCount}/{TotalCount} area(s) pending reprocessing.",
-                        project.Name, pendingAreas.Count, allAreas.Count);
-                }
+                        _logger.LogInformation("⏸️ Wyvern analysis partial for project: {ProjectName}. {PendingCount}/{TotalCount} area(s) pending reprocessing.",
+                            project.Name, pendingAreas.Count, allAreas.Count);
+                    }
 
-                _repository.Update(project);
+                    _repository.Update(project);
+                }
 
                 return analysis;
             }
@@ -848,6 +860,45 @@ namespace DraCode.KoboldLair.Services
                 _repository.Update(project);
                 throw;
             }
+            finally
+            {
+                _analysing.TryRemove(project.Id, out _);
+            }
+        }
+
+        // The projects being analysed, and whether their specification changed meanwhile (TASK-385)
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _analysing = new();
+        // A status set by work that ran for a while never overwrites one set meanwhile (TASK-385)
+        private readonly object _statusGate = new();
+
+        /// <summary>
+        /// Moves the project on only when it is still as the caller last saw it (TASK-385): a specification changed meanwhile
+        /// has sent it back to be analysed, and that stands. Returns whether it moved.
+        /// </summary>
+        public bool TryMoveStatus(string projectId, ProjectStatus from, ProjectStatus to)
+        {
+            lock (_statusGate)
+            {
+                if (_repository.GetById(projectId) is not { } project || project.Status != from)
+                    return false;
+                UpdateProjectStatus(projectId, to);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Whether the verification started at that moment is still the project's (TASK-385): not after a changed
+        /// specification, a skip, a retry or a reopened task.
+        /// </summary>
+        public bool IsBeingVerified(string projectId, DateTime? startedAt) =>
+            _repository.GetById(projectId) is { Status: ProjectStatus.AwaitingVerification } project
+            && project.VerificationStartedAt == startedAt;
+
+        /// <summary>Ends that verification with the status it gives the project, if it is still the project's. Returns whether it was.</summary>
+        public bool TryEndVerification(string projectId, DateTime? startedAt, ProjectStatus status)
+        {
+            lock (_statusGate)
+                return IsBeingVerified(projectId, startedAt) && TryMoveStatus(projectId, ProjectStatus.AwaitingVerification, status);
         }
 
         /// <summary>
@@ -1419,22 +1470,54 @@ namespace DraCode.KoboldLair.Services
 
         /// <summary>
         /// Marks a project's specification as modified, triggering reprocessing by Wyvern.
-        /// Called when Dragon updates an existing specification.
+        /// Called when Dragon updates an existing specification. Returns when the change is analysed, or why it is not, in a
+        /// sentence for the person (TASK-385).
         /// </summary>
-        public void MarkSpecificationModified(string specificationPath)
+        public string MarkSpecificationModified(string specificationPath)
         {
-            var project = _repository.GetBySpecificationPath(specificationPath);
+            var project = string.IsNullOrEmpty(specificationPath) ? null : _repository.GetBySpecificationPath(specificationPath);
             if (project == null)
             {
                 _logger.LogDebug("No project found for specification: {Path}", specificationPath);
-                return;
+                return "No project is registered for it yet: it is analysed once it is registered and approved.";
             }
 
-            // Only mark as modified if already analyzed
-            if (project.Status == ProjectStatus.Analyzed ||
-                project.Status == ProjectStatus.InProgress ||
-                project.Status == ProjectStatus.Completed)
+            lock (_statusGate)
             {
+                var analysing = _analysing.TryUpdate(project.Id, true, false) || _analysing.ContainsKey(project.Id);
+                MoveToModified(project);
+                return WhenAnalysed(project, analysing);
+            }
+        }
+
+        private string WhenAnalysed(Project project, bool analysing) => project switch
+        {
+            { Status: ProjectStatus.Prototype } =>
+                "The specification is not approved yet: nothing is analysed until the person approves it.",
+            { ExecutionState: ProjectExecutionState.Cancelled } => "The project is cancelled, so it is not analysed.",
+            { Status: ProjectStatus.Failed } =>
+                "The project has failed, so the change is not analysed until its analysis is retried (Warden's `retry_analysis`).",
+            { ExecutionState: not ProjectExecutionState.Running } => $"The project is {project.ExecutionState}: it is analysed once it is resumed.",
+            _ when !IsAgentEnabled(project.Id, "wyvern") => "Wyvern is switched off for this project, so it is not analysed until Wyvern is switched on.",
+            _ when analysing => "An analysis is running now; the change is analysed right after it.",
+            { Status: ProjectStatus.New or ProjectStatus.WyrmAssigned } => "The project's coming analysis takes the change in.",
+            _ => "Wyvern takes it up within about 60 seconds."
+        };
+
+        private void MoveToModified(Project project)
+        {
+            // Only mark as modified if already analyzed. Awaiting verification and verified too (TASK-385): the change was
+            // saved, the project completed, and what it asked for was never planned
+            if (project.Status is ProjectStatus.Analyzed or ProjectStatus.InProgress or ProjectStatus.AwaitingVerification
+                or ProjectStatus.Verified or ProjectStatus.Completed)
+            {
+                if (project.Status == ProjectStatus.AwaitingVerification)
+                {
+                    // A verification going on is of the work before the change; its end decides nothing
+                    project.VerificationStatus = VerificationStatus.NotStarted;
+                    project.VerificationStartedAt = null;
+                }
+
                 // Stop active Drakes before transitioning to prevent Kobolds from continuing
                 // on stale specification while reanalysis runs
                 if (project.Status == ProjectStatus.InProgress && _drakeFactory != null)
@@ -1726,15 +1809,10 @@ namespace DraCode.KoboldLair.Services
                 var specPath = Path.Combine(project.Paths.Output, "specification.md");
                 if (File.Exists(specPath))
                 {
-                    // Make relative path
-                    var relativePath = Path.GetRelativePath(_projectsPath, specPath).Replace('\\', '/');
-                    if (!relativePath.StartsWith("./"))
-                    {
-                        relativePath = "./" + relativePath;
-                    }
-                    project.Paths.Specification = relativePath;
+                    // Absolute, as every other writer stores it: readers resolve it against the working directory (TASK-385)
+                    project.Paths.Specification = Path.GetFullPath(specPath);
                     _logger.LogInformation("Auto-detected specification path for project '{ProjectName}': {Path}",
-                        project.Name, relativePath);
+                        project.Name, project.Paths.Specification);
                 }
                 else
                 {

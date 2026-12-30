@@ -3,7 +3,7 @@ id: TASK-385
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -40,10 +40,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-52 no longer happens
-- [ ] SH-104 no longer happens
-- [ ] SH-56 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-52 no longer happens
+- [x] SH-104 no longer happens
+- [x] SH-56 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -51,8 +51,15 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by `Services/ChangedSpecificationTests.cs`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-385` — leave empty until then._
+- `ProjectService.MarkSpecificationModified` also acts on AwaitingVerification and Verified, and returns a sentence saying
+  when the change is analysed or why it is not; `update_spec` and `manage_specification update` pass it on.
+- A verification ends only the project it started on (`IsBeingVerified`, `TryEndVerification`): one whose project moved on
+  meanwhile records nothing, files nothing and leaves the status.
+- `DrakeExecutionService` moves a project on only from the status it saw (`TryMoveStatus`).
+- Found on the way: a change made while the analysis itself ran was lost the same way. The project is now analysed again
+  right after it.
+- `ApproveProjectAsync` stores the specification's full path.

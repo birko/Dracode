@@ -937,6 +937,10 @@ namespace DraCode.KoboldLair.Factories
 
             var was = stored.Status;
             stored.Status = Models.Projects.ProjectStatus.InProgress;
+            // A verification still going is no longer this project's (TASK-385)
+            stored.VerificationStartedAt = null;
+            if (stored.VerificationStatus == Models.Projects.VerificationStatus.InProgress)
+                stored.VerificationStatus = Models.Projects.VerificationStatus.NotStarted;
             _projectRepository!.Update(stored);
             _loggerFactory?.CreateLogger<DrakeFactory>().LogInformation("Project {ProjectId} reopened from {Status} to InProgress for a retried task", projectId, was);
             return was;

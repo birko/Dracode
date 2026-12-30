@@ -19,7 +19,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
     {
         private readonly string _projectsPath;
         private readonly Dictionary<string, Specification> _specifications;
-        private readonly Action<string>? _onSpecificationUpdated;
+        private readonly Func<string, string>? _onSpecificationUpdated;
         private readonly Func<string, bool>? _approveProject;
         private readonly Func<string, string>? _getProjectFolder;
         private readonly Func<string, Task<string?>>? _onProjectLoaded;
@@ -36,7 +36,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
             ILlmProvider provider,
             AgentOptions? options = null,
             Dictionary<string, Specification>? specifications = null,
-            Action<string>? onSpecificationUpdated = null,
+            Func<string, string>? onSpecificationUpdated = null,
             Func<string, bool>? approveProject = null,
             Func<string, string>? getProjectFolder = null,
             string projectsPath = "./projects",

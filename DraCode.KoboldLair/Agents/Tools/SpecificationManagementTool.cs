@@ -14,7 +14,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly string _projectsPath;
         private readonly Dictionary<string, Specification> _specifications;
         private readonly object _specificationsLock = new object();
-        private readonly Action<string>? _onSpecificationUpdated;
+        private readonly Func<string, string>? _onSpecificationUpdated;
         private readonly Func<string, string>? _getProjectFolder;
         private readonly Func<string, Task<string?>>? _onProjectLoaded;
         private readonly IValidator<Specification>? _specificationValidator;
@@ -23,7 +23,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         public SpecificationManagementTool(
             Dictionary<string, Specification> specifications,
-            Action<string>? onSpecificationUpdated = null,
+            Func<string, string>? onSpecificationUpdated = null,
             Func<string, string>? getProjectFolder = null,
             string? projectsPath = "./projects",
             Func<string, Task<string?>>? onProjectLoaded = null,
@@ -523,7 +523,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
 
             // Notify that specification was updated (triggers Wyvern reprocessing)
-            _onSpecificationUpdated?.Invoke(fullPath);
+            var when = _onSpecificationUpdated?.Invoke(fullPath);
 
             SendMessage("success", $"Specification updated: {name}");
 
@@ -532,7 +532,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             {
                 version = _specifications[name].Version;
             }
-            return $"✅ Specification '{name}' updated successfully (version {version}). Wyvern will reprocess changes.\n\n" +
+            return $"✅ Specification '{name}' updated successfully (version {version}).{(when == null ? "" : " " + when)}\n\n" +
                    $"💡 **Tip**: If you want to restart the project from scratch with this new specification, " +
                    $"ask Warden to use `reset_project` to clear all existing analysis, tasks, and workspace.";
         }
