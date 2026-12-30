@@ -75,15 +75,9 @@ namespace DraCode.KoboldLair.Orchestrators
                        ?? (_drake._planService != null && !string.IsNullOrEmpty(_drake._projectId) ? await _drake._planService.LoadPlanAsync(_drake._projectId, task.Id) : null);
 
             var previousType = AgentTypeValidator.Normalize(task.AssignedAgent ?? alert.AgentType);
-            var previous = task.Status;
-            _drake.TakeTaskFromItsKobolds(task);
             if (!task.TriedAgentTypes.Contains(previousType, StringComparer.OrdinalIgnoreCase))
                 task.TriedAgentTypes.Add(previousType);
-            _drake._taskTracker.ClearError(task);
-            await _drake.ResetSpendCountAsync(task); // another agent type starts afresh (TASK-027)
-            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, nextType);
-            await _drake.SaveTasksToFileAsync();
-            _drake.PublishStatusChange(task, previous, $"Reassigned from {previousType} to {nextType}");
+            await _drake.ReassignTaskAsync(task, nextType);
             _drake._logger?.LogInformation("Task {TaskId} reassigned from {From} to {To}: {Why}",
                 task.Id[..Math.Min(8, task.Id.Length)], previousType, nextType, why);
 

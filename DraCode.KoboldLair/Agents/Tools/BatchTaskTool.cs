@@ -63,19 +63,19 @@ Examples:
             required = new[] { "action" }
         };
 
-        public override Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
+        public override async Task<string> ExecuteAsync(string workingDirectory, Dictionary<string, object> input, CancellationToken cancellationToken = default)
         {
             try
             {
                 var action = input.TryGetValue("action", out var a) ? a?.ToString()?.ToLowerInvariant() : null;
 
-                return Task.FromResult(action switch
+                return action switch
                 {
                     "list_blocked" => ListBlocked(cancellationToken),
                     "reset_blocked" => ResetBlocked(input, cancellationToken),
-                    "reassign" => ReassignTask(input, cancellationToken),
+                    "reassign" => await ReassignTaskAsync(input, cancellationToken),
                     _ => $"Error: Unknown action '{action}'. Use: list_blocked, reset_blocked, reassign"
-                });
+                };
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -83,7 +83,7 @@ Examples:
             }
             catch (Exception ex)
             {
-                return Task.FromResult($"Error: {ex.Message}");
+                return $"Error: {ex.Message}";
             }
         }
 
@@ -196,7 +196,7 @@ Examples:
             return $"Reset {resetCount} blocked task(s) to Unassigned in project {project.Name}.\n{suffix}";
         }
 
-        private string ReassignTask(Dictionary<string, object> input, CancellationToken cancellationToken)
+        private async Task<string> ReassignTaskAsync(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("task_id", out var taskIdObj) || string.IsNullOrEmpty(taskIdObj?.ToString()))
                 return "Error: 'task_id' is required for 'reassign'.";
@@ -230,18 +230,7 @@ Examples:
                         return $"Task {taskId[..Math.Min(8, taskId.Length)]} is waiting on a pending decision and cannot be reassigned until it is answered.";
 
                     var oldAgent = task.AssignedAgent;
-                    task.AssignedAgent = normalized;
-
-                    // If Working or Failed, unsummon Kobold and reset
-                    if (task.Status == TaskStatus.Working || task.Status == TaskStatus.Failed)
-                    {
-                        var kobold = drake.GetKoboldForTask(task.Id);
-                        if (kobold != null)
-                            drake.UnsummonKobold(kobold.Id);
-                    }
-
-                    drake.UpdateTask(task, TaskStatus.Unassigned);
-                    drake.UpdateTasksFile();
+                    await drake.ReassignTaskAsync(task, normalized); // its run is stopped first (TASK-378)
 
                     return $"Reassigned task `{taskId[..Math.Min(8, taskId.Length)]}` from {oldAgent} to {normalized}.\n" +
                            $"Project: {project.Name}\n" +

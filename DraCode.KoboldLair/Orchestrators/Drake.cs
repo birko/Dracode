@@ -383,20 +383,27 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="workspace">The folder the run works in, a feature worktree's code folder; the project's when null.</param>
         public async Task<Kobold?> SummonKoboldAsync(TaskRecord task, string agentType, string? provider = null, string? workspace = null)
         {
-            // Resolve provider: explicit override > agent-type-specific > global default
-            var effectiveProvider = provider
-                ?? _providerConfigService?.GetProviderForKoboldAgentType(agentType)
-                ?? _defaultProvider;
+            // The project's place is taken at the check, so tasks starting together cannot pass its limit (TASK-378)
             var projectId = task.ProjectId ?? _projectId;
-
-            // Check if we can create a kobold for this project (resource limit check)
-            if (!_koboldFactory.CanCreateKoboldForProject(projectId))
+            using var place = _koboldFactory.TryReservePlace(projectId);
+            if (place == null)
             {
                 _logger?.LogDebug(
                     "Cannot summon kobold for task {TaskId} - project {ProjectId} has reached its parallel kobold limit",
                     task.Id, projectId ?? "(default)");
                 return null;
             }
+            return await SummonInPlaceAsync(place, task, agentType, provider, workspace);
+        }
+
+        private async Task<Kobold?> SummonInPlaceAsync(KoboldFactory.KoboldPlace place, TaskRecord task, string agentType,
+            string? provider, string? workspace)
+        {
+            // Resolve provider: explicit override > agent-type-specific > global default
+            var effectiveProvider = provider
+                ?? _providerConfigService?.GetProviderForKoboldAgentType(agentType)
+                ?? _defaultProvider;
+            var projectId = task.ProjectId ?? _projectId;
 
             // An answer the person overturned while no Drake held the task: its plan is revised before the run (TASK-208)
             await ReviseOverturnedPlansAsync(task);
@@ -731,7 +738,7 @@ namespace DraCode.KoboldLair.Orchestrators
             // Assign the task with description, project, specification context, structure, and version
             // The full description, not the title alone (TASK-268); its planner plans from the same text
             EnsureDescription(task);
-            kobold.AssignTask(
+            place.Fill(() => kobold.AssignTask(
                 Guid.Parse(task.Id),
                 task.FullText,
                 projectId,
@@ -739,7 +746,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 projectStructure,
                 specificationVersion,
                 _specificationPath,
-                specificationText);
+                specificationText));
 
             // Pass combined project constraints to Kobold for constraint-aware planning
             var combinedConstraints = CombinedConstraints();
@@ -876,6 +883,22 @@ namespace DraCode.KoboldLair.Orchestrators
                 }
             }
             _taskToKoboldMap.TryRemove(task.Id, out _);
+        }
+
+        /// <summary>
+        /// Gives <paramref name="task"/> to another agent type: its runs stopped first, since a run still going wrote its own
+        /// end over the change (TASK-378), its error cleared, and it waits to be started as <paramref name="nextType"/>.
+        /// </summary>
+        internal async Task ReassignTaskAsync(TaskRecord task, string nextType)
+        {
+            var previous = task.Status;
+            var previousType = task.AssignedAgent;
+            TakeTaskFromItsKobolds(task);
+            _taskTracker.ClearError(task);
+            await ResetSpendCountAsync(task); // another agent type starts afresh (TASK-027)
+            await UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, nextType);
+            await SaveTasksToFileAsync();
+            PublishStatusChange(task, previous, $"Reassigned from {previousType} to {nextType}");
         }
 
         /// <summary>How long a held task's run may take to reach its turn boundary before it is cancelled.</summary>
@@ -1711,6 +1734,14 @@ namespace DraCode.KoboldLair.Orchestrators
                     plan = await _planService.LoadPlanAsync(plan.ProjectId!, plan.TaskId) ?? plan;
                 }
 
+                // A batch that did not run left its steps undone, which a later group may build on: the task is taken up
+                // again from its plan
+                if (batchResults.Any(r => r is null))
+                {
+                    messageCallback?.Invoke("info", "⏸️ Part of a group could not start - parallel execution ended");
+                    return allMessages;
+                }
+
                 // If any step failed, skip remaining groups
                 if (groupFailed)
                 {
@@ -1786,8 +1817,8 @@ namespace DraCode.KoboldLair.Orchestrators
             CancellationToken cancellationToken,
             string? workspace)
         {
-            // Summon Kobold
-            var kobold = await SummonKoboldAsync(task, agentType, provider, workspace);
+            // Summon Kobold, once the project's limit has a place for it (TASK-378): its steps are not left out
+            var kobold = await SummonWhenPlacedAsync(task, agentType, provider, workspace, cancellationToken);
             if (kobold == null) return null;
 
             // Set assigned step indices (convert to 0-based)
@@ -1816,12 +1847,44 @@ namespace DraCode.KoboldLair.Orchestrators
                 $"  → Kobold {kobold.Id.ToString()[..8]} assigned {batch.Count} step(s): " +
                 string.Join(", ", batch.Select(s => $"Step {s.Index}")));
 
-            // Execute
-            var messages = await kobold.StartWorkingWithPlanAsync(
-                _planService, maxIterations, _allowPlanModifications,
-                _autoApproveModifications, cancellationToken);
+            try
+            {
+                var messages = await kobold.StartWorkingWithPlanAsync(
+                    _planService, maxIterations, _allowPlanModifications,
+                    _autoApproveModifications, cancellationToken);
+                return (messages, kobold);
+            }
+            finally
+            {
+                // Its own steps done, the plan still open: the Kobold stays Working and would hold its place for good. A
+                // failed one is left for the monitor, which fails the task by it
+                if (kobold.Status is KoboldStatus.Assigned or KoboldStatus.Working)
+                    _koboldFactory.RemoveKobold(kobold.Id);
+            }
+        }
 
-            return (messages, kobold);
+        /// <summary>How often a parallel batch asks for a place under the project's limit.</summary>
+        internal TimeSpan PlacePollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+        /// <summary>
+        /// Summons a batch's Kobold when the project's limit has a place. Null when the run was stopped or the task parked
+        /// meanwhile, or the task's answers cannot be read. No batch holds a place while it waits for one.
+        /// </summary>
+        private async Task<Kobold?> SummonWhenPlacedAsync(TaskRecord task, string agentType, string? provider, string? workspace,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                while (!cancellationToken.IsCancellationRequested && !IsTaskParked(task.Id))
+                {
+                    using (var place = _koboldFactory.TryReservePlace(task.ProjectId ?? _projectId))
+                        if (place != null)
+                            return await SummonInPlaceAsync(place, task, agentType, provider, workspace);
+                    await Task.Delay(PlacePollInterval, cancellationToken);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+            return null;
         }
 
         /// <summary>
@@ -2565,7 +2628,9 @@ namespace DraCode.KoboldLair.Orchestrators
                 // Check if task is in a "working" state but has no active Kobold
                 // A held task's run stopped for its escalation: the escalation releases it, not recovery (TASK-269)
                 if ((task.Status == TaskStatus.NotInitialized || task.Status == TaskStatus.Working)
-                    && !activeTaskIds.Contains(task.Id) && !IsHeld(task.Id))
+                    && !activeTaskIds.Contains(task.Id) && !IsHeld(task.Id)
+                    // A parallel run whose batches wait for a place has no Kobold, and is no orphan (TASK-378)
+                    && !_runCancellations.ContainsKey(task.Id))
                 {
                     // Also verify the Kobold doesn't exist in the factory
                     if (_taskToKoboldMap.TryGetValue(task.Id, out var koboldId))
