@@ -948,7 +948,17 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 - `/dragon` - Dragon requirements gathering chat (multi-session support)
 - `/kobold` - starts a run and streams it, like `POST /api/v1/runs`. Starting one takes `execute_agents` on both, and
   another owner's project is answered like an unknown one (`IKoboldRunModeHandler.TargetVisible`, asked before the run is
-  registered; TASK-346)
+  registered; TASK-346). A run started directly (TASK-384):
+  - **Always ends.** The handler publishes the run's end and completes it whatever happened: planning failed, no place, or
+    a parallel plan, whose batches report under the run's id. A project run ends as its task did, after its checks and
+    commit. `Kobold.AssignRunId(id, endsRun: false)` leaves the end to
+    the caller.
+  - **One Drake per area.** A project run works through the pipeline's Drake (`DrakeFactory.HoldDrake`, which keeps it from
+    being removed). `Drake.ExecuteTaskAsync` claims its task first, so a task runs once whoever starts it, and a Drake
+    does not reload its file while one of its tasks is claimed.
+  - **Ad hoc:** the work is committed before the run reads complete. Once the Kobold ran, its worktree and branch are
+    kept, and a worktree with uncommitted work is never pruned.
+  - Both take `Iterations:MaxKoboldIterations`.
 - Token auth: `ws://server/dragon?token=your-token`
 - Keep-alive: 30 seconds
 

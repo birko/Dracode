@@ -3,7 +3,7 @@ id: TASK-384
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -61,15 +61,15 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-136 no longer happens
-- [ ] SH-138 no longer happens
-- [ ] SH-139 no longer happens
-- [ ] SH-143 no longer happens
-- [ ] SH-137 no longer happens
-- [ ] SH-140 no longer happens
-- [ ] SH-141 no longer happens
-- [ ] SH-142 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-136 no longer happens
+- [x] SH-138 no longer happens
+- [x] SH-139 no longer happens
+- [x] SH-143 no longer happens
+- [x] SH-137 no longer happens
+- [x] SH-140 no longer happens
+- [x] SH-141 no longer happens
+- [x] SH-142 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -77,8 +77,15 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests (`DirectRunTests`, `ProjectRunModeDrakeReleaseTests`), with a scripted model and real git.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-384` — leave empty until then._
+- **The end:** `ProjectRunModeHandler` publishes the run's end once its task is finished and committed, whatever happened (SH-136, SH-137); a parallel plan's
+  batches report under the run's id and leave the end to it (`Kobold.AssignRunId(id, endsRun: false)`).
+- **One Drake, one run:** a project run takes the area's Drake under the pipeline's name (`DrakeFactory.HoldDrake`) and
+  `Drake.ExecuteTaskAsync` claims its task; a Drake does not reload while a task is claimed (SH-138).
+- **Ad hoc:** commit, then the terminal event; the worktree and branch stay once the Kobold ran, and a worktree with
+  uncommitted work is not pruned (SH-139); the Kobold is removed from the factory (SH-142); detection reads paths relative
+  to the folder and passes over what it cannot read (SH-140, SH-141).
+- **Turns:** both take `Iterations:MaxKoboldIterations` (SH-143).
