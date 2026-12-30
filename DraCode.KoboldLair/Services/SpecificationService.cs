@@ -318,6 +318,86 @@ namespace DraCode.KoboldLair.Services
             return spec.LifecycleLayer;
         }
 
+        // ---- Features (TASK-386): one way to add and remove one, for Dragon's tools and REST ----
+
+        private static readonly Validation.FeatureValidator FeatureRules = new();
+
+        /// <summary>What is wrong with a feature's name or description, or null.</summary>
+        public static string? FeatureProblem(Feature feature)
+        {
+            var result = FeatureRules.Validate(feature);
+            return result.IsValid ? null : string.Join("; ", result.Errors.Select(e => e.Message));
+        }
+
+        /// <summary>
+        /// Adds a Draft feature, saves it and records it in the specification's history. Returns why it cannot be added, or
+        /// null. Call it holding the project's gate (<see cref="EditAsync"/>, <see cref="WithSpecificationAsync"/>).
+        /// </summary>
+        public static async Task<string?> AddFeatureAsync(Specification spec, Feature feature, EventSourcing.SpecificationEventService? events)
+        {
+            if (FeatureProblem(feature) is { } problem)
+                return problem;
+            feature.SpecificationId = spec.Id;
+            feature.Status = FeatureStatus.Draft;
+            spec.WithFeatures(features =>
+            {
+                features.Add(feature);
+                spec.UpdatedAt = DateTime.UtcNow;
+            });
+            await PersistFeaturesAsync(spec);
+            await RecordAsync(spec, events, id => events!.RecordFeatureAddedAsync(id, feature));
+            return null;
+        }
+
+        /// <summary>
+        /// Removes the feature <paramref name="which"/> names, saves and records it. Only a Draft one: a later one is planned
+        /// or built. Returns the feature found (null: none) and whether it was removed. Call it holding the project's gate.
+        /// </summary>
+        public static async Task<(Feature? Feature, bool Removed)> RemoveFeatureAsync(Specification spec, Func<Feature, bool> which,
+            string reason, EventSourcing.SpecificationEventService? events)
+        {
+            Feature? found = null;
+            var removed = false;
+            spec.WithFeatures(features =>
+            {
+                found = features.FirstOrDefault(which);
+                if (found is not { Status: FeatureStatus.Draft })
+                    return;
+                removed = features.Remove(found);
+                spec.UpdatedAt = DateTime.UtcNow;
+            });
+            if (!removed)
+                return (found, false);
+            await PersistFeaturesAsync(spec);
+            await RecordAsync(spec, events, id => events!.RecordFeatureRemovedAsync(id, found!.Id, found.Name, reason));
+            return (found, true);
+        }
+
+        private static async Task RecordAsync(Specification spec, EventSourcing.SpecificationEventService? events, Func<string, Task> record)
+        {
+            if (events == null)
+                return;
+            try { await record(await EnsureIdAsync(spec, events)); }
+            catch { /* the history is not worth failing the change for */ }
+        }
+
+        /// <summary>How many features the project in <paramref name="folder"/> has, and how many are Draft.</summary>
+        public static async Task<(int All, int Draft)> CountFeaturesAsync(string? folder)
+        {
+            var spec = new Specification();
+            await LoadFeaturesAsync(spec, folder ?? "");
+            return (spec.Features.Count, spec.Features.Count(f => f.Status == FeatureStatus.Draft));
+        }
+
+        /// <summary>A feature priority's place in a list, the most important first; an unknown word counts as medium.</summary>
+        public static int PriorityRank(string? priority) => priority?.Trim().ToLowerInvariant() switch
+        {
+            "critical" => 0,
+            "high" => 1,
+            "low" => 3,
+            _ => 2
+        };
+
         private static string? ResolveFolder(Specification spec)
         {
             var folder = spec.ProjectFolder;

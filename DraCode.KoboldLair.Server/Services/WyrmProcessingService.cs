@@ -1,3 +1,4 @@
+using DraCode.KoboldLair.Models.Tasks;
 using DraCode.KoboldLair.Agents;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Models.Agents;
@@ -96,43 +97,15 @@ namespace DraCode.KoboldLair.Server.Services
                     ? await File.ReadAllTextAsync(project.Paths.Specification, stoppingToken)
                     : "";
 
-                // Checked before the model call: Wyrm never works from a features file that does not parse (TASK-343)
-                SpecificationService.EnsureReadable(Path.GetDirectoryName(project.Paths.Specification));
-
-                // Include features context so Wyrm can factor feature priorities into its analysis
-                var specFolder = Path.GetDirectoryName(project.Paths.Specification) ?? "";
-                var featuresPath = Path.Combine(specFolder, "specification.features.json");
-                if (File.Exists(featuresPath))
-                {
-                    try
-                    {
-                        var featuresJson = await File.ReadAllTextAsync(featuresPath, stoppingToken);
-                        using var doc = JsonDocument.Parse(featuresJson);
-                        if (doc.RootElement.TryGetProperty("features", out var featuresArray))
-                        {
-                            var featureLines = new List<string>();
-                            foreach (var feature in featuresArray.EnumerateArray())
-                            {
-                                var name = feature.TryGetProperty("name", out var n) ? n.GetString() : null;
-                                var priority = feature.TryGetProperty("priority", out var p) ? p.GetString() : null;
-                                var description = feature.TryGetProperty("description", out var d) ? d.GetString() : null;
-                                var status = feature.TryGetProperty("status", out var s) ? s.GetString() : null;
-                                if (!string.IsNullOrEmpty(name) && status is "Ready" or "Draft")
-                                {
-                                    featureLines.Add($"- **{name}** (Priority: {priority ?? "Normal"}): {description ?? ""}");
-                                }
-                            }
-                            if (featureLines.Any())
-                            {
-                                spec += "\n\n## Defined Features:\n\n" + string.Join("\n", featureLines);
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogDebug(ex, "Could not load features for Wyrm analysis of {ProjectName}", project.Name);
-                    }
-                }
+                // The features not planned yet, with their priorities, are part of what Wyrm reads (TASK-386: parsed by hand, none
+                // ever was). Read before the model call: Wyrm never works from a features file that does not parse (TASK-343)
+                var sidecar = new Specification();
+                await SpecificationService.LoadFeaturesAsync(sidecar, Path.GetDirectoryName(project.Paths.Specification) ?? "");
+                var features = sidecar.Features.Where(f => f.Status is FeatureStatus.Draft or FeatureStatus.Ready)
+                    .OrderBy(f => SpecificationService.PriorityRank(f.Priority))
+                    .Select(f => $"- **{f.Name}** (Priority: {f.Priority}): {f.Description}")
+                    .ToList();
+                var described = features.Count == 0 ? spec : spec + "\n\n## Defined Features:\n\n" + string.Join("\n", features);
 
                 // GAP 2 FIX: Build cross-project insights context
                 var crossProjectContext = await BuildCrossProjectContextAsync(project.Id);
@@ -145,7 +118,7 @@ namespace DraCode.KoboldLair.Server.Services
                 // An unusable pre-analysis (an empty reply, JSON that will not parse after one repair, no summary, a
                 // failed model call) throws, and the project stays New for the next cycle: no default recommendation, which
                 // carries no constraints, takes Wyrm's place (TASK-299)
-                var rec = await wyrmAgent.RecommendAsync(spec, crossProjectContext, recordsSection, stoppingToken);
+                var rec = await wyrmAgent.RecommendAsync(described, crossProjectContext, recordsSection, stoppingToken);
                 rec.ProjectId = project.Id;
                 rec.ProjectName = project.Name;
                 if (project.LifecycleEnabled &&

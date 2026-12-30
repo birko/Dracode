@@ -134,9 +134,9 @@ public class ProjectLifecycleSwitchTests : IAsyncLifetime
         var tool = new SpecificationManagementTool(new Dictionary<string, Specification>(), projectsPath: _dir);
 
         await tool.ExecuteAsync(_dir, new Dictionary<string, object>
-            { ["action"] = "create", ["name"] = "without", ["content"] = "# Without", ["lifecycle_layer"] = false });
+            { ["action"] = "create", ["name"] = "without", ["content"] = "# Without layer", ["lifecycle_layer"] = false });
         await tool.ExecuteAsync(_dir, new Dictionary<string, object>
-            { ["action"] = "create", ["name"] = "with", ["content"] = "# With", ["lifecycle_layer"] = "true" });
+            { ["action"] = "create", ["name"] = "with", ["content"] = "# With layer", ["lifecycle_layer"] = "true" });
         var unanswered = await tool.ExecuteAsync(_dir, new Dictionary<string, object>
             { ["action"] = "create", ["name"] = "unanswered", ["content"] = "# Unanswered" });
 

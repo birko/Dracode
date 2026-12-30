@@ -548,6 +548,58 @@ public class ResourceEndpointsTests : IDisposable
             doc.RootElement.GetArrayLength().Should().Be(0);
     }
 
+    [Fact]
+    public async Task Features_added_and_deleted_over_REST_are_in_the_history_and_only_a_draft_can_be_deleted()
+    {
+        // TASK-386: REST deleted a feature in any status, and left no trace of adding or deleting one
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Traced", spec: "# spec");
+        var specs = factory.Services.GetRequiredService<DraCode.KoboldLair.Services.SpecificationService>();
+        var events = factory.Services.GetRequiredService<DraCode.KoboldLair.Services.EventSourcing.SpecificationEventService>();
+        (await AddFeature(client, token, id, "Login")).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await AddFeature(client, token, id, "Busy")).StatusCode.Should().Be(HttpStatusCode.Created);
+        var spec = (await specs.LoadByNameAsync("Traced"))!;
+        var (login, busy) = (spec.Features[0], spec.Features[1]);
+        Task<HttpResponseMessage> Delete(string feature) =>
+            client.SendAsync(Authed(HttpMethod.Delete, $"/api/v1/projects/{id}/features/{feature}", token));
+
+        foreach (var status in new[] { DraCode.KoboldLair.Models.Tasks.FeatureStatus.Ready, DraCode.KoboldLair.Models.Tasks.FeatureStatus.InProgress })
+        {
+            busy.Status = status;
+            await DraCode.KoboldLair.Services.SpecificationService.PersistFeaturesAsync(spec);
+            var refused = await Delete(busy.Id);
+            refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await refused.Content.ReadAsStringAsync()).Should().Contain("only a Draft feature");
+        }
+        (await Delete(login.Id)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Delete("no-such-feature")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        (await FeatureNames(client, token, id)).Should().Equal("Busy");
+        var history = (await events.GetSpecificationHistoryAsync(spec.Id)).ToList();
+        history.Where(e => e.EventType == "FeatureAdded").Should().HaveCount(2);
+        history.Where(e => e.EventType == "FeatureRemoved").Should().ContainSingle()
+            .Which.EventData.Should().Contain(login.Id).And.Contain("Login");
+    }
+
+    [Theory]
+    [InlineData(" ", "d")]
+    [InlineData("Login", " ")]
+    [InlineData(null, "d")]
+    public async Task A_feature_without_a_name_or_description_is_refused(string? name, string description)
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Blank", spec: "# spec");
+
+        (await AddFeature(client, token, id, name!, description)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await AddFeature(client, token, id, new string('x', 201))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await FeatureNames(client, token, id)).Should().BeEmpty();
+    }
+
     private static async Task<List<string>> FeatureNames(HttpClient client, string token, string id)
     {
         var list = await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}/features", token));
@@ -555,8 +607,8 @@ public class ResourceEndpointsTests : IDisposable
         return doc.RootElement.EnumerateArray().Select(f => f.GetProperty("name").GetString()!).ToList();
     }
 
-    private static Task<HttpResponseMessage> AddFeature(HttpClient client, string token, string id, string name) =>
-        client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/projects/{id}/features", token, new { name, description = "d" }));
+    private static Task<HttpResponseMessage> AddFeature(HttpClient client, string token, string id, string name, string description = "d") =>
+        client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/projects/{id}/features", token, new { name, description }));
 
     [Fact]
     public async Task Concurrent_feature_adds_on_one_project_all_land()

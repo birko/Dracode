@@ -827,6 +827,10 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   answers 409, Wyrm and the analysis do not run on it, the lifecycle layer and the plan keep what they rendered, and the
   project's error message names the file until it reads again. Both are written through `AtomicText`, which retries the swap
   for a moment while a reader holds the file open (Windows)
+- **One way to add or remove a feature** (TASK-386): `SpecificationService.AddFeatureAsync` / `RemoveFeatureAsync`, for
+  Dragon's tools and REST alike: the rules (`FeatureValidator`), Draft only for a removal (409 over REST), the save and the
+  history event. Read features with `LoadFeaturesAsync` / `CountFeaturesAsync`, never by parsing the file, and sort them by
+  `PriorityRank`
 - **A held copy never saves over newer changes** (TASK-244): Dragon's feature tools (`manage_feature`, `delete_feature`,
   `process_features`) run inside `SpecificationService.EditAsync`, which takes the same gate and reads the text and
   features again first. Dragon's `manage_specification update` is refused when the file's text is not the one the session

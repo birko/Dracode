@@ -17,7 +17,7 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly Func<string, string>? _onSpecificationUpdated;
         private readonly Func<string, string>? _getProjectFolder;
         private readonly Func<string, Task<string?>>? _onProjectLoaded;
-        private readonly IValidator<Specification>? _specificationValidator;
+        private static readonly Validation.SpecificationValidator Rules = new();
         private readonly SpecificationEventService? _eventService;
         private readonly CallerProjects? _projects;
 
@@ -27,7 +27,6 @@ namespace DraCode.KoboldLair.Agents.Tools
             Func<string, string>? getProjectFolder = null,
             string? projectsPath = "./projects",
             Func<string, Task<string?>>? onProjectLoaded = null,
-            IValidator<Specification>? specificationValidator = null,
             SpecificationEventService? eventService = null,
             CallerProjects? projects = null)
         {
@@ -36,7 +35,6 @@ namespace DraCode.KoboldLair.Agents.Tools
             _getProjectFolder = getProjectFolder;
             _projectsPath = projectsPath ?? "./projects";
             _onProjectLoaded = onProjectLoaded;
-            _specificationValidator = specificationValidator;
             _eventService = eventService;
             _projects = projects;
         }
@@ -259,6 +257,10 @@ namespace DraCode.KoboldLair.Agents.Tools
                        "lifecycle layer (finished tasks also checked by agents, a task that keeps failing its checks comes to " +
                        "them, repeated failures become fix tasks; recommended: yes). Ask them, and create once they answer.";
 
+            // Before the project's folder is made (TASK-386)
+            if (Problem(name, content) is { } unusable)
+                return unusable;
+
             string fullPath;
             string projectFolder;
 
@@ -301,20 +303,10 @@ namespace DraCode.KoboldLair.Agents.Tools
                     FilePath = fullPath,
                     ProjectFolder = projectFolder,
                     Content = content,
+                    ContentHash = Specification.ComputeHash(content),
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 };
-
-                // Validate before persisting
-                if (_specificationValidator != null)
-                {
-                    var validation = _specificationValidator.Validate(spec);
-                    if (!validation.IsValid)
-                    {
-                        var errors = string.Join("; ", validation.Errors.Select(e => $"{e.PropertyName}: {e.Message}"));
-                        return $"Error: Specification validation failed — {errors}";
-                    }
-                }
 
                 SpecificationService.EnsureReadable(projectFolder); // before the text is written (TASK-343)
 
@@ -354,6 +346,14 @@ namespace DraCode.KoboldLair.Agents.Tools
             {
                 return $"Error creating specification: {ex.Message}";
             }
+        }
+
+        /// <summary>Why a specification with this name and text is not saved, or null.</summary>
+        private static string? Problem(string name, string content)
+        {
+            var result = Rules.Validate(new Specification { Name = name, Content = content, FilePath = SpecificationService.SpecFileName });
+            return result.IsValid ? null
+                : "Error: Specification validation failed — " + string.Join("; ", result.Errors.Select(e => $"{e.PropertyName}: {e.Message}"));
         }
 
         private static bool? ReadBool(Dictionary<string, object> input, string key) =>
@@ -409,22 +409,8 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             try
             {
-                // Validate before persisting
-                if (_specificationValidator != null)
-                {
-                    var tempSpec = new Specification
-                    {
-                        Name = name,
-                        FilePath = fullPath,
-                        Content = content
-                    };
-                    var validation = _specificationValidator.Validate(tempSpec);
-                    if (!validation.IsValid)
-                    {
-                        var errors = string.Join("; ", validation.Errors.Select(e => $"{e.PropertyName}: {e.Message}"));
-                        return $"Error: Specification validation failed — {errors}";
-                    }
-                }
+                if (Problem(name, content) is { } unusable)
+                    return unusable;
 
                 // Alone on the project, and only over the text this session loaded (TASK-244)
                 return await SpecificationService.UnderGateAsync(folder ?? Path.GetDirectoryName(fullPath) ?? "",

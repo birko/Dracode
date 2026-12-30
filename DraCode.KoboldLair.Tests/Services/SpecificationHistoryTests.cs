@@ -138,6 +138,93 @@ public class SpecificationHistoryTests : IDisposable
         history.Should().Contain("| v2 — content updated |").And.Contain("| v3 — content updated |");
     }
 
+    private static Dictionary<string, object> Args(params (string Key, object Value)[] args) => args.ToDictionary(a => a.Key, a => a.Value);
+
+    [Fact]
+    public async Task A_feature_deleted_in_chat_is_recorded_under_its_id()
+    {
+        // TASK-386: its name stood in for its id
+        await Specs().SaveContentAsync("shop", "# Shop\n");
+        var held = new Dictionary<string, Specification> { ["shop"] = (await Specs().LoadByNameAsync("shop"))! };
+        (await new FeatureManagementTool(held, _events).ExecuteAsync(".", Args(("action", "create"), ("specification_name", "shop"),
+            ("feature_name", "Tea"), ("description", "Sell tea")))).Should().Contain("created");
+        var tea = held["shop"].Features.Single();
+        var tool = new DeleteFeatureTool(held, _events);
+
+        (await tool.ExecuteAsync(".", Args(("specification_name", "shop"), ("feature_name", "tea"), ("confirm", "yes")))).Should().Contain("deleted");
+
+        var removed = (await _events.GetSpecificationHistoryAsync(held["shop"].Id)).Single(e => e.EventType == "FeatureRemoved");
+        var data = System.Text.Json.JsonDocument.Parse(removed.EventData).RootElement;
+        data.GetProperty("featureId").GetString().Should().Be(tea.Id);
+        data.GetProperty("name").GetString().Should().Be("Tea");
+        (await Specs().LoadByNameAsync("shop"))!.Features.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_specification_created_in_chat_has_its_content_hash_and_its_first_update_follows_it()
+    {
+        // TASK-386: the hash stayed empty until the first update
+        const string text = "# Shop\n\nSells tea.";
+        var tool = new SpecificationManagementTool(new Dictionary<string, Specification>(), projectsPath: _root, eventService: _events);
+
+        (await tool.ExecuteAsync(".", Args(("action", "create"), ("name", "shop"), ("content", text), ("lifecycle_layer", false)))).Should().Contain("created");
+
+        var created = (await Specs().LoadByNameAsync("shop"))!;
+        created.ContentHash.Should().Be(Specification.ComputeHash(text));
+    }
+
+    [Fact]
+    public async Task A_specification_with_almost_no_text_is_not_saved()
+    {
+        // TASK-386: the rules were registered and never applied
+        var tool = new SpecificationManagementTool(new Dictionary<string, Specification>(), projectsPath: _root, eventService: _events);
+
+        (await tool.ExecuteAsync(".", Args(("action", "create"), ("name", "shop"), ("content", "# Shop"), ("lifecycle_layer", false))))
+            .Should().StartWith("Error").And.Contain("meaningful content");
+        Directory.Exists(Path.Combine(_root, "shop")).Should().BeFalse("no folder is left behind");
+
+        await Specs().SaveContentAsync("shop", "# Shop\n\nSells tea.");
+        (await tool.ExecuteAsync(".", Args(("action", "update"), ("name", "shop"), ("content", " ")))).Should().StartWith("Error");
+        (await Specs().LoadByNameAsync("shop"))!.Content.Should().Contain("Sells tea");
+    }
+
+    [Fact]
+    public async Task A_feature_needs_a_name_and_a_description_in_chat_too()
+    {
+        await Specs().SaveContentAsync("shop", "# Shop\n");
+        var held = new Dictionary<string, Specification> { ["shop"] = (await Specs().LoadByNameAsync("shop"))! };
+        var tool = new FeatureManagementTool(held, _events);
+        Task<string> Do(string action, string name, string description) => tool.ExecuteAsync(".",
+            Args(("action", action), ("specification_name", "shop"), ("feature_name", name), ("description", description)));
+
+        (await Do("create", " ", "Sell tea")).Should().StartWith("Error");
+        (await Do("create", "Tea", "")).Should().StartWith("Error");
+        (await Specs().LoadByNameAsync("shop"))!.Features.Should().BeEmpty();
+        (await Do("create", "Tea", "Sell tea")).Should().Contain("created");
+        (await Do("update", "Tea", " ")).Should().StartWith("Error");
+        (await Specs().LoadByNameAsync("shop"))!.Features.Single().Description.Should().Be("Sell tea");
+    }
+
+    [Fact]
+    public async Task Features_are_listed_by_what_their_priority_means()
+    {
+        // TASK-386: alphabetically, low came before medium
+        await Specs().SaveContentAsync("shop", "# Shop\n");
+        var spec = (await Specs().LoadByNameAsync("shop"))!;
+        foreach (var priority in new[] { "low", "medium", "High", "critical" })
+            spec.Features.Add(new Models.Tasks.Feature { Name = $"is-{priority}", Description = "x", Priority = priority });
+        await SpecificationService.PersistFeaturesAsync(spec);
+        var held = new Dictionary<string, Specification> { ["shop"] = spec };
+
+        foreach (var reply in new[]
+                 {
+                     await new FeatureManagementTool(held).ExecuteAsync(".", Args(("action", "list"), ("specification_name", "shop"))),
+                     await new ProcessFeaturesTool(held).ExecuteAsync(".", Args(("action", "list"), ("specification_name", "shop")))
+                 })
+            System.Text.RegularExpressions.Regex.Matches(reply, "is-(\\w+)").Select(m => m.Groups[1].Value)
+                .Should().Equal("critical", "High", "medium", "low");
+    }
+
     [Fact]
     public async Task The_history_tool_finds_a_specification_this_session_did_not_load()
     {

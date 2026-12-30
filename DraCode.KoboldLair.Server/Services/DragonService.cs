@@ -2388,6 +2388,10 @@ namespace DraCode.KoboldLair.Server.Services
             {
                 var hasGit = !string.IsNullOrEmpty(p.Paths.Output) &&
                     await _gitService.IsRepositoryAsync(p.Paths.Output);
+                // Read as every other reader does (TASK-386): parsed by hand, every project showed none
+                var (features, drafts) = (0, 0);
+                try { (features, drafts) = await SpecificationService.CountFeaturesAsync(p.Paths.Output); }
+                catch (ProjectFileUnreadableException ex) { _logger.LogWarning(ex, "The features of {Project} could not be counted", p.Name); }
                 result.Add(new ProjectInfo
                 {
                     Id = p.Id,
@@ -2395,8 +2399,8 @@ namespace DraCode.KoboldLair.Server.Services
                     OwnerId = p.OwnerId,
                     Status = p.Status.ToString(),
                     ExecutionState = p.ExecutionState.ToString(),
-                    FeatureCount = GetFeatureCountForProject(p),
-                    PendingFeatureCount = GetPendingFeatureCountForProject(p),
+                    FeatureCount = features,
+                    PendingFeatureCount = drafts,
                     CreatedAt = p.Timestamps.CreatedAt,
                     UpdatedAt = p.Timestamps.UpdatedAt,
                     HasGitRepository = hasGit,
@@ -2404,79 +2408,6 @@ namespace DraCode.KoboldLair.Server.Services
                 });
             }
             return result;
-        }
-
-        /// <summary>
-        /// Gets the feature count for a project by loading from specification.features.json
-        /// </summary>
-        private int GetFeatureCountForProject(Project project)
-        {
-            if (string.IsNullOrEmpty(project.Paths.Output))
-                return 0;
-
-            try
-            {
-                var featuresPath = Path.Combine(project.Paths.Output, "specification.features.json");
-                if (!File.Exists(featuresPath))
-                    return 0;
-
-                var json = File.ReadAllText(featuresPath);
-                var features = System.Text.Json.JsonSerializer.Deserialize<List<object>>(json);
-                return features?.Count ?? 0;
-            }
-            catch
-            {
-                return 0;
-            }
-        }
-
-        /// <summary>
-        /// Gets the count of pending features (status: Draft or legacy New) for a project.
-        /// These are features that have been added but not yet marked Ready for Wyvern processing.
-        /// </summary>
-        private int GetPendingFeatureCountForProject(Project project)
-        {
-            if (string.IsNullOrEmpty(project.Paths.Output))
-                return 0;
-
-            try
-            {
-                var featuresPath = Path.Combine(project.Paths.Output, "specification.features.json");
-                if (!File.Exists(featuresPath))
-                    return 0;
-
-                var json = File.ReadAllText(featuresPath);
-                using var doc = System.Text.Json.JsonDocument.Parse(json);
-
-                // Handle both wrapped format (with "features" property) and legacy format (direct array)
-                var featuresElement = doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && doc.RootElement.TryGetProperty("features", out var featsProp)
-                    ? featsProp
-                    : doc.RootElement;
-
-                if (featuresElement.ValueKind != System.Text.Json.JsonValueKind.Array)
-                    return 0;
-
-                int pendingCount = 0;
-                foreach (var feature in featuresElement.EnumerateArray())
-                {
-                    if (feature.TryGetProperty("Status", out var statusProp) &&
-                        statusProp.ValueKind == System.Text.Json.JsonValueKind.String)
-                    {
-                        var status = statusProp.GetString();
-                        // Count Draft and legacy New as pending
-                        if (status == "Draft" || status == "New")
-                        {
-                            pendingCount++;
-                        }
-                    }
-                }
-
-                return pendingCount;
-            }
-            catch
-            {
-                return 0;
-            }
         }
 
         /// <summary>

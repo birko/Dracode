@@ -3,7 +3,7 @@ id: TASK-386
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -60,15 +60,15 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-29 no longer happens
-- [ ] SH-67 no longer happens
-- [ ] SH-90 no longer happens
-- [ ] SH-100 no longer happens
-- [ ] SH-101 no longer happens
-- [ ] SH-102 no longer happens
-- [ ] SH-103 no longer happens
-- [ ] SH-105 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-29 no longer happens
+- [x] SH-67 no longer happens
+- [x] SH-90 no longer happens
+- [x] SH-100 no longer happens
+- [x] SH-101 no longer happens
+- [x] SH-102 no longer happens
+- [x] SH-103 no longer happens
+- [x] SH-105 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -76,8 +76,14 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests (`SpecificationHistoryTests`, `ResourceEndpointsTests`, `WyrmPreAnalysisTests`, `CouncilAccessTests`).
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-386` — leave empty until then._
+- `SpecificationService.AddFeatureAsync` / `RemoveFeatureAsync` are the one way to add or remove a feature, for Dragon's tools
+  and REST: the validator, the Draft-only rule, the save and the history event. REST answers 409 for a feature past Draft.
+- `list_projects` and Wyrm read features through the service; Wyrm's lasting records still quote the specification alone.
+- `manage_specification` applies `SpecificationValidator` itself and stores the content hash on creation. The feature rule
+  asks for a name and a description of any length: REST already took short ones. The unused registrations are gone.
+- A feature change that cannot be saved is now an error in chat, not a success with a warning.
+- Lists sort by `SpecificationService.PriorityRank`.
