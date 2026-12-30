@@ -15,7 +15,7 @@ This guide covers setup for all supported LLM providers in DraCode.
 | Ollama | `ollama` | None (local) | `llama3.2` |
 | llama.cpp | `llamacpp` | `LLAMACPP_BASE_URL` (local) | Custom |
 | GitHub Copilot | `githubcopilot` | `GITHUB_COPILOT_TOKEN` | `gpt-4o` |
-| Z.AI | `zai` | `ZHIPU_API_KEY` | `glm-4.5-flash` |
+| Z.AI | `zai` | `ZAI_API_KEY` | `glm-4.5-flash` |
 | vLLM | `vllm` | `VLLM_BASE_URL` (local) | Custom |
 | SGLang | `sglang` | `SGLANG_BASE_URL` (local) | Custom |
 
@@ -244,7 +244,7 @@ Z.AI (formerly Zhipu AI) offers GLM models with OpenAI-compatible API.
 1. Get API key from https://open.bigmodel.cn/ (China) or https://z.ai/ (International)
 2. Set environment variable:
    ```bash
-   export ZHIPU_API_KEY="your-api-key"
+   export ZAI_API_KEY="your-api-key"
    ```
 
 ### Configuration
@@ -252,7 +252,7 @@ Z.AI (formerly Zhipu AI) offers GLM models with OpenAI-compatible API.
 {
   "zai": {
     "type": "zai",
-    "apiKey": "${ZHIPU_API_KEY}",
+    "apiKey": "${ZAI_API_KEY}",
     "model": "glm-4.5-flash",
     "baseUrl": "https://api.z.ai/api/paas/v4"
   }

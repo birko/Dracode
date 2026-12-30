@@ -106,7 +106,7 @@ namespace DraCode.KoboldLair.Services
             _logger.LogInformation("========================================");
             _logger.LogInformation("Provider Configuration ({Mode})", _dbMode ? "database" : "appsettings");
             _logger.LogInformation("========================================");
-            _logger.LogInformation("Default Provider: {Default}", _config.DefaultProvider);
+            _logger.LogInformation("Default Provider: {Default}", EffectiveDefault() is { Length: > 0 } name ? name : "(none)");
             _logger.LogInformation("Providers ({Count}):", _providers.Count);
             foreach (var provider in _providers)
             {
@@ -248,17 +248,20 @@ namespace DraCode.KoboldLair.Services
         /// Resolves a specific provider (by name) to its factory <em>type</em> + config (decrypted API key,
         /// default model, base url). Use when a provider name is chosen explicitly; a provider's name (e.g.
         /// "pi-zai") is a user-facing label and can differ from its factory type (e.g. "zai").
+        /// A disabled provider gives way to the default one (TASK-382), and <paramref name="model"/>, chosen for the named
+        /// provider, is dropped with it.
         /// </summary>
         public (string provider, Dictionary<string, string> config, AgentOptions options) GetProviderSettingsByName(
-            string providerName, string? workingDirectory = null)
+            string providerName, string? workingDirectory = null, string? model = null)
         {
             lock (_lock)
             {
-                var providerConfig = _providers.FirstOrDefault(p => p.Name == providerName)
-                    ?? throw new InvalidOperationException($"Provider '{providerName}' not found");
+                if (!_providers.Any(p => p.Name == providerName))
+                    throw new InvalidOperationException($"Provider '{providerName}' not found");
+                var providerConfig = ResolveConfiguredProvider(providerName, "a project or a run", out var fellBack);
 
                 var config = new Dictionary<string, string>(providerConfig.Configuration);
-                config["model"] = providerConfig.DefaultModel;
+                config["model"] = fellBack || string.IsNullOrWhiteSpace(model) ? providerConfig.DefaultModel : model;
                 ApplyApiKey(providerConfig, config);
                 ApplyContextWindow(providerConfig, config);
                 config[ConfiguredNameKey] = providerConfig.Name;
@@ -358,25 +361,27 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// The provider a setting names, or — when no provider has that name any more (deleted, renamed) — the default
-        /// provider, with a warning, so a stale setting does not take the agent down. Throws only when the default is
-        /// missing too. Callers hold <see cref="_lock"/>.
+        /// The provider a setting names, or — when no provider has that name any more (deleted, renamed) or it is disabled
+        /// (TASK-382) — the default provider, with a warning, so a stale setting does not take the agent down and a disabled
+        /// provider is not called. Throws only when the default is missing or disabled too. Callers hold <see cref="_lock"/>.
         /// </summary>
         private ProviderConfig ResolveConfiguredProvider(string providerName, string usedFor, out bool fellBack)
         {
             fellBack = false;
             var provider = _providers.FirstOrDefault(p => p.Name == providerName);
-            if (provider != null)
+            if (provider is { IsEnabled: true })
                 return provider;
 
+            var problem = provider == null ? "not configured" : "disabled";
             var defaultName = EffectiveDefault();
-            var fallback = _providers.FirstOrDefault(p => p.Name == defaultName)
-                ?? throw new InvalidOperationException(
-                    $"No provider for {usedFor}: '{providerName}' is not configured, and neither is the default provider " +
-                    $"'{defaultName}'. Add the provider or choose another one in the provider settings.");
+            var fallback = _providers.FirstOrDefault(p => p.Name == defaultName);
+            if (fallback is not { IsEnabled: true })
+                throw new InvalidOperationException(
+                    $"No provider for {usedFor}: '{providerName}' is {problem}, and the default provider '{defaultName}' is " +
+                    $"{(fallback == null ? "not configured" : "disabled")}. Add or enable the provider, or choose another one in the provider settings.");
 
-            _logger.LogWarning("Provider '{Provider}' set for {UsedFor} is not configured — using the default provider '{Default}'",
-                providerName, usedFor, defaultName);
+            _logger.LogWarning("Provider '{Provider}' set for {UsedFor} is {Problem} — using the default provider '{Default}'",
+                providerName, usedFor, problem, defaultName);
             fellBack = true;
             return fallback;
         }
@@ -393,11 +398,13 @@ namespace DraCode.KoboldLair.Services
             var cleared = new List<string>();
             lock (_lock)
             {
-                if (string.Equals(EffectiveDefault(), providerName, StringComparison.OrdinalIgnoreCase))
+                // Names match exactly, as every lookup does: a second provider whose name differs only in case can be
+                // deleted without touching the first (TASK-382)
+                if (EffectiveDefault() == providerName)
                     throw new InvalidOperationException(
                         $"'{providerName}' is the default provider — choose another default before deleting it");
 
-                bool Names(string? p) => string.Equals(p, providerName, StringComparison.OrdinalIgnoreCase);
+                bool Names(string? p) => p == providerName;
                 var us = _userSettings;
                 if (Names(us.DragonProvider)) { us.DragonProvider = null; us.DragonModel = null; cleared.Add("dragon"); }
                 if (Names(us.WyvernProvider)) { us.WyvernProvider = null; us.WyvernModel = null; cleared.Add("wyvern"); }
@@ -465,11 +472,21 @@ namespace DraCode.KoboldLair.Services
                 if (!provider.IsEnabled)
                     return (false, $"Provider '{providerName}' is disabled");
 
-                if (provider.RequiresApiKey && string.IsNullOrWhiteSpace(ResolveApiKey(provider)))
+                string? apiKey;
+                try
+                {
+                    apiKey = provider.RequiresApiKey ? ResolveApiKey(provider) : null;
+                }
+                catch (CryptographicException)
+                {
+                    return (false, UnreadableKey(providerName));
+                }
+
+                if (provider.RequiresApiKey && string.IsNullOrWhiteSpace(apiKey))
                 {
                     return _dbMode
                         ? (false, $"API key required for '{providerName}'. Set it via the provider config (no key stored).")
-                        : (false, $"API key required. Set environment variable: {GetApiKeyEnvironmentVariable(provider.Type)}");
+                        : (false, $"API key required. Set environment variable: {string.Join(" or ", ApiKeyEnvironmentVariables(provider.Type))}");
                 }
 
                 return (true, "Provider is configured correctly");
@@ -570,12 +587,23 @@ namespace DraCode.KoboldLair.Services
         private void ApplyApiKey(ProviderConfig providerConfig, Dictionary<string, string> config)
         {
             if (!providerConfig.RequiresApiKey) return;
-            var apiKey = ResolveApiKey(providerConfig);
+            string? apiKey;
+            try
+            {
+                apiKey = ResolveApiKey(providerConfig);
+            }
+            catch (CryptographicException ex)
+            {
+                throw new InvalidOperationException(UnreadableKey(providerConfig.Name), ex);
+            }
             if (!string.IsNullOrWhiteSpace(apiKey))
                 config["apiKey"] = apiKey;
             else if (!config.ContainsKey("apiKey") || string.IsNullOrWhiteSpace(config["apiKey"]))
                 _logger.LogWarning("Provider {Provider} requires an API key but none is configured", providerConfig.Name);
         }
+
+        private static string UnreadableKey(string providerName) =>
+            $"The stored API key of '{providerName}' does not read under the server's master key. Set the key again in the provider settings.";
 
         /// <summary>DB mode: decrypt the stored ciphertext. Legacy: env var, then config dict.</summary>
         private string? ResolveApiKey(ProviderConfig provider)
@@ -583,8 +611,7 @@ namespace DraCode.KoboldLair.Services
             if (_dbMode)
                 return _cipher!.Decrypt(provider.Name, _apiKeyCiphertext.GetValueOrDefault(provider.Name));
 
-            var envKey = Environment.GetEnvironmentVariable(GetApiKeyEnvironmentVariable(provider.Type));
-            if (!string.IsNullOrWhiteSpace(envKey)) return envKey;
+            if (ApiKeyFromEnvironment(provider.Type) is { } envKey) return envKey;
             return provider.Configuration.TryGetValue("apiKey", out var k) ? k : null;
         }
 
@@ -592,7 +619,7 @@ namespace DraCode.KoboldLair.Services
 
         private async Task ReloadCacheAsync()
         {
-            var entities = await _repo!.GetAllProvidersAsync();
+            var entities = WithoutDuplicates(await _repo!.GetAllProvidersAsync());
             var providers = entities.Select(MapToProviderConfig).ToList();
             // Each stored model's context window, for the Kobolds' conversation budget (TASK-327)
             foreach (var provider in providers)
@@ -611,6 +638,24 @@ namespace DraCode.KoboldLair.Services
                 _userSettings = settings;
                 _defaultProviderDb = dbDefault;
             }
+        }
+
+        /// <summary>
+        /// One row for each name in any case (TASK-382): the oldest. A second one, which the REST surface refuses to create,
+        /// is logged and left out rather than stop the reload, and with it the server's start.
+        /// </summary>
+        private List<ProviderConfigEntity> WithoutDuplicates(List<ProviderConfigEntity> entities)
+        {
+            var kept = new List<ProviderConfigEntity>();
+            foreach (var same in entities.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var ordered = same.OrderBy(e => e.CreatedAt).ToList();
+                kept.Add(ordered[0]);
+                foreach (var extra in ordered.Skip(1))
+                    _logger.LogError("Provider {Duplicate} has the same name as {Provider} in another case and is ignored. Delete one of them in the provider settings",
+                        extra.Name, ordered[0].Name);
+            }
+            return kept;
         }
 
         /// <summary>
@@ -656,6 +701,14 @@ namespace DraCode.KoboldLair.Services
             var fileSettings = TryReadUserSettingsFile(_userSettingsPath);
             if (fileSettings != null)
                 await PersistUserSettingsToDbAsync(fileSettings);
+
+            // The configured default comes along (TASK-382); without it every agent with no assignment had no provider
+            if (string.IsNullOrWhiteSpace(_config.DefaultProvider)) return;
+            if (_config.Providers.FirstOrDefault(p => p.Name == _config.DefaultProvider) is { IsEnabled: true })
+                await _repo!.UpsertAgentSettingAsync(DefaultProviderKey, _config.DefaultProvider, null);
+            else
+                _logger.LogWarning("The default provider {Default} is not an enabled provider of the configuration, so it was not imported. Set a default in the provider settings",
+                    _config.DefaultProvider);
         }
 
         private ProviderConfigEntity MapToEntity(ProviderConfig cfg)
@@ -665,7 +718,7 @@ namespace DraCode.KoboldLair.Services
             config.Remove("apiKey");
 
             var envKey = cfg.RequiresApiKey
-                ? Environment.GetEnvironmentVariable(GetApiKeyEnvironmentVariable(cfg.Type))
+                ? ApiKeyFromEnvironment(cfg.Type)
                 : null;
             var plainKey = !string.IsNullOrWhiteSpace(keyFromCfg) ? keyFromCfg
                 : (!string.IsNullOrWhiteSpace(envKey) ? envKey : null);
@@ -825,19 +878,25 @@ namespace DraCode.KoboldLair.Services
             catch { return default; }
         }
 
-        private static string GetApiKeyEnvironmentVariable(string providerType)
+        private static string? ApiKeyFromEnvironment(string providerType) =>
+            ApiKeyEnvironmentVariables(providerType)
+                .Select(Environment.GetEnvironmentVariable)
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+
+        /// <summary>The environment variables a provider type's key is read from, the first one set winning.</summary>
+        private static string[] ApiKeyEnvironmentVariables(string providerType)
         {
             return providerType.ToLowerInvariant() switch
             {
-                "openai" => "OPENAI_API_KEY",
-                "claude" => "ANTHROPIC_API_KEY",
-                "gemini" => "GOOGLE_API_KEY",
-                "azureopenai" => "AZURE_OPENAI_API_KEY",
-                "githubcopilot" => "GITHUB_COPILOT_TOKEN",
-                "llamacpp" => "LLAMACPP_API_KEY",
-                "vllm" => "VLLM_API_KEY",
-                "zai" => "ZAI_API_KEY",
-                _ => $"{providerType.ToUpperInvariant()}_API_KEY"
+                "openai" => ["OPENAI_API_KEY"],
+                "claude" => ["ANTHROPIC_API_KEY"],
+                "gemini" => ["GOOGLE_API_KEY"],
+                "azureopenai" => ["AZURE_OPENAI_API_KEY"],
+                "githubcopilot" => ["GITHUB_COPILOT_TOKEN"],
+                "llamacpp" => ["LLAMACPP_API_KEY"],
+                "vllm" => ["VLLM_API_KEY"],
+                "zai" => ["ZAI_API_KEY", "ZHIPU_API_KEY"],
+                _ => [$"{providerType.ToUpperInvariant()}_API_KEY"]
             };
         }
     }

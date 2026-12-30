@@ -103,11 +103,7 @@ namespace DraCode.KoboldLair.Factories
                 {
                     // A project override is a provider *name* (e.g. "pi-zai"): resolve it to its factory type and
                     // its own config (key, base URL, endpoint settings) — TASK-089.
-                    (effectiveWyvernProvider, wyvernConfig, _) = _providerConfigService.GetProviderSettingsByName(wyvernProvider, workspacePath);
-                    if (wyvernModel != null)
-                    {
-                        wyvernConfig["model"] = wyvernModel;
-                    }
+                    (effectiveWyvernProvider, wyvernConfig, _) = _providerConfigService.GetProviderSettingsByName(wyvernProvider, workspacePath, wyvernModel);
                 }
 
                 // The overseer reads the whole project folder, not only the workspace (TASK-204)

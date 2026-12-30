@@ -32,6 +32,8 @@ export interface ProviderView extends Record<string, unknown> {
   type: string;
   enabled: boolean;
   baseUrl: string | null;
+  /** Azure OpenAI only: the deployment it calls. */
+  deployment?: string | null;
   requiresApiKey: boolean;
   defaultModel: string | null;
   compatibleAgents: string[];
@@ -121,7 +123,9 @@ export class ProvidersPage extends BaseListPage<ProviderView> {
           description: isEdit ? 'The name is the provider’s key and cannot change.' : 'Agents refer to the provider by this name.' },
         { name: 'displayName', type: 'text', label: 'Display name' },
         { name: 'type', type: 'select', label: 'Type', required: true, options: PROVIDER_TYPES.map((v) => ({ value: v, label: v })) },
-        { name: 'baseUrl', type: 'text', label: 'Base URL', placeholder: 'https://… (needed for local and self-hosted providers)' },
+        { name: 'baseUrl', type: 'text', label: 'Base URL', placeholder: 'https://… (needed for local, self-hosted and Azure OpenAI providers)' },
+        { name: 'deployment', type: 'text', label: 'Deployment', visibleWhen: (v: Record<string, unknown>) => v.type === 'azureopenai',
+          description: 'The name of the deployment in the Azure OpenAI resource.' },
         { name: 'defaultModel', type: 'text', label: 'Default model' },
         { name: 'compatibleAgents', type: 'text', label: 'Agents it serves', placeholder: 'all',
           description: 'Comma-separated agent types, or "all".' },
@@ -144,6 +148,7 @@ export class ProvidersPage extends BaseListPage<ProviderView> {
       displayName: item.displayName ?? '',
       type: item.type,
       baseUrl: item.baseUrl ?? '',
+      deployment: item.deployment ?? '',
       defaultModel: item.defaultModel ?? '',
       compatibleAgents: (item.compatibleAgents ?? []).join(', '),
       enabled: item.enabled,
@@ -162,6 +167,8 @@ export class ProvidersPage extends BaseListPage<ProviderView> {
       displayName: text('displayName') || null,
       type: text('type'),
       baseUrl: text('baseUrl') || null,
+      // null leaves it as it is; the server keeps the rest of the stored configuration too (TASK-382)
+      deployment: text('type') === 'azureopenai' ? text('deployment') : null,
       defaultModel: text('defaultModel') || null,
       compatibleAgents: agents.length ? agents : ['all'],
       enabled: yes(data.enabled),

@@ -222,11 +222,7 @@ namespace DraCode.KoboldLair.Factories
             {
                 options = _providerConfigService.GetProviderSettingsForAgent("wyvern").options;
                 // An override is a provider *name*: resolve its type and its own config (TASK-089).
-                (effectiveProvider, config, _) = _providerConfigService.GetProviderSettingsByName(provider);
-                if (model != null)
-                {
-                    config["model"] = model;
-                }
+                (effectiveProvider, config, _) = _providerConfigService.GetProviderSettingsByName(provider, model: model);
             }
             else
             {

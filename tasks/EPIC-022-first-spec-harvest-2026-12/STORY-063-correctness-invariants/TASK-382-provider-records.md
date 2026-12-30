@@ -3,7 +3,7 @@ id: TASK-382
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -57,13 +57,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-115 no longer happens
-- [ ] SH-116 no longer happens
-- [ ] SH-123 no longer happens
-- [ ] SH-124 no longer happens
-- [ ] SH-121 no longer happens
-- [ ] SH-122 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-115 no longer happens
+- [x] SH-116 no longer happens
+- [x] SH-123 no longer happens
+- [x] SH-124 no longer happens
+- [x] SH-121 no longer happens
+- [x] SH-122 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -71,8 +71,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests: `ProviderConfigurationServiceDbTests`, `MissingProviderSettingTests`, `ProvidersEndpointsTests` and the browser's `settings.spec.ts`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-382` — leave empty until then._
+- **Names (SH-115):** a create or an edit under a name that differs from an existing one only in case is 409. A duplicate already stored is logged and ignored, the oldest staying, and can be deleted without touching the other.
+- **Edits (SH-116):** without `configuration` the stored one stays; the address goes to `endpoint` for Azure OpenAI and `baseUrl` otherwise; `deployment` is in the view, the request and the form. An edit without `enabled` no longer enables a disabled provider.
+- **Disabling (SH-124):** a disabled provider gives way to the default one for every assignment, a project's own included, and its model with it. The assignment is kept. The default cannot be disabled; when it is disabled already, the error says so.
+- **Z.AI (SH-123):** `ZAI_API_KEY`, then `ZHIPU_API_KEY`; the documentation names the first.
+- **Unreadable key (SH-121):** validation and the provider lists say to set the key again, and so does using the provider.
+- **Default (SH-122):** imported when it names an enabled provider of the configuration; the log names the default in force.

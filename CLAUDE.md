@@ -882,7 +882,7 @@ ANTHROPIC_API_KEY=sk-ant-...
 GOOGLE_API_KEY=...
 AZURE_OPENAI_API_KEY=...
 GITHUB_COPILOT_TOKEN=...
-ZHIPU_API_KEY=...                    # Z.AI provider
+ZAI_API_KEY=...                      # Z.AI provider (ZHIPU_API_KEY is read when it is unset)
 
 # Local inference servers (optional)
 VLLM_BASE_URL=http://localhost:8000
@@ -1546,6 +1546,12 @@ Shell `BaseListPage` over `/api/v1/providers`. Those routes exist only when a pr
 (`KoboldLair:ProviderConfig:MasterKey` or `KOBOLDLAIR_MASTER_KEY`, providers kept in the database); without one the tab
 says so. Edits go through `PUT /providers/{name}`, API keys are write-only (`PATCH /providers/{name}/key`, shown only
 as Set/Missing), and Validate (`POST /providers/{name}/validate`) makes one short request through the provider.
+**Provider records** (TASK-382): a name differing from another's only in case is refused (409), and a stored duplicate is
+logged and ignored, the oldest staying. An edit without `configuration` (the form's) keeps the stored one and changes the
+address (`endpoint` for `azureopenai`, else `baseUrl`) and `deployment`. A disabled provider gives way to the default one
+wherever it is assigned, the assignment kept for when it is enabled again; the default cannot be disabled. Pass a model chosen
+for a named provider to `GetProviderSettingsByName`, so it is dropped with that provider. The first import brings
+`KoboldLair:DefaultProvider` along when it names an enabled provider.
 The Providers tab's "Models" action edits a provider's model list; the Agents tab (TASK-192, `#/settings/agents`) sets
 the default provider, each orchestrator's provider and model, and per-Kobold-type overrides
 (`GET /providers/agent-types` lists the types an override can name). It reloads when opened, and lists a provider that
