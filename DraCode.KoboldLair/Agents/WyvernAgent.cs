@@ -452,7 +452,6 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
     }}
   ],
   ""requirementsCoverage"": {{ ""Spec Requirement Name"": ""task-id-covering-it"" }},
-  ""totalTasks"": 15,
   ""estimatedComplexity"": ""low|medium|high""
 }}
 

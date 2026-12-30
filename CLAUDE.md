@@ -104,6 +104,11 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Requirements traceability**: Every spec requirement must map to at least one task
   - **Rich task descriptions**: Task descriptions must include acceptance criteria, target files, and public API signatures
   - **Task granularity guidelines**: Avoids shared dump files, splits large integration tasks
+  - **Every task of an analysis has an id of its own** (TASK-387, `WyvernAnalysisParts.SettleIds`): settled over the whole reply
+    before anything reads it. An id another task has (in the reply or already written) is renamed, dependencies and coverage
+    following; a task already written (same id and name, or a Done one's name) takes that task's id, so what waits for it waits
+    for the right one. `TotalTasks` is counted, never the model's. A reply of only questions that fail `ask_human`'s checks is
+    analysed again without questions
   - **A re-analysis may add nothing** (TASK-354): with tasks planned and no feature waiting for its tasks, a reply (or an
     outline) naming no areas is accepted: the planned tasks stay in `analysis.json`, the task files are not rewritten and
     the project goes on. A first analysis, a waiting feature or a reply without an `areas` list still fails. A project

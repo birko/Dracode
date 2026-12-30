@@ -3,7 +3,7 @@ id: TASK-387
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -49,12 +49,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-69 no longer happens
-- [ ] SH-70 no longer happens
-- [ ] SH-73 no longer happens
-- [ ] SH-74 no longer happens
-- [ ] SH-77 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-69 no longer happens
+- [x] SH-70 no longer happens
+- [x] SH-73 no longer happens
+- [x] SH-74 no longer happens
+- [x] SH-77 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -66,4 +66,11 @@ N/A — to be covered by automated tests; revise when the fix is planned.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-387` — leave empty until then._
+- SH-69, SH-70, SH-77: `WyvernAnalysisParts.SettleIds` gives each task of a reply an id of its own before features, coverage,
+  the analysis file and the task files read it. A clash is renamed; a task already written takes its written id; dependencies
+  and coverage follow. The one reply, each part and the merged analysis go through it.
+- SH-73: a reply with only questions that fail the checks is analysed again without questions; an outline that has areas too
+  goes on without them.
+- SH-74: `TotalTasks` is counted, and the prompt no longer asks for it.
+- A re-analysis that repeats an unfinished task's id under a reworded name now adds it as new work: the ids alone cannot
+  tell it from new work under a used id, which was being lost.

@@ -361,6 +361,23 @@ public class WyvernQuestionsTests : IAsyncLifetime
             .And.Contain("- D2: Greet in Klingon (removed: out of scope)");
     }
 
+    /// <summary>TASK-387: a reply of only questions that fail the checks was "no tasks", and the analysis failed.</summary>
+    [Fact]
+    public async Task Questions_that_cannot_be_asked_are_answered_by_planning_without_them()
+    {
+        var (projects, _, decisions) = await ServerAsync();
+        var id = NewProject(projects);
+        _model.Replies.Enqueue("{\"projectName\":\"p\",\"questions\":[{\"question\":\"Which storage?\"}],\"areas\":[]}");
+        _model.Replies.Enqueue(Tasks);
+
+        var analysis = await projects.AnalyzeProjectAsync(id);
+
+        analysis.Areas.SelectMany(a => a.Tasks).Should().ContainSingle().Which.Id.Should().Be("cli-1");
+        (await decisions.GetUnresolvedForProjectAsync(id)).Should().BeEmpty();
+        _model.Requests.Should().HaveCount(2);
+        _model.Requests[1].Should().NotContain("\"questions\"", "the second analysis may not ask");
+    }
+
     [Fact]
     public async Task Without_the_lifecycle_layer_a_features_ledger_holds_nothing()
     {
