@@ -82,6 +82,34 @@ public class WyrmPreAnalysisTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
+    [Fact]
+    public async Task Wyrm_reads_the_features_not_planned_yet_the_most_important_first()
+    {
+        // TASK-386: the features file was parsed by hand and none ever reached Wyrm
+        var folder = Path.Combine(_dir, "menu");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "specification.md");
+        await File.WriteAllTextAsync(path, "# Menu");
+        await SpecificationService.PersistFeaturesAsync(new Specification
+        {
+            Name = "menu", ProjectFolder = folder, Features =
+            [
+                new() { Name = "Prices", Description = "Show prices", Priority = "medium", Status = Models.Tasks.FeatureStatus.Ready },
+                new() { Name = "Orders", Description = "Take orders", Priority = "critical" },
+                new() { Name = "Old", Description = "Built", Status = Models.Tasks.FeatureStatus.Completed }
+            ]
+        });
+        var project = _projects.RegisterProject("menu", path, "owner");
+        _projects.UpdateProjectStatus(project.Id, ProjectStatus.New);
+        var model = new ScriptedProvider(Good);
+
+        await new CycleRunner(_wyrms, _projects, model).RunAsync();
+
+        _repo.GetById(project.Id)!.Status.Should().Be(ProjectStatus.WyrmAssigned);
+        model.Messages[0].Should().Contain("- **Orders** (Priority: critical): Take orders\n- **Prices** (Priority: medium): Show prices")
+            .And.NotContain("**Old**");
+    }
+
     private static WyrmPreAnalysisAgent Wyrm(ScriptedProvider model) => new(model, new Birko.AI.AgentOptions());
 
     [Fact]

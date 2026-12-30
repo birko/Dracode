@@ -97,6 +97,24 @@ public class CouncilAccessTests : IDisposable
         return session;
     }
 
+    [Fact]
+    public async Task The_project_list_counts_the_features_and_points_out_the_drafts()
+    {
+        // TASK-386: the file was parsed by hand, so every project showed none
+        var folder = Path.GetDirectoryName(_project.Paths.Specification)!;
+        await SpecificationService.PersistFeaturesAsync(new Specification
+        {
+            Name = Name, ProjectFolder = folder,
+            Features = [new() { Name = "A" }, new() { Name = "B" }, new() { Name = "C", Status = FeatureStatus.Ready }]
+        });
+        var list = Session(Owner).Dragon!.Tools.First(t => t.Name == "list_projects");
+
+        (await list.ExecuteAsync("", new())).Should().Contain("3 (2 🆕 pending)").And.Contain("2 draft feature(s) not yet ready");
+
+        File.WriteAllText(Path.Combine(folder, SpecificationService.FeaturesFileName), "{ \"features\": [");
+        (await list.ExecuteAsync("", new())).Should().Contain(Name, "an unreadable file does not take the list down");
+    }
+
     private static List<Tool> ToolsOf(DragonSession session) => new IEnumerable<Tool>[]
     {
         session.Sage!.Tools, session.Seeker!.Tools, session.Sentinel!.Tools, session.Warden!.Tools, session.Keeper!.Tools,
@@ -300,10 +318,10 @@ public class CouncilAccessTests : IDisposable
         var session = Session(caller);
 
         var reply = await Run(session, "manage_specification", ("action", "create"), ("name", Name + "-admin"),
-            ("content", "# Admin"), ("lifecycle_layer", true));
+            ("content", "# Admin shop"), ("lifecycle_layer", true));
 
         reply.Should().Contain("created successfully");
-        (await File.ReadAllTextAsync(Path.Combine(_root, Name + "-admin", "specification.md"))).Should().Be("# Admin");
+        (await File.ReadAllTextAsync(Path.Combine(_root, Name + "-admin", "specification.md"))).Should().Be("# Admin shop");
         (await File.ReadAllTextAsync(Path.Combine(_root, Name, "specification.md"))).Should().Be("# hidden-text");
         (await Run(session, "git_status", ("action", "status"), ("project_name", Name + "-admin")))
             .Should().Contain("Branch:", "Sentinel reaches the new project before it is registered");
@@ -315,7 +333,7 @@ public class CouncilAccessTests : IDisposable
         var session = Session(Stranger);
         var before = State();
 
-        (await Run(session, "manage_specification", ("action", "create"), ("name", "Secret Shop"), ("content", "# Mine"),
+        (await Run(session, "manage_specification", ("action", "create"), ("name", "Secret Shop"), ("content", "# Mine alone"),
             ("lifecycle_layer", true))).Should().Contain("already taken");
         var source = Directory.CreateDirectory(Path.Combine(_root, "..", Guid.NewGuid().ToString("N"))).FullName;
         try
@@ -361,7 +379,7 @@ public class CouncilAccessTests : IDisposable
         Found(session).Should().BeNull("the only new specification is another owner's");
         Found(Session(Owner)).Should().NotBeNull("the owner's own is");
 
-        await Run(session, "manage_specification", ("action", "create"), ("name", "mine"), ("content", "# Mine"), ("lifecycle_layer", true));
+        await Run(session, "manage_specification", ("action", "create"), ("name", "mine"), ("content", "# Mine alone"), ("lifecycle_layer", true));
         Found(session).Should().EndWith(Path.Combine("mine", "specification.md"), "the session created it, registered or not");
         Found(Session("github:3")).Should().BeNull("not yet registered, it is still that session's alone");
     }

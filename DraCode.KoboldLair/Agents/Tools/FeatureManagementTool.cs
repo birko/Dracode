@@ -158,24 +158,16 @@ namespace DraCode.KoboldLair.Agents.Tools
             {
                 Name = name,
                 Description = description,
-                Priority = priority,
-                SpecificationId = spec.Id,
-                Status = FeatureStatus.Draft
+                Priority = priority
             };
-
-            spec.WithFeatures(features =>
+            try
             {
-                features.Add(feature);
-                spec.UpdatedAt = DateTime.UtcNow;
-            });
-
-            await SaveFeaturesAsync(spec);
-
-            // Record event sourcing audit trail
-            if (_eventService != null)
+                if (await SpecificationService.AddFeatureAsync(spec, feature, _eventService) is { } problem)
+                    return $"Error: the feature was not created: {problem}";
+            }
+            catch (Exception ex)
             {
-                try { await _eventService.RecordFeatureAddedAsync(await SpecificationService.EnsureIdAsync(spec, _eventService), feature); }
-                catch { /* Event recording is non-critical */ }
+                return $"Error: feature '{name}' was not created, it could not be saved: {ex.Message}";
             }
 
             SendMessage("success", $"Feature created: {name}");
@@ -215,6 +207,12 @@ namespace DraCode.KoboldLair.Agents.Tools
                 {
                     result = $"❌ Cannot update feature '{name}': Status is '{feature.Status}'. Only features with status 'Draft' can be updated.\n" +
                            $"Create a new feature instead if you need to add more functionality.";
+                    return;
+                }
+
+                if (input.TryGetValue("description", out var given) && string.IsNullOrWhiteSpace(given.ToString()))
+                {
+                    result = $"Error: feature '{name}' was not updated: its description cannot be empty";
                     return;
                 }
 
@@ -351,7 +349,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             result.AppendLine("| Status | Priority | Feature | Description |");
             result.AppendLine("|--------|----------|---------|-------------|");
 
-            foreach (var feature in features.OrderBy(f => f.Status).ThenBy(f => f.Priority))
+            foreach (var feature in features.OrderBy(f => f.Status).ThenBy(f => SpecificationService.PriorityRank(f.Priority)))
             {
                 var displayStatus = feature.Status;
 

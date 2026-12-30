@@ -126,7 +126,7 @@ public class UnreadableProjectFilesTests : IAsyncLifetime
         (await Run(tool, ("action", "load"), ("name", Name))).Should().StartWith("✅");
         var left = Truncate(Sidecar);
 
-        (await Run(tool, ("action", "update"), ("name", Name), ("content", "# Gone"))).Should().StartWith("Error").And.Contain("not valid JSON");
+        (await Run(tool, ("action", "update"), ("name", Name), ("content", "# Gone for good"))).Should().StartWith("Error").And.Contain("not valid JSON");
         var create = () => Run(new FeatureManagementTool(cache), ("action", "create"), ("specification_name", Name),
             ("feature_name", "Pay"), ("description", "Pay the bill"));
         await create.Should().ThrowAsync<ProjectFileUnreadableException>("the agent hands a tool's exception to the model as its error");

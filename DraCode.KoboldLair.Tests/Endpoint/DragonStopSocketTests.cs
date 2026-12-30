@@ -160,7 +160,7 @@ public class DragonStopSocketTests : IDisposable
         // Sage's tool, as the turn's delegation runs it
         var written = await session.Sage!.Tools.Single(t => t.Name == "manage_specification").ExecuteAsync("", new Dictionary<string, object>
         {
-            ["action"] = "create", ["name"] = "Shop", ["content"] = "# Shop", ["lifecycle_layer"] = false
+            ["action"] = "create", ["name"] = "Shop", ["content"] = "# Shop for tea", ["lifecycle_layer"] = false
         });
         File.Exists(Path.Combine(_projectsPath, "shop", "specification.md")).Should().BeTrue(written);
         if (pageClosed)

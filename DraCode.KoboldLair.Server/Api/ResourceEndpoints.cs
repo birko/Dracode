@@ -275,12 +275,10 @@ public static class ResourceEndpoints
                     {
                         Name = dto.Name,
                         Description = dto.Description,
-                        Priority = dto.Priority ?? "medium",
-                        SpecificationId = spec.Id,
-                        Status = FeatureStatus.Draft
+                        Priority = dto.Priority ?? "medium"
                     };
-                    spec.WithFeatures(f => f.Add(feature));
-                    await SpecificationService.PersistFeaturesAsync(spec);
+                    if (await SpecificationService.AddFeatureAsync(spec, feature, specs.EventService) is { } problem)
+                        return Results.BadRequest(new { error = problem });
                     return Results.Created($"/api/v1/projects/{id}/features/{feature.Id}", FeatureView(feature));
                 });
             })
@@ -297,17 +295,13 @@ public static class ResourceEndpoints
                     if (spec is null)
                         return Results.NotFound();
 
-                    var removed = spec.WithFeatures(f =>
-                    {
-                        var match = f.FirstOrDefault(x => x.Id == featureId);
-                        if (match is null)
-                            return false;
-                        f.Remove(match);
-                        return true;
-                    });
-                    if (!removed)
+                    // The rule and the history of Dragon's delete_feature (TASK-386)
+                    var (feature, removed) = await SpecificationService.RemoveFeatureAsync(spec, f => f.Id == featureId,
+                        "Deleted over REST", specs.EventService);
+                    if (feature is null)
                         return Results.NotFound();
-                    await SpecificationService.PersistFeaturesAsync(spec);
+                    if (!removed)
+                        return Results.Conflict(new { error = $"'{feature.Name}' is {feature.Status}: only a Draft feature can be deleted" });
                     return Results.NoContent();
                 });
             })

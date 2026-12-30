@@ -260,8 +260,6 @@ builder.Services.AddSingleton<OAuthServer>(sp =>
 });
 
 // Register Birko.Validation validators
-builder.Services.AddSingleton<IValidator<Specification>, SpecificationValidator>();
-builder.Services.AddSingleton<IValidator<Feature>, FeatureValidator>();
 builder.Services.AddSingleton<IValidator<AgentsConfig>, ProjectConfigValidator>();
 
 // Configure KoboldLair settings (providers, defaults, limits - all in one place)

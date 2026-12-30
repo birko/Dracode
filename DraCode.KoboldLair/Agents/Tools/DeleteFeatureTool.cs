@@ -75,51 +75,26 @@ namespace DraCode.KoboldLair.Agents.Tools
 
         private async Task<string> DeleteAsync(Specification spec, string specName, string featureName)
         {
-            string? result = null;
-            spec.WithFeatures(features =>
+            Feature? feature;
+            bool removed;
+            try
             {
-                var feature = features.FirstOrDefault(f => f.Name.Equals(featureName, StringComparison.OrdinalIgnoreCase));
-                if (feature == null)
-                {
-                    result = $"Error: Feature '{featureName}' not found in specification '{specName}'.";
-                    return;
-                }
-
-                // Only allow deleting Draft features
-                if (feature.Status != FeatureStatus.Draft)
-                {
-                    result = $"Cannot delete feature '{featureName}': Status is '{feature.Status}'. " +
-                             "Only features with 'Draft' status can be deleted. " +
-                             "Features that are already being processed cannot be removed.";
-                    return;
-                }
-
-                features.Remove(feature);
-                spec.UpdatedAt = DateTime.UtcNow;
-                result = null; // success
-            });
-
-            if (result != null)
-                return result;
-
-            // Save updated features
-            await SaveFeaturesAsync(spec);
-
-            // Record event sourcing audit trail
-            if (_eventService != null)
-            {
-                try { await _eventService.RecordFeatureRemovedAsync(await SpecificationService.EnsureIdAsync(spec, _eventService), featureName, featureName, "User requested deletion"); }
-                catch { /* Event recording is non-critical */ }
+                (feature, removed) = await SpecificationService.RemoveFeatureAsync(spec,
+                    f => f.Name.Equals(featureName, StringComparison.OrdinalIgnoreCase), "User requested deletion", _eventService);
             }
+            catch (Exception ex)
+            {
+                return $"Error: feature '{featureName}' was not deleted, its change could not be saved: {ex.Message}";
+            }
+            if (feature == null)
+                return $"Error: Feature '{featureName}' not found in specification '{specName}'.";
+            if (!removed)
+                return $"Cannot delete feature '{featureName}': Status is '{feature.Status}'. " +
+                       "Only features with 'Draft' status can be deleted. " +
+                       "Features that are already being processed cannot be removed.";
 
             SendMessage("success", $"Feature deleted: {featureName}");
             return $"✅ Feature '{featureName}' has been deleted from specification '{specName}'.";
-        }
-
-        private async Task SaveFeaturesAsync(Specification spec)
-        {
-            try { await SpecificationService.PersistFeaturesAsync(spec); }
-            catch (Exception ex) { SendMessage("warning", $"Could not save features: {ex.Message}"); }
         }
     }
 }

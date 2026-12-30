@@ -86,7 +86,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             var draftFeatures = features
                 .Where(f => f.Status == FeatureStatus.Draft)
-                .OrderBy(f => f.Priority)
+                .OrderBy(f => SpecificationService.PriorityRank(f.Priority))
                 .ThenBy(f => f.CreatedAt)
                 .ToList();
 
