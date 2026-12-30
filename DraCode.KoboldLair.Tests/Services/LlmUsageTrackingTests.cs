@@ -89,6 +89,15 @@ public class LlmUsageTrackingTests : IAsyncLifetime
     }
 
     [Fact]
+    public void A_projects_Wyvern_model_counts_without_a_provider_of_its_own()
+    {
+        var wyvern = new WyvernFactory(_providers, _repo, _config, costTracker: _costs)
+            .CreateWyvern("tracked", Path.Combine(_dir, "specification.md"), _dir, wyvernModel: "m3", projectId: ProjectId);
+
+        wyvern.AnalyzerProvider!.Name.Should().Contain("m3");
+    }
+
+    [Fact]
     public async Task Wyrm_pre_analysis_calls_through_a_tracked_provider()
     {
         var project = await ProjectAsync();

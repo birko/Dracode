@@ -249,6 +249,13 @@ public class ProvidersEndpointsTests
         var get = await client.SendAsync(Req(HttpMethod.Get, "/api/v1/providers/settings", admin));
         var body = await get.Content.ReadAsStringAsync();
         body.Should().Contain("claude");
+
+        // no provider: back to the default one (TASK-383)
+        (await client.SendAsync(Req(HttpMethod.Put, "/api/v1/providers/settings/agent", admin,
+            new { agentType = "dragon", provider = (string?)null, model = (string?)null }))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var cleared = await Json(await client.SendAsync(Req(HttpMethod.Get, "/api/v1/providers/settings", admin)));
+        cleared.GetProperty("dragonProvider").ValueKind.Should().Be(JsonValueKind.Null);
+        cleared.GetProperty("dragonModel").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]

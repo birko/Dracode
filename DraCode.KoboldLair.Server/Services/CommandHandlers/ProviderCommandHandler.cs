@@ -56,8 +56,8 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
             var providerName = data.Value.GetProperty("providerName").GetString();
             var modelOverride = data.Value.TryGetProperty("modelOverride", out var model) ? model.GetString() : null;
 
-            _providerConfigService.SetProviderForAgent(agentType!, providerName!, modelOverride);
-            return Task.FromResult<object>(new { success = true, message = $"Updated {agentType} to use {providerName}" });
+            _providerConfigService.SetProviderForAgent(agentType!, providerName, modelOverride);
+            return Task.FromResult<object>(new { success = true, message = $"Updated {agentType} to use {(string.IsNullOrWhiteSpace(providerName) ? "the default provider" : providerName)}" });
         }
 
         public Task<object> ValidateProviderAsync(JsonElement? data)

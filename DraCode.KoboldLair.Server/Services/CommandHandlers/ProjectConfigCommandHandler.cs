@@ -297,12 +297,21 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
 
             var projectId = data.Value.GetProperty("projectId").GetString();
             var agentType = data.Value.GetProperty("agentType").GetString();
-            var provider = data.Value.TryGetProperty("provider", out var p) ? p.GetString() : null;
-            var model = data.Value.TryGetProperty("model", out var m) ? m.GetString() : null;
+            // A property left out keeps what is set; null (or empty) clears it (TASK-383)
+            var hasProvider = data.Value.TryGetProperty("provider", out var p);
+            var hasModel = data.Value.TryGetProperty("model", out var m);
             var enabled = data.Value.TryGetProperty("enabled", out var e) ? e.GetBoolean() : (bool?)null;
 
-            if (provider != null)
+            if (hasProvider || hasModel)
+            {
+                var current = _projectRepository.GetAgentConfig(projectId!, agentType!)
+                    ?? throw new WebSocketCommandException($"Configuration not found for agent {agentType} in project: {projectId}");
+                var provider = hasProvider ? (p.GetString() is { } name && !string.IsNullOrWhiteSpace(name) ? name : null) : current.Provider;
+                // A model belongs to its provider: another provider without one starts from its default model
+                var model = hasModel ? (m.GetString() is { } id && !string.IsNullOrWhiteSpace(id) ? id : null)
+                    : provider == current.Provider ? current.Model : null;
                 await _projectRepository.SetProjectProviderAsync(projectId!, agentType!, provider, model);
+            }
 
             if (enabled.HasValue)
                 await _projectRepository.SetAgentEnabledAsync(projectId!, agentType!, enabled.Value);

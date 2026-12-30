@@ -160,14 +160,15 @@ public static class ProvidersEndpoints
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageConfig);
 
-        // Orchestrator roles (dragon/wyvern/wyrm/kobold): provider required, validated for compatibility.
+        // Orchestrator roles (dragon/wyvern/wyrm/kobold): the provider is validated for compatibility; none means the
+        // default one (TASK-383).
         api.MapPut("/providers/settings/agent", (AgentSettingDto dto, ProviderConfigurationService svc) =>
             {
-                if (string.IsNullOrWhiteSpace(dto.AgentType) || string.IsNullOrWhiteSpace(dto.Provider))
-                    return Results.BadRequest(new { error = "agentType and provider are required" });
+                if (string.IsNullOrWhiteSpace(dto.AgentType))
+                    return Results.BadRequest(new { error = "agentType is required" });
                 try
                 {
-                    svc.SetProviderForAgent(dto.AgentType, dto.Provider!, dto.Model);
+                    svc.SetProviderForAgent(dto.AgentType, dto.Provider, dto.Model);
                     return Results.NoContent();
                 }
                 catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }

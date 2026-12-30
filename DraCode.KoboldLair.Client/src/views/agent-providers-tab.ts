@@ -1,7 +1,8 @@
 /**
  * Settings → Agents (TASK-192, FEATURE-026 D20): which provider the agents use, over `/api/v1/providers` (admin only).
  * The default provider (`PUT providers/default`); the provider and model of each orchestrator — Dragon, Wyvern, Wyrm
- * and the Kobolds (`PUT providers/settings/agent`); and per-Kobold-type overrides (`PUT providers/settings/kobold`, a
+ * and the Kobolds (`PUT providers/settings/agent`, a null provider for
+ * the default one); and per-Kobold-type overrides (`PUT providers/settings/kobold`, a
  * null provider removing one). The server checks each choice (the provider exists, is enabled and serves that agent)
  * and its refusal is shown as it is.
  */
@@ -92,7 +93,7 @@ export class AgentProvidersTab extends KoboldComponent {
       </section>
       <section class="orchestrators">
         <h2>Orchestrators</h2>
-        <p class="hint">The provider and model each layer uses. An empty model uses the provider’s default model.</p>
+        <p class="hint">The provider and model each layer uses. With no provider an agent uses the default one; an empty model uses the provider’s default model.</p>
         <b-form id="agentsForm"></b-form>
         <div class="actions"><b-button id="saveAgents" variant="primary" size="sm">Save orchestrators</b-button></div>
       </section>
@@ -104,7 +105,7 @@ export class AgentProvidersTab extends KoboldComponent {
           <tbody>${overrides.length === 0
             ? '<tr><td colspan="4" class="empty">No overrides: every Kobold uses the Kobolds’ provider.</td></tr>'
             : overrides.map((o) => `<tr data-agent-type="${escapeHtml(o.agentType)}">
-                <td>${escapeHtml(o.agentType)}</td><td>${escapeHtml(o.provider ?? '')}</td><td>${escapeHtml(o.model ?? '')}</td>
+                <td>${escapeHtml(o.agentType)}</td><td>${escapeHtml(o.provider ?? 'The Kobolds’ provider')}</td><td>${escapeHtml(o.model ?? '')}</td>
                 <td><b-button size="sm" variant="ghost" data-remove="${escapeHtml(o.agentType)}">Remove</b-button></td>
               </tr>`).join('')}</tbody>
         </table>
@@ -190,14 +191,12 @@ export class AgentProvidersTab extends KoboldComponent {
     let saved = 0;
     for (const o of ORCHESTRATORS) {
       const provider = String(values[`${o.id}Provider`] ?? '').trim();
-      const model = String(values[`${o.id}Model`] ?? '').trim() || null;
+      let model = String(values[`${o.id}Model`] ?? '').trim() || null;
+      // Back to the default provider, the old provider's model goes too; one typed for the default stays (TASK-383)
+      if (!provider && settings[`${o.id}Provider`] && model === (settings[`${o.id}Model`] || null)) model = null;
       if (provider === (settings[`${o.id}Provider`] ?? '') && model === (settings[`${o.id}Model`] || null)) continue;
-      if (!provider) {
-        toast.error(`${o.label} needs a provider.`);
-        return;
-      }
-      const resp = await this._api.put('/providers/settings/agent', { agentType: o.id, provider, model });
-      if (!(await this.report(resp, `${o.label} now uses ${provider}${model ? ` (${model})` : ''}.`))) return;
+      const resp = await this._api.put('/providers/settings/agent', { agentType: o.id, provider: provider || null, model });
+      if (!(await this.report(resp, `${o.label} now uses ${provider || 'the default provider'}${model ? ` (${model})` : ''}.`))) return;
       saved++;
     }
     if (saved === 0) toast.info('Nothing changed.');
