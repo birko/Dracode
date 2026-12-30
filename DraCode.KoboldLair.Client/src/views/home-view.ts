@@ -15,7 +15,7 @@ import { define, escapeHtml } from 'birko-web-core';
 import type { BChart } from 'birko-web-components/data';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
-import { getToken } from '../auth-store.js';
+import { NOT_LET_IN, mayUseApi } from '../auth-store.js';
 import { DEFAULT_TAB } from './project-workspace.js';
 import { notificationStore } from '../stores/notification-store.js';
 import { needsYouStore, type NeedsYouItem } from '../stores/needs-you-store.js';
@@ -235,14 +235,14 @@ export class HomeView extends KoboldComponent {
     });
     // What waits on the user (TASK-147). The header's pill may already keep the store polling, so ask for a fresh list:
     // the homepage is where the person looks.
-    if (getToken()) {
+    if (mayUseApi()) {
       this._unsubscribeNeeds = needsYouStore.subscribe((state) => {
         this._needsYou = state.items;
         if (this._state.kind === 'loaded') this.update();
       });
       void needsYouStore.refresh();
     }
-    if (!getToken()) {
+    if (!mayUseApi()) {
       this._state = { kind: 'signed-out' };
       this.update();
       return;
@@ -256,7 +256,9 @@ export class HomeView extends KoboldComponent {
       const response = await createRestClient().get<ProjectSummary[]>('/projects', { scope: 'all' });
       this._state = response.ok && Array.isArray(response.data)
         ? { kind: 'loaded', projects: response.data }
-        : { kind: 'error', message: `The server answered ${response.status}.` };
+        : response.status === 401
+          ? { kind: 'signed-out' }
+          : { kind: 'error', message: `The server answered ${response.status}.` };
     } catch (error) {
       this._state = { kind: 'error', message: error instanceof Error ? error.message : String(error) };
     }
@@ -292,8 +294,8 @@ export class HomeView extends KoboldComponent {
       case 'loading':
         return `<b-spinner></b-spinner>`;
       case 'signed-out':
-        return `<div class="message"><strong>Sign in to see your projects.</strong>Your projects come from the
-          server's API, which needs a signed-in user.</div>`;
+        return `<div class="message"><strong>Sign in to see your projects.</strong>${escapeHtml(NOT_LET_IN)}
+          <a href="#/login">Sign in</a></div>`;
       case 'error':
         return `<div class="message"><strong>Could not load your projects.</strong>${escapeHtml(state.message)}</div>`;
       case 'loaded':

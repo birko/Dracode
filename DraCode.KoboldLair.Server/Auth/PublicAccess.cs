@@ -17,7 +17,7 @@ public sealed class NetworkOptions
     /// <summary>Reverse proxies whose <c>X-Forwarded-*</c> headers are believed: addresses or CIDR networks.</summary>
     public string TrustedProxies { get; set; } = string.Empty;
 
-    /// <summary>The web client's origins (or URLs), the only ones CORS allows while sign-in is on.</summary>
+    /// <summary>The web client's origins (or URLs), the only ones CORS allows.</summary>
     public string ClientOrigins { get; set; } = string.Empty;
 
     /// <summary>Lets a server with sign-in off listen beyond loopback. Off: such a server refuses to run.</summary>
@@ -62,7 +62,7 @@ public static class PublicAccess
     }
 
     /// <summary>
-    /// The origins CORS allows while sign-in is on: <see cref="NetworkOptions.ClientOrigins"/>, else, with GitHub sign-in
+    /// The origins CORS allows: <see cref="NetworkOptions.ClientOrigins"/>, else, with GitHub sign-in
     /// on, the origin of GitHub's post-login redirect (where the client lives). Empty means loopback origins only. With
     /// GitHub sign-in off the redirect is not read (TASK-279): the shipped one names the server's own port, and the
     /// local web client was refused.
@@ -78,10 +78,9 @@ public static class PublicAccess
         return origins;
     }
 
-    /// <summary>Whether CORS lets <paramref name="origin"/> in: any origin with sign-in off, else the allowed ones.</summary>
-    public static bool IsOriginAllowed(string origin, bool signInOn, IReadOnlySet<string> allowed)
+    /// <summary>Whether CORS lets <paramref name="origin"/> in: one of the allowed ones, or with none any loopback one.</summary>
+    public static bool IsOriginAllowed(string origin, IReadOnlySet<string> allowed)
     {
-        if (!signInOn) return true;
         var normalised = OriginOf(origin);
         if (normalised is null) return false;
         return allowed.Count > 0
@@ -90,26 +89,19 @@ public static class PublicAccess
     }
 
     /// <summary>
-    /// CORS decided from the runtime options (a test host's included): with sign-in on, only the client's origins.
+    /// CORS decided from the runtime options (a test host's included): only the client's origins, with sign-in off too, where
+    /// any page the person visits could read their projects (TASK-380).
     /// </summary>
     public static IServiceCollection AddKoboldLairCors(this IServiceCollection services)
     {
         services.AddCors();
         services.AddOptions<CorsOptions>()
-            .Configure<IOptions<NetworkOptions>, IOptions<JwtAuthenticationConfiguration>, IOptions<GitHubFederationConfiguration>>(
-                (cors, network, jwt, gitHub) =>
-                {
-                    var signInOn = jwt.Value.Enabled;
-                    var allowed = signInOn ? AllowedOrigins(network.Value, gitHub.Value) : new HashSet<string>();
-                    cors.AddDefaultPolicy(policy =>
-                    {
-                        if (signInOn)
-                            policy.SetIsOriginAllowed(origin => IsOriginAllowed(origin, true, allowed));
-                        else
-                            policy.AllowAnyOrigin();
-                        policy.AllowAnyMethod().AllowAnyHeader();
-                    });
-                });
+            .Configure<IOptions<NetworkOptions>, IOptions<GitHubFederationConfiguration>>((cors, network, gitHub) =>
+            {
+                var allowed = AllowedOrigins(network.Value, gitHub.Value);
+                cors.AddDefaultPolicy(policy => policy
+                    .SetIsOriginAllowed(origin => IsOriginAllowed(origin, allowed)).AllowAnyMethod().AllowAnyHeader());
+            });
         return services;
     }
 
@@ -153,7 +145,7 @@ public static class PublicAccess
         return IsLoopbackHost(uri.Host);
     }
 
-    private static bool IsLoopbackHost(string host) =>
+    internal static bool IsLoopbackHost(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
         || (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip) && System.Net.IPAddress.IsLoopback(ip));
 
@@ -170,8 +162,9 @@ public static class PublicAccess
             app.Lifetime.ApplicationStarted.Register(() =>
             {
                 if (OpenAccessProblem(false, false, BoundAddresses(app)) is not null)
-                    app.Logger.LogWarning("⚠ Sign-in is off and the server listens beyond loopback: {Setting} lets anyone in.",
-                        AllowOpenAccessSetting);
+                    app.Logger.LogWarning("⚠ Sign-in is off and the server listens beyond loopback: {Setting} lets anyone in. " +
+                        "A browser reaches it only from this machine's pages or the ones in {Origins}.",
+                        AllowOpenAccessSetting, NetworkOptions.SectionName + ":ClientOrigins");
             });
             return;
         }

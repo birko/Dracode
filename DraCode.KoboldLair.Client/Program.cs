@@ -42,7 +42,7 @@ app.MapGet("/api/config", () => Results.Json(new
 
 // The server sockets, on Birko's WebSocket proxy (TASK-140): certificate validated, the caller's own token and Dragon
 // session id passed on, close status relayed.
-ServerSocketProxies.Map(app, proxyServerUrl);
+ServerSocketProxies.Map(app, proxyServerUrl, ownPagesOnly: !authRequired);
 
 // wwwroot/archive keeps the legacy vanilla-JS pages for reference only; they are never served (TASK-056): they still
 // carry the old token-paste fields, and the TypeScript shell signs in with GitHub.

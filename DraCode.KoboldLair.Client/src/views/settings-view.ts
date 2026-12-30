@@ -11,7 +11,7 @@ import { define, escapeHtml } from 'birko-web-core';
 import type { BTabs } from 'birko-web-components/layout';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
-import { getToken } from '../auth-store.js';
+import { NOT_LET_IN, mayUseApi } from '../auth-store.js';
 import { isPhone, onLayoutModeChange } from '../services/layout-mode.js';
 import './providers-page.js';
 import type { AgentProvidersTab } from './agent-providers-tab.js';
@@ -63,7 +63,7 @@ export class SettingsView extends KoboldComponent {
 
   protected async onMount() {
     this._unsubscribeLayout = onLayoutModeChange(() => this.update());
-    if (!getToken()) {
+    if (!mayUseApi()) {
       this._state = { kind: 'signed-out' };
       this.update();
       return;
@@ -72,7 +72,9 @@ export class SettingsView extends KoboldComponent {
       const resp = await createRestClient().get<SettingsCapabilities>('/settings/capabilities');
       this._state = resp.ok && resp.data
         ? { kind: 'loaded', caps: resp.data }
-        : { kind: 'error', message: `The server answered ${resp.status}.` };
+        : resp.status === 401
+          ? { kind: 'signed-out' }
+          : { kind: 'error', message: `The server answered ${resp.status}.` };
     } catch (error) {
       this._state = { kind: 'error', message: error instanceof Error ? error.message : String(error) };
     }
@@ -93,7 +95,7 @@ export class SettingsView extends KoboldComponent {
       case 'loading':
         return '<b-spinner></b-spinner>';
       case 'signed-out':
-        return '<div class="message"><strong>Sign in to change settings.</strong>Settings come from the server’s API, which needs a signed-in user.</div>';
+        return `<div class="message"><strong>Sign in to change settings.</strong>${escapeHtml(NOT_LET_IN)} <a href="#/login">Sign in</a></div>`;
       case 'error':
         return `<div class="message"><strong>Could not load your settings.</strong>${escapeHtml(s.message)}</div>`;
       case 'loaded': {

@@ -40,7 +40,8 @@ public sealed class DaemonTokenGate(RequestDelegate next, DaemonToken token, Bir
             return next(context);
         }
 
-        if (jwtEnabled || context.User.Identity?.IsAuthenticated == true)
+        // With JWT off a JWT counts for nothing: with no secret set it is checked with the public development one (TASK-380)
+        if (jwtEnabled)
             return next(context);
 
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;

@@ -98,13 +98,24 @@ test('with no projects the homepage says how to start one with Dragon', async ({
   await expect(home(page)).toContainText('conversation with Dragon');
 });
 
-test('signed out, the homepage asks to sign in and requests nothing', async ({ page }) => {
-  let asked = false;
-  await page.route('**/api/v1/projects**', (route) => { asked = true; return route.fulfill({ json: [] }); });
+test('with sign-in off, the homepage shows the projects without a token (TASK-380)', async ({ page }) => {
+  const requests: Request[] = [];
+  await page.route('**/api/v1/projects**', (route) => { requests.push(route.request()); return route.fulfill({ json: PROJECTS }); });
+  await page.goto('/#/');
+
+  await expect(cards(page)).toHaveCount(3);
+  await expect(home(page)).not.toContainText('Sign in');
+  expect(requests[0].headers()['authorization']).toBeUndefined();
+});
+
+test('with sign-in off, a browser the server does not let in is told why, and stays on the homepage', async ({ page }) => {
+  await page.route('**/api/v1/projects**', (route) => route.fulfill({ status: 401, body: '' }));
   await page.goto('/#/');
 
   await expect(home(page)).toContainText('Sign in to see your projects');
-  expect(asked).toBe(false);
+  await expect(home(page)).toContainText('only on the computer it runs on');
+  await expect(home(page).locator('a[href="#/login"]')).toHaveCount(1);
+  await expect(page).not.toHaveURL(/#\/login/);
 });
 
 test('a failed load says so instead of showing an empty homepage', async ({ page }) => {

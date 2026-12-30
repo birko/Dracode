@@ -146,6 +146,31 @@ public class ServerSocketProxiesTests : IAsyncLifetime
         close.CloseStatusDescription.Should().Be("token expired");
     }
 
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("own", null, true)]
+    [InlineData("https://site.example.com", null, false)]
+    [InlineData("http://localhost:1", null, false)]
+    [InlineData("null", null, false)]
+    [InlineData("http://site.example.com", "site.example.com", false)] // a site whose name points here
+    public async Task Without_sign_in_only_this_hosts_own_pages_open_a_socket(string? origin, string? host, bool opened)
+    {
+        // TASK-380: the server asks such a socket for nothing, and the proxy hides whose page opened it
+        await using var proxy = Build();
+        proxy.UseWebSockets();
+        ServerSocketProxies.Map(proxy, Address(_server), ownPagesOnly: true);
+        await proxy.StartAsync();
+        using var socket = new ClientWebSocket();
+        if (origin != null) socket.Options.SetRequestHeader("Origin", origin == "own" ? Address(proxy) : origin);
+        if (host != null) socket.Options.SetRequestHeader("Host", host);
+
+        var connect = () => socket.ConnectAsync(new Uri(Address(proxy).Replace("http://", "ws://") + "/dragon"), CancellationToken.None);
+
+        if (opened) await connect.Should().NotThrowAsync();
+        else (await connect.Should().ThrowAsync<WebSocketException>()).WithMessage("*403*");
+        _seen.Should().HaveCount(opened ? 1 : 0);
+    }
+
     [Fact]
     public async Task A_request_that_is_not_a_socket_is_refused()
     {
