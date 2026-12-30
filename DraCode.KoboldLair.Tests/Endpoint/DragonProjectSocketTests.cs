@@ -203,6 +203,8 @@ public class DragonProjectSocketTests : IDisposable
             return (selected!.Value, replayed);
         }
 
+        public Task CloseAsync() => socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+
         public void Dispose() => socket.Dispose();
     }
 
@@ -692,6 +694,197 @@ public class DragonProjectSocketTests : IDisposable
 
             (await client.WaitForAsync(m => Str(m, "type") == "project_switch_offered", seconds: 3)).Should().BeNull();
             session.CurrentProjectFolder.Should().Be(projects.GetProject(shop)!.Paths.Output);
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    private static async Task<string> Register(DragonSession session, string name, string path) =>
+        await session.Seeker!.Tools.Single(t => t.Name == "add_existing_project").ExecuteAsync("",
+            new Dictionary<string, object> { ["action"] = "register", ["name"] = name, ["path"] = path });
+
+    private static List<string> Conversation(DragonSession session) =>
+        session.MessageHistory.Select(m => Text(JsonSerializer.SerializeToElement(m.Data))).ToList();
+
+    // --- TASK-379: a session moves to another project one way only, and keeps its connection and its folders ---
+
+    [Fact]
+    public async Task In_a_workspace_an_import_or_another_projects_name_offers_the_switch_and_moves_nothing()
+    {
+        var code = Path.Combine(_projectsPath, "code");
+        Directory.CreateDirectory(code);
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            var blog = await CreateProject(factory, UserA, "Blog");
+            await SaveConversation(factory, shop, "Build a shop", "Which payment provider?");
+            var projects = factory.Services.GetRequiredService<ProjectService>();
+            var service = factory.Services.GetRequiredService<DragonService>();
+            var (shopFolder, blogFolder) = (projects.GetProject(shop)!.Paths.Output, projects.GetProject(blog)!.Paths.Output);
+            using var client = await Client.ConnectAsync(factory, Token(factory, UserA));
+            var (selected, _) = await client.SelectAsync(shop, expected: 2);
+            var session = service.GetSession(Str(selected, "sessionId")!)!;
+
+            service.ResolveProjectFolder(session, "Blog").Should().Be(blogFolder,
+                "a name another project has is that project's, also while the open one has no specification");
+            session.CurrentProjectFolder.Should().Be(shopFolder);
+
+            (await Register(session, "Imported", code)).Should().Contain("registered");
+
+            var offer = await client.WaitForAsync(m => Str(m, "type") == "project_switch_offered");
+            offer.Should().NotBeNull();
+            Str(offer!.Value, "projectName").Should().Be("Imported");
+            session.CurrentProjectFolder.Should().Be(shopFolder);
+            Conversation(session).Should().Equal("Build a shop", "Which payment provider?");
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
+    public async Task An_import_answering_a_known_project_from_a_chat_takes_up_that_projects_conversation()
+    {
+        var code = Path.Combine(_projectsPath, "code");
+        Directory.CreateDirectory(code);
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            var projects = factory.Services.GetRequiredService<ProjectService>();
+            var imported = projects.RegisterExistingProject("Imported", code, UserA)!;
+            await SaveConversation(factory, imported, "The old code", "I read it.");
+            var service = factory.Services.GetRequiredService<DragonService>();
+            var session = new DragonSession { SessionId = "s-imp", OwnerSub = UserA, Permissions = OwnerScopes.Split(','), CurrentProjectFolder = projects.GetProject(shop)!.Paths.Output };
+            session.MessageHistory.AddRange(Turns("Build a shop", "Which payment provider?"));
+            service.CreateSessionAgents(session);
+
+            (await Register(session, "Imported", code)).Should().Contain("registered");
+
+            session.CurrentProjectFolder.Should().Be(projects.GetProject(imported)!.Paths.Output);
+            Conversation(session).Should().Equal("The old code", "I read it.");
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
+    public async Task A_specification_written_for_another_project_from_a_chat_leaves_that_projects_conversation()
+    {
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            var blog = await CreateProject(factory, UserA, "Blog");
+            await SaveConversation(factory, blog, "Build a blog", "Static or dynamic?");
+            var projects = factory.Services.GetRequiredService<ProjectService>();
+            var service = factory.Services.GetRequiredService<DragonService>();
+            var blogFolder = projects.GetProject(blog)!.Paths.Output;
+            var session = new DragonSession { SessionId = "s-spec", OwnerSub = UserA, Permissions = OwnerScopes.Split(','), CurrentProjectFolder = projects.GetProject(shop)!.Paths.Output };
+            session.MessageHistory.AddRange(Turns("Build a shop", "Which payment provider?"));
+            var before = DateTime.UtcNow.AddSeconds(-1);
+            Directory.CreateDirectory(blogFolder);
+            await File.WriteAllTextAsync(Path.Combine(blogFolder, "specification.md"), "# Blog");
+
+            using var sent = new MemoryStream();
+            await service.CheckForNewSpecifications(WebSocket.CreateFromStream(sent, new WebSocketCreationOptions { IsServer = true }), session, before);
+
+            session.CurrentProjectFolder.Should().Be(blogFolder);
+            Conversation(session).Should().StartWith(["Build a blog", "Static or dynamic?"]).And.NotContain("Build a shop");
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
+    public async Task The_first_project_a_chat_loads_keeps_its_saved_conversation_before_what_was_said()
+    {
+        var factory = CreateFactory();
+        try
+        {
+            var blog = await CreateProject(factory, UserA, "Blog");
+            await SaveConversation(factory, blog, "Build a blog", "Static or dynamic?");
+            var service = factory.Services.GetRequiredService<DragonService>();
+            var session = new DragonSession { SessionId = "s-first", OwnerSub = UserA };
+            session.MessageHistory.AddRange(Turns("Open my blog"));
+
+            await service.OnProjectLoadedAsync(session, factory.Services.GetRequiredService<ProjectService>().GetProject(blog)!.Paths.Output);
+
+            Conversation(session).Should().Equal("Build a blog", "Static or dynamic?", "Open my blog");
+            session.PendingContextReset.Should().BeFalse("the chat goes on");
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
+    public async Task After_a_reconnect_what_Dragon_reports_goes_to_the_new_connection()
+    {
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            var token = Token(factory, UserA);
+            var service = factory.Services.GetRequiredService<DragonService>();
+            using var first = await Client.ConnectAsync(factory, token);
+            var (selected, _) = await first.SelectAsync(shop, expected: 0);
+            var session = service.GetSession(Str(selected, "sessionId")!)!;
+
+            // The new connection is there before the server hears the old one is gone
+            using var second = await Client.ConnectAsync(factory, token, session.SessionId);
+            (await second.WaitForAsync(m => Str(m, "type") == "session_resumed")).Should().NotBeNull();
+            await first.CloseAsync();
+            await Task.Delay(300);
+
+            var send = typeof(Birko.AI.Agents.Agent).GetMethod("SendMessage",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            send.Invoke(session.Dragon, ["assistant_stream", "Hello again"]);
+            send.Invoke(session.Sage, ["info", "Reading the specification"]);
+
+            (await second.WaitForAsync(m => Str(m, "chunk") == "Hello again")).Should().NotBeNull();
+            (await second.WaitForAsync(m => Str(m, "agent") == "Sage")).Should().NotBeNull();
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
+    public async Task Opening_a_project_or_coming_back_to_it_tells_its_unread_notifications_and_leaves_them_unread()
+    {
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            var notifications = factory.Services.GetRequiredService<ProjectNotificationService>();
+            notifications.Notify("Shop", "feature_branch_ready", "Checkout is ready to merge");
+            var token = Token(factory, UserA);
+            string sessionId;
+            using (var client = await Client.ConnectAsync(factory, token))
+            {
+                var (selected, _) = await client.SelectAsync(shop, expected: 0);
+                sessionId = Str(selected, "sessionId")!;
+                (await client.WaitForAsync(m => Str(m, "message") == "Checkout is ready to merge")).Should().NotBeNull();
+            }
+            notifications.Notify("Shop", "feature_branch_ready", "Search is ready to merge");
+
+            using var back = await Client.ConnectAsync(factory, token, sessionId);
+            (await back.WaitForAsync(m => Str(m, "message") == "Search is ready to merge")).Should().NotBeNull();
+
+            notifications.GetPendingNotifications("Shop").Should().HaveCount(2, "telling is not reading: Needs you still lists them");
+            Conversation(factory.Services.GetRequiredService<DragonService>().GetSession(sessionId)!)
+                .Should().NotContain("Checkout is ready to merge", "it is no part of the conversation");
+        }
+        finally { SafeDispose(factory); }
+    }
+
+    [Fact]
+    public async Task A_reload_keeps_Dragon_in_the_open_projects_folder()
+    {
+        var factory = CreateFactory();
+        try
+        {
+            var shop = await CreateProject(factory, UserA, "Shop");
+            using var client = await Client.ConnectAsync(factory, Token(factory, UserA));
+            var (selected, _) = await client.SelectAsync(shop, expected: 0);
+            var session = factory.Services.GetRequiredService<DragonService>().GetSession(Str(selected, "sessionId")!)!;
+            var before = session.Dragon;
+
+            await client.SendAsync(new { type = "reload" });
+            await WaitUntil(() => Task.FromResult(session.Dragon != before && session.Dragon!.Options.WorkingDirectory == session.CurrentProjectFolder));
         }
         finally { SafeDispose(factory); }
     }

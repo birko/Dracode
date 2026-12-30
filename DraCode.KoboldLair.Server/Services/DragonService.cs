@@ -367,11 +367,8 @@ namespace DraCode.KoboldLair.Server.Services
                     if (string.IsNullOrEmpty(session.CurrentProjectFolder))
                         continue;
 
-                    // Match by project folder name
-                    var folderName = Path.GetFileName(session.CurrentProjectFolder);
-                    var sanitizedProjectName = projectName.ToLowerInvariant().Replace(" ", "-");
-                    if (!string.Equals(folderName, sanitizedProjectName, StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(folderName, projectName, StringComparison.OrdinalIgnoreCase))
+                    // Match by project folder
+                    if (FindProjectByFolder(session.CurrentProjectFolder)?.Name != projectName)
                         continue;
                 }
 
@@ -526,6 +523,8 @@ namespace DraCode.KoboldLair.Server.Services
                     });
 
                     await ReplayAsync(webSocket, currentSessionId, messagesToReplay);
+                    if (session.SelectedByClient)
+                        await SendPendingNotificationsAsync(webSocket, session); // one raised while it was away
                 }
                 else
                 {
@@ -554,50 +553,7 @@ namespace DraCode.KoboldLair.Server.Services
                         return;
                     }
 
-                    // Set message callback for Dragon (handles final response)
-                    Action<string, string> dragonCallback = (type, content) =>
-                    {
-                        _logger.LogInformation("[Dragon] [{Type}] {Content}", type, content);
-                        if (type == "tool_call" || type == "tool_result" || type == "info" || type == "debug" || type == "warning")
-                        {
-                            _ = SendThinkingUpdateAsync(webSocket, session, currentSessionId, type, content, agentSource: "Dragon");
-                        }
-                        else if (type == "assistant_stream")
-                        {
-                            // Forward streaming chunks to client in real-time
-                            _ = SendStreamingChunkAsync(webSocket, session, currentSessionId, content);
-                        }
-                        else if (type == "assistant_final")
-                        {
-                            // Mark that streaming occurred - final message will be sent by HandleMessageAsync
-                            // to avoid fire-and-forget race conditions where SendStreamCompleteAsync fails
-                            // after the fallback check has already been skipped
-                            session.StreamingResponseSent = true;
-                        }
-                    };
-
-                    // Create named callbacks for each council member so the client knows who's working
-                    Action<string, string> MakeCouncilCallback(string memberName) => (type, content) =>
-                    {
-                        _logger.LogDebug("[{Member}] [{Type}] {Content}", memberName, type, content);
-                        if (type == "tool_call" || type == "tool_result" || type == "info" || type == "debug" || type == "warning")
-                        {
-                            _ = SendThinkingUpdateAsync(webSocket, session, currentSessionId, type, content, agentSource: memberName);
-                        }
-                        else if (type == "assistant_final")
-                        {
-                            // Forward council member final responses so client knows they're done
-                            _ = SendThinkingUpdateAsync(webSocket, session, currentSessionId, type, content, agentSource: memberName);
-                        }
-                        // Note: assistant_stream is intentionally not forwarded for council members
-                    };
-
-                    session.Dragon!.SetMessageCallback(dragonCallback);
-                    session.Sage!.SetMessageCallback(MakeCouncilCallback("Sage"));
-                    session.Seeker!.SetMessageCallback(MakeCouncilCallback("Seeker"));
-                    session.Sentinel!.SetMessageCallback(MakeCouncilCallback("Sentinel"));
-                    session.Warden!.SetMessageCallback(MakeCouncilCallback("Warden"));
-                    session.Keeper!.SetMessageCallback(MakeCouncilCallback("Keeper"));
+                    SetMessageCallbacks(session);
 
                     // Welcome will be sent after client sends client_ready message
                     // This prevents race condition where server sends messages before client is ready
@@ -624,9 +580,43 @@ namespace DraCode.KoboldLair.Server.Services
             }
             finally
             {
-                _sessionWebSockets.TryRemove(currentSessionId, out _);
+                // Only this connection's: a session already resumed on another one keeps it (TASK-379)
+                _sessionWebSockets.TryRemove(new KeyValuePair<string, WebSocket>(currentSessionId, webSocket));
                 _logger.LogInformation("Dragon WebSocket disconnected (session preserved): {SessionId}", currentSessionId);
             }
+        }
+
+        /// <summary>
+        /// Sends what Dragon and its council report while they work to the session's connection of that moment: a resumed
+        /// session has another one than its agents were made on (TASK-379). With none, it is not sent.
+        /// </summary>
+        private void SetMessageCallbacks(DragonSession session)
+        {
+            Action<string, string> CallbackFor(string member) => (type, content) =>
+            {
+                _logger.LogDebug("[{Member}] [{Type}] {Content}", member, type, content);
+                var dragon = member == "Dragon";
+                if (type == "assistant_final" && dragon)
+                {
+                    // Streaming occurred; the final message goes out by the request queue's awaited path
+                    session.StreamingResponseSent = true;
+                    return;
+                }
+                if (!_sessionWebSockets.TryGetValue(session.SessionId, out var webSocket))
+                    return;
+                if (type == "assistant_stream" && dragon)
+                    _ = SendStreamingChunkAsync(webSocket, session, session.SessionId, content);
+                else if (type is "tool_call" or "tool_result" or "info" or "debug" or "warning" or "assistant_final")
+                    // A member's final response tells the client it is done; its stream is not forwarded
+                    _ = SendThinkingUpdateAsync(webSocket, session, session.SessionId, type, content, agentSource: member);
+            };
+
+            session.Dragon!.SetMessageCallback(CallbackFor("Dragon"));
+            session.Sage!.SetMessageCallback(CallbackFor("Sage"));
+            session.Seeker!.SetMessageCallback(CallbackFor("Seeker"));
+            session.Sentinel!.SetMessageCallback(CallbackFor("Sentinel"));
+            session.Warden!.SetMessageCallback(CallbackFor("Warden"));
+            session.Keeper!.SetMessageCallback(CallbackFor("Keeper"));
         }
 
         /// <summary>
@@ -679,7 +669,7 @@ namespace DraCode.KoboldLair.Server.Services
             session.Seeker = new SeekerAgent(
                 ProviderFor("seeker"),
                 options,
-                registerExistingProject: (name, path) =>
+                registerExistingProject: async (name, path) =>
                 {
                     var projectId = _projectService.RegisterExistingProject(name, path, session.OwnerSub);
                     if (projectId != null)
@@ -688,7 +678,7 @@ namespace DraCode.KoboldLair.Server.Services
                         var project = projects.Find(projectId)
                             ?? throw new InvalidOperationException($"the name '{name}' or this path is already used by another project.");
                         if (!string.IsNullOrEmpty(project.Paths.Output))
-                            session.CurrentProjectFolder = project.Paths.Output;
+                            await OnProjectLoadedAsync(session, project.Paths.Output); // a workspace stays and is offered it (TASK-379)
                     }
                     return projectId;
                 },
@@ -880,19 +870,19 @@ namespace DraCode.KoboldLair.Server.Services
         /// <exception cref="InvalidOperationException">The name is taken.</exception>
         internal string ResolveProjectFolder(DragonSession session, string name)
         {
+            // Only resolves: the session moves through OnProjectLoadedAsync alone (TASK-379)
+            var existing = ProjectsOf(session).Find(name);
+            if (existing != null && !string.IsNullOrEmpty(existing.Paths.Output) && Directory.Exists(existing.Paths.Output))
+            {
+                _logger.LogInformation("Found existing project '{Name}' for folder resolution, using: {Folder}", existing.Name, existing.Paths.Output);
+                return existing.Paths.Output;
+            }
+
             var current = session.CurrentProjectFolder;
             if (!string.IsNullOrEmpty(current) && Directory.Exists(current) && IsFolderFor(current, name))
             {
                 _logger.LogInformation("Using session's current project folder: {Folder}", current);
                 return current;
-            }
-
-            var existing = ProjectsOf(session).Find(name);
-            if (existing != null && !string.IsNullOrEmpty(existing.Paths.Output) && Directory.Exists(existing.Paths.Output))
-            {
-                _logger.LogInformation("Found existing project '{Name}' for folder resolution, using: {Folder}", existing.Name, existing.Paths.Output);
-                session.CurrentProjectFolder = existing.Paths.Output;
-                return existing.Paths.Output;
             }
 
             if (SpecificationService.NameProblem(name) is { } problem)
@@ -1004,67 +994,36 @@ namespace DraCode.KoboldLair.Server.Services
                 return null;
             }
 
-            var isProjectSwitch = session.CurrentProjectFolder != null;
-            session.CurrentProjectFolder = projectFolder;
-
-            // Update Dragon's context with project-specific paths
-            if (session.Dragon != null)
+            // Read before the session moves: what is said meanwhile is still saved where it was
+            var history = await LoadProjectHistoryAsync(projectFolder) ?? new List<SessionMessage>();
+            lock (session._historyLock)
             {
-                List<string>? allowedPaths = null;
-                if (currentProject != null)
+                // At home the conversation is the user's, not the project's: a project Dragon loads from the home chat leaves
+                // it as it is (TASK-149). Clearing or loading it here would be saved over the home conversation.
+                if (!session.Home)
                 {
-                    // Get allowed external paths directly from the project entity
-                    allowedPaths = SandboxModes.OutsideFolders(currentProject);
+                    if (session.CurrentProjectFolder != null)
+                    {
+                        // Between projects - Dragon's context is rebuilt from the new project's conversation after the
+                        // reply that announced the switch (ApplyPendingContextReset)
+                        session.PendingContextReset = true;
+                        session.MessageHistory.Clear();
+                    }
+                    // The first project of a chat goes on with it, after what was said there before (TASK-379)
+                    session.MessageHistory.InsertRange(0, history);
+                    if (session.MessageHistory.Count > _maxMessageHistory)
+                        session.MessageHistory.RemoveRange(0, session.MessageHistory.Count - _maxMessageHistory);
                 }
-
-                _logger.LogInformation("Dragon loading project: {ProjectName}, ExternalPaths: {Count}",
-                    currentProject?.Name ?? "unknown", allowedPaths?.Count ?? 0);
-
-                // Update Dragon's working directory and allowed external paths
-                session.Dragon.UpdateProjectContext(projectFolder, allowedPaths);
-                _logger.LogDebug("Updated Dragon context: WorkingDir={Folder}, ExternalPaths={Count}",
-                    projectFolder, allowedPaths?.Count ?? 0);
+                session.CurrentProjectFolder = projectFolder;
             }
-
-            // At home the conversation is the user's, not the project's: a project Dragon loads from the home chat leaves it
-            // as it is (TASK-149). Clearing or loading it here would be saved over the home conversation.
-            if (session.Home)
-            {
-                _logger.LogInformation("Session {SessionId} loaded project {Folder} from the home conversation", session.SessionId, projectFolder);
-            }
-            else if (isProjectSwitch)
-            {
-                // Switching between projects - Dragon's context is rebuilt from the new project's conversation after
-                // the reply that announced the switch (ApplyPendingContextReset)
-                session.PendingContextReset = true;
-
-                // Clear old project's message history
-                lock (session._historyLock)
-                {
-                    session.MessageHistory.Clear();
-                }
-
-                _logger.LogInformation("Session {SessionId} switching from previous project to: {Folder}", session.SessionId, projectFolder);
-            }
-            else
-            {
-                _logger.LogInformation("Session {SessionId} set initial project folder: {Folder}", session.SessionId, projectFolder);
-            }
+            _logger.LogInformation("Session {SessionId} moved to project {Project} ({Folder})",
+                session.SessionId, currentProject?.Name ?? "unknown", projectFolder);
+            ApplyProjectFolders(session);
 
             try
             {
-                var history = await LoadProjectHistoryAsync(projectFolder);
-                if (history == null || history.Count == 0)
+                if (history.Count == 0)
                     return null;
-
-                // Load history into session for replay/persistence
-                lock (session._historyLock)
-                {
-                    if (session.MessageHistory.Count == 0 && !session.Home)
-                    {
-                        session.MessageHistory.AddRange(history);
-                    }
-                }
 
                 // Build a brief summary of the previous conversation
                 var userMessages = history
@@ -1100,6 +1059,15 @@ namespace DraCode.KoboldLair.Server.Services
                 _logger.LogError(ex, "Failed to load conversation history for project folder: {Folder}", projectFolder);
                 return null;
             }
+        }
+
+        /// <summary>Dragon works in the session's project folder and its granted outside folders, when it has a project.</summary>
+        private void ApplyProjectFolders(DragonSession session)
+        {
+            if (session.Dragon == null || string.IsNullOrEmpty(session.CurrentProjectFolder))
+                return;
+            var project = FindProjectByFolder(session.CurrentProjectFolder);
+            session.Dragon.UpdateProjectContext(session.CurrentProjectFolder, project == null ? null : SandboxModes.OutsideFolders(project));
         }
 
         /// <summary>The registered project whose folder (<c>Paths.Output</c>) is <paramref name="folder"/>, or null.</summary>
@@ -1290,6 +1258,7 @@ namespace DraCode.KoboldLair.Server.Services
                 timestamp = DateTime.UtcNow
             });
             await ReplayAsync(webSocket, sessionId, history);
+            await SendPendingNotificationsAsync(webSocket, session);
         }
 
         /// <summary>
@@ -1315,9 +1284,6 @@ namespace DraCode.KoboldLair.Server.Services
                     isStreamed = session.StreamingResponseSent
                 });
                 session.WelcomeSent = true;
-
-                // Send any pending notifications (e.g., feature branches ready for merge)
-                await SendPendingNotificationsAsync(webSocket, session);
             }
             catch (HttpRequestException ex)
             {
@@ -1654,6 +1620,7 @@ namespace DraCode.KoboldLair.Server.Services
                     SessionId = sessionId,
                     Message = message.Message!,
                     WebSocket = webSocket,
+                    CurrentSocket = () => _sessionWebSockets.GetValueOrDefault(sessionId, webSocket),
                     CancellationTokenSource = cts,
                     QueuedAt = DateTime.UtcNow,
                     Dragon = session.Dragon
@@ -1662,9 +1629,9 @@ namespace DraCode.KoboldLair.Server.Services
                 // Set up status callback to send progress updates via WebSocket
                 dragonRequest.StatusCallback = async (statusType, statusMessage) =>
                 {
-                    if (webSocket.State == WebSocketState.Open)
+                    if (dragonRequest.Socket is { State: WebSocketState.Open } now)
                     {
-                        await SendMessageAsync(webSocket, new
+                        await SendMessageAsync(now, new
                         {
                             type = "dragon_status",
                             requestId,
@@ -1775,7 +1742,7 @@ namespace DraCode.KoboldLair.Server.Services
             return dir => own.Any(folder => SameFolder(folder, dir));
         }
 
-        private async Task CheckForNewSpecifications(WebSocket webSocket, DragonSession session, DateTime requestStartedUtc)
+        internal async Task CheckForNewSpecifications(WebSocket webSocket, DragonSession session, DateTime requestStartedUtc)
         {
             var latestSpec = FindSpecificationWrittenSince(_projectsPath, requestStartedUtc, FoldersOf(session));
             if (latestSpec != null)
@@ -1789,26 +1756,8 @@ namespace DraCode.KoboldLair.Server.Services
                     var gitInitialized = gitInstalled && await _gitService.IsRepositoryAsync(projectFolder);
                     var gitStatus = gitInitialized ? "initialized" : (gitInstalled ? "not_initialized" : "not_installed");
 
-                    // Set current project folder and load history if available — not in a workspace, which keeps the project
-                    // the person opened and is offered the new one below (TASK-190)
+                    // A workspace keeps the project the person opened and is offered the new one below (TASK-190)
                     var keepsSelected = session.SelectedByClient && !session.Home;
-                    if (!keepsSelected && session.CurrentProjectFolder != projectFolder)
-                    {
-                        session.CurrentProjectFolder = projectFolder;
-                        var loadedHistory = session.Home ? null : await LoadProjectHistoryAsync(projectFolder);
-                        if (loadedHistory != null && loadedHistory.Count > 0)
-                        {
-                            // Only load if session history is empty or very different
-                            lock (session._historyLock)
-                            {
-                                if (session.MessageHistory.Count == 0)
-                                {
-                                    session.MessageHistory.AddRange(loadedHistory);
-                                    _logger.LogInformation("Loaded {Count} messages from history for project {Project}", loadedHistory.Count, projectName);
-                                }
-                            }
-                        }
-                    }
 
                     // Registered first, so the message can name the project and a homepage that reloads on it finds it (TASK-149)
                     string? projectId = null;
@@ -1840,6 +1789,9 @@ namespace DraCode.KoboldLair.Server.Services
                     {
                         _logger.LogError(ex, "Failed to auto-register project: {Path}", latestSpec);
                     }
+
+                    if (!keepsSelected)
+                        await OnProjectLoadedAsync(session, projectFolder);
 
                     await SendTrackedMessageAsync(webSocket, session, "specification_created", new
                     {
@@ -2115,9 +2067,13 @@ namespace DraCode.KoboldLair.Server.Services
         private Task<bool> SendMessageAsync(WebSocket webSocket, object data) =>
             webSocket.TrySendTextAsync(JsonSerializer.SerializeToUtf8Bytes(data, s_writeOptions), _logger);
 
+        /// <summary>At most this many of a project's unread notifications are told when it is opened; the bell has them all.</summary>
+        private const int ToldOnOpening = 5;
+
         /// <summary>
-        /// Sends any pending project notifications to the client.
-        /// Called after welcome message and project switches.
+        /// Tells the client the opened project's newest unread notifications, after <c>select_project</c> (TASK-379). Telling
+        /// is not reading: they stay unread in the bell and in Needs you until the person reads them there. Nor are they kept
+        /// in the conversation, which would hold them once for every opening.
         /// </summary>
         internal async Task SendPendingNotificationsAsync(WebSocket webSocket, DragonSession session)
         {
@@ -2126,52 +2082,26 @@ namespace DraCode.KoboldLair.Server.Services
 
             try
             {
-                // Get project name from active project
-                var project = _projectService.GetAllProjects()
-                    .FirstOrDefault(p =>
-                    {
-                        var folder = Path.Combine(_projectsPath, p.Name.ToLowerInvariant().Replace(" ", "-"));
-                        return string.Equals(folder, session.CurrentProjectFolder, StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(p.Name, Path.GetFileName(session.CurrentProjectFolder), StringComparison.OrdinalIgnoreCase);
-                    });
-
-                if (project == null || string.IsNullOrEmpty(project.Name))
+                if (FindProjectByFolder(session.CurrentProjectFolder) is not { } project)
                     return;
-                var projectName = project.Name;
 
                 // Decision cards are sent from the decision store on client_ready instead, and retired when answered
-                var notifications = _notificationService.GetPendingNotifications(projectName)
-                    .Where(n => n.Type != PendingDecisionNotification.RequiredType)
-                    .ToList();
-                if (notifications.Count == 0)
-                    return;
-
-                var sentIds = new List<string>();
-                foreach (var notification in notifications)
+                foreach (var notification in _notificationService.GetPendingNotifications(project.Name)
+                    .Where(n => n.Type is not (PendingDecisionNotification.RequiredType or PendingDecisionNotification.ResolvedType))
+                    .TakeLast(ToldOnOpening))
                 {
-                    var sent = await SendTrackedMessageAsync(webSocket, session, "project_notification", new
+                    await SendMessageAsync(webSocket, new
                     {
                         type = "project_notification",
+                        messageId = notification.Id,
                         notificationType = notification.Type,
                         sessionId = session.SessionId,
+                        projectName = project.Name,
                         message = notification.Message,
                         metadata = notification.Metadata,
                         timestamp = notification.CreatedAt
                     });
-                    if (!sent)
-                        break; // the connection is gone; the rest stay pending for the next one
-                    sentIds.Add(notification.Id);
                 }
-
-                // Only what was sent is read: a notification that arrived meanwhile, or one not sent, stays pending
-                // and only by someone it was for: a viewer looking in leaves it unread for the owner (TASK-370)
-                if (MayChange(session, project))
-                    _notificationService.MarkAsRead(projectName, sentIds);
-                if (sentIds.Count < notifications.Count)
-                    _logger.LogWarning("Sent {Sent} of {Count} pending notifications for project {Project}; the rest stay pending",
-                        sentIds.Count, notifications.Count, projectName);
-                else
-                    _logger.LogInformation("Sent {Count} pending notifications for project {Project}", notifications.Count, projectName);
             }
             catch (Exception ex)
             {
@@ -2199,6 +2129,9 @@ namespace DraCode.KoboldLair.Server.Services
         {
             messageId ??= Guid.NewGuid().ToString();
             
+            List<SessionMessage> snapshot;
+            string? folder;
+            bool home;
             lock (session._historyLock)
             {
                 session.MessageHistory.Add(new SessionMessage(messageId, messageType, data, DateTime.UtcNow));
@@ -2208,34 +2141,29 @@ namespace DraCode.KoboldLair.Server.Services
                 var excess = session.MessageHistory.Count - _maxMessageHistory;
                 if (excess > 0)
                     session.MessageHistory.RemoveRange(0, excess);
+
+                // With the folder they belong to, so a move meanwhile never saves them over another project's (TASK-379)
+                snapshot = new List<SessionMessage>(session.MessageHistory);
+                folder = session.CurrentProjectFolder;
+                home = session.Home;
             }
 
             // Persist history — prefer SQL (serialized, no race) with file as fallback. The home conversation is the owner's,
             // wherever the folder points (TASK-149)
-            if (session.Home)
+            if (home)
             {
-                List<SessionMessage> snapshot;
-                lock (session._historyLock)
-                {
-                    snapshot = new List<SessionMessage>(session.MessageHistory);
-                }
                 if (_historyRepository != null)
                     _ = _historyRepository.SaveHomeHistoryAsync(session.OwnerSub, snapshot);
                 else
                     _ = Task.Run(() => session.SaveHistoryToFileAsync(HomeFolder(session.OwnerSub), _logger));
             }
-            else if (!string.IsNullOrEmpty(session.CurrentProjectFolder)
-                && (FindProjectByFolder(session.CurrentProjectFolder) is not { } project || MayChange(session, project)))
+            else if (!string.IsNullOrEmpty(folder)
+                && (FindProjectByFolder(folder) is not { } project || MayChange(session, project)))
             {
                 if (_historyRepository != null)
                 {
                     // SQL write is serialized via semaphore — safe for concurrent messages
-                    List<SessionMessage> snapshot;
-                    lock (session._historyLock)
-                    {
-                        snapshot = new List<SessionMessage>(session.MessageHistory);
-                    }
-                    _ = _historyRepository.SaveHistoryAsync(session.CurrentProjectFolder, snapshot);
+                    _ = _historyRepository.SaveHistoryAsync(folder, snapshot);
                 }
                 else
                 {
@@ -2244,7 +2172,7 @@ namespace DraCode.KoboldLair.Server.Services
                     {
                         try
                         {
-                            await session.SaveHistoryToFileAsync(session.CurrentProjectFolder, _logger);
+                            await session.SaveHistoryToFileAsync(folder, _logger);
                         }
                         catch (Exception ex)
                         {
@@ -2266,42 +2194,14 @@ namespace DraCode.KoboldLair.Server.Services
                     _providerConfigService.SetProviderForAgent("dragon", providerOverride);
 
                 CreateSessionAgents(session);
-                
+                ApplyProjectFolders(session); // the new Dragon starts in no project's folder (TASK-379)
+
                 lock (session._historyLock)
                 {
                     session.MessageHistory.Clear();
                 }
 
-                // Set message callback for Dragon (handles final response)
-                Action<string, string> dragonCallback = (type, content) =>
-                {
-                    if (type == "tool_call" || type == "tool_result" || type == "info" || type == "debug" || type == "warning")
-                        _ = SendThinkingUpdateAsync(webSocket, session, sessionId, type, content, agentSource: "Dragon");
-                    else if (type == "assistant_stream")
-                        _ = SendStreamingChunkAsync(webSocket, session, sessionId, content);
-                    else if (type == "assistant_final")
-                    {
-                        // Mark that streaming occurred - final message sent by awaited path below
-                        session.StreamingResponseSent = true;
-                    }
-                };
-
-                // Create named callbacks for each council member
-                Action<string, string> MakeReloadCouncilCallback(string memberName) => (type, content) =>
-                {
-                    if (type == "tool_call" || type == "tool_result" || type == "info" || type == "debug" || type == "warning")
-                        _ = SendThinkingUpdateAsync(webSocket, session, sessionId, type, content, agentSource: memberName);
-                    else if (type == "assistant_final")
-                        // Forward council member final responses so client knows they're done
-                        _ = SendThinkingUpdateAsync(webSocket, session, sessionId, type, content, agentSource: memberName);
-                };
-
-                session.Dragon!.SetMessageCallback(dragonCallback);
-                session.Sage!.SetMessageCallback(MakeReloadCouncilCallback("Sage"));
-                session.Seeker!.SetMessageCallback(MakeReloadCouncilCallback("Seeker"));
-                session.Sentinel!.SetMessageCallback(MakeReloadCouncilCallback("Sentinel"));
-                session.Warden!.SetMessageCallback(MakeReloadCouncilCallback("Warden"));
-                session.Keeper!.SetMessageCallback(MakeReloadCouncilCallback("Keeper"));
+                SetMessageCallbacks(session);
 
                 // Reset streaming flag before processing
                 session.StreamingResponseSent = false;

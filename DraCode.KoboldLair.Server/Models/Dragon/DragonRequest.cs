@@ -13,6 +13,13 @@ namespace DraCode.KoboldLair.Server.Models.Dragon
         public required string SessionId { get; init; }
         public required string Message { get; init; }
         public required System.Net.WebSockets.WebSocket WebSocket { get; init; }
+
+        /// <summary>The session's connection of now, when it can change while the request runs (a reconnect, TASK-379).</summary>
+        public Func<System.Net.WebSockets.WebSocket>? CurrentSocket { get; init; }
+
+        /// <summary>Where the request's messages go: <see cref="CurrentSocket"/>, else the connection it came on.</summary>
+        public System.Net.WebSockets.WebSocket Socket => CurrentSocket?.Invoke() ?? WebSocket;
+
         public required CancellationTokenSource CancellationTokenSource { get; init; }
         public required DateTime QueuedAt { get; init; }
         public required DragonAgent Dragon { get; init; }

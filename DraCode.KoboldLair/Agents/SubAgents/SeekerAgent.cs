@@ -15,14 +15,14 @@ namespace DraCode.KoboldLair.Agents.SubAgents
     /// </summary>
     public class SeekerAgent : AgentBase
     {
-        private readonly Func<string, string, string?>? _registerExistingProject;
+        private readonly Func<string, string, Task<string?>>? _registerExistingProject;
 
         protected override string SystemPrompt => GetSeekerSystemPrompt();
 
         public SeekerAgent(
             ILlmProvider provider,
             AgentOptions? options = null,
-            Func<string, string, string?>? registerExistingProject = null,
+            Func<string, string, Task<string?>>? registerExistingProject = null,
             Func<string, string?, string?>? refuse = null)
             : base(provider, options)
         {

@@ -334,3 +334,12 @@ test('a project Dragon loads from the chat is offered: Stay here keeps the works
   await expect(bubbles(page, 'user')).toHaveText(['Build a blog']);
   await expect(dock(page).locator('.offer')).toBeHidden();
 });
+
+test('a notification of the open project is a line in the chat', async ({ page }) => {
+  // TASK-379: the server tells the unread ones when the project is opened; the dock used to drop them.
+  const dragon = await open(page);
+  await expect(bubbles(page, 'user')).toHaveText(['Build a shop']);
+
+  dragon.send(dragon.last, { type: 'project_notification', notificationType: 'feature_branch_ready', messageId: 'n-1', projectName: 'Shop', message: 'Checkout is ready to merge' });
+  await expect(bubbles(page, 'system')).toHaveText(['Checkout is ready to merge']);
+});

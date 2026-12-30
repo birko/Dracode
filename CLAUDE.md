@@ -987,6 +987,13 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
   does not switch: the session keeps the opened project and the client gets `project_switch_offered { projectId,
   projectName }`, which the dock shows as "Open <name>" / "Stay here"; opening is the client's own `select_project`
   (TASK-190). A new spec Dragon writes there is offered the same way
+- **One way to another project** (TASK-379): a session's folder changes only in `OnProjectLoadedAsync` (a load, an import, a
+  specification written elsewhere), `select_project` and `select_home`; `ResolveProjectFolder` only answers. A workspace
+  stays and is offered the switch. The first project a chat loads keeps its saved conversation, what was said before after it
+- **A session's connection can change** (TASK-379): what goes to the client while Dragon works is sent to
+  `_sessionWebSockets`' socket of that moment (`SetMessageCallbacks`, `DragonRequest.Socket`), never one captured earlier
+- **Unread notifications on opening** (TASK-379): after `select_project`, and a resume, the project's newest five unread ones
+  are sent (not the decisions, which have cards) and the dock shows each as a line; they stay unread for the bell and Needs you
 - **Seeing is not changing** (TASK-370): `view_all` (`IsAdmin` on a session or caller) only shows every project. What is kept
   beside a project, its Dragon conversation and its notifications' read marks, changes only for its owner or a holder of
   `manage_projects` (`DragonService.MayChange`, `ProjectVisibility.MayChange`), as does stopping another's reply. A
