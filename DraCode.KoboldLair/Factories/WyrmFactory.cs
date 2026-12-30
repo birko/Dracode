@@ -137,8 +137,8 @@ namespace DraCode.KoboldLair.Factories
             // The project's own provider, by its name, and model win over the global ones, as for Wyvern (TASK-377)
             var own = project.Agents.Wyrm;
             if (!string.IsNullOrWhiteSpace(own.Provider))
-                (providerType, config, _) = _providerConfigService.GetProviderSettingsByName(own.Provider, project.Paths.Output);
-            if (!string.IsNullOrWhiteSpace(own.Model))
+                (providerType, config, _) = _providerConfigService.GetProviderSettingsByName(own.Provider, project.Paths.Output, own.Model);
+            else if (!string.IsNullOrWhiteSpace(own.Model))
                 config["model"] = own.Model;
 
             var finalOptions = options ?? agentOptions;

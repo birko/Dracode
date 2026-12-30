@@ -205,12 +205,91 @@ public class ProviderConfigurationServiceDbTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_configured_default_is_imported_with_the_providers()
+    {
+        // TASK-382: it was dropped, and every agent with no assignment had no provider after the first master key
+        var svc = await NewServiceAsync(Config());
+
+        svc.GetDefaultProvider().Should().Be("claude");
+        svc.GetProviderSettingsForAgent("dragon").provider.Should().Be("claude");
+    }
+
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("testprov")]
+    public async Task A_configured_default_that_is_unknown_or_disabled_is_not_imported(string name)
+    {
+        var config = Config();
+        config.DefaultProvider = name;
+        config.Providers[1].IsEnabled = false;
+
+        (await NewServiceAsync(config)).GetDefaultProvider().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_names_differing_only_in_case_do_not_stop_the_start()
+    {
+        await NewServiceAsync(Config());
+        var repo = new SqlProviderConfigRepository(_dbPath);
+        await repo.InitializeAsync();
+        await repo.UpsertProviderAsync(new() { Name = "Claude", Type = "openai", Enabled = true });
+
+        var svc = await NewServiceAsync(Config());
+
+        svc.GetAllProviders().Select(p => p.Name).Should().BeEquivalentTo(["claude", "testprov"], "the first one stays");
+        await svc.DeleteProviderAsync("Claude");
+        (await repo.GetAllProvidersAsync()).Select(p => p.Name).Should().BeEquivalentTo(["claude", "testprov"]);
+        svc.GetDefaultProvider().Should().Be("claude", "deleting the second one leaves the first as it was");
+    }
+
+    [Fact]
+    public async Task A_key_no_master_reads_is_reported_not_thrown()
+    {
+        await NewServiceAsync(Config(), ProviderKeyProtection.FromMasters("k1", new Dictionary<string, string> { ["k1"] = "lost passphrase" }));
+        var svc = await NewServiceAsync(Config(),
+            ProviderKeyProtection.FromMasters("k2", new Dictionary<string, string> { ["k2"] = FieldCipher.GenerateMasterSecret() }));
+
+        var (valid, message) = svc.ValidateProvider("claude");
+
+        valid.Should().BeFalse();
+        message.Should().Contain("Set the key again");
+        var use = () => svc.GetProviderSettingsForAgent("dragon");
+        use.Should().Throw<InvalidOperationException>().WithMessage("*'claude'*Set the key again*");
+    }
+
+    [Theory]
+    [InlineData("from-zai", "from-zhipu", "from-zai")]
+    [InlineData(null, "from-zhipu", "from-zhipu")]
+    public void The_Z_AI_key_is_read_from_either_variable(string? zai, string? zhipu, string expected)
+    {
+        var (zaiBefore, zhipuBefore) = (Environment.GetEnvironmentVariable("ZAI_API_KEY"), Environment.GetEnvironmentVariable("ZHIPU_API_KEY"));
+        Environment.SetEnvironmentVariable("ZAI_API_KEY", zai);
+        Environment.SetEnvironmentVariable("ZHIPU_API_KEY", zhipu);
+        try
+        {
+            var svc = new ProviderConfigurationService(NullLogger<ProviderConfigurationService>.Instance, Options.Create(new KoboldLairConfiguration
+            {
+                DefaultProvider = "glm",
+                Providers = [new ProviderConfig { Name = "glm", Type = "zai", DefaultModel = "m", IsEnabled = true, RequiresApiKey = true, CompatibleAgents = ["all"] }]
+            }), _userSettingsPath);
+
+            svc.ValidateProvider("glm").isValid.Should().BeTrue();
+            svc.GetProviderSettingsForAgent("dragon").config["apiKey"].Should().Be(expected);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ZAI_API_KEY", zaiBefore);
+            Environment.SetEnvironmentVariable("ZHIPU_API_KEY", zhipuBefore);
+        }
+    }
+
+    [Fact]
     public async Task Default_provider_is_a_db_flag_with_no_appsettings_fallback()
     {
-        // Config() sets appsettings DefaultProvider = "claude", but in DB mode there is NO fallback:
-        // until the DB flag is set, the default is empty.
-        var svc = await NewServiceAsync(Config());
-        svc.GetDefaultProvider().Should().BeEmpty("DB mode has no appsettings fallback for the default");
+        var config = Config();
+        config.DefaultProvider = "";
+        var svc = await NewServiceAsync(config);
+        svc.GetDefaultProvider().Should().BeEmpty();
 
         svc.SetDefaultProvider("testprov");
         svc.GetDefaultProvider().Should().Be("testprov");

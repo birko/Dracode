@@ -197,18 +197,41 @@ public static class ProvidersEndpoints
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(dto.Type))
             return Results.BadRequest(new { error = "name and type are required" });
 
-        // The runtime reads the provider's base URL from its configuration, not the BaseUrl column (TASK-161)
-        var configuration = new Dictionary<string, string>(dto.Configuration ?? new Dictionary<string, string>());
+        var all = await repo.GetAllProvidersAsync();
+        var existing = all.FirstOrDefault(p => p.Name == name);
+        // Two names differing only in case would be one provider to the rest of the server (TASK-382)
+        if (existing is null && all.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) is { } taken)
+            return Results.Conflict(new { error = $"A provider named '{taken.Name}' already exists; names that differ only in case are the same provider." });
+
+        var enabled = dto.Enabled ?? existing?.Enabled ?? true;
+        if (!enabled && existing is { Enabled: true } && svc.GetDefaultProvider() == name)
+            return Results.Conflict(new { error = $"'{name}' is the default provider — choose another default before disabling it" });
+
+        // The runtime reads the provider's address from its configuration, not the BaseUrl column (TASK-161). An edit that
+        // sends no configuration, as the web form does, keeps the stored one and changes the address (TASK-382).
+        var configuration = new Dictionary<string, string>(dto.Configuration ?? StoredConfiguration(existing));
+        var addressKey = AddressKey(dto.Type);
+        if (dto.Configuration is null)
+        {
+            configuration.Remove("baseUrl");
+            configuration.Remove("endpoint");
+        }
         if (!string.IsNullOrWhiteSpace(dto.BaseUrl))
-            configuration["baseUrl"] = dto.BaseUrl;
+            configuration[addressKey] = dto.BaseUrl;
+        if (dto.Deployment is not null)
+        {
+            configuration.Remove("deployment");
+            if (!string.IsNullOrWhiteSpace(dto.Deployment))
+                configuration["deployment"] = dto.Deployment.Trim();
+        }
 
         await repo.UpsertProviderAsync(new ProviderConfigEntity
         {
             Name = name,
             DisplayName = dto.DisplayName,
             Type = dto.Type,
-            Enabled = dto.Enabled ?? true,
-            BaseUrl = dto.BaseUrl,
+            Enabled = enabled,
+            BaseUrl = configuration.GetValueOrDefault(addressKey),
             RequiresApiKey = dto.RequiresApiKey ?? true,
             DefaultModel = dto.DefaultModel,
             CompatibleAgentsJson = JsonSerializer.Serialize(dto.CompatibleAgents ?? new List<string>()),
@@ -216,6 +239,17 @@ public static class ProvidersEndpoints
         });
         await svc.ReloadAsync();
         return Results.Ok(new { name });
+    }
+
+    /// <summary>The configuration key a provider type reads its address from: Azure OpenAI's is its resource's endpoint.</summary>
+    private static string AddressKey(string type) =>
+        type.Equals("azureopenai", StringComparison.OrdinalIgnoreCase) ? "endpoint" : "baseUrl";
+
+    private static Dictionary<string, string> StoredConfiguration(ProviderConfigEntity? provider)
+    {
+        if (provider is null) return new();
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(provider.ConfigurationJson, Json) ?? new(); }
+        catch (JsonException) { return new(); }
     }
 
     /// <summary>How long the live validation request may take.</summary>
@@ -264,7 +298,8 @@ public static class ProvidersEndpoints
         displayName = p.DisplayName,
         type = p.Type,
         enabled = p.Enabled,
-        baseUrl = p.BaseUrl,
+        baseUrl = StoredConfiguration(p).GetValueOrDefault(AddressKey(p.Type)) ?? p.BaseUrl,
+        deployment = StoredConfiguration(p).GetValueOrDefault("deployment"),
         requiresApiKey = p.RequiresApiKey,
         defaultModel = p.DefaultModel,
         compatibleAgents = SafeList(p.CompatibleAgentsJson),
@@ -285,7 +320,7 @@ public static class ProvidersEndpoints
     public sealed record ProviderUpsertDto(
         string Name, string Type, string? DisplayName, bool? Enabled, string? BaseUrl,
         bool? RequiresApiKey, string? DefaultModel, List<string>? CompatibleAgents,
-        Dictionary<string, string>? Configuration);
+        Dictionary<string, string>? Configuration, string? Deployment = null);
 
     public sealed record SetKeyDto(string? ApiKey);
 

@@ -10,7 +10,7 @@ const rows = (page: Page) => providers(page).locator('b-data-table tbody tr');
 
 interface Provider {
   name: string; displayName: string | null; type: string; enabled: boolean; baseUrl: string | null;
-  requiresApiKey: boolean; defaultModel: string | null; compatibleAgents: string[]; hasKey: boolean;
+  requiresApiKey: boolean; defaultModel: string | null; compatibleAgents: string[]; hasKey: boolean; deployment?: string | null;
   models?: { modelId: string; displayName: string | null; enabled: boolean; sortOrder: number }[];
 }
 
@@ -156,6 +156,29 @@ test('editing a provider sends PUT by its name; an empty key field keeps the key
   await expect(rows(page).first()).toContainText('claude-opus');
   expect(requests.find((r) => r.method === 'PUT')).toMatchObject({ path: 'providers/claude', body: { name: 'claude', defaultModel: 'claude-opus' } });
   expect(requests.some((r) => r.method === 'PATCH')).toBe(false);
+});
+
+test('an Azure OpenAI provider shows and keeps its endpoint and deployment; other types have no deployment', async ({ page }) => {
+  const requests = await serve(page, { canManageProviders: true, providersEnabled: true },
+    [CLAUDE, { ...CLAUDE, name: 'azure', type: 'azureopenai', baseUrl: 'https://a.invalid', deployment: 'd1' }]);
+  await expect(rows(page)).toHaveCount(2);
+  const form = providers(page).locator('#modal b-form');
+  const deployment = form.getByLabel('Deployment');
+
+  await rowAction(page, 'azure', /edit/i);
+  await expect.poll(() => form.evaluate((f: any) => f.getValues().deployment)).toBe('d1');
+  await expect(deployment).toBeVisible();
+  await form.evaluate((f: any) => f.setValues({ deployment: 'd2' }));
+  await providers(page).locator('#btn-save').click();
+  await expect.poll(() => requests.find((r) => r.method === 'PUT')?.body)
+    .toMatchObject({ type: 'azureopenai', baseUrl: 'https://a.invalid', deployment: 'd2' });
+  await expect(form).toBeHidden();
+
+  await rowAction(page, 'claude', /edit/i);
+  await expect.poll(() => form.evaluate((f: any) => f.getValues().name)).toBe('claude');
+  await expect(deployment).toBeHidden();
+  await providers(page).locator('#btn-save').click();
+  await expect.poll(() => requests.filter((r) => r.method === 'PUT')[1]?.body).toMatchObject({ type: 'claude', deployment: null });
 });
 
 test('Validate shows what the server found, a failure as an error', async ({ page }) => {

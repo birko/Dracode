@@ -377,6 +377,72 @@ public class ProvidersEndpointsTests
             .Should().Be(HttpStatusCode.NotFound, "the route's name wins");
     }
 
+    [Theory]
+    [InlineData("POST", "/api/v1/providers")]
+    [InlineData("PUT", "/api/v1/providers/OpenAI")]
+    public async Task A_name_differing_only_in_case_is_refused(string method, string uri)
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var admin = MintToken(factory, KoboldLairPermissionChecker.ManageConfig);
+        (await client.SendAsync(Req(HttpMethod.Post, "/api/v1/providers", admin, new { name = "openai", type = "openai" }))).EnsureSuccessStatusCode();
+
+        var second = await client.SendAsync(Req(new HttpMethod(method), uri, admin, new { name = "OpenAI", type = "openai" }));
+
+        second.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Json(second)).GetProperty("error").GetString().Should().Contain("'openai' already exists");
+        (await Json(await client.SendAsync(Req(HttpMethod.Get, "/api/v1/providers", admin)))).EnumerateArray()
+            .Count(p => p.GetProperty("name").GetString()!.Equals("openai", StringComparison.OrdinalIgnoreCase)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_default_provider_cannot_be_disabled_and_an_edit_without_enabled_keeps_it()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var admin = MintToken(factory, KoboldLairPermissionChecker.ManageConfig);
+        foreach (var name in new[] { "one", "two" })
+            (await client.SendAsync(Req(HttpMethod.Post, "/api/v1/providers", admin, new { name, type = "ollama", requiresApiKey = false }))).EnsureSuccessStatusCode();
+        (await client.SendAsync(Req(HttpMethod.Put, "/api/v1/providers/default", admin, new { provider = "one" }))).EnsureSuccessStatusCode();
+
+        (await client.SendAsync(Req(HttpMethod.Put, "/api/v1/providers/one", admin, new { type = "ollama", enabled = false }))).StatusCode
+            .Should().Be(HttpStatusCode.Conflict);
+        (await client.SendAsync(Req(HttpMethod.Put, "/api/v1/providers/two", admin, new { type = "ollama", enabled = false }))).StatusCode
+            .Should().Be(HttpStatusCode.OK);
+        (await client.SendAsync(Req(HttpMethod.Put, "/api/v1/providers/two", admin, new { type = "ollama", displayName = "Two" }))).EnsureSuccessStatusCode();
+
+        var svc = factory.Services.GetRequiredService<ProviderConfigurationService>();
+        svc.GetAllProviders().Single(p => p.Name == "one").IsEnabled.Should().BeTrue();
+        svc.GetAllProviders().Single(p => p.Name == "two").IsEnabled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task An_edit_from_the_form_keeps_the_rest_of_the_configuration_and_Azures_endpoint()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var admin = MintToken(factory, KoboldLairPermissionChecker.ManageConfig);
+        (await client.SendAsync(Req(HttpMethod.Post, "/api/v1/providers", admin, new
+        {
+            name = "azure", type = "azureopenai", requiresApiKey = false,
+            configuration = new Dictionary<string, string> { ["endpoint"] = "https://a.invalid", ["deployment"] = "d1", ["contextWindow"] = "1000" }
+        }))).EnsureSuccessStatusCode();
+        var view = await Json(await client.SendAsync(Req(HttpMethod.Get, "/api/v1/providers/azure", admin)));
+        view.GetProperty("baseUrl").GetString().Should().Be("https://a.invalid", "the form shows the endpoint, and sends it back");
+        view.GetProperty("deployment").GetString().Should().Be("d1");
+        var svc = factory.Services.GetRequiredService<ProviderConfigurationService>();
+
+        (await client.SendAsync(Req(HttpMethod.Put, "/api/v1/providers/azure", admin,
+            new { type = "azureopenai", displayName = "Azure", requiresApiKey = false, baseUrl = "https://b.invalid" }))).EnsureSuccessStatusCode();
+        svc.GetProviderSettingsByName("azure").config.Should().Contain("endpoint", "https://b.invalid")
+            .And.Contain("deployment", "d1").And.Contain("contextWindow", "1000").And.NotContainKey("baseUrl");
+
+        (await client.SendAsync(Req(HttpMethod.Put, "/api/v1/providers/azure", admin,
+            new { type = "azureopenai", requiresApiKey = false, baseUrl = (string?)null, deployment = "d2" }))).EnsureSuccessStatusCode();
+        svc.GetProviderSettingsByName("azure").config.Should().Contain("deployment", "d2").And.Contain("contextWindow", "1000")
+            .And.NotContainKey("endpoint", "a cleared address is cleared");
+    }
+
     [Fact]
     public async Task Capabilities_say_who_may_manage_providers_and_whether_they_are_on()
     {

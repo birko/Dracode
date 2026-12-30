@@ -107,6 +107,51 @@ public class MissingProviderSettingTests : IAsyncLifetime
         act.Should().Throw<InvalidOperationException>().WithMessage("*'gone'*'also-gone'*");
     }
 
+    private async Task DisableAsync(string name)
+    {
+        var provider = (await _repo.GetProviderAsync(name))!;
+        provider.Enabled = false;
+        await _repo.UpsertProviderAsync(provider);
+        await _svc.ReloadAsync();
+    }
+
+    [Fact]
+    public async Task A_disabled_provider_gives_way_to_the_default_everywhere_and_comes_back_when_enabled()
+    {
+        // TASK-382: agents already assigned to it kept calling it
+        _svc.SetProviderForAgent("wyvern", "other", "picked-model");
+        _svc.SetProviderForKoboldAgentType("csharp", "other", "picked-model");
+        await DisableAsync("other");
+
+        foreach (var (type, config, _) in new[]
+                 {
+                     _svc.GetProviderSettingsForAgent("wyvern"),
+                     _svc.GetProviderSettingsForKoboldAgentType("csharp"),
+                     _svc.GetProviderSettingsByName("other", model: "picked-model"),
+                 })
+        {
+            type.Should().Be("ollama");
+            config["model"].Should().Be("default-model", "the model was chosen for the disabled provider");
+        }
+
+        var provider = (await _repo.GetProviderAsync("other"))!;
+        provider.Enabled = true;
+        await _repo.UpsertProviderAsync(provider);
+        await _svc.ReloadAsync();
+        _svc.GetProviderSettingsForAgent("wyvern").config["model"].Should().Be("picked-model", "the assignment was kept");
+        _svc.GetProviderSettingsByName("other", model: "picked-model").config["model"].Should().Be("picked-model");
+    }
+
+    [Fact]
+    public async Task When_the_default_is_disabled_too_the_error_says_so()
+    {
+        await DisableAsync("local");
+
+        var act = () => _svc.GetProviderSettingsForAgent("dragon");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*'local' is disabled*");
+    }
+
     [Fact]
     public async Task Deleting_a_provider_clears_the_settings_that_name_it()
     {
