@@ -4,6 +4,8 @@ using Birko.AI;
 using DraCode.KoboldLair.Data.Repositories;
 using DraCode.KoboldLair.Events.Run;
 using DraCode.KoboldLair.Factories;
+using DraCode.KoboldLair.Models.Agents;
+using DraCode.KoboldLair.Orchestrators;
 using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Models.Tasks;
 using DraCode.KoboldLair.Server.Models.WebSocket;
@@ -11,6 +13,7 @@ using DraCode.KoboldLair.Services;
 using DraCode.KoboldLair.Models.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaskStatus = DraCode.KoboldLair.Models.Tasks.TaskStatus;
 
 namespace DraCode.KoboldLair.Server.Services
 {
@@ -35,6 +38,7 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly RunEvents _eventSource;
         private readonly ILogger<AdHocRunModeHandler> _logger;
         private readonly bool _requireCommandSandbox;
+        private readonly int _maxIterations;
 
         /// <summary>Off-registry run tracking (criterion: "tracked off-registry by runId").</summary>
         private readonly ConcurrentDictionary<Guid, AdHocRun> _runs = new();
@@ -48,6 +52,7 @@ namespace DraCode.KoboldLair.Server.Services
             IOptions<KoboldLairConfiguration> config)
         {
             _requireCommandSandbox = config.Value.Security?.RequireCommandSandbox ?? false;
+            _maxIterations = config.Value.Iterations?.MaxKoboldIterations ?? 100;
             _koboldFactory = koboldFactory;
             _git = git;
             _providers = providers;
@@ -114,14 +119,16 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>
-        /// The background body of an ad-hoc run: git scaffolding → Kobold execution → commit. On any failure it
-        /// removes the worktree and deletes the (commit-less) ad-hoc branch so nothing is orphaned, then emits a
-        /// terminal <see cref="RunErrorEvent"/> + <c>CompleteRun</c> so every subscriber (pump, registry) finishes.
+        /// The background body of an ad-hoc run: git scaffolding → Kobold execution → commit → the run's terminal event,
+        /// published here and only after the commit, so a client told the run is complete finds its work on the branch
+        /// (TASK-384). A failure before the Kobold ran removes the worktree and the branch; once it ran both are kept,
+        /// with whatever could not be committed.
         /// </summary>
         private async Task RunAdhocAsync(Guid runId, string fullCwd, string branch, string worktreePath, string prompt, string? explicitAgentType)
         {
             string? createdPath = null;
             var branchCreated = false;
+            Kobold? kobold = null;
             try
             {
                 // Prune this cwd's stale ad-hoc worktrees, but never one a concurrent run is still using.
@@ -146,35 +153,41 @@ namespace DraCode.KoboldLair.Server.Services
                 // name: a provider's name (e.g. "pi-zai") is a user-facing label and can differ from its
                 // factory type (e.g. "zai"); the LLM factory is keyed by type.
                 var (providerType, providerCfg, options) = _providers.GetProviderSettingsForKoboldAgentType(agentType, createdPath);
-                var kobold = _koboldFactory.CreateKobold(providerType, agentType, options, providerCfg);
+                kobold = _koboldFactory.CreateKobold(providerType, agentType, options, providerCfg);
                 // Its commands get no server secrets and see only the worktree, as a project's do (TASK-350)
                 kobold.Agent.CommandSandbox = ProjectCommandSandbox.ForAdHoc(fullCwd, createdPath, _requireCommandSandbox);
-                kobold.AssignRunId(runId); // already subscribed transports see telemetry under this id
+                kobold.AssignRunId(runId, endsRun: false); // already subscribed transports see telemetry under this id
                 kobold.AssignTask(Guid.NewGuid(), prompt, projectId: null);
 
                 _logger.LogInformation(
                     "/kobold ad-hoc run {RunId} starting: cwd={Cwd} agent={AgentType} branch={Branch}",
                     runId, fullCwd, agentType, branch);
 
-                await kobold.StartWorkingWithPlanAsync(planService: null, cancellationToken: CancellationToken.None);
+                string? error = null;
+                try
+                {
+                    await kobold.StartWorkingWithPlanAsync(planService: null, _maxIterations, cancellationToken: CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "/kobold ad-hoc run {RunId}: the Kobold failed", runId);
+                    error = ex.Message;
+                }
+                if (kobold.Status != KoboldStatus.Done)
+                    error ??= kobold.ErrorMessage ?? $"Run ended with status {kobold.Status}";
 
-                await _git.StageAllAsync(createdPath);
-                var commit = await _git.CommitChangesAsync(
-                    createdPath, CommitMessage(prompt, runId), authorName: $"Kobold-{agentType}");
-                _logger.LogInformation(
-                    "/kobold ad-hoc run {RunId} finished ({Status}); worktree commit: {Commit}",
-                    runId, kobold.Status, commit);
+                if (await CommitWorkAsync(createdPath, prompt, runId, agentType) == CommitResult.Failed)
+                    error = (error == null ? "" : error + " ") + $"The work could not be committed; its files are kept in {createdPath}";
+                _logger.LogInformation("/kobold ad-hoc run {RunId} finished ({Status}): {Error}", runId, kobold.Status, error ?? "committed");
 
-                if (_runs.TryGetValue(runId, out var rec)) rec.Status = kobold.Status.ToString();
-                // The Kobold emitted its own terminal event + CompleteRun in its finally — nothing more to do.
+                EndRun(runId, kobold, error);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "/kobold ad-hoc run {RunId} failed", runId);
-                if (_runs.TryGetValue(runId, out var rec)) rec.Status = "Failed";
 
-                // Don't orphan the worktree/branch — nothing else reclaims the branch, and a failed run committed
-                // nothing, so the branch is safe to force-delete.
+                // Don't orphan the worktree/branch — nothing else reclaims the branch, and the Kobold did not run, so
+                // neither holds any work.
                 if (createdPath != null)
                     try { await _git.TryRemoveWorktreeAsync(fullCwd, createdPath); }
                     catch (Exception cleanup) { _logger.LogWarning(cleanup, "ad-hoc run {RunId}: worktree cleanup failed", runId); }
@@ -182,11 +195,38 @@ namespace DraCode.KoboldLair.Server.Services
                     try { await _git.TryDeleteBranchAsync(fullCwd, branch, force: true); }
                     catch (Exception cleanup) { _logger.LogWarning(cleanup, "ad-hoc run {RunId}: branch cleanup failed", runId); }
 
-                // Terminal error + complete the run so the pump and the registry reader both finish. If the
-                // Kobold had already started it emitted its own terminal event + CompleteRun, so these are no-ops.
-                _eventSource.Publish(new RunErrorEvent { RunId = runId, Message = ex.Message });
-                _eventSource.CompleteRun(runId);
+                EndRun(runId, kobold, ex.Message);
             }
+            finally
+            {
+                if (kobold != null)
+                    _koboldFactory.RemoveKobold(kobold.Id); // nothing else removes it, with its whole conversation
+            }
+        }
+
+        private async Task<CommitResult> CommitWorkAsync(string worktree, string prompt, Guid runId, string agentType)
+        {
+            try
+            {
+                await _git.StageAllAsync(worktree);
+                return await _git.CommitChangesAsync(worktree, CommitMessage(prompt, runId), authorName: $"Kobold-{agentType}", _logger);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "/kobold ad-hoc run {RunId}: the work could not be staged", runId);
+                return CommitResult.Failed;
+            }
+        }
+
+        /// <summary>Records the run's end, publishes its terminal event and completes it, so the pump and the registry finish.</summary>
+        private void EndRun(Guid runId, Kobold? kobold, string? error)
+        {
+            if (_runs.TryGetValue(runId, out var run)) run.Status = error == null ? "Done" : "Failed";
+            KoboldRunEvent end = error == null
+                ? new RunCompletedEvent { FinalStatus = KoboldStatus.Done }
+                : new RunErrorEvent { Message = error };
+            _eventSource.Publish(end with { RunId = runId, KoboldId = kobold?.Id ?? Guid.Empty, AgentType = kobold?.AgentType ?? "" });
+            _eventSource.CompleteRun(runId);
         }
 
         /// <summary>Normalized worktree paths of runs still live — never prune one of these.</summary>
@@ -271,17 +311,19 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>Auto-detects the dominant agent type from the files in <paramref name="cwd"/>, or null.</summary>
         public static string? DetectAgentType(string cwd)
         {
-            IEnumerable<string> files;
             try
             {
-                files = Directory.EnumerateFiles(cwd, "*", SearchOption.AllDirectories)
-                    .Where(f => !IsIgnoredPath(f));
+                // Read here, so a folder that cannot be read never fails the run; links are not followed
+                var files = Directory.EnumerateFiles(cwd, "*", new EnumerationOptions
+                {
+                    RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint
+                });
+                return DetectAgentTypeFromExtensions(files.Where(f => !IsIgnoredPath(Path.GetRelativePath(cwd, f))).Select(Path.GetExtension));
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return null;
             }
-            return DetectAgentTypeFromExtensions(files.Select(Path.GetExtension));
         }
 
         /// <summary>Pure extension → agent-type vote tally (the most common mapped extension wins). Testable.</summary>
@@ -311,9 +353,10 @@ namespace DraCode.KoboldLair.Server.Services
             _ => null
         };
 
-        private static bool IsIgnoredPath(string path)
+        /// <summary>Whether a path inside the working directory is not the caller's own code. Relative: where the directory itself lies says nothing.</summary>
+        private static bool IsIgnoredPath(string relativePath)
         {
-            var p = path.Replace('\\', '/');
+            var p = "/" + relativePath.Replace('\\', '/');
             return p.Contains("/.git/") || p.Contains("/.koboldlair/") || p.Contains("/node_modules/")
                 || p.Contains("/bin/") || p.Contains("/obj/") || p.Contains("/dist/");
         }
@@ -321,7 +364,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Removes ad-hoc worktrees under <c>&lt;cwd&gt;/.koboldlair/.worktrees</c> last modified more than
         /// <paramref name="maxAge"/> ago, skipping any in <paramref name="inUseWorktrees"/> (a live run's worktree
-        /// must never be force-removed mid-execution). Idempotent; safe to call before every run. Pure-ish
+        /// must never be force-removed mid-execution) and any holding work that could not be committed. Idempotent; safe to call before every run. Pure-ish
         /// (filesystem + the injected <paramref name="git"/>) so tests can drive it with a controllable <paramref name="nowUtc"/>.
         /// </summary>
         public static async Task<int> CleanupStaleWorktreesAsync(
@@ -336,6 +379,7 @@ namespace DraCode.KoboldLair.Server.Services
                 if (!Path.GetFileName(dir).StartsWith("r-", StringComparison.Ordinal)) continue;
                 if (inUseWorktrees != null && inUseWorktrees.Contains(NormalizePath(dir))) continue;
                 if (nowUtc - Directory.GetLastWriteTimeUtc(dir) <= maxAge) continue;
+                if (File.Exists(Path.Combine(dir, ".git")) && await git.HasUncommittedChangesAsync(dir) != false) continue;
                 if (await git.TryRemoveWorktreeAsync(cwd, dir)) removed++;
             }
             return removed;
@@ -347,7 +391,8 @@ namespace DraCode.KoboldLair.Server.Services
     /// Drake's existing per-task flow (<see cref="Orchestrators.Drake.ExecuteTaskAsync"/>: worktree setup →
     /// summon → plan → execute → commit to the feature branch → cleanup). The run executes in the background
     /// and publishes telemetry under the endpoint-owned <c>runId</c> (via <c>Kobold.AssignRunId</c>), which the
-    /// WebSocket transport is already subscribed to. Per-project parallel-Kobold limits are enforced inside
+    /// WebSocket transport is already subscribed to. It works through the area's one Drake, the pipeline's when it is there
+    /// (TASK-384), so a task is run once whoever starts it. Per-project parallel-Kobold limits are enforced inside
     /// <c>SummonKoboldAsync</c>; project execution state is checked up front.
     /// </summary>
     public sealed class ProjectRunModeHandler : IKoboldRunModeHandler
@@ -356,13 +401,16 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly DrakeFactory _drakeFactory;
         private readonly RunEvents _eventSource;
         private readonly ILogger<ProjectRunModeHandler> _logger;
+        private readonly int _maxIterations;
 
         public ProjectRunModeHandler(
             IProjectRepository projects,
             DrakeFactory drakeFactory,
             RunEvents eventSource,
-            ILogger<ProjectRunModeHandler> logger)
+            ILogger<ProjectRunModeHandler> logger,
+            IOptions<KoboldLairConfiguration> config)
         {
+            _maxIterations = config.Value.Iterations?.MaxKoboldIterations ?? 100;
             _projects = projects;
             _drakeFactory = drakeFactory;
             _eventSource = eventSource;
@@ -386,16 +434,17 @@ namespace DraCode.KoboldLair.Server.Services
             var project = VisibleProject(request, caller); // another owner's project is one that is not there (TASK-346)
             EnsureRunnable(project, request);
 
-            // Find the area task-file that holds the task, build a Drake for it, resolve the task + agent type.
+            // Find the area task-file that holds the task, its Drake, and the task + agent type.
             var (taskFilePath, area) = LocateTaskFile(project!, request.TaskId!);
-            // The Drake counts against the project's Drake limit until it is removed, so every exit path removes it —
-            // otherwise the background Drake is locked out of this project until a restart.
-            var drakeName = $"{project!.Name}:{area}:kobold-{runId:N}";
-            var drake = _drakeFactory.CreateDrake(
+            // The area's Drake, under the pipeline's name for it: a second one reset the tasks the first was running, and
+            // each ran the other's (TASK-384). Held so the pipeline does not remove it under the run
+            var drakeName = $"{project!.Name}:{area}";
+            var hold = _drakeFactory.HoldDrake(drakeName, () => _drakeFactory.CreateDrake(
                 taskFilePath: taskFilePath,
                 drakeName: drakeName,
                 specificationPath: project.Paths.Specification,
-                projectId: project.Id);
+                projectId: project.Id));
+            var drake = hold.Drake;
 
             TaskRecord task;
             string agentType;
@@ -404,7 +453,8 @@ namespace DraCode.KoboldLair.Server.Services
                 await drake.ReloadTasksFromFileAsync();
 
                 var match = drake.GetUnassignedTasks()
-                    .FirstOrDefault(t => string.Equals(t.Task.Id, request.TaskId, StringComparison.OrdinalIgnoreCase));
+                    .FirstOrDefault(t => string.Equals(t.Task.Id, request.TaskId, StringComparison.OrdinalIgnoreCase)
+                        && !drake.IsTaskClaimed(t.Task.Id));
                 if (match.Task is null)
                     throw new InvalidOperationException(
                         $"task '{request.TaskId}' is not an unassigned, ready task in project '{project.Name}' (already running/done, or blocked by dependencies)");
@@ -413,7 +463,7 @@ namespace DraCode.KoboldLair.Server.Services
             }
             catch
             {
-                await _drakeFactory.RemoveDrakeAsync(drakeName);
+                await ReleaseAsync(hold, drakeName);
                 throw;
             }
 
@@ -423,31 +473,77 @@ namespace DraCode.KoboldLair.Server.Services
             {
                 try
                 {
-                    var result = await drake.ExecuteTaskAsync(task, agentType, runId: runId, cancellationToken: CancellationToken.None);
-                    if (result is null)
-                    {
-                        // No Kobold was summoned (parallel limit) → it never emits a terminal event / CompleteRun,
-                        // so publish the terminal error AND complete the run ourselves, else the pump and the
-                        // RunRegistry reader would wait on a run that never finishes.
-                        _eventSource.Publish(new RunErrorEvent { RunId = runId, Message = "kobold parallel limit reached for this project; try again shortly" });
-                        _eventSource.CompleteRun(runId);
-                    }
+                    var result = await drake.ExecuteTaskAsync(task, agentType, _maxIterations, runId: runId, cancellationToken: CancellationToken.None);
+                    await EndRunAsync(runId, drake, task, result?.kobold);
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "/kobold project run {RunId} (task {TaskId}) failed", runId, request.TaskId);
-                    // If the throw happened before the Kobold started, no CompleteRun is coming — emit one (no-op
-                    // if the Kobold already completed the run in its finally).
                     _eventSource.Publish(new RunErrorEvent { RunId = runId, Message = ex.Message });
                     _eventSource.CompleteRun(runId);
                 }
                 finally
                 {
-                    await _drakeFactory.RemoveDrakeAsync(drakeName);
+                    await ReleaseAsync(hold, drakeName);
                 }
             }, CancellationToken.None);
 
             return new KoboldRunStartInfo("project", null);
+        }
+
+        /// <summary>
+        /// Ends the run as its task ended, whatever happened (TASK-384), or the pump and the registry would wait on it for good:
+        /// after the task's checks and commit, so a completed run's work is there; also when no Kobold was summoned, its
+        /// planning failed before it started, or several worked its plan in parallel.
+        /// </summary>
+        private async Task EndRunAsync(Guid runId, Drake drake, TaskRecord task, Kobold? kobold)
+        {
+            KoboldRunEvent end;
+            if (kobold is null)
+            {
+                end = new RunErrorEvent
+                {
+                    Message = task.Status != TaskStatus.Unassigned || drake.IsTaskClaimed(task.Id)
+                        ? "the task is already being worked on, or is no longer waiting to be started"
+                        : "kobold parallel limit reached for this project; try again shortly"
+                };
+            }
+            else if (task.Status == TaskStatus.Done)
+            {
+                var plan = drake.PlanService is { } plans && drake.ProjectId is { } projectId
+                    ? await plans.LoadPlanAsync(projectId, task.Id) ?? kobold.ImplementationPlan
+                    : kobold.ImplementationPlan;
+                end = new RunCompletedEvent
+                {
+                    FinalStatus = KoboldStatus.Done,
+                    CompletedSteps = plan?.CompletedStepsCount ?? 0,
+                    TotalSteps = plan?.Steps.Count ?? 0
+                };
+            }
+            else
+            {
+                end = new RunErrorEvent
+                {
+                    Message = kobold.ErrorMessage ?? task.ErrorMessage ?? $"Run ended with its task {TaskLifecycle.State(task.Status)}"
+                };
+            }
+            _eventSource.Publish(end with
+            {
+                RunId = runId, KoboldId = kobold?.Id ?? Guid.Empty, ProjectId = drake.ProjectId, TaskId = task.Id,
+                AgentType = kobold?.AgentType ?? ""
+            });
+            _eventSource.CompleteRun(runId);
+        }
+
+        /// <summary>
+        /// Lets the Drake go, and removes it when its area is finished and no run of anyone's is still ending in it: the
+        /// pipeline does so too, but never comes to a project it does not work on.
+        /// </summary>
+        private async Task ReleaseAsync(DrakeFactory.DrakeHold hold, string drakeName)
+        {
+            hold.Dispose();
+            if (!hold.Drake.HasClaimedTasks && DrakeExecutionService.AllFinished(hold.Drake.GetAllTasks()))
+                await _drakeFactory.RemoveDrakeAsync(drakeName);
         }
 
         /// <summary>

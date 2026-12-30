@@ -44,6 +44,7 @@ namespace DraCode.KoboldLair.Factories
         private readonly Dictionary<string, Drake> _drakes;
         private readonly Dictionary<string, string?> _drakeProjectIds; // Maps drake name to project ID
         private readonly HashSet<string> _workSlotHolders = new(); // Drakes doing work, bounded per project (TASK-316)
+        private readonly Dictionary<string, int> _drakeHolds = new(); // Runs started directly on a Drake (TASK-384)
         private readonly object _lock = new object();
 
         /// <summary>
@@ -450,6 +451,61 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
+        /// The Drake of that name, made by <paramref name="create"/> when there is none, kept from being removed until the
+        /// hold is disposed (TASK-384): a run started directly works through the area's one Drake, the pipeline's too, whose
+        /// cycle would remove it once its tasks are finished, before the run's work is committed.
+        /// </summary>
+        public DrakeHold HoldDrake(string drakeName, Func<Drake> create)
+        {
+            while (true)
+            {
+                lock (_lock)
+                {
+                    if (_drakes.TryGetValue(drakeName, out var drake))
+                    {
+                        _drakeHolds[drakeName] = _drakeHolds.GetValueOrDefault(drakeName) + 1;
+                        return new DrakeHold(this, drakeName, drake);
+                    }
+                }
+                try
+                {
+                    create();
+                }
+                catch (InvalidOperationException) when (GetDrake(drakeName) != null)
+                {
+                    // The pipeline made it meanwhile: that one is held
+                }
+            }
+        }
+
+        /// <summary>Whether a run started directly holds the Drake (TASK-384).</summary>
+        public bool IsDrakeHeld(string drakeName)
+        {
+            lock (_lock)
+                return _drakeHolds.ContainsKey(drakeName);
+        }
+
+        /// <summary>A Drake held by a run started directly; <see cref="HoldDrake"/>.</summary>
+        public sealed class DrakeHold(DrakeFactory factory, string name, Drake drake) : IDisposable
+        {
+            private int _released;
+
+            public Drake Drake => drake;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _released, 1) != 0)
+                    return;
+                lock (factory._lock)
+                {
+                    var left = factory._drakeHolds.GetValueOrDefault(name) - 1;
+                    if (left > 0) factory._drakeHolds[name] = left;
+                    else factory._drakeHolds.Remove(name);
+                }
+            }
+        }
+
+        /// <summary>
         /// Gets all Drakes
         /// </summary>
         public IReadOnlyCollection<Drake> GetAllDrakes()
@@ -746,13 +802,16 @@ namespace DraCode.KoboldLair.Factories
 
         /// <summary>
         /// Removes a Drake, then flushes its pending task-file save and closes it (TASK-292, CR-21): its save loop used to
-        /// run on, and a late debounced save could write over the file its successor had loaded.
+        /// run on, and a late debounced save could write over the file its successor had loaded. One held by a run started
+        /// directly stays, and false is returned (TASK-384).
         /// </summary>
         public async Task<bool> RemoveDrakeAsync(string drakeName)
         {
             Drake? drake;
             lock (_lock)
             {
+                if (_drakeHolds.ContainsKey(drakeName))
+                    return false;
                 _drakeProjectIds.Remove(drakeName);
                 _workSlotHolders.Remove(drakeName);
                 if (!_drakes.Remove(drakeName, out drake))

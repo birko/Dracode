@@ -463,8 +463,9 @@ namespace DraCode.KoboldLair.Server.Services
             var drakesToRemove = new List<string>();
 
             // An area still at work is left alone (TASK-321): its Drake is not removed under its own runs, and the project
-            // waits for it, since a task's Done reaches the file before its commit lands
-            var busy = drakesWithNames.Where(d => ProjectWork.IsRunning(d.Name)).Select(d => d.Name).ToHashSet();
+            // waits for it, since a task's Done reaches the file before its commit lands. So is one a run started directly
+            // works in (TASK-384)
+            var busy = drakesWithNames.Where(d => ProjectWork.IsRunning(d.Name) || _drakeFactory.IsDrakeHeld(d.Name)).Select(d => d.Name).ToHashSet();
 
             // Check active Drakes for cleanup
             foreach (var (drake, drakeName) in drakesWithNames)
@@ -567,7 +568,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// Whether an area has tasks and all are finished: a cancelled task won't be done (TASK-210), so it finishes its
         /// area like a done one.
         /// </summary>
-        private static bool AllFinished(IReadOnlyCollection<TaskRecord> tasks) =>
+        internal static bool AllFinished(IReadOnlyCollection<TaskRecord> tasks) =>
             tasks.Count > 0 && tasks.All(t => t.Status is TaskStatus.Done or TaskStatus.Cancelled);
 
         /// <summary>

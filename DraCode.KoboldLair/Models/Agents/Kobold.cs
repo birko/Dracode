@@ -52,6 +52,10 @@ namespace DraCode.KoboldLair.Models.Agents
         /// </summary>
         private Guid? _assignedRunId;
 
+        /// <summary>False when whoever started this Kobold publishes the run's end (TASK-384): its work is committed after
+        /// it stops, or it is one of several Kobolds working the run.</summary>
+        private bool _endsRun = true;
+
         /// <summary>Offers <c>ask_human</c> to a plan run when Drake wired it; the plan paths remove it with the other plan tools.</summary>
         private void AddAskHumanTool(KoboldPlanService? planService)
         {
@@ -64,8 +68,15 @@ namespace DraCode.KoboldLair.Models.Agents
                 OnAskHuman, () => StopAfterToolTurn = true));
         }
 
-        /// <summary>Assigns the run id the next StartWorking* call will adopt (see <see cref="_assignedRunId"/>).</summary>
-        public void AssignRunId(Guid runId) => _assignedRunId = runId;
+        /// <summary>
+        /// Assigns the run id the next StartWorking* call will adopt (see <see cref="_assignedRunId"/>). With
+        /// <paramref name="endsRun"/> false the caller publishes the run's terminal event and completes it (TASK-384).
+        /// </summary>
+        public void AssignRunId(Guid runId, bool endsRun = true)
+        {
+            _assignedRunId = runId;
+            _endsRun = endsRun;
+        }
 
         /// <summary>Returns the assigned run id if one was set (clearing it), otherwise a fresh Guid.</summary>
         private Guid ConsumeAssignedRunId()
@@ -406,7 +417,7 @@ namespace DraCode.KoboldLair.Models.Agents
         /// </summary>
         private void EndRunTelemetry()
         {
-            if (_runEventSource == null) return;
+            if (_runEventSource == null || !_endsRun) return;
             if (Status == KoboldStatus.Done)
                 PublishRunEvent(new RunCompletedEvent
                 {

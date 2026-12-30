@@ -74,6 +74,11 @@ namespace DraCode.KoboldLair.Orchestrators
         // The cancellation of each task's current run: parking the task cancels it (TASK-020)
         internal readonly System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _runCancellations = new();
 
+        // Tasks being executed, from before their Kobold is summoned until their end is written and committed (TASK-384). A
+        // claim and a reload take the same gate, so neither happens in the middle of the other
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _claimedTasks = new();
+        private readonly SemaphoreSlim _claimGate = new(1, 1);
+
         internal Wyvern? _wyvern;
         internal WyrmRecommendation? _wyrmRecommendation;
 
@@ -1425,7 +1430,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="maxIterations">Maximum iterations for agent</param>
         /// <param name="provider">LLM provider (optional)</param>
         /// <param name="messageCallback">Callback for progress messages</param>
-        /// <returns>Task result and associated Kobold, or null if resource limit reached</returns>
+        /// <returns>Task result and associated Kobold, or null if resource limit reached or the task is no longer waiting to be started</returns>
         public async Task<(List<Message> messages, Kobold kobold)?> ExecuteTaskAsync(
             TaskRecord task,
             string agentType,
@@ -1434,6 +1439,44 @@ namespace DraCode.KoboldLair.Orchestrators
             Action<string, string>? messageCallback = null,
             CancellationToken cancellationToken = default,
             Guid? runId = null)
+        {
+            // The pipeline and a run started directly may both pick the task: the first to claim it runs it (TASK-384)
+            if (!await TryClaimTaskAsync(task))
+            {
+                messageCallback?.Invoke("info", $"Task {task.Id[..Math.Min(8, task.Id.Length)]} is already being worked on");
+                return null;
+            }
+            try
+            {
+                return await ExecuteClaimedTaskAsync(task, agentType, maxIterations, provider, messageCallback, cancellationToken, runId);
+            }
+            finally
+            {
+                _claimedTasks.TryRemove(task.Id, out _);
+            }
+        }
+
+        /// <summary>Whether a run of the task is going on, its end still being written included (TASK-384).</summary>
+        public bool IsTaskClaimed(string taskId) => _claimedTasks.ContainsKey(taskId);
+
+        /// <summary>Whether any of its tasks is being run (TASK-384).</summary>
+        public bool HasClaimedTasks => !_claimedTasks.IsEmpty;
+
+        private async Task<bool> TryClaimTaskAsync(TaskRecord task)
+        {
+            await _claimGate.WaitAsync();
+            try { return task.Status == TaskStatus.Unassigned && _claimedTasks.TryAdd(task.Id, 0); }
+            finally { _claimGate.Release(); }
+        }
+
+        private async Task<(List<Message> messages, Kobold kobold)?> ExecuteClaimedTaskAsync(
+            TaskRecord task,
+            string agentType,
+            int maxIterations,
+            string? provider,
+            Action<string, string>? messageCallback,
+            CancellationToken cancellationToken,
+            Guid? runId)
         {
             // Set up a worktree for the feature branch (safe for parallel execution)
             var (featureBranch, worktreePath) = await SetupFeatureBranchWorktreeAsync(task);
@@ -1452,9 +1495,10 @@ namespace DraCode.KoboldLair.Orchestrators
             }
 
             // Adopt an externally-supplied run id (TASK-040 /kobold project mode) so a transport already
-            // subscribed to this run's telemetry receives it under the id it is watching.
+            // subscribed to this run's telemetry receives it under the id it is watching. Its caller ends it, once the
+            // task is finished and committed rather than when its Kobold stops (TASK-384).
             if (runId.HasValue)
-                kobold.AssignRunId(runId.Value);
+                kobold.AssignRunId(runId.Value, endsRun: false);
 
             if (featureBranch != null)
                 messageCallback?.Invoke("info", $"🐉 Drake summoned Kobold {kobold.Id.ToString()[..8]} on branch `{featureBranch}` (worktree) for task {task.Id.ToString()[..8]}");
@@ -1556,7 +1600,7 @@ namespace DraCode.KoboldLair.Orchestrators
                         messages = await ExecuteTaskParallelAsync(
                             task, plan, analyzer, agentType, maxIterations, provider,
                             messageCallback, cancellationToken,
-                            worktreePath != null ? _worktrees.CodeFolder(worktreePath) : null) ?? new List<Message>();
+                            worktreePath != null ? _worktrees.CodeFolder(worktreePath) : null, runId) ?? new List<Message>();
 
                         // Sync final task state
                         SaveTasksToFile();
@@ -1636,6 +1680,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="messageCallback">Callback for progress messages</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <param name="workspace">The folder every batch works in, the task's feature worktree's code folder; the project's when null</param>
+        /// <param name="runId">The run the batches' events belong to; whoever started it ends it. Each batch is its own run when null</param>
         /// <returns>All messages from parallel execution, or null if setup failed</returns>
         internal async Task<List<Message>?> ExecuteTaskParallelAsync(
             TaskRecord task,
@@ -1646,7 +1691,8 @@ namespace DraCode.KoboldLair.Orchestrators
             string? provider,
             Action<string, string>? messageCallback,
             CancellationToken cancellationToken,
-            string? workspace = null)
+            string? workspace = null,
+            Guid? runId = null)
         {
             var allMessages = new List<Message>();
             var parallelGroups = analyzer.AnalyzeParallelGroups(plan);
@@ -1702,7 +1748,7 @@ namespace DraCode.KoboldLair.Orchestrators
                                 ? await StepBatchRunner(task, batch, cancellationToken)
                                 : await ExecuteStepBatchAsync(
                                     task, batch, agentType, maxIterations, provider,
-                                    messageCallback, cancellationToken, workspace);
+                                    messageCallback, cancellationToken, workspace, runId);
                         }
                         finally
                         {
@@ -1806,6 +1852,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="messageCallback">Callback for progress messages</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <param name="workspace">The folder the batch works in; the project's when null</param>
+        /// <param name="runId">The run its events belong to (TASK-384); its own when null</param>
         /// <returns>Messages from execution and the Kobold</returns>
         private async Task<(List<Message> messages, Kobold kobold)?> ExecuteStepBatchAsync(
             TaskRecord task,
@@ -1815,11 +1862,14 @@ namespace DraCode.KoboldLair.Orchestrators
             string? provider,
             Action<string, string>? messageCallback,
             CancellationToken cancellationToken,
-            string? workspace)
+            string? workspace,
+            Guid? runId)
         {
             // Summon Kobold, once the project's limit has a place for it (TASK-378): its steps are not left out
             var kobold = await SummonWhenPlacedAsync(task, agentType, provider, workspace, cancellationToken);
             if (kobold == null) return null;
+            if (runId is { } run)
+                kobold.AssignRunId(run, endsRun: false);
 
             // Set assigned step indices (convert to 0-based)
             var indices = batch.Select(s => s.Index - 1).ToList();
@@ -2582,8 +2632,25 @@ namespace DraCode.KoboldLair.Orchestrators
         /// Detects and recovers orphaned tasks (NotInitialized/Working with no active Kobold).
         /// Should be called before processing tasks to ensure state is current.
         /// </summary>
+        /// <remarks>
+        /// While one of its tasks is being run the Drake's own state is the current one, and nothing is read (TASK-384): the
+        /// pipeline's cycle comes round while a run started directly is still going.
+        /// </remarks>
         /// <returns>Number of tasks loaded from file</returns>
         public async Task<int> ReloadTasksFromFileAsync()
+        {
+            await _claimGate.WaitAsync();
+            try
+            {
+                return _claimedTasks.IsEmpty ? await ReloadUnclaimedAsync() : _taskTracker.GetAllTasks().Count;
+            }
+            finally
+            {
+                _claimGate.Release();
+            }
+        }
+
+        private async Task<int> ReloadUnclaimedAsync()
         {
             _logger?.LogDebug("🔄 Reloading tasks from {FilePath}", _outputMarkdownPath);
 
