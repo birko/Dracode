@@ -105,6 +105,10 @@ namespace DraCode.KoboldLair.Factories
                     // its own config (key, base URL, endpoint settings) — TASK-089.
                     (effectiveWyvernProvider, wyvernConfig, _) = _providerConfigService.GetProviderSettingsByName(wyvernProvider, workspacePath, wyvernModel);
                 }
+                else if (!string.IsNullOrWhiteSpace(wyvernModel))
+                {
+                    wyvernConfig["model"] = wyvernModel; // a model alone is the project's too, as for Wyrm (TASK-383)
+                }
 
                 // The overseer reads the whole project folder, not only the workspace (TASK-204)
                 wyvernOptions.WorkingDirectory = outputPath;

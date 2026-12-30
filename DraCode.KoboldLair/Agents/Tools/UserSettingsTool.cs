@@ -11,13 +11,13 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class UserSettingsTool : Tool
     {
         private readonly Func<UserSettings>? _getUserSettings;
-        private readonly Action<string, string, string?>? _setProviderForAgent;
+        private readonly Action<string, string?, string?>? _setProviderForAgent;
         private readonly Action<string, string?, string?>? _setProviderForKoboldAgentType;
         private readonly Func<List<string>>? _getAvailableProviders;
 
         public UserSettingsTool(
             Func<UserSettings>? getUserSettings,
-            Action<string, string, string?>? setProviderForAgent,
+            Action<string, string?, string?>? setProviderForAgent,
             Action<string, string?, string?>? setProviderForKoboldAgentType,
             Func<List<string>>? getAvailableProviders)
         {
@@ -55,12 +55,12 @@ namespace DraCode.KoboldLair.Agents.Tools
                 provider = new
                 {
                     type = "string",
-                    description = "Provider name (e.g., 'openai', 'claude', 'gemini', 'zai', 'ollama'). Use 'default' to clear override."
+                    description = "Provider name (e.g., 'openai', 'claude', 'gemini', 'zai', 'ollama'). 'default' clears the override."
                 },
                 model = new
                 {
                     type = "string",
-                    description = "Optional model override (e.g., 'gpt-4o', 'claude-sonnet-4-20250514'). Omit to use provider default."
+                    description = "Optional model override (e.g., 'gpt-4o', 'claude-sonnet-4-20250514'). Omit to use provider default. In set_kobold_type without a provider, the Kobolds' provider is used with this model."
                 }
             },
             required = new[] { "action" }
@@ -71,7 +71,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             // Nothing here takes a cancellation token: reads and changes user settings through synchronous callbacks
             var action = input.TryGetValue("action", out var actionObj) ? actionObj?.ToString()?.ToLowerInvariant() : null;
             var agentType = input.TryGetValue("agent_type", out var atObj) ? atObj?.ToString()?.ToLowerInvariant() : null;
-            var provider = input.TryGetValue("provider", out var provObj) ? provObj?.ToString()?.ToLowerInvariant() : null;
+            // A provider keeps its case: its configured name may have capitals (TASK-383)
+            var provider = input.TryGetValue("provider", out var provObj) ? provObj?.ToString()?.Trim() : null;
             var model = input.TryGetValue("model", out var modelObj) ? modelObj?.ToString() : null;
 
             return Task.FromResult(action switch
@@ -156,16 +157,14 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             try
             {
-                var actualProvider = provider == "default" ? "" : provider;
-                var actualModel = provider == "default" ? null : model;
-
-                _setProviderForAgent(agentType, actualProvider, actualModel);
+                var toDefault = provider.Equals("default", StringComparison.OrdinalIgnoreCase);
+                _setProviderForAgent(agentType, toDefault ? null : provider, model);
 
                 var displayName = char.ToUpper(agentType[0]) + agentType[1..];
-                if (provider == "default")
-                    return $"Cleared provider override for {displayName}. Will use system default.";
+                var modelMsg = !string.IsNullOrWhiteSpace(model) ? $" with model '{model}'" : "";
+                if (toDefault)
+                    return $"Cleared provider override for {displayName}. Will use system default{modelMsg}.";
 
-                var modelMsg = !string.IsNullOrEmpty(model) ? $" with model '{model}'" : "";
                 return $"Set {displayName} provider to '{provider}'{modelMsg}. Change takes effect on next agent creation.";
             }
             catch (Exception ex)
@@ -184,12 +183,12 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             try
             {
-                var actualProvider = provider == "default" ? null : provider;
-                var actualModel = provider == "default" ? null : model;
+                var toDefault = string.IsNullOrEmpty(provider) || provider.Equals("default", StringComparison.OrdinalIgnoreCase);
+                _setProviderForKoboldAgentType(agentType, toDefault ? null : provider, model);
 
-                _setProviderForKoboldAgentType(agentType, actualProvider, actualModel);
-
-                if (provider == null || provider == "default")
+                if (toDefault && !string.IsNullOrWhiteSpace(model))
+                    return $"Set Kobold '{agentType}' model to '{model}', on the provider of the global Kobold setting. New Kobolds of this type will use it.";
+                if (toDefault)
                     return $"Cleared Kobold provider override for '{agentType}'. Will use global Kobold setting.";
 
                 var modelMsg = !string.IsNullOrEmpty(model) ? $" with model '{model}'" : "";

@@ -226,7 +226,9 @@ namespace DraCode.KoboldLair.Services
                     .FirstOrDefault(s => s.AgentType.Equals(agentType, StringComparison.OrdinalIgnoreCase));
 
                 // A model chosen for a provider that is gone means nothing to the fallback provider
-                var modelOverride = fellBack ? null : agentTypeSetting?.Model ?? _userSettings.KoboldModel;
+                // Nor does the Kobolds' model mean anything to another provider the type names (TASK-383)
+                var modelOverride = fellBack ? null : agentTypeSetting?.Model
+                    ?? (providerName == GetProviderForAgent("kobold") ? _userSettings.KoboldModel : null);
                 config["model"] = modelOverride ?? providerConfig.DefaultModel;
 
                 ApplyApiKey(providerConfig, config);
@@ -272,19 +274,30 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Sets the provider for a specific Kobold agent type (persisted to DB or user-settings.json)
+        /// The enabled provider a person's choice names, in any case (TASK-383); its <see cref="ProviderConfig.Name"/> is what
+        /// is stored. Callers hold <see cref="_lock"/>.
+        /// </summary>
+        private ProviderConfig ChosenProvider(string name)
+        {
+            var provider = _providers.FirstOrDefault(p => p.Name == name)
+                ?? _providers.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"Provider '{name}' not found");
+            return provider.IsEnabled ? provider : throw new ArgumentException($"Provider '{provider.Name}' is not enabled");
+        }
+
+        private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        /// <summary>
+        /// Sets the provider for a specific Kobold agent type (persisted to DB or user-settings.json). No provider means the
+        /// Kobolds' one, with <paramref name="model"/> when given; neither removes the override.
         /// </summary>
         public void SetProviderForKoboldAgentType(string agentType, string? provider, string? model = null)
         {
             lock (_lock)
             {
+                (provider, model) = (NullIfBlank(provider), NullIfBlank(model));
                 if (provider != null)
-                {
-                    var providerConfig = _providers.FirstOrDefault(p => p.Name == provider)
-                        ?? throw new ArgumentException($"Provider '{provider}' not found");
-                    if (!providerConfig.IsEnabled)
-                        throw new ArgumentException($"Provider '{provider}' is not enabled");
-                }
+                    provider = ChosenProvider(provider).Name;
 
                 var existingEntry = _userSettings.KoboldAgentTypeSettings
                     .FirstOrDefault(s => s.AgentType.Equals(agentType, StringComparison.OrdinalIgnoreCase));
@@ -429,19 +442,19 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Updates the provider selection for an agent type (persisted to DB or user-settings.json)
+        /// Updates the provider selection for an agent type (persisted to DB or user-settings.json). No provider means the
+        /// default one (TASK-383), with <paramref name="modelOverride"/> when given.
         /// </summary>
-        public void SetProviderForAgent(string agentType, string providerName, string? modelOverride = null)
+        public void SetProviderForAgent(string agentType, string? providerName, string? modelOverride = null)
         {
             lock (_lock)
             {
-                var provider = _providers.FirstOrDefault(p => p.Name == providerName)
-                    ?? throw new ArgumentException($"Provider '{providerName}' not found");
-                if (!provider.IsEnabled)
-                    throw new ArgumentException($"Provider '{providerName}' is not enabled");
+                (providerName, modelOverride) = (NullIfBlank(providerName), NullIfBlank(modelOverride));
+                var provider = providerName == null ? null : ChosenProvider(providerName);
+                providerName = provider?.Name;
 
                 var type = agentType.ToLowerInvariant();
-                if (!provider.CompatibleAgents.Contains(type) && !provider.CompatibleAgents.Contains("all"))
+                if (provider != null && !provider.CompatibleAgents.Contains(type) && !provider.CompatibleAgents.Contains("all"))
                     throw new ArgumentException($"Provider '{providerName}' is not compatible with '{agentType}'");
 
                 switch (type)
@@ -454,7 +467,7 @@ namespace DraCode.KoboldLair.Services
                 }
 
                 PersistUserSettings();
-                _logger.LogInformation("Set {AgentType} provider to {Provider}", agentType, providerName);
+                _logger.LogInformation("Set {AgentType} provider to {Provider}", agentType, providerName ?? "(default)");
             }
         }
 

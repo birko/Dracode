@@ -261,6 +261,33 @@ public class WyvernAccessTests : IDisposable
             .Should().Contain("Global Provider Settings", "looking takes no permission");
     }
 
+    /// <summary>A property left out of <c>update_agent_config</c> keeps what is set, null clears it (TASK-383).</summary>
+    [Theory]
+    [InlineData("""{"model":"new"}""", "first", "new")]
+    [InlineData("""{"provider":null}""", null, null)]
+    [InlineData("""{"provider":null,"model":"new"}""", null, "new")]
+    [InlineData("""{"provider":"second"}""", "second", null)]
+    [InlineData("""{"provider":"first"}""", "first", "old")]
+    [InlineData("""{"model":null}""", "first", null)]
+    [InlineData("""{"enabled":true}""", "first", "old")]
+    public async Task Updating_a_projects_agent_sets_what_is_sent(string sent, string? provider, string? model)
+    {
+        var (host, project) = await StartAsync();
+        using var disposed = host;
+        using var socket = await ConnectAsync(host, "/wyvern", Owner, User);
+        var projects = host.Services.GetRequiredService<IProjectRepository>();
+        await projects.SetProjectProviderAsync(project, "wyvern", "first", "old");
+        var data = JsonSerializer.Deserialize<Dictionary<string, object?>>(sent)!;
+        data["projectId"] = project;
+        data["agentType"] = "wyvern";
+
+        (await CommandAsync(socket, "update_agent_config", data)).Error.Should().BeNull();
+
+        var config = projects.GetAgentConfig(project, "wyvern")!;
+        config.Provider.Should().Be(provider);
+        config.Model.Should().Be(model);
+    }
+
     /// <summary>What <c>/dragon</c> itself takes, and that the token's permissions reach the session's tools (TASK-361).</summary>
     [Theory]
     [InlineData("github:8", "viewer", false, false)]

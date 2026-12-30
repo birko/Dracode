@@ -3,7 +3,7 @@ id: TASK-383
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-117, SH-118, SH-18, SH-61, SH-119, SH-120]
-pr: null
+pr: 311
 github-issue: null
 jira-key: null
 ---
@@ -55,13 +55,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-117 no longer happens
-- [ ] SH-118 no longer happens
-- [ ] SH-18 no longer happens
-- [ ] SH-61 no longer happens
-- [ ] SH-119 no longer happens
-- [ ] SH-120 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-117 no longer happens
+- [x] SH-118 no longer happens
+- [x] SH-18 no longer happens
+- [x] SH-61 no longer happens
+- [x] SH-119 no longer happens
+- [x] SH-120 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -69,8 +69,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests: `ProviderChoiceTests`, `WyvernAccessTests`, `ProvidersEndpointsTests`, `LlmUsageTrackingTests` and the browser's `settings.spec.ts`.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-383` — leave empty until then._
+- **Kobold type without a model (SH-117):** the Kobolds' model counts only on the Kobolds' provider; another one uses its default model.
+- **Back to the default (SH-118, SH-18):** an empty provider clears a role's provider, over REST, `/wyvern`, `user_settings` and in Settings, and the old model with it. A model given for the default provider is kept.
+- **Model alone (SH-61, SH-120):** `update_agent_config` keeps what is left out and clears what is null; a model without its provider changing keeps the provider, and a changed provider without a model starts from its default one. `user_settings` says which model it set.
+- **Capitals (SH-119):** a provider is found in any case and stored as configured.
+- **Found on the way:** a project's Wyvern model was ignored unless a provider was set too; it counts now, as Wyrm's does.

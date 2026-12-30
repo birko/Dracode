@@ -216,7 +216,7 @@ export class ApiClient {
   async updateAgentConfig(
     projectId: string,
     agentType: string,
-    provider: string,
+    provider: string | null,
     model: string | null,
     enabled: boolean
   ): Promise<any> {

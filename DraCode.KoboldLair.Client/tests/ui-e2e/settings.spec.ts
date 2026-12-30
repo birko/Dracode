@@ -267,6 +267,24 @@ test('the Agents tab sets the default provider and the provider and model of an 
   expect(puts.map((r) => r.body)).toEqual([{ agentType: 'dragon', provider: 'local', model: 'qwen' }]);
 });
 
+test('an orchestrator goes back to the default provider, its old model with it; a model typed for the default stays', async ({ page }) => {
+  const s = SETTINGS() as any;
+  s.dragonModel = 'claude-opus';
+  s.wyvernModel = 'claude-opus';
+  const requests = await serve(page, { canManageProviders: true, providersEnabled: true }, [structuredClone(CLAUDE)], s);
+  await settings(page).locator('b-tabs').getByRole('tab', { name: 'Agents' }).click();
+  await expect.poll(() => agents(page).locator('#agentsForm').evaluate((f: any) => f.getValues().dragonProvider)).toBe('claude');
+
+  await agents(page).locator('#agentsForm').evaluate((f: any) => f.setValues({ dragonProvider: '', wyvernProvider: '', wyvernModel: 'typed' }));
+  await agents(page).locator('#saveAgents').click();
+
+  await expect(page.locator('b-toast-item[variant="success"]').first()).toContainText('Dragon now uses the default provider');
+  await expect.poll(() => requests.filter((r) => r.path === 'providers/settings/agent').map((r) => r.body)).toEqual([
+    { agentType: 'dragon', provider: null, model: null },
+    { agentType: 'wyvern', provider: null, model: 'typed' },
+  ]);
+});
+
 test('a refused orchestrator change shows the server\'s reason', async ({ page }) => {
   await openAgents(page, [structuredClone(CLAUDE), { ...structuredClone(CLAUDE), name: 'broken', displayName: null }]);
 

@@ -1546,6 +1546,11 @@ Shell `BaseListPage` over `/api/v1/providers`. Those routes exist only when a pr
 (`KoboldLair:ProviderConfig:MasterKey` or `KOBOLDLAIR_MASTER_KEY`, providers kept in the database); without one the tab
 says so. Edits go through `PUT /providers/{name}`, API keys are write-only (`PATCH /providers/{name}/key`, shown only
 as Set/Missing), and Validate (`POST /providers/{name}/validate`) makes one short request through the provider.
+**Choosing a provider and model** (TASK-383): `SetProviderForAgent` and `SetProviderForKoboldAgentType` take a name in any
+case and store the configured one; no provider means the default one (for a Kobold type, the Kobolds'), with the model when
+one is given. A model belongs to its provider: a Kobold type on another provider than the Kobolds' without a model uses that
+provider's default model. `update_agent_config` keeps what is left out and clears what is null; a project's Wyvern model
+counts without a provider, as its Wyrm's does.
 **Provider records** (TASK-382): a name differing from another's only in case is refused (409), and a stored duplicate is
 logged and ignored, the oldest staying. An edit without `configuration` (the form's) keeps the stored one and changes the
 address (`endpoint` for `azureopenai`, else `baseUrl`) and `deployment`. A disabled provider gives way to the default one
