@@ -327,15 +327,14 @@ public class WyvernAccessTests : IDisposable
         for (var i = 0; i < (may ? 100 : 10) && await histories.LoadHistoryJsonAsync(folder) == kept; i++) await Task.Delay(100);
         ((await histories.LoadHistoryJsonAsync(folder)) == kept).Should().Be(!may);
 
-        // Sent with the welcome, which needs a model: sent here without one
+        // Told to everyone who sees the project, and read by nobody for that (TASK-379)
         var dragon = host.Services.GetRequiredService<DragonService>();
         var session = dragon.GetSession(selected.GetProperty("sessionId").GetString()!)!;
         using var sent = new MemoryStream();
         await dragon.SendPendingNotificationsAsync(WebSocket.CreateFromStream(sent, new WebSocketCreationOptions { IsServer = true }), session);
         Encoding.UTF8.GetString(sent.ToArray()).Should().Contain("Feature ready", "everyone who sees the project is told");
-        notifications.GetPendingNotifications(ProjectName).Should().HaveCount(may ? 0 : 1);
+        notifications.GetPendingNotifications(ProjectName).Should().ContainSingle();
 
-        if (may) notifications.Notify(ProjectName, "feature_branch_ready", "Another");
         var dismissed = await session.Warden!.Tools.Single(t => t.Name == "view_notifications")
             .ExecuteAsync("", new Dictionary<string, object> { ["action"] = "dismiss_all", ["project"] = ProjectName });
         if (!may) dismissed.Should().Contain("owner");

@@ -10,7 +10,7 @@ namespace DraCode.KoboldLair.Agents.Tools
     /// </summary>
     public class AddExistingProjectTool : Tool
     {
-        private readonly Func<string, string, string?>? _registerExistingProject;
+        private readonly Func<string, string, Task<string?>>? _registerExistingProject;
 
         /// <summary>
         /// File extensions mapped to their technology/language
@@ -84,7 +84,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             "packages", "vendor", ".next", ".nuxt", "coverage", ".nyc_output"
         };
 
-        public AddExistingProjectTool(Func<string, string, string?>? registerExistingProject = null)
+        public AddExistingProjectTool(Func<string, string, Task<string?>>? registerExistingProject = null)
         {
             _registerExistingProject = registerExistingProject;
         }
@@ -143,7 +143,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 case "scan":
                     return await ScanDirectoryAsync(path, input, cancellationToken);
                 case "register":
-                    return RegisterProject(path, input);
+                    return await RegisterProjectAsync(path, input);
                 default:
                     return $"Error: Unknown action '{action}'";
             }
@@ -256,7 +256,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             return result.ToString();
         }
 
-        private string RegisterProject(string path, Dictionary<string, object> input)
+        private async Task<string> RegisterProjectAsync(string path, Dictionary<string, object> input)
         {
             if (!Directory.Exists(path))
             {
@@ -274,7 +274,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             try
             {
-                var projectId = _registerExistingProject(projectName, path);
+                var projectId = await _registerExistingProject(projectName, path);
 
                 if (projectId == null)
                 {

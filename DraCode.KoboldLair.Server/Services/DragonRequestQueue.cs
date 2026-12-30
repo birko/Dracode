@@ -581,7 +581,7 @@ namespace DraCode.KoboldLair.Server.Services
             if (_stopping) return;
             try
             {
-                if (request.WebSocket.State != WebSocketState.Open)
+                if (request.Socket.State != WebSocketState.Open)
                     return;
 
                 var status = new DragonStatusUpdate
@@ -601,7 +601,7 @@ namespace DraCode.KoboldLair.Server.Services
                     message,
                     timestamp = DateTime.UtcNow
                 }, s_writeOptions);
-                await request.WebSocket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger);
+                await request.Socket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger);
             }
             catch (Exception ex)
             {
@@ -633,7 +633,7 @@ namespace DraCode.KoboldLair.Server.Services
             if (_stopping) return;
             try
             {
-                if (request.WebSocket.State != WebSocketState.Open)
+                if (request.Socket.State != WebSocketState.Open)
                     return;
 
                 var json = JsonSerializer.Serialize(new
@@ -648,7 +648,7 @@ namespace DraCode.KoboldLair.Server.Services
                     sources = DragonReceiptPayload.Sources(request.Receipt),
                     timestamp = DateTime.UtcNow
                 }, s_writeOptions);
-                if (!await request.WebSocket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger))
+                if (!await request.Socket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger))
                 {
                     _logger.LogWarning("Dragon response for request {RequestId} was not delivered: the connection is gone", request.RequestId);
                 }
@@ -667,7 +667,7 @@ namespace DraCode.KoboldLair.Server.Services
             if (_stopping) return;
             try
             {
-                if (request.WebSocket.State != WebSocketState.Open)
+                if (request.Socket.State != WebSocketState.Open)
                     return;
 
                 var json = JsonSerializer.Serialize(new
@@ -681,7 +681,7 @@ namespace DraCode.KoboldLair.Server.Services
                     receipt = DragonReceiptPayload.Receipt(request.Receipt),
                     timestamp = DateTime.UtcNow
                 }, s_writeOptions);
-                await request.WebSocket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger);
+                await request.Socket.TrySendTextAsync(Encoding.UTF8.GetBytes(json), _logger);
             }
             catch (Exception ex)
             {

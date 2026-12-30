@@ -406,7 +406,15 @@ export class DragonConnection {
   private onNotification(msg: Msg): void {
     const meta = (msg.metadata && typeof msg.metadata === 'object' ? msg.metadata : {}) as Record<string, unknown>;
     const id = str(meta.decisionId);
-    if (!id) return;
+    if (!id) {
+      // Something else about the open project (a feature ready to merge): a line in the chat; the bell keeps it (TASK-379)
+      const text = str(msg.message);
+      if (text && this._state.phase === 'ready' && !this._state.home) {
+        const line: ChatMessage = { id: str(msg.messageId) || this.nextId('n'), role: 'system', content: text, timestamp: Date.parse(str(msg.timestamp)) || Date.now() };
+        this.set({ messages: [...this._state.messages, line] });
+      }
+      return;
+    }
     if (str(msg.notificationType) === 'decision_resolved') {
       this.dropDecision(id);
       return;

@@ -3,7 +3,7 @@ id: TASK-379
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -50,12 +50,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-24 no longer happens
-- [ ] SH-26 no longer happens
-- [ ] SH-23 no longer happens
-- [ ] SH-30 no longer happens
-- [ ] SH-31 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-24 no longer happens
+- [x] SH-26 no longer happens
+- [x] SH-23 no longer happens
+- [x] SH-30 no longer happens
+- [x] SH-31 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -63,8 +63,15 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-379` — leave empty until then._
+- SH-24, SH-23: every change of a session's folder outside `select_project` / `select_home` goes through
+  `OnProjectLoadedAsync`: a workspace stays and is offered the switch, a chat takes up the project's saved conversation
+  (before what was said, when it is the chat's first project).
+- SH-26: agent callbacks and a running request send to the session's connection of the moment, and an old connection's end no
+  longer removes the new one.
+- SH-30: sent after `select_project` and a resume, shown as a line in the dock. They stay unread: marking them read on opening
+  would take a feature waiting for its merge out of Needs you.
+- SH-31: a reload puts Dragon back in the open project's folder.
