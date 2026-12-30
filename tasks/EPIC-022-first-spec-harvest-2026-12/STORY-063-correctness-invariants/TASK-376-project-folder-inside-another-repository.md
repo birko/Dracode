@@ -3,7 +3,7 @@ id: TASK-376
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-227]
-pr: null
+pr: 306
 github-issue: null
 jira-key: null
 ---
@@ -32,8 +32,8 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-227 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-227 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -41,8 +41,11 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-376` — leave empty until then._
+- `ProjectGit.InitOwnRepositoryAsync` creates a repository unless the folder is itself one's top (git's `--show-prefix`);
+  `CreateProjectFolderAsync` uses it. Ad-hoc runs keep using the repository they are started in.
+- A folder of a registered project, or one the outer repository tracks, is left there: its history and branches are there.
+- `WarnAboutSharedRepositoriesAsync` names such projects at each start, with how to separate them by hand.

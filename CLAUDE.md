@@ -1157,7 +1157,8 @@ KoboldLair manages git automatically throughout the project lifecycle:
 
 ```
 1. INIT (automatic)           ProjectService.CreateProjectFolderAsync()
-   └→ git init -b main        When project folder is created
+   └→ git init -b main        When project folder is created, also inside another repository (TASK-376); a project
+                                already living in the outer one stays there, with a warning at each start
 
 2. BRANCH (automatic)         Wyvern.AssignFeaturesAsync()
    └→ git branch feature/{id}-{name}    Per feature, from the checked-out branch

@@ -156,7 +156,9 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Initializes a git repository in the project folder if git is available
+        /// Gives the project folder a git repository of its own if git is available, also when the projects path lies inside
+        /// another repository (TASK-376). A project that already lives in the outer one is left there: its history and
+        /// feature branches are there (<see cref="WarnAboutSharedRepositoriesAsync"/>).
         /// </summary>
         private async Task InitializeGitRepositoryAsync(string projectFolder)
         {
@@ -164,7 +166,15 @@ namespace DraCode.KoboldLair.Services
             {
                 if (await _gitService.IsGitInstalledAsync())
                 {
-                    var initialized = await _gitService.InitRepositoryAsync(projectFolder, _logger);
+                    if (await ProjectGit.IsInsideAnotherRepositoryAsync(projectFolder)
+                        && (_repository.GetAll().Any(p => IsSameFolder(p.Paths.Output, projectFolder))
+                            || await ProjectGit.IsTrackedAsync(projectFolder)))
+                    {
+                        _logger.LogWarning("{Path} keeps using the git repository around it: its files are already there", projectFolder);
+                        return;
+                    }
+
+                    var initialized = await _gitService.InitOwnRepositoryAsync(projectFolder, _logger);
                     if (initialized)
                     {
                         _logger.LogInformation("Initialized git repository for project at {Path}", projectFolder);
@@ -175,6 +185,39 @@ namespace DraCode.KoboldLair.Services
             {
                 _logger.LogWarning(ex, "Failed to initialize git repository at {Path}", projectFolder);
             }
+        }
+
+        private static bool IsSameFolder(string? a, string b) =>
+            !string.IsNullOrWhiteSpace(a) && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Warns of each project KoboldLair created before TASK-376 inside another git repository: its commits and feature
+        /// branches go to that one. Nothing is moved. Returns their names.
+        /// </summary>
+        public async Task<IReadOnlyList<string>> WarnAboutSharedRepositoriesAsync()
+        {
+            var shared = new List<string>();
+            if (!await _gitService.IsGitInstalledAsync())
+                return shared;
+            foreach (var project in _repository.GetAll().Where(p => !p.Metadata.ContainsKey("SourcePath")))
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(project.Paths.Output)
+                        || !await ProjectGit.IsInsideAnotherRepositoryAsync(project.Paths.Output))
+                        continue;
+                    shared.Add(project.Name);
+                    _logger.LogWarning("Project {Name} has no git repository of its own: its commits and feature branches go to the " +
+                                       "repository around {Path}. To separate it, run \"git init -b main\" in that folder while none of its " +
+                                       "features is being built; its earlier commits stay in the outer repository", project.Name, project.Paths.Output);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not tell which git repository project {Name} uses", project.Name);
+                }
+            }
+            return shared;
         }
 
         /// <summary>

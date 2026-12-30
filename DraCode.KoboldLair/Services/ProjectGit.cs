@@ -19,8 +19,9 @@ namespace DraCode.KoboldLair.Services
     /// <summary>
     /// How DraCode uses Birko's <see cref="GitService"/> (TASK-132, Birko TASK-534/1049). Birko's calls throw on a failed
     /// git command; these give the answers DraCode's callers act on (created or not, the path or null, the commit's
-    /// outcome), log the failure, and add KoboldLair's commit author and its view of a branch for the Git tab. The one
-    /// git command run here that Birko's service has no method for is the remote's default branch.
+    /// outcome), log the failure, and add KoboldLair's commit author and its view of a branch for the Git tab. The git
+    /// commands run here are those Birko's service has no method for: the remote's default branch, and a project folder's own
+    /// repository inside another one (TASK-376).
     /// </summary>
     public static class ProjectGit
     {
@@ -31,6 +32,63 @@ namespace DraCode.KoboldLair.Services
         /// <summary>Creates a repository on the default branch (nothing when one exists); false when git refused.</summary>
         public static Task<bool> InitRepositoryAsync(this GitService git, string path, ILogger? logger = null) =>
             TryAsync(() => git.InitAsync(path), logger, "initialize a repository in {Path}", path);
+
+        /// <summary>
+        /// Creates a repository in <paramref name="path"/> itself, also when the folder lies inside another repository
+        /// (TASK-376), where <see cref="InitRepositoryAsync"/> finds the outer one and does nothing. Nothing when it has its own;
+        /// false when git refused.
+        /// </summary>
+        public static async Task<bool> InitOwnRepositoryAsync(this GitService git, string path, ILogger? logger = null)
+        {
+            try
+            {
+                if (await HasOwnRepositoryAsync(path))
+                    return true;
+                var result = await RunGitAsync(path, ["init", "-b", git.DefaultBranch]);
+                if (!result.Succeeded)
+                    logger?.LogWarning("Could not initialize a repository in {Path}: {Error}", path, result.StandardError.Trim());
+                return result.Succeeded;
+            }
+            catch (Exception ex) when (IsGitFailure(ex))
+            {
+                logger?.LogWarning(ex, "Could not initialize a repository in {Path}", path);
+                return false;
+            }
+        }
+
+        /// <summary>Whether <paramref name="path"/> is a repository's own top folder, not merely a folder inside one.</summary>
+        public static async Task<bool> HasOwnRepositoryAsync(string path) =>
+            await PathInRepositoryAsync(path) is { Length: 0 };
+
+        /// <summary>Whether <paramref name="path"/> is a folder of a repository that starts above it.</summary>
+        public static async Task<bool> IsInsideAnotherRepositoryAsync(string path) =>
+            await PathInRepositoryAsync(path) is { Length: > 0 };
+
+        /// <summary>Whether the repository around <paramref name="path"/> tracks a file in it.</summary>
+        public static async Task<bool> IsTrackedAsync(string path)
+        {
+            var result = await RunGitAsync(path, ["ls-files", "--", "."]);
+            return result.Succeeded && result.StandardOutput.Trim().Length > 0;
+        }
+
+        /// <summary>
+        /// The folder relative to the top of the repository git finds for it, empty at the top; null outside any repository.
+        /// Git's own answer, so a short name, a link or the case of a path cannot make two spellings of one folder differ.
+        /// </summary>
+        private static async Task<string?> PathInRepositoryAsync(string path)
+        {
+            if (!Directory.Exists(path))
+                return null;
+            var result = await RunGitAsync(path, ["rev-parse", "--show-prefix"]);
+            return result.Succeeded ? result.StandardOutput.Trim() : null;
+        }
+
+        private static Task<Birko.Helpers.ProcessRunResult> RunGitAsync(string path, IReadOnlyList<string> arguments, CancellationToken ct = default) =>
+            Birko.Helpers.ProcessRunner.RunAsync(new Birko.Helpers.ProcessRunRequest("git", arguments)
+            {
+                WorkingDirectory = path,
+                Timeout = TimeSpan.FromSeconds(30)
+            }, ct);
 
         /// <summary>Creates <paramref name="branch"/> at HEAD (nothing when it exists); false when git refused.</summary>
         public static Task<bool> TryCreateBranchAsync(this GitService git, string path, string branch, ILogger? logger = null) =>
@@ -179,12 +237,7 @@ namespace DraCode.KoboldLair.Services
         private static async Task<string?> RemoteDefaultBranchAsync(string path, CancellationToken ct)
         {
             const string prefix = "refs/remotes/origin/";
-            var result = await Birko.Helpers.ProcessRunner.RunAsync(
-                new Birko.Helpers.ProcessRunRequest("git", ["symbolic-ref", "--quiet", prefix + "HEAD"])
-                {
-                    WorkingDirectory = path,
-                    Timeout = TimeSpan.FromSeconds(30)
-                }, ct);
+            var result = await RunGitAsync(path, ["symbolic-ref", "--quiet", prefix + "HEAD"], ct);
             var name = result.StandardOutput.Trim();
             return result.Succeeded && name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : null;
         }
