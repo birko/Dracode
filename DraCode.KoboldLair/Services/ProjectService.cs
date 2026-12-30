@@ -649,7 +649,7 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Whether a switched-on project has a Draft or Ready feature with an undecided decision (TASK-214). True too when
+        /// Whether a switched-on project has a Ready feature with an undecided decision (TASK-214). True too when
         /// its features file does not parse, shown as the project's error: what waits on the person cannot be told, and one
         /// project's file never stops the others' cycle (TASK-343).
         /// </summary>
@@ -672,7 +672,8 @@ namespace DraCode.KoboldLair.Services
                 return true;
             }
             ClearUnreadableFile(projectId);
-            return spec.Features.Any(f => f.Status is FeatureStatus.Draft or FeatureStatus.Ready
+            // A Draft one is not analysed at all, so it holds nothing up (TASK-381)
+            return spec.Features.Any(f => f.Status == FeatureStatus.Ready
                                           && f.Decisions.Any(d => d.State == FeatureDecisionState.Proposed));
         }
 

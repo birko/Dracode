@@ -92,6 +92,8 @@ test('the Spec tab renders the specification as Markdown and lists the features 
   await expect(features.filter({ hasText: 'Greeting' })).toContainText('Completed');
   await expect(features.filter({ hasText: 'Waving' })).toContainText('InProgress');
   await expect(features.filter({ hasText: 'Dancing' })).toContainText('Draft');
+  // TASK-381: only Ready features are built, so a draft says how it gets there
+  await expect(specTab(page).locator('[data-drafts]')).toContainText('not built yet');
   expect(errors).toEqual([]);
 });
 
@@ -177,7 +179,7 @@ test('the Spec tab shows a feature\'s decisions with their state and the reason 
         { id: 'D2', text: 'Gift cards', state: 'removed', reason: 'out of budget' },
         { id: 'D3', text: 'Loyalty points', state: 'proposed', recommendation: 'defer: not for the launch' },
       ],
-    }, { id: 'f-2', name: 'Menu', description: 'Shows the menu', priority: 'medium', status: 'Draft', decisions: [] }],
+    }, { id: 'f-2', name: 'Menu', description: 'Shows the menu', priority: 'medium', status: 'Ready', decisions: [] }],
   });
   await page.goto('/#/projects/p-1/spec');
 
@@ -189,6 +191,7 @@ test('the Spec tab shows a feature\'s decisions with their state and the reason 
   await expect(decisions.nth(1).locator('.decision-text')).toHaveCSS('text-decoration-line', 'line-through');
   await expect(decisions.nth(2)).toContainText('Recommended: defer: not for the launch');
   await expect(specTab(page).locator('.feature', { hasText: 'Menu' }).locator('.decisions')).toHaveCount(0);
+  await expect(specTab(page).locator('[data-drafts]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

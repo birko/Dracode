@@ -78,7 +78,7 @@ namespace DraCode.KoboldLair.Agents.SubAgents
                 new DeleteFeatureTool(_specifications, _eventService),
                 new ProcessFeaturesTool(_specifications, _onSpecificationUpdated),
                 new SpecificationHistoryTool(_specifications, _eventService, _loadSpecification),
-                new ProjectApprovalTool(_approveProject)
+                new ProjectApprovalTool(_approveProject, _loadSpecification)
             };
             return GuardedTool.Guard(tools, _refuse);
         }
@@ -156,6 +156,7 @@ Before approving any specification, ensure it covers ALL of the following. If an
 ### Approving Specifications:
 - **CRITICAL**: Only approve AFTER the user explicitly confirms
 - Show them a summary first
+- Only **Ready** features are built: name the features still in Draft, ask which to build now, and promote those before approving
 - Ask: ""Is this specification correct? Should I approve it for processing?""
 - Use 'approve_specification' only after user says yes
 

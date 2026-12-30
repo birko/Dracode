@@ -123,6 +123,37 @@ public class WyvernFeatureLinkingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_draft_is_not_planned_and_the_model_is_told_to_leave_it_out()
+    {
+        // TASK-381: drafts were planned and built like Ready features
+        var spec = await SpecWithFeaturesAsync(("f1", "Greeting script", FeatureStatus.Ready), ("f2", "Uppercase flag", FeatureStatus.Draft));
+        var provider = new SequenceProvider(Reply(("cli", "cli-1", "Implement greet.py", "f1"), ("cli", "cli-2", "Uppercase", "f2")));
+        var wyvern = NewWyvern(provider);
+
+        await wyvern.AnalyzeProjectAsync(spec);
+
+        provider.Prompts.First().Should().NotContain("id: f2").And.Contain("still being drafted (do NOT build").And.Contain("- Uppercase flag");
+        var stored = (await StoredFeaturesAsync()).ToDictionary(f => f.Id);
+        stored["f1"].Status.Should().Be(FeatureStatus.AssignedToWyvern);
+        stored["f2"].Status.Should().Be(FeatureStatus.Draft);
+        stored["f2"].TaskIds.Should().BeEmpty();
+        (await wyvern.GetNewFeaturesAsync(spec)).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_analysis_with_nothing_but_drafts_to_plan_says_so(bool inParts)
+    {
+        var spec = await SpecWithFeaturesAsync(("f1", "Greeting script", FeatureStatus.Draft));
+        var wyvern = NewWyvern(new SequenceProvider("{\"projectName\":\"p\",\"requirements\":[\"greet\"],\"areas\":[]}"));
+        wyvern.AnalyzesInParts = inParts;
+
+        (await FluentActions.Awaiting(() => wyvern.AnalyzeProjectAsync(spec)).Should().ThrowAsync<InvalidOperationException>())
+            .Which.Message.Should().Contain("1 feature(s) are still Draft");
+    }
+
+    [Fact]
     public async Task A_feature_named_instead_of_identified_still_links_and_an_unknown_id_does_not()
     {
         var spec = await SpecWithFeaturesAsync(("f1", "Greeting script", FeatureStatus.Ready));

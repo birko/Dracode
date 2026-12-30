@@ -343,6 +343,11 @@ public class WyvernQuestionsTests : IAsyncLifetime
         await SpecificationService.PersistFeaturesAsync(spec);
 
         (await projects.AnalysisWaitsOnPersonAsync(id)).Should().BeTrue("the person has not decided the feature yet");
+        greeting.Status = FeatureStatus.Draft;
+        await SpecificationService.PersistFeaturesAsync(spec);
+        (await projects.AnalysisWaitsOnPersonAsync(id)).Should().BeFalse("a draft is not analysed, so it holds nothing up (TASK-381)");
+        greeting.Status = FeatureStatus.Ready;
+        await SpecificationService.PersistFeaturesAsync(spec);
 
         FeatureLedger.Decide(greeting, "D1", "approved", "yes", DateTime.UtcNow);
         FeatureLedger.Decide(greeting, "D2", "removed", "out of scope", DateTime.UtcNow);

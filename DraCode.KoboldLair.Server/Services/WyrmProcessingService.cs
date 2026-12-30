@@ -97,15 +97,16 @@ namespace DraCode.KoboldLair.Server.Services
                     ? await File.ReadAllTextAsync(project.Paths.Specification, stoppingToken)
                     : "";
 
-                // The features not planned yet, with their priorities, are part of what Wyrm reads (TASK-386: parsed by hand, none
+                // The features ready to be planned, with their priorities, are part of what Wyrm reads (TASK-386: parsed by hand, none
                 // ever was). Read before the model call: Wyrm never works from a features file that does not parse (TASK-343)
                 var sidecar = new Specification();
                 await SpecificationService.LoadFeaturesAsync(sidecar, Path.GetDirectoryName(project.Paths.Specification) ?? "");
-                var features = sidecar.Features.Where(f => f.Status is FeatureStatus.Draft or FeatureStatus.Ready)
+                var features = sidecar.Features.Where(f => f.Status == FeatureStatus.Ready)
                     .OrderBy(f => SpecificationService.PriorityRank(f.Priority))
                     .Select(f => $"- **{f.Name}** (Priority: {f.Priority}): {f.Description}")
                     .ToList();
                 var described = features.Count == 0 ? spec : spec + "\n\n## Defined Features:\n\n" + string.Join("\n", features);
+                described += Orchestrators.Wyvern.DraftsSection(sidecar.Features); // not built, so nothing is recommended for them (TASK-381)
 
                 // GAP 2 FIX: Build cross-project insights context
                 var crossProjectContext = await BuildCrossProjectContextAsync(project.Id);

@@ -139,11 +139,15 @@ export class SpecTab extends KoboldComponent {
     const featureList = features.length === 0
       ? `<p class="empty">No features yet.</p>`
       : `<ul class="features">${features.map((f) => this.renderFeature(f)).join('')}</ul>`;
+    // Only Ready features are planned and built (TASK-381)
+    const drafts = features.some((f) => f.status === 'Draft')
+      ? `<p class="empty" data-drafts>Drafts are not built yet. To build one, ask Dragon to mark it ready.</p>`
+      : '';
     return `
       <p class="note">Read only. To change the specification or its features, ask Dragon, docked beside this tab.</p>
       <div class="layout">
         <section><h2 class="section">Specification</h2>${content}</section>
-        <section><h2 class="section">Features</h2>${featureList}</section>
+        <section><h2 class="section">Features</h2>${drafts}${featureList}</section>
       </div>
     `;
   }
