@@ -248,7 +248,7 @@ public class ChangedSpecificationTests : IAsyncLifetime
         Project.Tracking.PendingAreas.Should().BeEmpty();
     }
 
-    private async Task<string> UpdateSpecAsync(string path, bool decisionOpen = false)
+    private async Task<string> UpdateSpecAsync(string path, bool decisionOpen = false, bool draftUndecided = false)
     {
         var spec = (await ProjectService.LoadSpecificationForAnalysisAsync(Project))!;
         spec.Name = "p";
@@ -258,6 +258,8 @@ public class ChangedSpecificationTests : IAsyncLifetime
             Id = "f-1", Name = "Farewell", Description = "Print Bye", Status = FeatureStatus.Ready,
             Decisions = decisionOpen ? [new FeatureDecision { Id = "D1", State = FeatureDecisionState.Proposed }] : []
         });
+        if (draftUndecided)
+            spec.Features.Add(new Feature { Id = "f-2", Name = "Later", Description = "x", Decisions = [new FeatureDecision { Id = "D1" }] });
         await SpecificationService.PersistFeaturesAsync(spec);
         var tool = new ProcessFeaturesTool(new Dictionary<string, Specification> { ["p"] = spec }, _projects.MarkSpecificationModified);
         return await tool.ExecuteAsync(_dir, new Dictionary<string, object> { ["action"] = "update_spec", ["specification_name"] = "p" });
@@ -299,6 +301,7 @@ public class ChangedSpecificationTests : IAsyncLifetime
     public async Task Update_spec_says_that_Wyvern_is_off_that_a_decision_is_open_and_that_no_project_is_registered()
     {
         _projects.UpdateProjectStatus(_id, ProjectStatus.Analyzed);
+        (await UpdateSpecAsync(SpecPath, draftUndecided: true)).Should().NotContain("has not made yet", "a draft holds nothing up (TASK-381)");
         (await UpdateSpecAsync(SpecPath, decisionOpen: true)).Should().Contain("decisions the person has not made yet");
 
         await _projects.SetAgentEnabledAsync(_id, "wyvern", false);

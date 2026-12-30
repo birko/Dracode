@@ -3,8 +3,7 @@ id: TASK-381
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
-blocked: "waiting on a decision by the person: build only Ready features (and give REST features a way to become Ready), or build drafts too and correct what the tools say"
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -26,7 +25,7 @@ jira-key: null
 
 Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK-359) by reading; not reproduced by running it.
 
-**Needs a decision first:** build only Ready features (and give REST features a way to become Ready), or build drafts too and correct what the tools say.
+**Decided 2026-12-30:** drafts wait. Only Ready features are planned and built, and REST features get a way to become Ready.
 
 - **SH-99 (P2).** Draft features are analysed and assigned although the tools say only Ready ones are.
   - Where: `DraCode.KoboldLair/Orchestrators/Wyvern.cs:617`
@@ -35,8 +34,8 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-99 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-99 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -44,8 +43,14 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-381` — leave empty until then._
+- Wyvern plans Ready features only and names the drafts as not to build; a task a reply links to a draft is unlinked, and
+  an analysis with nothing but drafts to plan says so.
+- Wyrm reads Ready features and hears which are drafts. An undecided decision on a draft holds nothing up.
+- `POST /api/v1/projects/{id}/features/{featureId}/ready` marks a Draft feature Ready (409 for any other) and sends the
+  project to analysis; the reply says when. Chat's `promote` uses the same rule.
+- Approving a specification names the features left out as drafts, and the Spec tab says drafts are not built yet.
+- Existing drafts nothing planned yet wait until marked.

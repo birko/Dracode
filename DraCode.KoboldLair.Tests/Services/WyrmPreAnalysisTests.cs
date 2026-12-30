@@ -83,7 +83,7 @@ public class WyrmPreAnalysisTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Wyrm_reads_the_features_not_planned_yet_the_most_important_first()
+    public async Task Wyrm_reads_the_ready_features_the_most_important_first_and_is_told_which_are_drafts()
     {
         // TASK-386: the features file was parsed by hand and none ever reached Wyrm
         var folder = Path.Combine(_dir, "menu");
@@ -95,7 +95,8 @@ public class WyrmPreAnalysisTests : IAsyncLifetime
             Name = "menu", ProjectFolder = folder, Features =
             [
                 new() { Name = "Prices", Description = "Show prices", Priority = "medium", Status = Models.Tasks.FeatureStatus.Ready },
-                new() { Name = "Orders", Description = "Take orders", Priority = "critical" },
+                new() { Name = "Orders", Description = "Take orders", Priority = "critical", Status = Models.Tasks.FeatureStatus.Ready },
+                new() { Name = "Coupons", Description = "Take coupons" },
                 new() { Name = "Old", Description = "Built", Status = Models.Tasks.FeatureStatus.Completed }
             ]
         });
@@ -107,7 +108,7 @@ public class WyrmPreAnalysisTests : IAsyncLifetime
 
         _repo.GetById(project.Id)!.Status.Should().Be(ProjectStatus.WyrmAssigned);
         model.Messages[0].Should().Contain("- **Orders** (Priority: critical): Take orders\n- **Prices** (Priority: medium): Show prices")
-            .And.NotContain("**Old**");
+            .And.NotContain("**Old**").And.NotContain("Take coupons").And.Contain("still being drafted").And.Contain("- Coupons");
     }
 
     private static WyrmPreAnalysisAgent Wyrm(ScriptedProvider model) => new(model, new Birko.AI.AgentOptions());

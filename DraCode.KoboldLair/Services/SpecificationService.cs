@@ -349,6 +349,16 @@ namespace DraCode.KoboldLair.Services
             return null;
         }
 
+        /// <summary>Marks a Draft feature Ready, so it is planned and built (TASK-381). False, changing nothing, for any other.</summary>
+        public static bool TryMarkReady(Feature feature)
+        {
+            if (feature.Status != FeatureStatus.Draft)
+                return false;
+            feature.Status = FeatureStatus.Ready;
+            feature.UpdatedAt = DateTime.UtcNow;
+            return true;
+        }
+
         /// <summary>
         /// Removes the feature <paramref name="which"/> names, saves and records it. Only a Draft one: a later one is planned
         /// or built. Returns the feature found (null: none) and whether it was removed. Call it holding the project's gate.

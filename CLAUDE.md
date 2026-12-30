@@ -97,7 +97,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     recommendation, an append-only history), saved in the features sidecar. Dragon has Sage record each choice of the
     interview with `manage_feature add_decision` (recommendation required) and only the person's verdict with `decide`
     (reason required). Wyvern's prompt (`Wyvern.FeaturesSection`) builds only approved and changed decisions and names the
-    rest as not to build; a feature with nothing decided to build stays Ready. A Draft/Ready feature with a proposed
+    rest as not to build; a feature with nothing decided to build stays Ready. A Ready feature with a proposed
     decision holds the analysis and re-analysis (`ProjectService.FeaturesAwaitDecisionsAsync`). Rendered as
     `docs/features/FEATURE-NNN-*/decisions.md` by the lifecycle layer, carried by `GET /projects/{id}/features`
     (`decisions`) and shown in the Spec tab
@@ -831,6 +831,10 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
   Dragon's tools and REST alike: the rules (`FeatureValidator`), Draft only for a removal (409 over REST), the save and the
   history event. Read features with `LoadFeaturesAsync` / `CountFeaturesAsync`, never by parsing the file, and sort them by
   `PriorityRank`
+- **Only Ready features are built** (TASK-381): Wyvern plans them, Wyrm reads them, and a proposed decision holds the analysis
+  only on one of them. Drafts are named to both as not to build (`Wyvern.DraftsSection`), and a task a reply links to one is
+  unlinked. A Draft becomes Ready in chat (`process_features` `promote`) or with `POST .../features/{featureId}/ready`, which
+  also has the project analysed; approving names the drafts left out
 - **A held copy never saves over newer changes** (TASK-244): Dragon's feature tools (`manage_feature`, `delete_feature`,
   `process_features`) run inside `SpecificationService.EditAsync`, which takes the same gate and reads the text and
   features again first. Dragon's `manage_specification update` is refused when the file's text is not the one the session

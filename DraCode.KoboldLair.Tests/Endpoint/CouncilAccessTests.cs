@@ -115,6 +115,22 @@ public class CouncilAccessTests : IDisposable
         (await list.ExecuteAsync("", new())).Should().Contain(Name, "an unreadable file does not take the list down");
     }
 
+    [Fact]
+    public async Task Approving_names_the_features_left_out_as_drafts()
+    {
+        // TASK-381: a draft is not built, so the person hears it when they approve
+        var folder = Path.GetDirectoryName(_project.Paths.Specification)!;
+        await SpecificationService.PersistFeaturesAsync(new Specification
+        {
+            Name = Name, ProjectFolder = folder, Features = [new() { Name = "Login" }, new() { Name = "Search", Status = FeatureStatus.Ready }]
+        });
+        Projects.UpdateProjectStatus(_project.Id, ProjectStatus.Prototype);
+
+        var reply = await Run(Session(Owner), "approve_specification", ("project_name", Name), ("confirmation", "yes"));
+
+        reply.Should().Contain("has been approved").And.Contain("NOT built: Login.");
+    }
+
     private static List<Tool> ToolsOf(DragonSession session) => new IEnumerable<Tool>[]
     {
         session.Sage!.Tools, session.Seeker!.Tools, session.Sentinel!.Tools, session.Warden!.Tools, session.Keeper!.Tools,

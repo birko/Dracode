@@ -284,6 +284,26 @@ public static class ResourceEndpoints
             })
             .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
 
+        // POST /projects/{id}/features/{featureId}/ready — only Ready features are planned and built (TASK-381). The project
+        // is analysed for it; the reply's `analysis` says when, or why not
+        api.MapPost("/projects/{id}/features/{featureId}/ready", async (string id, string featureId,
+                ICurrentUser user, ProjectService projects, SpecificationService specs) =>
+            {
+                var project = projects.GetProject(id);
+                if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
+                    return Results.NotFound();
+                return await specs.WithSpecificationAsync(project.Name, async spec =>
+                {
+                    if (spec?.Features.FirstOrDefault(f => f.Id == featureId) is not { } feature)
+                        return Results.NotFound();
+                    if (!SpecificationService.TryMarkReady(feature))
+                        return Results.Conflict(new { error = $"'{feature.Name}' is {feature.Status}: only a Draft feature can be marked Ready" });
+                    await SpecificationService.PersistFeaturesAsync(spec);
+                    return Results.Ok(new { feature = FeatureView(feature), analysis = projects.MarkSpecificationModified(project.Paths.Specification) });
+                });
+            })
+            .RequirePermission(KoboldLairPermissionChecker.ManageProjects);
+
         api.MapDelete("/projects/{id}/features/{featureId}", async (string id, string featureId,
                 ICurrentUser user, ProjectService projects, SpecificationService specs) =>
             {

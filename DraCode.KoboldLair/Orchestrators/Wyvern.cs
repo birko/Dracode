@@ -251,8 +251,23 @@ namespace DraCode.KoboldLair.Orchestrators
         public async Task<List<Feature>> GetNewFeaturesAsync(Specification specification)
         {
             _specification = specification;
-            return specification.Features.Where(f => f.Status == FeatureStatus.Ready || f.Status == FeatureStatus.Draft).ToList();
+            return specification.Features.Where(f => f.Status == FeatureStatus.Ready).ToList();
         }
+
+        /// <summary>
+        /// What the analysis is told about features still being drafted (TASK-381): the specification may describe them, and
+        /// they are not built until the person marks them Ready. Empty with none.
+        /// </summary>
+        public static string DraftsSection(IEnumerable<Feature> features)
+        {
+            var drafts = features.Where(f => f.Status == FeatureStatus.Draft).Select(f => $"- {f.Name}\n").ToList();
+            return drafts.Count == 0 ? "" :
+                "\n\n## Features still being drafted (do NOT build any part of them now, even where the specification describes them):\n" +
+                string.Concat(drafts);
+        }
+
+        private string DraftsHint() => _specification?.Features.Count(f => f.Status == FeatureStatus.Draft) is > 0 and var drafts
+            ? $" ({drafts} feature(s) are still Draft and are not built until marked Ready)" : "";
 
         /// <summary>
         /// Marks features as assigned to Wyvern and creates git branches for each feature (async version)
@@ -607,7 +622,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
 
             var specContent = await File.ReadAllTextAsync(_specificationPath);
 
-            var newFeatures = _specification?.Features.Where(f => f.Status == FeatureStatus.Ready || f.Status == FeatureStatus.Draft).ToList() ?? new List<Feature>();
+            var newFeatures = _specification?.Features.Where(f => f.Status == FeatureStatus.Ready).ToList() ?? new List<Feature>();
 
             // Build enhanced prompt with features and Wyrm recommendations
             var prompt = specContent;
@@ -615,6 +630,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             var lifecycleOn = LifecycleEnabled?.Invoke() ?? false;
             if (newFeatures.Any())
                 prompt += FeaturesSection(newFeatures, lifecycleOn);
+            prompt += DraftsSection(_specification?.Features ?? []);
             // A feature with a ledger and nothing decided to build waits, Ready, for its decisions (TASK-214)
             if (lifecycleOn)
                 newFeatures = newFeatures.Where(f => FeatureLedger.Buildable(f) is not { Count: 0 }).ToList();
@@ -778,7 +794,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     {
                         LogUnusableReply("analysis has no tasks");
                         throw new InvalidOperationException(
-                            "Wyvern analysis contained no tasks — the model reply was empty or not in the expected shape");
+                            "Wyvern analysis contained no tasks — the model reply was empty or not in the expected shape" + DraftsHint());
                     }
                     _logger?.LogInformation("Wyvern's re-analysis of {ProjectName} adds no task to the {Count} planned", _projectName, existingTasks.Count);
                     await KeepPlannedWorkAsync(parsed);
@@ -791,7 +807,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 // the next analysis, Drake's branch choice and Sage read.
                 if (_specification != null)
                 {
-                    LinkTasksToFeatures(_analysis, _specification.Features);
+                    LinkTasksToFeatures(_analysis, _specification.Features.Where(f => f.Status != FeatureStatus.Draft).ToList());
 
                     var linkedFeatureIds = _analysis.Areas.SelectMany(a => a.Tasks)
                         .Where(t => t.FeatureId != null).Select(t => t.FeatureId!).ToHashSet();
@@ -918,7 +934,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             if (outline.Areas.Count == 0 && mayAddNothing && outline.Requirements.Count > 0)
                 return JsonSerializer.Serialize(analysis, _jsonOptions);
             if (outline.Areas.Count == 0)
-                throw new InvalidOperationException("Wyvern's outline for an analysis in parts named no areas");
+                throw new InvalidOperationException("Wyvern's outline for an analysis in parts named no areas" + DraftsHint());
 
             var plan = WyvernAnalysisParts.PlanText(outline);
             foreach (var area in outline.Areas)

@@ -583,6 +583,37 @@ public class ResourceEndpointsTests : IDisposable
             .Which.EventData.Should().Contain(login.Id).And.Contain("Login");
     }
 
+    [Fact]
+    public async Task A_draft_is_marked_ready_over_REST_once_and_the_project_is_analysed_for_it()
+    {
+        // TASK-381: only Ready features are built, and REST had no way to make one Ready
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = MintToken(factory, UserA, OwnerScopes);
+        var id = await CreateProject(client, token, "Readied", spec: "# spec");
+        using var added = JsonDocument.Parse(await (await AddFeature(client, token, id, "Login")).Content.ReadAsStringAsync());
+        var feature = added.RootElement.GetProperty("id").GetString();
+        var projects = factory.Services.GetRequiredService<DraCode.KoboldLair.Services.ProjectService>();
+        projects.UpdateProjectStatus(id, DraCode.KoboldLair.Models.Projects.ProjectStatus.Completed);
+        Task<HttpResponseMessage> Ready(string? f, string by) =>
+            client.SendAsync(Authed(HttpMethod.Post, $"/api/v1/projects/{id}/features/{f}/ready", by));
+
+        (await Ready(feature, MintToken(factory, UserB, OwnerScopes))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Ready(feature, MintToken(factory, UserA, "view_own"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Ready("no-such-feature", token)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        projects.GetProject(id)!.Status.Should().Be(DraCode.KoboldLair.Models.Projects.ProjectStatus.Completed);
+
+        var ready = await Ready(feature, token);
+        ready.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await ready.Content.ReadAsStringAsync());
+        body.RootElement.GetProperty("feature").GetProperty("status").GetString().Should().Be("Ready");
+        body.RootElement.GetProperty("analysis").GetString().Should().Contain("60 seconds");
+        projects.GetProject(id)!.Status.Should().Be(DraCode.KoboldLair.Models.Projects.ProjectStatus.SpecificationModified);
+        (await factory.Services.GetRequiredService<DraCode.KoboldLair.Services.SpecificationService>().LoadByNameAsync("Readied"))!
+            .Features.Single().Status.Should().Be(DraCode.KoboldLair.Models.Tasks.FeatureStatus.Ready);
+        (await Ready(feature, token)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
     [Theory]
     [InlineData(" ", "d")]
     [InlineData("Login", " ")]

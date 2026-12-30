@@ -156,15 +156,12 @@ namespace DraCode.KoboldLair.Agents.Tools
                         continue;
                     }
 
-                    if (feature.Status != FeatureStatus.Draft)
+                    if (!SpecificationService.TryMarkReady(feature))
                     {
                         notDraft.Add($"{name} (status: {feature.Status})");
                         continue;
                     }
 
-                    // Promote to Ready
-                    feature.Status = FeatureStatus.Ready;
-                    feature.UpdatedAt = DateTime.UtcNow;
                     promoted.Add(feature.Name);
                 }
 
@@ -223,7 +220,7 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             // Notify Wyvern; the answer says when the project is analysed, or why it is not (TASK-385)
             var when = _onSpecificationUpdated?.Invoke(spec.FilePath ?? "") ?? "";
-            if (spec.GetFeaturesCopy().Any(f => f.Status is FeatureStatus.Draft or FeatureStatus.Ready
+            if (spec.GetFeaturesCopy().Any(f => f.Status == FeatureStatus.Ready
                                                 && f.Decisions.Any(d => d.State == FeatureDecisionState.Proposed)))
                 when += " A feature has decisions the person has not made yet, and the analysis waits for them.";
 
