@@ -145,10 +145,27 @@ public class WyrmPreAnalysisTests : IAsyncLifetime
             OwnerId = Guid.NewGuid().ToString(),
             Status = ProjectStatus.New,
             ExecutionState = ProjectExecutionState.Running,
+            Agents = { Wyrm = { Enabled = true } },
             Paths = { Specification = specPath, Output = folder }
         };
         await _repo.AddAsync(project);
         return project;
+    }
+
+    [Fact]
+    public async Task A_project_with_Wyrm_off_goes_on_to_its_analysis_with_no_pre_analysis_made()
+    {
+        var project = await NewProject();
+        await new CycleRunner(_wyrms, _projects, new ScriptedProvider("")).RunAsync();
+        _projects.GetProject(project.Id)!.Tracking.ErrorMessage.Should().NotBeNull();
+        await _projects.SetAgentEnabledAsync(project.Id, "wyrm", false);
+
+        await new CycleRunner(_wyrms, _projects, new ScriptedProvider(Good)).RunAsync();
+
+        var stored = _projects.GetProject(project.Id)!;
+        stored.Status.Should().Be(ProjectStatus.WyrmAssigned);
+        stored.Tracking.ErrorMessage.Should().BeNull("the failed pre-analysis no longer matters");
+        File.Exists(Path.Combine(project.Paths.Output, "wyrm-recommendation.json")).Should().BeFalse("no model was asked");
     }
 
     [Fact]

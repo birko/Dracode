@@ -62,8 +62,6 @@ namespace DraCode.KoboldLair.Factories
         /// <param name="outputPath">Output path for task files</param>
         /// <param name="wyvernProvider">Optional override for Wyvern provider</param>
         /// <param name="wyvernModel">Optional override for Wyvern model</param>
-        /// <param name="wyrmProvider">Optional override for Wyrm provider</param>
-        /// <param name="wyrmModel">Optional override for Wyrm model</param>
         /// <param name="projectId">Optional project identifier for resource limiting</param>
         /// <summary>Tests only: the analyzer's model for every Wyvern this factory creates, instead of a configured provider.</summary>
         internal Func<Birko.AI.Providers.ILlmProvider>? AnalyzerProviderOverride { get; set; }
@@ -80,8 +78,6 @@ namespace DraCode.KoboldLair.Factories
             string outputPath = "./tasks",
             string? wyvernProvider = null,
             string? wyvernModel = null,
-            string? wyrmProvider = null,
-            string? wyrmModel = null,
             string? projectId = null,
             string? workspaceScanPath = null,
             bool featureBranches = true)
@@ -114,23 +110,6 @@ namespace DraCode.KoboldLair.Factories
                     }
                 }
 
-                // Get Wyrm provider settings (separate from Wyvern)
-                string effectiveWyrmProvider;
-                Dictionary<string, string> wyrmConfig;
-                AgentOptions wyrmOptions;
-
-                // Set working directory to workspace subfolder
-                (effectiveWyrmProvider, wyrmConfig, wyrmOptions) = _providerConfigService.GetProviderSettingsForAgent("wyrm", workspacePath);
-                if (wyrmProvider != null)
-                {
-                    // Same name → type resolution as the Wyvern override above (TASK-089).
-                    (effectiveWyrmProvider, wyrmConfig, _) = _providerConfigService.GetProviderSettingsByName(wyrmProvider, workspacePath);
-                    if (wyrmModel != null)
-                    {
-                        wyrmConfig["model"] = wyrmModel;
-                    }
-                }
-
                 // The overseer reads the whole project folder, not only the workspace (TASK-204)
                 wyvernOptions.WorkingDirectory = outputPath;
                 var analyzerAgent = AnalyzerProviderOverride is { } scripted
@@ -150,9 +129,6 @@ namespace DraCode.KoboldLair.Factories
                     wyvernConfig,
                     wyvernOptions,
                     outputPath,
-                    effectiveWyrmProvider,
-                    wyrmConfig,
-                    wyrmOptions,
                     _gitService,
                     logger,
                     workspaceScanPath

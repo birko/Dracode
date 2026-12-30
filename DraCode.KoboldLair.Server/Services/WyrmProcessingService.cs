@@ -61,8 +61,22 @@ namespace DraCode.KoboldLair.Server.Services
             // Each project's pre-analysis goes on past this cycle (TASK-322): one slow model call no longer holds up another
             // project's, and a project still being pre-analysed is not started again
             foreach (var project in projects)
-                if (!ProjectWork.TryStart(project.Id, () => RunWyrmAsync(project, stoppingToken)))
+                if (!_projectService.IsAgentEnabled(project.Id, "wyrm"))
+                    PassToWyvern(project);
+                else if (!ProjectWork.TryStart(project.Id, () => RunWyrmAsync(project, stoppingToken)))
                     _logger.LogDebug("[Wyrm] {ProjectName} is still being pre-analysed", project.Name);
+        }
+
+        /// <summary>
+        /// A project with its Wyrm switched off goes to its analysis with no pre-analysis made (TASK-377); one from before the
+        /// switch, if there is one, is still read.
+        /// </summary>
+        private void PassToWyvern(Project project)
+        {
+            _unusableInARow.TryRemove(project.Id, out _);
+            RecordError(project.Id, null);
+            _projectService.UpdateProjectStatus(project.Id, ProjectStatus.WyrmAssigned);
+            _logger.LogInformation("[Wyrm] {ProjectName} goes to its analysis without a pre-analysis: Wyrm is disabled", project.Name);
         }
 
         /// <summary>Makes the project's pre-analysis agent; a test gives its own.</summary>

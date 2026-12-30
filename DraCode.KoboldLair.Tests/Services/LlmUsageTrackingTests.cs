@@ -97,6 +97,31 @@ public class LlmUsageTrackingTests : IAsyncLifetime
         ShouldBeTracked(wyrms.CreateWyrmPreAnalysisAgent(project).Provider, "wyrm-preanalysis", ProjectId);
     }
 
+    [Theory]
+    [InlineData(null, null, ConfiguredName, "m1")]
+    [InlineData("own", null, "own", "m2")]
+    [InlineData("own", "m3", "own", "m3")]
+    [InlineData(null, "m3", ConfiguredName, "m3")]
+    public async Task Wyrm_uses_the_projects_own_provider_and_model_over_the_global_ones(string? provider, string? model,
+        string usedProvider, string usedModel)
+    {
+        _config.Providers.Add(new ProviderConfig
+        {
+            Name = "own", Type = "ollama", DefaultModel = "m2",
+            IsEnabled = true, RequiresApiKey = false, CompatibleAgents = new() { "all" }, Configuration = new()
+        });
+        var providers = new ProviderConfigurationService(NullLogger<ProviderConfigurationService>.Instance,
+            Options.Create(_config), Path.Combine(_dir, "user-settings.json"));
+        var project = await ProjectAsync();
+        project.Agents.Wyrm.Provider = provider;
+        project.Agents.Wyrm.Model = model;
+
+        var used = new WyrmFactory(_repo, providers, costTracker: _costs).CreateWyrmPreAnalysisAgent(project).Provider;
+
+        ShouldBeTracked(used, "wyrm-preanalysis", ProjectId, usedProvider);
+        used!.Name.Should().Contain(usedModel);
+    }
+
     [Fact]
     public void The_Kobold_planner_calls_through_a_tracked_provider()
     {

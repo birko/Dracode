@@ -1045,19 +1045,12 @@ using (var scope = app.Services.CreateScope())
 using (var scope = app.Services.CreateScope())
 {
     var projectService = scope.ServiceProvider.GetRequiredService<ProjectService>();
-    var providerConfigService = scope.ServiceProvider.GetRequiredService<ProviderConfigurationService>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
 
     if (logger?.IsEnabled(LogLevel.Information) ?? false)
     {
         logger.LogInformation("Environment: {EnvironmentName}", builder.Environment.EnvironmentName);
         logger.LogInformation("Projects loaded: {Count}", projectService.GetAllProjects().Count);
-        logger.LogInformation("Initializing configurations for existing projects...");
-    }
-    await projectService.InitializeProjectConfigurationsAsync(providerConfigService);
-    if (logger?.IsEnabled(LogLevel.Information) ?? false)
-    {
-        logger.LogInformation("Configuration initialization complete");
     }
 
     // Sandbox modes are enforced (TASK-246): projects that relied on granted paths in workspace mode keep them

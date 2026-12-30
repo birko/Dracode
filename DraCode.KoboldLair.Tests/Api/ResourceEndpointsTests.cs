@@ -854,6 +854,29 @@ public class ResourceEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Agents_a_person_switched_off_stay_off_after_a_restart()
+    {
+        string id;
+        string[] agents = ["wyrm", "wyvern", "drake"];
+        using (var factory = CreateFactory())
+        {
+            var client = factory.CreateClient();
+            var token = MintToken(factory, UserA, OwnerScopes);
+            id = await CreateProject(client, token, "SwitchedOff");
+            foreach (var agent in agents)
+                (await client.SendAsync(Authed(HttpMethod.Patch, $"/api/v1/projects/{id}/agents/{agent}", token, new { enabled = false })))
+                    .StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using var restarted = CreateFactory();
+        restarted.CreateClient();
+
+        var repo = restarted.Services.GetRequiredService<IProjectRepository>();
+        repo.GetById(id).Should().NotBeNull();
+        agents.Where(a => repo.IsAgentEnabled(id, a)).Should().BeEmpty("all three off used to read as never configured");
+    }
+
+    [Fact]
     public async Task Patch_agent_on_another_users_project_returns_404_and_changes_nothing()
     {
         using var factory = CreateFactory();

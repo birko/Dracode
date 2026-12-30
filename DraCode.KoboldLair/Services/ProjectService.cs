@@ -221,9 +221,9 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Enables a new project's pipeline agents now, not only at the next startup
-        /// (<see cref="InitializeProjectConfigurationsAsync"/>): otherwise a project created (TASK-090) or imported (TASK-355)
-        /// while the server runs is never analyzed. Provider stays null, which resolves to the global default per agent.
+        /// Enables a new project's pipeline agents, when it is created (TASK-090) or imported (TASK-355). Nothing enables them
+        /// again: a start used to undo a person's choice to switch them off (TASK-377). Provider stays null, which resolves to
+        /// the global default per agent.
         /// </summary>
         private static void EnablePipelineAgents(Project project)
         {
@@ -533,8 +533,6 @@ namespace DraCode.KoboldLair.Services
                 project.Paths.Output,
                 _repository.GetProjectProvider(project.Id, "wyvern"),
                 _repository.GetProjectModel(project.Id, "wyvern"),
-                _repository.GetProjectProvider(project.Id, "wyrm"),
-                _repository.GetProjectModel(project.Id, "wyrm"),
                 projectId: project.Id,
                 // An imported project's source: what Wyvern scans, and the repository its feature branches belong in
                 workspaceScanPath: ProjectWorkspace.ImportedSource(project),
@@ -696,9 +694,6 @@ namespace DraCode.KoboldLair.Services
 
             try
             {
-                // Check if Wyrm is enabled for this project
-                var wyrmEnabled = _repository.IsAgentEnabled(projectId, "wyrm");
-
                 // Determine if we're reprocessing pending areas or doing full analysis
                 var isReprocessing = project.Tracking.PendingAreas.Count > 0;
                 var areasToProcess = isReprocessing ? project.Tracking.PendingAreas : null;
@@ -813,8 +808,9 @@ namespace DraCode.KoboldLair.Services
                 project.Tracking.PendingAreas = pendingAreas;
 
                 // Determine final status:
-                // - Set to Analyzed only if Wyrm is enabled AND all areas have tasks
-                // - Otherwise keep as WyvernAssigned for reprocessing on next cycle
+                // - Set to Analyzed once all areas have tasks, whether or not Wyrm is on (TASK-377: with Wyrm off a whole
+                //   analysis was made again every cycle)
+                // - Otherwise keep as WyrmAssigned for reprocessing on next cycle
                 var allAreasComplete = pendingAreas.Count == 0;
 
                 // Clear any previous error state when analysis succeeds
@@ -824,7 +820,7 @@ namespace DraCode.KoboldLair.Services
                     project.Tracking.ErrorMessage = null;
                 }
 
-                if (wyrmEnabled && allAreasComplete)
+                if (allAreasComplete)
                 {
                     project.Status = ProjectStatus.Analyzed;
                     project.Timestamps.AnalyzedAt = DateTime.UtcNow;
@@ -836,16 +832,8 @@ namespace DraCode.KoboldLair.Services
                     // Keep as WyrmAssigned - will be reprocessed on next service cycle
                     project.Status = ProjectStatus.WyrmAssigned;
 
-                    if (!wyrmEnabled)
-                    {
-                        _logger.LogInformation("⏸️ Wyvern analysis partial for project: {ProjectName}. Wyrm disabled - waiting for enablement.",
-                            project.Name);
-                    }
-                    else
-                    {
-                        _logger.LogInformation("⏸️ Wyvern analysis partial for project: {ProjectName}. {PendingCount}/{TotalCount} area(s) pending reprocessing.",
-                            project.Name, pendingAreas.Count, allAreas.Count);
-                    }
+                    _logger.LogInformation("⏸️ Wyvern analysis partial for project: {ProjectName}. {PendingCount}/{TotalCount} area(s) pending reprocessing.",
+                        project.Name, pendingAreas.Count, allAreas.Count);
                 }
 
                 _repository.Update(project);
@@ -1902,38 +1890,6 @@ namespace DraCode.KoboldLair.Services
         public Project? GetProjectConfig(string projectId)
         {
             return _repository.GetById(projectId);
-        }
-
-        /// <summary>
-        /// Initializes configuration for all projects that don't have agent configs set
-        /// </summary>
-        public async Task InitializeProjectConfigurationsAsync(ProviderConfigurationService globalConfig)
-        {
-            var projects = _repository.GetAll();
-            foreach (var project in projects)
-            {
-                // Check if project already has agent configuration
-                bool needsInit = project.Agents.Wyvern.Provider == null &&
-                                 !project.Agents.Wyrm.Enabled &&
-                                 !project.Agents.Wyvern.Enabled &&
-                                 !project.Agents.Drake.Enabled;
-
-                if (needsInit)
-                {
-                    // Initialize with global defaults
-                    project.Agents.Wyvern.Provider = globalConfig.GetProviderForAgent("wyvern");
-                    project.Agents.Wyvern.Enabled = true;
-                    project.Agents.Drake.Provider = globalConfig.GetProviderForAgent("wyvern");
-                    project.Agents.Drake.Enabled = true;
-                    project.Agents.Kobold.Provider = globalConfig.GetProviderForAgent("kobold");
-                    project.Agents.Kobold.Enabled = true;
-                    project.Agents.Wyrm.Enabled = true;
-                    project.Agents.KoboldPlanner.Enabled = true;
-
-                    await _repository.UpdateAsync(project);
-                    _logger.LogInformation("Initialized configuration for project: {ProjectName}", project.Name);
-                }
-            }
         }
 
         /// <summary>

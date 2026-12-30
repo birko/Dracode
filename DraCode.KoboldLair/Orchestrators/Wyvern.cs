@@ -95,9 +95,6 @@ namespace DraCode.KoboldLair.Orchestrators
         private readonly ILogger<Wyvern>? _logger;
 
         // Wyrm-specific provider settings (separate from Wyvern's own settings)
-        private readonly string _wyrmProvider;
-        private readonly Dictionary<string, string> _wyrmConfig;
-        private readonly AgentOptions _wyrmOptions;
 
         // Git integration
         private readonly GitService? _gitService;
@@ -131,9 +128,6 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="config">Configuration for Wyvern</param>
         /// <param name="options">Agent options for Wyvern</param>
         /// <param name="outputPath">Output path for task files</param>
-        /// <param name="wyrmProvider">Provider for Wyrm task delegation (optional, defaults to Wyvern's provider)</param>
-        /// <param name="wyrmConfig">Configuration for Wyrm (optional, defaults to Wyvern's config)</param>
-        /// <param name="wyrmOptions">Agent options for Wyrm (optional, defaults to Wyvern's options)</param>
         /// <param name="gitService">Git service for branch management (optional)</param>
         /// <param name="logger">Optional logger for diagnostics</param>
         public Wyvern(
@@ -144,9 +138,6 @@ namespace DraCode.KoboldLair.Orchestrators
             Dictionary<string, string> config,
             AgentOptions options,
             string outputPath,
-            string? wyrmProvider = null,
-            Dictionary<string, string>? wyrmConfig = null,
-            AgentOptions? wyrmOptions = null,
             GitService? gitService = null,
             ILogger<Wyvern>? logger = null,
             string? workspaceScanPath = null)
@@ -162,9 +153,6 @@ namespace DraCode.KoboldLair.Orchestrators
             _workspaceScanPath = workspaceScanPath;
 
             // Use Wyrm-specific settings if provided, otherwise fall back to Wyvern's settings
-            _wyrmProvider = wyrmProvider ?? provider;
-            _wyrmConfig = wyrmConfig ?? config;
-            _wyrmOptions = wyrmOptions ?? options;
 
             // Git integration
             _gitService = gitService;
