@@ -119,6 +119,19 @@ public class ReanalysisAddingNothingTests : IAsyncLifetime
         Project.Status.Should().Be(ProjectStatus.SpecificationModified);
     }
 
+    [Fact]
+    public async Task An_analysis_made_with_Wyrm_off_is_finished_like_any_other()
+    {
+        // TASK-377: it stayed WyrmAssigned, so the service made the whole analysis again every cycle
+        await _projects.SetAgentEnabledAsync(_id, "wyrm", false);
+        _model.Replies.Enqueue((Planned, "end_turn"));
+
+        await _projects.AnalyzeProjectAsync(_id);
+
+        Project.Status.Should().Be(ProjectStatus.Analyzed);
+        Project.Timestamps.AnalyzedAt.Should().NotBeNull();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

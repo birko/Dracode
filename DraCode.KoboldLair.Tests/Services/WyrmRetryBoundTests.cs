@@ -87,6 +87,7 @@ public class WyrmRetryBoundTests : IAsyncLifetime
         var project = new Project
         {
             Name = "menu", OwnerId = "o", Status = ProjectStatus.New, ExecutionState = ProjectExecutionState.Running,
+            Agents = { Wyrm = { Enabled = true } },
             Paths = { Specification = specPath, Output = folder }
         };
         await _repo.AddAsync(project);

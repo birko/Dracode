@@ -63,6 +63,7 @@ public class AnalysisCycleTests : IAsyncLifetime
         var project = new Project
         {
             Name = name, OwnerId = "o", Status = status, ExecutionState = ProjectExecutionState.Running,
+            Agents = { Wyrm = { Enabled = true } },
             Paths = { Specification = specPath, Output = folder }
         };
         await _repo.AddAsync(project);

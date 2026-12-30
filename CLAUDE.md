@@ -87,7 +87,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     error message, retried next cycle; no default recommendation stands in for it (TASK-299). After
     `MaxUnusablePreAnalyses` (3) in a row the project goes to Failed with the reason, for `retry_analysis`; a failed or
     unconfigured model call (`ModelCallFailedException`, with its `LlmFailure`) is no unusable reply and neither counts
-    nor clears the count, which lives in the service's memory (TASK-319)
+    nor clears the count, which lives in the service's memory (TASK-319). A project with its Wyrm switched off goes to
+    WyrmAssigned with no pre-analysis, and its analysis finishes like any other; agents switched off stay off across a
+    restart; the project's own Wyrm provider and model win over the global ones (TASK-377)
 - **Wyvern**: Reads specs + Wyrm recommendations, breaks into tasks → creates `{area}-tasks.md` files, persists `analysis.json`
   - WyvernAnalysis includes `Constraints`, `OutOfScope`, and `RequirementsCoverage` (maps spec requirements to task IDs)
   - **Decision ledger** (TASK-214, FEATURE-078 D6; lifecycle layer on): each feature keeps `Feature.Decisions`

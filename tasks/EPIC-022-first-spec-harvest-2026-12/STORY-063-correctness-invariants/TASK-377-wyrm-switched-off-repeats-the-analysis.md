@@ -3,7 +3,7 @@ id: TASK-377
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P1
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -43,10 +43,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-51 no longer happens
-- [ ] SH-62 no longer happens
-- [ ] SH-72 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-51 no longer happens
+- [x] SH-62 no longer happens
+- [x] SH-72 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -54,8 +54,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-377` — leave empty until then._
+- SH-51: an analysis with every area done sets Analyzed whatever the Wyrm switch; `WyrmProcessingService` passes a project
+  with Wyrm off to WyrmAssigned without a model call.
+- SH-62: `InitializeProjectConfigurationsAsync` is removed; creation and import enable the agents.
+- SH-72: `WyrmFactory` resolves the project's provider by name, and its model with or without a provider. Wyvern's unused
+  Wyrm settings are deleted.
