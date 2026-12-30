@@ -27,6 +27,10 @@ namespace DraCode.KoboldLair.Factories
         private readonly CostTrackingService? _costTracker;
         private readonly RunEvents? _runEventSource;
 
+        // Places taken for Kobolds not assigned yet, per project (TASK-378); the lock covers the count and the taking
+        private readonly object _placeGate = new();
+        private readonly Dictionary<string, int> _reservedPlaces = new();
+
         /// <summary>
         /// Gets the total number of Kobolds managed by this factory
         /// </summary>
@@ -201,11 +205,70 @@ namespace DraCode.KoboldLair.Factories
         }
 
         /// <summary>
-        /// Checks if a new kobold can be created for the specified project based on the parallel limit
+        /// A place under a project's Kobold limit, held from the check until its Kobold is assigned, which then counts by
+        /// itself. Disposing it gives back a place no Kobold took.
+        /// </summary>
+        public sealed class KoboldPlace : IDisposable
+        {
+            private readonly KoboldFactory _factory;
+            private readonly string? _projectId;
+            private bool _held = true;
+
+            internal KoboldPlace(KoboldFactory factory, string? projectId)
+            {
+                _factory = factory;
+                _projectId = projectId;
+            }
+
+            /// <summary>Assigns the Kobold and gives the place back as one step, so it is never counted twice.</summary>
+            public void Fill(Action assign)
+            {
+                lock (_factory._placeGate)
+                {
+                    assign();
+                    Dispose();
+                }
+            }
+
+            public void Dispose()
+            {
+                lock (_factory._placeGate)
+                {
+                    if (!_held)
+                        return;
+                    _held = false;
+                    if (!string.IsNullOrEmpty(_projectId) && --_factory._reservedPlaces[_projectId] == 0)
+                        _factory._reservedPlaces.Remove(_projectId);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes a place for a new Kobold of the project, or null when its limit is reached (TASK-378). Tasks starting
+        /// together each passed <see cref="CanCreateKoboldForProject"/> before any of their Kobolds counted.
+        /// </summary>
+        public KoboldPlace? TryReservePlace(string? projectId)
+        {
+            lock (_placeGate)
+            {
+                if (!CanCreateKoboldForProject(projectId))
+                    return null;
+                if (!string.IsNullOrEmpty(projectId))
+                    _reservedPlaces[projectId] = _reservedPlaces.GetValueOrDefault(projectId) + 1;
+                return new KoboldPlace(this, projectId);
+            }
+        }
+
+        /// <summary>
+        /// Checks if a new kobold can be created for the specified project based on the parallel limit; to create one, take
+        /// its place with <see cref="TryReservePlace"/>
         /// </summary>
         public bool CanCreateKoboldForProject(string? projectId)
         {
-            var currentCount = GetActiveKoboldCountForProject(projectId);
+            int currentCount;
+            lock (_placeGate)
+                currentCount = GetActiveKoboldCountForProject(projectId)
+                               + (string.IsNullOrEmpty(projectId) ? 0 : _reservedPlaces.GetValueOrDefault(projectId));
             var maxAllowed = AgentLimitResolver.GetMaxParallel(_projectRepository, _koboldLairConfig.Limits, projectId, "kobold");
 
             if (currentCount >= maxAllowed)
@@ -216,7 +279,7 @@ namespace DraCode.KoboldLair.Factories
                     .Select(k => $"{k.Id.ToString()[..8]}({k.Status},{k.AgentType})")
                     .ToList();
                 var logger = _loggerFactory.CreateLogger<KoboldFactory>();
-                logger.LogWarning(
+                logger.LogDebug(
                     "Kobold parallel limit reached for project {ProjectId}: {Current}/{Max} active. Kobolds: [{ActiveList}]. Total in registry: {Total}",
                     projectId, currentCount, maxAllowed,
                     activeKobolds.Count > 0 ? string.Join(", ", activeKobolds) : "none",

@@ -539,6 +539,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     rewritten in place (`PlanCoherence.Apply`; steps auto-skipped after a failure may run again) and named in the reply;
     a step it revised before is never revised again, and that, or more than half of the remaining steps, escalates
     WrongApproach (`Plan coherence: …`). A healthy step nothing depends on costs no call
+- **The Kobold limit** (TASK-378): `KoboldFactory.TryReservePlace` takes a project's place at the check and gives it back
+  once the Kobold is assigned (`KoboldPlace.Fill`), so tasks starting together never pass the limit; create a project's
+  Kobold only through it (`Drake.SummonKoboldAsync`). A parallel plan's batches wait for a place instead of leaving their
+  steps out. A person's reassignment (`batch_task_operations`) stops the task's run first (`Drake.ReassignTaskAsync`)
 - **Kobold**: Executes plans step-by-step → outputs to `workspace/` subfolder
   - **How a run ends** (TASK-282, `RunOutcomePolicy`): one decision for all three run paths, from Birko's
     `AgentRunOutcome` and the plan, never from words in the reply. A failed LLM call or unconfigured provider fails the

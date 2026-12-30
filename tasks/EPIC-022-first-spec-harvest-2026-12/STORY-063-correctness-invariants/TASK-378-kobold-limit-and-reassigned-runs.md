@@ -3,7 +3,7 @@ id: TASK-378
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -36,9 +36,9 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-5 no longer happens
-- [ ] SH-6 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-5 no longer happens
+- [x] SH-6 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -46,8 +46,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-378` — leave empty until then._
+- SH-5: `KoboldFactory.TryReservePlace` counts and takes the place under one lock; `KoboldPlace.Fill` assigns the Kobold and
+  gives the place back as one step.
+- With the limit exact, a parallel plan's batch refused a Kobold would leave its steps out and let the next group start:
+  batches wait for a place, a finished batch gives its own back, and a group with a batch that did not run ends the run.
+- SH-6: `Drake.ReassignTaskAsync` stops the run and settles its Kobolds; the tool and the escalation route share it.
