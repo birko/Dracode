@@ -1130,8 +1130,8 @@ app.UseCors();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 
 // JWT validation middleware (TASK-032). Enabled only when Authentication:Jwt:Enabled; otherwise the
-// server stays auth-free (backward compatible). UseAuthentication is always safe to run (it only
-// populates HttpContext.User from a valid bearer/?token= when present); UseAuthorization is what
+// sockets ask for no sign-in and /api/v1 serves this machine's user only (TASK-380). UseAuthentication is always safe
+// to run (it only populates HttpContext.User from a valid bearer/?token= when present); UseAuthorization is what
 // enforces .RequireAuthorization()/.RequirePermission() metadata.
 var jwtRuntimeConfig = app.Services
     .GetRequiredService<Microsoft.Extensions.Options.IOptions<JwtAuthenticationConfiguration>>().Value;
@@ -1141,6 +1141,8 @@ app.UseAuthentication();
 // The daemon's door (TASK-049): its token, or (with JWT on) the JWT rules; with JWT off nothing else gets in
 if (daemonPaths != null)
     app.UseMiddleware<DaemonTokenGate>(jwtRuntimeEnabled);
+else if (!jwtRuntimeEnabled)
+    app.UseLocalAccess();
 // Birko TASK-161: AddBirkoSecurity requires the tenant header guard by default, and the host refuses to start
 // without it — with JWT off too, since AddBirkoSecurity is registered unconditionally. It compares an X-Tenant-Id
 // header with the token's tenant claim; DraCode sends neither, so it is inert.
@@ -1169,39 +1171,37 @@ if (jwtRuntimeEnabled)
             "⚠ Daemon loopback bypass is ON: requests without a token are let in while every bound address is loopback. " +
             "Never enable it behind a reverse proxy on this machine.");
     app.UseBirkoLoopbackBypass();
-
-    app.UseAuthorization();
 }
+app.UseAuthorization();
 
 // Map JWT auth endpoints (login, refresh, logout)
 if (jwtRuntimeEnabled)
 {
     app.MapAuthEndpoints();
-
-    // The /api/v1 REST facade group (TASK-042 / STORY-016) — group-wide RequireAuthorization +
-    // whoami + the agents/active stub. Resource endpoints (TASK-043/044/046) extend the same group.
-    // Mapped here (under jwtRuntimeEnabled) because RequireAuthorization only bites once
-    // UseAuthorization is in the pipeline, which is itself gated on JWT being enabled.
-    var apiV1 = app.MapApiV1();
-    apiV1.MapRunEndpoints(); // POST/GET /api/v1/runs (TASK-044)
-    apiV1.MapResourceEndpoints(); // projects/spec/features/tasks/plans (TASK-043)
-    DraCode.KoboldLair.Server.Api.DecisionGateEndpoints.Map(apiV1); // a project's decision gate (TASK-023)
-    apiV1.MapNotificationEndpoints(); // the bell and project badges (TASK-159)
-    apiV1.MapNeedsYouEndpoints(); // the homepage's Needs you list and the header pill (TASK-147)
-    apiV1.MapGitEndpoints(); // the workspace's Git tab: branches and their diffs (TASK-156)
-    apiV1.MapStatsEndpoints(); // the workspace's Stats tab (TASK-158)
-    apiV1.MapBudgetEndpoints(); // Settings → Budgets (TASK-163)
-    apiV1.MapLayoutEndpoints(); // Workspace layouts (TASK-058)
-    // Admin /api/v1/providers CRUD (TASK-073) — only in DB mode. Read post-build so test-host config is seen.
-    var providersEnabled = !string.IsNullOrWhiteSpace(ResolveProviderMasterKey(app.Configuration));
-    if (providersEnabled)
-        apiV1.MapProviderEndpoints();
-    // Service-account API keys (TASK-162): a key is exchanged for a token at /token, so they need the OAuth server
-    var keysEnabled = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<OAuthServerConfiguration>>().Value.Enabled;
-    if (keysEnabled)
-        apiV1.MapKeyEndpoints();
-    apiV1.MapSettingsEndpoints(providersEnabled, keysEnabled); // what the Settings screen may show the caller (TASK-161)
 }
+
+// The /api/v1 REST facade group (TASK-042 / STORY-016) — group-wide RequireAuthorization +
+// whoami + the agents/active stub. Resource endpoints (TASK-043/044/046) extend the same group.
+// Mapped with sign-in off too (TASK-380): the local user, or a daemon's token holder, is let in; anyone else gets 401.
+var apiV1 = app.MapApiV1();
+apiV1.MapRunEndpoints(); // POST/GET /api/v1/runs (TASK-044)
+apiV1.MapResourceEndpoints(); // projects/spec/features/tasks/plans (TASK-043)
+DraCode.KoboldLair.Server.Api.DecisionGateEndpoints.Map(apiV1); // a project's decision gate (TASK-023)
+apiV1.MapNotificationEndpoints(); // the bell and project badges (TASK-159)
+apiV1.MapNeedsYouEndpoints(); // the homepage's Needs you list and the header pill (TASK-147)
+apiV1.MapGitEndpoints(); // the workspace's Git tab: branches and their diffs (TASK-156)
+apiV1.MapStatsEndpoints(); // the workspace's Stats tab (TASK-158)
+apiV1.MapBudgetEndpoints(); // Settings → Budgets (TASK-163)
+apiV1.MapLayoutEndpoints(); // Workspace layouts (TASK-058)
+// Admin /api/v1/providers CRUD (TASK-073) — only in DB mode. Read post-build so test-host config is seen.
+var providersEnabled = !string.IsNullOrWhiteSpace(ResolveProviderMasterKey(app.Configuration));
+if (providersEnabled)
+    apiV1.MapProviderEndpoints();
+// Service-account API keys (TASK-162): a key is exchanged for a token at /token, so they need the OAuth server
+var keysEnabled = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<OAuthServerConfiguration>>().Value.Enabled;
+if (keysEnabled)
+    apiV1.MapKeyEndpoints();
+apiV1.MapSettingsEndpoints(providersEnabled, keysEnabled); // what the Settings screen may show the caller (TASK-161)
 
 // OpenAPI document + Scalar docs UI for the /api/v1 facade (TASK-042). Mapped anonymously (NOT under
 // the authed group) so a browser can open the docs / fetch the spec without a token.
@@ -1257,7 +1257,7 @@ app.MapScalarApiReference("/api/v1/docs", o => o.WithOpenApiRoutePattern("/api/v
 
 // WebSocket endpoints (TASK-134). With JWT on they require an authenticated caller: UseAuthentication fills
 // context.User from the `?token=` query on the upgrade, and an anonymous upgrade is refused with 401 before the
-// socket is accepted. RequireAuthorization is only added then, since UseAuthorization is only in the pipeline then.
+// socket is accepted. With it off, any caller LocalAccess lets through may open one.
 // requireAuthentication: false turns off Birko's static-token check, which is not per-user auth.
 // A request that is not a WebSocket request falls through to 404.
 // Every endpoint reads whole messages up to KoboldLair:WebSocket:MaxMessageBytes (TASK-135).

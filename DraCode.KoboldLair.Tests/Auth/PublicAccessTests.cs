@@ -68,17 +68,17 @@ public class PublicAccessTests
         PublicAccess.OriginOf(url).Should().Be(origin);
 
     [Fact]
-    public void With_sign_in_on_only_the_client_origins_are_allowed()
+    public void Only_the_client_origins_are_allowed()
     {
         var allowed = PublicAccess.AllowedOrigins(
             new NetworkOptions { ClientOrigins = "https://kl.example.com/, https://other.example.com" },
             new GitHubFederationConfiguration());
 
-        PublicAccess.IsOriginAllowed("https://kl.example.com", true, allowed).Should().BeTrue();
-        PublicAccess.IsOriginAllowed("https://other.example.com", true, allowed).Should().BeTrue();
-        PublicAccess.IsOriginAllowed("https://evil.example.com", true, allowed).Should().BeFalse();
-        PublicAccess.IsOriginAllowed("http://localhost:57088", true, allowed).Should().BeFalse();
-        PublicAccess.IsOriginAllowed("null", true, allowed).Should().BeFalse();
+        PublicAccess.IsOriginAllowed("https://kl.example.com", allowed).Should().BeTrue();
+        PublicAccess.IsOriginAllowed("https://other.example.com", allowed).Should().BeTrue();
+        PublicAccess.IsOriginAllowed("https://evil.example.com", allowed).Should().BeFalse();
+        PublicAccess.IsOriginAllowed("http://localhost:57088", allowed).Should().BeFalse();
+        PublicAccess.IsOriginAllowed("null", allowed).Should().BeFalse();
     }
 
     [Fact]
@@ -98,23 +98,19 @@ public class PublicAccessTests
             new GitHubFederationConfiguration { Enabled = false, PostLoginRedirectUri = "https://localhost:57085/" });
 
         allowed.Should().BeEmpty();
-        PublicAccess.IsOriginAllowed("http://localhost:57088", true, allowed).Should().BeTrue();
-        PublicAccess.IsOriginAllowed("https://kl.example.com", true, allowed).Should().BeFalse();
+        PublicAccess.IsOriginAllowed("http://localhost:57088", allowed).Should().BeTrue();
+        PublicAccess.IsOriginAllowed("https://kl.example.com", allowed).Should().BeFalse();
     }
 
     [Fact]
-    public void With_nothing_configured_sign_in_on_allows_loopback_origins_only()
+    public void With_nothing_configured_only_loopback_origins_are_allowed()
     {
         var allowed = PublicAccess.AllowedOrigins(new NetworkOptions(), new GitHubFederationConfiguration());
 
-        PublicAccess.IsOriginAllowed("http://localhost:57088", true, allowed).Should().BeTrue();
-        PublicAccess.IsOriginAllowed("http://127.0.0.1:57088", true, allowed).Should().BeTrue();
-        PublicAccess.IsOriginAllowed("https://kl.example.com", true, allowed).Should().BeFalse();
+        PublicAccess.IsOriginAllowed("http://localhost:57088", allowed).Should().BeTrue();
+        PublicAccess.IsOriginAllowed("http://127.0.0.1:57088", allowed).Should().BeTrue();
+        PublicAccess.IsOriginAllowed("https://kl.example.com", allowed).Should().BeFalse();
     }
-
-    [Fact]
-    public void With_sign_in_off_any_origin_is_allowed() =>
-        PublicAccess.IsOriginAllowed("https://anywhere.example.com", false, new HashSet<string>()).Should().BeTrue();
 
     [Fact]
     public void A_client_origin_that_is_not_a_url_refuses_naming_the_setting()
@@ -151,12 +147,14 @@ public class PublicAccessTests
     }
 
     [Fact]
-    public async Task The_server_answers_cors_for_any_origin_when_sign_in_is_off()
+    public async Task With_sign_in_off_the_server_answers_cors_only_for_the_local_web_client()
     {
         using var factory = Host(new());
         var http = factory.CreateClient();
 
-        (await AllowOriginAsync(http, "https://anywhere.example.com")).Should().Be("*");
+        // TASK-380: any origin was let in, so a page the person visits could have read their projects
+        (await AllowOriginAsync(http, "http://localhost:57088")).Should().Be("http://localhost:57088");
+        (await AllowOriginAsync(http, "https://anywhere.example.com")).Should().BeNull();
     }
 
     private static async Task<string?> AllowOriginAsync(HttpClient http, string origin)

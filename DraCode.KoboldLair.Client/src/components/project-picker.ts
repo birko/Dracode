@@ -8,7 +8,7 @@ import { define } from 'birko-web-core';
 import type { BSelect } from 'birko-web-components/inputs';
 import { KoboldComponent } from './kobold-component.js';
 import { createRestClient } from '../services/http.js';
-import { getToken } from '../auth-store.js';
+import { mayUseApi } from '../auth-store.js';
 import type { ProjectSummary } from '../views/home-view.js';
 
 /** A project route: `#/projects/{id}` with an optional tab. */
@@ -39,7 +39,7 @@ export class ProjectPicker extends KoboldComponent {
   }
 
   render() {
-    if (!this._route || !getToken()) return '';
+    if (!this._route || !mayUseApi()) return '';
     return `<b-select searchable bare no-clear label="Project" label-no-matches="No project matches"></b-select>`;
   }
 
@@ -64,7 +64,7 @@ export class ProjectPicker extends KoboldComponent {
 
   /** The caller's projects (an admin's `scope=all` widens it, as on the homepage). */
   private async load(): Promise<void> {
-    if (!this._route || !getToken()) return;
+    if (!this._route || !mayUseApi()) return;
     try {
       const response = await createRestClient().get<ProjectSummary[]>('/projects', { scope: 'all' });
       if (response.ok && Array.isArray(response.data)) this._projects = response.data;

@@ -40,8 +40,8 @@ const FEATURES = [
 interface Stub { project?: unknown; projectStatus?: number; spec?: string; features?: unknown[] }
 
 /** Sign in and serve one project's endpoints. */
-async function serveProject(page: Page, stub: Stub = {}): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('koboldlair_auth', JSON.stringify({ token: 'test-token' })));
+async function serveProject(page: Page, stub: Stub = {}, signedIn = true): Promise<void> {
+  if (signedIn) await page.addInitScript(() => localStorage.setItem('koboldlair_auth', JSON.stringify({ token: 'test-token' })));
   // The workspace docks Dragon (TASK-151): its socket is held open here and says nothing; dragon-dock.spec.ts covers it.
   await page.routeWebSocket(/\/dragon(\?|$)/, () => {});
   // A regex, not a glob: `**/projects**` does not match `/projects/{id}/…`.
@@ -93,6 +93,22 @@ test('the Spec tab renders the specification as Markdown and lists the features 
   await expect(features.filter({ hasText: 'Waving' })).toContainText('InProgress');
   await expect(features.filter({ hasText: 'Dancing' })).toContainText('Draft');
   expect(errors).toEqual([]);
+});
+
+test('with sign-in off a project opens without a token (TASK-380)', async ({ page }) => {
+  await serveProject(page, {}, false);
+  await page.goto('/#/projects/p-1/spec');
+
+  await expect(workspace(page).locator('.project-title')).toHaveText('waver');
+  await expect(specBody(page).locator('h1')).toHaveText('Waver');
+});
+
+test('a project the server does not let this browser see says why', async ({ page }) => {
+  await serveProject(page, { projectStatus: 401 }, false);
+  await page.goto('/#/projects/p-1/spec');
+
+  await expect(workspace(page)).toContainText('Sign in to open this project');
+  await expect(workspace(page)).toContainText('only on the computer it runs on');
 });
 
 test('the Spec tab is read only and says edits go through Dragon', async ({ page }) => {

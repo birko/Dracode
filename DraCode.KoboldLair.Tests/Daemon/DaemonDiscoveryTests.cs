@@ -40,8 +40,16 @@ public class DaemonDiscoveryTests : DaemonProcessTestBase
             using var wrong = Client(state, token: "not-the-token");
             (await wrong.GetAsync("/")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
+            // Signed with the public development secret, which a daemon with JWT off and no secret set reads tokens with
+            using var signed = Client(state, new Birko.Security.Jwt.JwtTokenProvider(new Birko.Security.TokenOptions
+            {
+                Secret = "KoboldLair-Development-Secret-Key-Do-Not-Use-In-Production!", Issuer = "KoboldLair", Audience = "KoboldLair", ExpirationMinutes = 5
+            }).GenerateToken(new Dictionary<string, string> { ["sub"] = Guid.NewGuid().ToString(), ["scope"] = "*" }).Token);
+            (await signed.GetAsync("/api/v1/projects")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
             using var owner = Client(state);
             (await owner.GetAsync("/")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await owner.GetAsync("/api/v1/projects")).StatusCode.Should().Be(HttpStatusCode.OK, "the API is there with JWT off too (TASK-380)");
 
             (await none.GetAsync($"/?token={Uri.EscapeDataString(state.Token!)}")).StatusCode.Should().Be(HttpStatusCode.OK,
                 "a socket client passes it in the query");

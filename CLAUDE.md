@@ -921,7 +921,7 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 - **On a public URL** (TASK-275, `PublicAccess`):
   - **Allowlist.** `Authentication:GitHub:AllowedGitHubIdsCsv` takes several ids as one comma-separated string,
     added to `AllowedGitHubIds`. A non-number refuses to start.
-  - **CORS.** With sign-in off, any origin, as before. With it on, only `KoboldLair:Network:ClientOrigins`; with none
+  - **CORS.** Only `KoboldLair:Network:ClientOrigins`, with sign-in on or off (TASK-380); with none
     set, the origin of GitHub's `PostLoginRedirectUri` when GitHub sign-in is on (TASK-279: with it off the shipped
     redirect, the server's own port, refused the local client); with neither, loopback origins only, with a startup
     warning.
@@ -1049,6 +1049,11 @@ Dragon supports multiple concurrent sessions per WebSocket connection with autom
 - **Dragon cannot start** (TASK-256): the server sends `error` of type `configuration` ("Dragon could not start: …")
   and closes; the dock stops reconnecting and shows the reason (phase `unavailable`, "not started"); opening a project
   tries again. The dock never sends on a closed socket
+- **Without sign-in, projects are shown locally** (TASK-380, `LocalAccess`): `/api/v1` is mapped with sign-in off too, and a
+  request made on the server's own machine, to a loopback name and through no proxy, runs as the local user
+  (`LoopbackOwnerSub`, every permission); any other gets 401. A browser request or socket of another site's page is refused
+  (403), by the client host for its socket proxies as well (`ownPagesOnly`). In the web client ask `mayUseApi()`, not
+  `getToken()`, before calling the API
 - **Without sign-in** (TASK-252): the web dock connects without a token when `/api/config`'s `authRequired` is false (the
   server's `Authentication:Jwt:Enabled` off, a local run's default), as the screens do (TASK-113); with it on, a
   signed-out browser is sent to sign in

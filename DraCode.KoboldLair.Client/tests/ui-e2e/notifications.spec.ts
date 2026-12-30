@@ -117,11 +117,21 @@ test('with nothing unread the bell shows no count, and an empty list says so', a
   await expect(rows(page)).toHaveText(['No notifications']);
 });
 
-test('signed out there is no bell and nothing is requested', async ({ page }) => {
-  const { lists } = await serve(page, NOTES(), { signedIn: false });
+test('with sign-in off the bell is there without a token (TASK-380)', async ({ page }) => {
+  await serve(page, NOTES(), { signedIn: false });
   await page.goto('/#/');
 
-  await expect(page.locator('#route-outlet kobold-home-view')).toContainText('Sign in');
+  await expect(count(page)).toHaveText('3');
+});
+
+test('signed out there is no bell and nothing is requested', async ({ page }) => {
+  const { lists } = await serve(page, NOTES(), { signedIn: false });
+  await page.route('**/api/config', (route) => route.fulfill({
+    json: { serverUrl: 'ws://localhost:57087', authRequired: true, endpoints: { wyvern: '/wyvern', dragon: '/dragon' } },
+  }));
+  await page.goto('/#/');
+
+  await expect(page.locator('#route-outlet kobold-login-view')).toHaveCount(1);
   await expect(bellButton(page)).toHaveCount(0);
   expect(lists).toHaveLength(0);
 });

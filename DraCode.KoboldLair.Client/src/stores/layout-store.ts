@@ -8,7 +8,7 @@
 
 import type { SplitSizes } from 'birko-web-components/layout';
 import { createRestClient } from '../services/http.js';
-import { getToken } from '../auth-store.js';
+import { mayUseApi } from '../auth-store.js';
 
 export const WORKSPACE_KEY = 'workspace';
 
@@ -39,7 +39,7 @@ class LayoutStore {
 
   /** Read the current layout once per page (signed out, or when the read fails, the defaults). */
   load(): Promise<WorkspaceLayout> {
-    if (!getToken()) return Promise.resolve(this._current);
+    if (!mayUseApi()) return Promise.resolve(this._current);
     this._loading ??= (async () => {
       try {
         const response = await createRestClient().get<{ layout: WorkspaceLayout | null }>('/layouts/current');
@@ -63,7 +63,7 @@ class LayoutStore {
       splits: change.splits ? { ...this._current.splits, ...change.splits } : this._current.splits,
     };
     delete this._current.openTab;
-    if (!getToken()) return;
+    if (!mayUseApi()) return;
     if (this._timer) clearTimeout(this._timer);
     this._timer = setTimeout(() => {
       this._timer = null;

@@ -8,7 +8,7 @@ import { define, escapeHtml } from 'birko-web-core';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { when } from '../components/notification-bell.js';
 import { notificationStore, type NotificationState } from '../stores/notification-store.js';
-import { getToken } from '../auth-store.js';
+import { mayUseApi } from '../auth-store.js';
 
 export class NotificationsPage extends KoboldComponent {
   private _state: NotificationState = notificationStore.state;
@@ -48,7 +48,7 @@ export class NotificationsPage extends KoboldComponent {
   }
 
   render() {
-    if (!getToken()) return `<h1>Notifications</h1><p class="empty">Sign in to see your notifications.</p>`;
+    if (!mayUseApi()) return `<h1>Notifications</h1><p class="empty">Sign in to see your notifications.</p>`;
     if (!this._state.loaded) return `<h1>Notifications</h1><b-spinner></b-spinner>`;
     const items = [...this._state.items].sort((a, b) => Number(a.read) - Number(b.read));
     if (items.length === 0) return `<h1>Notifications</h1><p class="empty">No notifications.</p>`;

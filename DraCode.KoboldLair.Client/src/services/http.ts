@@ -22,7 +22,8 @@ export function createRestClient(): RestClient {
     baseUrl: `${serverHttpOrigin()}/api/v1`,
     getToken,
     onRefreshToken: () => authSession.onRefreshToken(),
-    onUnauthorized: () => endSession(),
+    // No session to end where none is needed: the screen says why it has nothing (TASK-380)
+    onUnauthorized: () => { if (getToken() || configService.getConfig().authRequired) endSession(); },
   });
 }
 

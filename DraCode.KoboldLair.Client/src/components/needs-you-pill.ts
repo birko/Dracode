@@ -7,7 +7,7 @@
 import { define } from 'birko-web-core';
 import { KoboldComponent } from './kobold-component.js';
 import { needsYouStore, type NeedsYouState } from '../stores/needs-you-store.js';
-import { authStore, getToken } from '../auth-store.js';
+import { authStore, mayUseApi } from '../auth-store.js';
 
 const currentProject = (): string | null => {
   const match = /^#\/projects\/([^/?#]+)/.exec(window.location.hash);
@@ -52,16 +52,16 @@ export class NeedsYouPill extends KoboldComponent {
   }
 
   private follow(): void {
-    if (getToken() && !this._unsubscribe) {
+    if (mayUseApi() && !this._unsubscribe) {
       this._unsubscribe = needsYouStore.subscribe((state) => { this._state = state; this.update(); });
-    } else if (!getToken() && this._unsubscribe) {
+    } else if (!mayUseApi() && this._unsubscribe) {
       this._unsubscribe();
       this._unsubscribe = null;
     }
   }
 
   render() {
-    if (!this._project || !getToken()) return '';
+    if (!this._project || !mayUseApi()) return '';
     const others = new Set(this._state.items.filter((i) => i.projectId !== this._project).map((i) => i.projectId)).size;
     if (others === 0) return '';
     const long = others === 1 ? '1 other project needs you' : `${others} other projects need you`;

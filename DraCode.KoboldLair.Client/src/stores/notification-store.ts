@@ -6,7 +6,7 @@
  */
 
 import { createRestClient } from '../services/http.js';
-import { authStore, getToken } from '../auth-store.js';
+import { authStore, mayUseApi } from '../auth-store.js';
 
 export interface NotificationView {
   id: string;
@@ -73,7 +73,7 @@ class NotificationStore {
   async refresh(): Promise<void> {
     if (this._timer) clearTimeout(this._timer);
     this._timer = null;
-    if (!getToken()) {
+    if (!mayUseApi()) {
       this.set({ items: [], loaded: true });
       return;
     }

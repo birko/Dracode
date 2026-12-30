@@ -7,6 +7,7 @@
  */
 
 import { createAuthStore } from 'birko-web-shell/auth';
+import configService from './services/config.js';
 
 const STORAGE_KEY = 'koboldlair_auth';
 
@@ -32,9 +33,20 @@ export const clearAuth = auth.clearAuth;
 export const setPendingChallenge = auth.setPendingChallenge;
 export const clearChallenge = auth.clearChallenge;
 
+/** Why a screen has nothing to show after the API answered 401 (TASK-380). */
+export const NOT_LET_IN = 'This server needs signing in, or shows its projects only on the computer it runs on.';
+
 /** The current token, or null when signed out. */
 export function getToken(): string | null {
   return authStore.get('token') ?? null;
+}
+
+/**
+ * Whether the server's API has something for this browser: a signed-in person, or a server that needs no sign-in, which
+ * serves the person at its own machine (TASK-380).
+ */
+export function mayUseApi(): boolean {
+  return !!getToken() || !configService.getConfig().authRequired;
 }
 
 /**

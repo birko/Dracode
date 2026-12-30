@@ -23,7 +23,7 @@
 import { define, escapeHtml } from 'birko-web-core';
 import { KoboldComponent } from '../components/kobold-component.js';
 import { createRestClient } from '../services/http.js';
-import { getToken } from '../auth-store.js';
+import { NOT_LET_IN, mayUseApi } from '../auth-store.js';
 import type { ProjectSummary } from './home-view.js';
 import './board-tab.js';
 import './spec-tab.js';
@@ -185,7 +185,7 @@ export class ProjectWorkspace extends KoboldComponent {
     const id = this.attr('project-id');
     if (!id || !this.tab) {
       this._state = { kind: 'not-found' };
-    } else if (!getToken()) {
+    } else if (!mayUseApi()) {
       this._state = { kind: 'signed-out' };
     } else {
       try {
@@ -199,6 +199,8 @@ export class ProjectWorkspace extends KoboldComponent {
           ? { kind: 'loaded', project: response.data }
           : response.status === 404
             ? { kind: 'not-found' }
+            : response.status === 401
+            ? { kind: 'signed-out' }
             : { kind: 'error', message: `The server answered ${response.status}.` };
       } catch (error) {
         this._state = { kind: 'error', message: error instanceof Error ? error.message : String(error) };
@@ -223,8 +225,8 @@ export class ProjectWorkspace extends KoboldComponent {
       case 'not-found':
         return `<kobold-not-found-view></kobold-not-found-view>`;
       case 'signed-out':
-        return `<div class="message"><strong>Sign in to open this project.</strong>Projects come from the server's API,
-          which needs a signed-in user.</div>`;
+        return `<div class="message"><strong>Sign in to open this project.</strong>${escapeHtml(NOT_LET_IN)}
+          <a href="#/login">Sign in</a></div>`;
       case 'error':
         return `<div class="message"><strong>Could not load the project.</strong>${escapeHtml(state.message)}</div>`;
       case 'loaded': {
