@@ -12,11 +12,11 @@ namespace DraCode.KoboldLair.Agents.Tools
     public class ProcessFeaturesTool : Tool
     {
         private readonly Dictionary<string, Specification> _specifications;
-        private readonly Action<string>? _onSpecificationUpdated;
+        private readonly Func<string, string>? _onSpecificationUpdated;
 
         public ProcessFeaturesTool(
             Dictionary<string, Specification> specifications,
-            Action<string>? onSpecificationUpdated = null)
+            Func<string, string>? onSpecificationUpdated = null)
         {
             _specifications = specifications;
             _onSpecificationUpdated = onSpecificationUpdated;
@@ -221,13 +221,16 @@ namespace DraCode.KoboldLair.Agents.Tools
                        $"then use action 'promote' to mark features as Ready.";
             }
 
-            // Trigger specification update to notify Wyvern
-            _onSpecificationUpdated?.Invoke(spec.FilePath ?? "");
+            // Notify Wyvern; the answer says when the project is analysed, or why it is not (TASK-385)
+            var when = _onSpecificationUpdated?.Invoke(spec.FilePath ?? "") ?? "";
+            if (spec.GetFeaturesCopy().Any(f => f.Status is FeatureStatus.Draft or FeatureStatus.Ready
+                                                && f.Decisions.Any(d => d.State == FeatureDecisionState.Proposed)))
+                when += " A feature has decisions the person has not made yet, and the analysis waits for them.";
 
-            SendMessage("success", $"Specification update triggered for {spec.Name}");
+            SendMessage("success", $"Specification update reported for {spec.Name}");
 
-            return $"🔄 **Specification update triggered for '{spec.Name}'**\n\n" +
-                   $"{readyCount} Ready feature(s) will be processed by Wyvern within the next 60 seconds.\n\n" +
+            return $"🔄 **Specification update reported for '{spec.Name}'**, with {readyCount} Ready feature(s).\n\n" +
+                   $"{when.Trim()}\n\n" +
                    $"You can check progress using the project list or agent status tools.";
         }
 

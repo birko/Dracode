@@ -63,13 +63,16 @@ namespace DraCode.KoboldLair.Server.Services
         {
             await _projectThrottle.WaitAsync(stoppingToken);
             var (statusBefore, startedBefore) = (project.VerificationStatus, project.VerificationStartedAt);
+            DateTime? startedAt = null;
             try
             {
+                if (_projectService.GetProject(project.Id)?.Status != ProjectStatus.AwaitingVerification)
+                    return; // it moved on while this waited for its turn
                 _logger.LogInformation("Starting verification: {Name}", project.Name);
                 
                 // Update status
                 project.VerificationStatus = VerificationStatus.InProgress;
-                project.VerificationStartedAt = DateTime.UtcNow;
+                project.VerificationStartedAt = startedAt = DateTime.UtcNow;
                 _projectService.UpdateProject(project);
 
                 // Load Wyrm recommendations
@@ -89,11 +92,13 @@ namespace DraCode.KoboldLair.Server.Services
 
                 if (!verificationSteps.Any())
                 {
+                    if (Superseded(project, startedAt))
+                        return;
                     _logger.LogWarning("No verification steps found for {Name}, skipping verification", project.Name);
                     project.VerificationStatus = VerificationStatus.Skipped;
                     project.VerificationCompletedAt = DateTime.UtcNow;
                     project.VerificationReport = "No verification steps configured.";
-                    _projectService.UpdateProjectStatus(project.Id, ProjectStatus.Completed);
+                    _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.Completed);
                     _logger.LogInformation("Project {Name} completed (verification skipped)", project.Name);
                     return;
                 }
@@ -104,7 +109,7 @@ namespace DraCode.KoboldLair.Server.Services
                 {
                     "# Verification Report",
                     $"**Project**: {project.Name}",
-                    $"**Started**: {project.VerificationStartedAt:yyyy-MM-dd HH:mm:ss} UTC",
+                    $"**Started**: {startedAt:yyyy-MM-dd HH:mm:ss} UTC",
                     "",
                     "## Checks Executed",
                     ""
@@ -114,6 +119,8 @@ namespace DraCode.KoboldLair.Server.Services
                 {
                     var check = await VerificationCheckRunner.RunAsync(project, step, _defaultTimeout, stoppingToken, _requireCommandSandbox);
                     checks.Add(check);
+                    if (Superseded(project, startedAt))
+                        return;
 
                     reportLines.Add($"### {step.CheckType} - {(check.Passed ? "✅ PASSED" : "❌ FAILED")}");
                     reportLines.Add($"**Command**: `{step.Command}`");
@@ -157,20 +164,22 @@ namespace DraCode.KoboldLair.Server.Services
                     var outcome = await CreateFixTasksAsync(project, checks.Where(c => !c.Passed).ToList(), stoppingToken);
                     if (outcome.GaveUp.Count > 0)
                     {
-                        GiveUp(project, outcome.GaveUp);
+                        GiveUp(project, startedAt, outcome.GaveUp);
                         return;
                     }
-                    _projectService.UpdateProjectStatus(project.Id, ProjectStatus.InProgress);
+                    _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.InProgress);
                     _logger.LogInformation("Verification failed for {Name}, created fix tasks", project.Name);
                 }
                 else
                 {
-                    _projectService.UpdateProjectStatus(project.Id, ProjectStatus.Completed);
+                    _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.Completed);
                     _logger.LogInformation("Project {Name} completed (verification {Status})", project.Name, project.VerificationStatus);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
+                if (startedAt != null && Superseded(project, startedAt))
+                    return;
                 // Cut off by the server's stop (TASK-358): no result, no fix task, and the project still awaits its
                 // verification, which starts again after the restart. A step cut off used to count as failed
                 _logger.LogInformation("Verification of {Name} stopped with the server; it runs again after the restart", project.Name);
@@ -181,6 +190,8 @@ namespace DraCode.KoboldLair.Server.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Verification failed: {Name}", project.Name);
+                if (Superseded(project, startedAt))
+                    return;
                 project.VerificationStatus = VerificationStatus.Failed;
                 project.VerificationCompletedAt = DateTime.UtcNow;
                 project.VerificationReport = $"Verification error: {ex.Message}";
@@ -190,6 +201,18 @@ namespace DraCode.KoboldLair.Server.Services
             {
                 _projectThrottle.Release();
             }
+        }
+
+        /// <summary>
+        /// Whether the project moved on while it was verified (TASK-385): its specification changed, the verification was
+        /// skipped or started over, or a task was retried. What it found is of other work, so nothing of it is recorded or filed.
+        /// </summary>
+        private bool Superseded(Project project, DateTime? startedAt)
+        {
+            if (_projectService.IsBeingVerified(project.Id, startedAt))
+                return false;
+            _logger.LogInformation("Verification of {Name} is out of date: the project moved on meanwhile", project.Name);
+            return true;
         }
 
         private static readonly TechStackDetector[] TechStackDetectors =
@@ -305,7 +328,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// Verification cannot pass (TASK-263): no more fix tasks, the project fails with the report saying why, and the
         /// person is told (the bell and Needs you).
         /// </summary>
-        private void GiveUp(Project project, IReadOnlyList<VerificationGiveUp> gaveUp)
+        private void GiveUp(Project project, DateTime? startedAt, IReadOnlyList<VerificationGiveUp> gaveUp)
         {
             var lines = gaveUp.Select(g => $"- {g.Check.CheckType} (`{g.Check.Command}`): {g.Reason}");
             project.VerificationReport += "\n\n## Gave up\n" + string.Join("\n", lines) +
@@ -313,7 +336,7 @@ namespace DraCode.KoboldLair.Server.Services
             project.Tracking.ErrorMessage = "Verification gave up: " +
                                             string.Join("; ", gaveUp.Select(g => $"{g.Check.CheckType}: {g.Reason}"));
             _projectService.UpdateProject(project);
-            _projectService.UpdateProjectStatus(project.Id, ProjectStatus.Failed);
+            _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.Failed);
             _notifications?.Notify(project.Name, ProjectNotificationService.VerificationFailedType,
                 $"Verification of {project.Name} gave up: " + string.Join("; ", gaveUp.Select(g => $"{g.Check.CheckType} {g.Reason}")));
             _logger.LogWarning("Verification of {Name} gave up: {Checks}", project.Name,

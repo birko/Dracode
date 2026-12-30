@@ -167,7 +167,8 @@ namespace DraCode.KoboldLair.Server.Services
             // Transition to InProgress if currently Analyzed
             if (project.Status == ProjectStatus.Analyzed)
             {
-                _projectService.UpdateProjectStatus(project.Id, ProjectStatus.InProgress);
+                if (!_projectService.TryMoveStatus(project.Id, ProjectStatus.Analyzed, ProjectStatus.InProgress))
+                    return; // its specification changed meanwhile (TASK-385)
                 _logger.LogInformation("📋 Project {ProjectName} transitioned to InProgress", project.Name);
             }
 
@@ -511,6 +512,7 @@ namespace DraCode.KoboldLair.Server.Services
 
             // Count tasks from ALL task files, not just active Drakes
             // This ensures we don't mark a project complete if some areas have no Drake yet
+            var status = project.Status;
             var count = CountTasksFromAllFiles(project, _logger);
             var (totalTasks, doneTasks) = (count.Total, count.Done);
 
@@ -520,8 +522,11 @@ namespace DraCode.KoboldLair.Server.Services
             }
             else if (count.AllDone)
             {
-                // Transition to AwaitingVerification instead of Completed
-                _projectService.UpdateProjectStatus(project.Id, ProjectStatus.AwaitingVerification);
+                // Transition to AwaitingVerification instead of Completed. Not when its specification changed meanwhile: it is
+                // to be analysed again (TASK-385)
+                if (status is not (ProjectStatus.Analyzed or ProjectStatus.InProgress)
+                    || !_projectService.TryMoveStatus(project.Id, status, ProjectStatus.AwaitingVerification))
+                    return;
                 _logger.LogInformation(
                     "✅ All tasks completed - project awaiting verification!\n" +
                     "  Project: {ProjectName}\n" +

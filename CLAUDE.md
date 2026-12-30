@@ -1411,6 +1411,12 @@ A failed project verification adds its fix tasks to the `verification-fixes` are
 (TASK-178), via `TaskTracker` like any area, so Drake loads them from the JSON. One fix per check type stays open: a
 re-run that fails again adds a fix only for a check whose earlier fix is Done.
 
+**A changed specification is never lost** (TASK-385): `ProjectService.MarkSpecificationModified` sends every project past its
+analysis back to it, one awaiting verification or verified included, and one changed while it is analysed is analysed again
+right after. A verification whose project moved on meanwhile records and files nothing. Work that ran for a while moves a
+project on only with `TryMoveStatus` / `TryEndVerification`, never with a plain `UpdateProjectStatus`. The method returns
+when the change is analysed, or why it is not (not approved, failed, paused, Wyvern off), which Dragon's tools say.
+
 A verification the server's stop cut off leaves no result and files nothing (TASK-358): the project still awaits it, and it runs
 again after the restart.
 
