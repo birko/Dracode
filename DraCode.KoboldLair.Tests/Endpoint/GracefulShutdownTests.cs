@@ -1,4 +1,9 @@
+using Birko.AI.Orchestration.Models;
+using DraCode.KoboldLair.Data.Repositories;
+using DraCode.KoboldLair.Models.Agents;
+using DraCode.KoboldLair.Models.Projects;
 using DraCode.KoboldLair.Server.Services;
+using DraCode.KoboldLair.Services;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -94,6 +99,31 @@ public class GracefulShutdownTests : IDisposable
                 .Should().Be(TimeSpan.FromSeconds(30));
         }
         finally { SafeDispose(defaulted); }
+    }
+
+    /// <summary>TASK-388: a plan still in its debounce when the server stopped was lost, and the older one read after it.</summary>
+    [Fact]
+    public async Task The_flush_writes_a_plan_still_waiting_to_be_saved()
+    {
+        var factory = CreateFactory();
+        try
+        {
+            var folder = Path.Combine(_projectsPath, "shop");
+            Directory.CreateDirectory(folder);
+            var project = new Project { Name = "shop", OwnerId = "o", Paths = { Output = folder, Specification = Path.Combine(folder, "specification.md") } };
+            factory.Services.GetRequiredService<IProjectRepository>().Add(project);
+            var flush = ActivatorUtilities.CreateInstance<ShutdownFlushService>(factory.Services);
+            await factory.Services.GetRequiredService<KoboldPlanService>().SavePlanDebouncedAsync(new KoboldImplementationPlan
+            {
+                ProjectId = project.Id, TaskId = "t1", TaskDescription = "[api-1] Orders", Steps = [new ImplementationStep { Index = 1, Title = "the last word" }]
+            });
+
+            await flush.StopAsync(CancellationToken.None);
+
+            Directory.GetFiles(Path.Combine(folder, "kobold-plans"), "*-plan.json").Should().ContainSingle()
+                .Which.Should().Match<string>(f => File.ReadAllText(f).Contains("the last word"));
+        }
+        finally { SafeDispose(factory); }
     }
 
     [Fact]

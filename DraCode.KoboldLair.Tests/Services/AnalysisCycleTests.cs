@@ -31,6 +31,7 @@ public class AnalysisCycleTests : IAsyncLifetime
     private SqlProjectRepository _repo = null!;
     private ProjectService _projects = null!;
     private WyrmFactory _wyrms = null!;
+    private WyvernFactory _wyverns = null!;
 
     public async Task InitializeAsync()
     {
@@ -39,11 +40,13 @@ public class AnalysisCycleTests : IAsyncLifetime
         _repo = new SqlProjectRepository(Path.Combine(_dir, "koboldlair.db"));
         await _repo.InitializeAsync();
 
-        var config = new KoboldLairConfiguration { ProjectsPath = _dir, DefaultProvider = "ollama" };
+        var config = new KoboldLairConfiguration { ProjectsPath = _dir, DefaultProvider = "ollama",
+            Providers = [new ProviderConfig { Name = "ollama", Type = "ollama", DefaultModel = "m1", IsEnabled = true, RequiresApiKey = false, CompatibleAgents = ["all"], Configuration = [] }] };
         var providers = new ProviderConfigurationService(
             NullLogger<ProviderConfigurationService>.Instance, Options.Create(config), Path.Combine(_dir, "user-settings.json"));
         _wyrms = new WyrmFactory(_repo, providers);
-        _projects = new ProjectService(_repo, new WyvernFactory(providers, _repo, config),
+        _wyverns = new WyvernFactory(providers, _repo, config);
+        _projects = new ProjectService(_repo, _wyverns,
             NullLogger<ProjectService>.Instance, new GitService(), config);
     }
 
@@ -190,8 +193,8 @@ public class AnalysisCycleTests : IAsyncLifetime
     private sealed class WyvernRunner(ProjectService projects, Gate gate)
         : WyvernProcessingService(NullLogger<WyvernProcessingService>.Instance, projects)
     {
-        protected override Task AnalyzeProjectAsync(Project project) => gate.PassAsync(project.Name);
-        protected override Task ReanalyzeModifiedProjectAsync(Project project) => gate.PassAsync(project.Name);
+        protected override Task AnalyzeProjectAsync(Project project, CancellationToken cancellationToken) => gate.PassAsync(project.Name);
+        protected override Task ReanalyzeModifiedProjectAsync(Project project, CancellationToken cancellationToken) => gate.PassAsync(project.Name);
         public Task CycleAsync() => ExecuteCycleAsync(CancellationToken.None);
     }
 
@@ -216,6 +219,156 @@ public class AnalysisCycleTests : IAsyncLifetime
         stopping.IsCompleted.Should().BeFalse("shutdown waits for the analysis in flight");
         gate.Release();
         await stopping.WaitAsync(Wait);
+    }
+
+    // --- The server's stop (TASK-388) ---
+
+    /// <summary>
+    /// Answers the scripted replies, then holds each call until it is cancelled: thrown, or as a provider may, an error reply.
+    /// </summary>
+    private sealed class HeldModel(bool throws, params string[] replies) : ILlmProvider
+    {
+        private readonly Queue<string> _replies = new(replies);
+        public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string Name => "held";
+        public Action<string, string>? MessageCallback { get; set; }
+
+        public async Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
+            CancellationToken cancellationToken = default)
+        {
+            if (_replies.TryDequeue(out var reply))
+                return new LlmResponse { StopReason = "end_turn", Content = [new ContentBlock { Type = "text", Text = reply }] };
+            Held.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException) when (!throws)
+            {
+            }
+            return LlmResponse.Error("the request was cancelled", LlmFailure.Unknown);
+        }
+
+        public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
+            string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private const string Breakdown = """
+        { "projectName": "p", "areas": [ { "name": "cli", "tasks": [ { "id": "cli-1", "name": "greet", "description": "greet.py", "agentType": "python" } ] } ] }
+        """;
+    private const string Outline = """
+        { "projectName": "p", "areas": [ { "name": "cli", "scope": "the script" } ], "requirements": ["greet"] }
+        """;
+    private const string Area = """
+        { "tasks": [ { "id": "cli-1", "name": "greet", "description": "greet.py", "agentType": "python" } ], "requirementsCoverage": {} }
+        """;
+
+    private sealed class RealWyvern(ProjectService projects) : WyvernProcessingService(NullLogger<WyvernProcessingService>.Instance, projects)
+    {
+        public Task CycleAsync(CancellationToken stopping) => ExecuteCycleAsync(stopping);
+    }
+
+    [Theory]
+    [InlineData(true, ProjectStatus.WyrmAssigned, 0)]
+    [InlineData(false, ProjectStatus.WyrmAssigned, 0)]
+    [InlineData(true, ProjectStatus.SpecificationModified, 0)]
+    [InlineData(true, ProjectStatus.WyrmAssigned, 1)] // the repair of a reply that is not JSON
+    [InlineData(true, ProjectStatus.WyrmAssigned, 2)] // in parts: the outline, an area, an area's batch and the uncovered requirements
+    [InlineData(true, ProjectStatus.WyrmAssigned, 3)]
+    [InlineData(true, ProjectStatus.WyrmAssigned, 4)]
+    [InlineData(true, ProjectStatus.WyrmAssigned, 5)]
+    [InlineData(true, ProjectStatus.WyrmAssigned, 6)]
+    public async Task A_stop_ends_a_running_analysis_and_the_project_is_analysed_after_the_restart(bool throws, ProjectStatus status, int at)
+    {
+        var project = await AddProject("stopped", status);
+        var model = new HeldModel(throws, at switch { 1 => ["{ \"areas\": nothing }"], 3 => [Outline], 4 => [Outline, Area], 5 => ["{ \"areas\": nothing }"], _ => [] });
+        ILlmProvider current = at == 6 ? new CutFirst(Outline, model) : model;
+        _wyverns.AnalyzerProviderOverride = () => current;
+        if (at >= 2)
+            (await _projects.AssignWyvernAsync(project.Id)).AnalyzesInParts = true;
+        using var stopping = new CancellationTokenSource();
+        var wyvern = new RealWyvern(_projects);
+
+        await wyvern.CycleAsync(stopping.Token).WaitAsync(Wait);
+        await model.Held.Task.WaitAsync(Wait);
+        await stopping.CancelAsync();
+        await wyvern.WhenIdleAsync().WaitAsync(Wait);
+
+        var stored = _projects.GetProject(project.Id)!;
+        stored.Status.Should().Be(ProjectStatus.WyrmAssigned, "a stop is no failed analysis");
+        stored.Tracking.ErrorMessage.Should().BeNull();
+
+        // A new server, its model answering
+        _wyverns.AnalyzerProviderOverride = () => new HeldModel(true, Breakdown.Replace("\"areas\"", "\"structure\": { \"architectureNotes\": \"one script\" }, \"areas\""));
+        _wyverns.RemoveWyvern(project.Name);
+        await new RealWyvern(_projects).CycleAsync(CancellationToken.None).WaitAsync(Wait);
+        await TaskUntil(() => _projects.GetProject(project.Id)!.Status == ProjectStatus.Analyzed);
+    }
+
+    /// <summary>Answers the outline, cuts the area's whole reply at the output limit, then hands on to the held model.</summary>
+    private sealed class CutFirst(string outline, ILlmProvider then) : ILlmProvider
+    {
+        private int _calls;
+        public string Name => "cut";
+        public Action<string, string>? MessageCallback { get; set; }
+
+        public Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
+            CancellationToken cancellationToken = default) => ++_calls switch
+            {
+                1 => Task.FromResult(new LlmResponse { StopReason = "end_turn", Content = [new ContentBlock { Type = "text", Text = outline }] }),
+                2 => Task.FromResult(new LlmResponse { StopReason = "max_tokens", Content = [new ContentBlock { Type = "text", Text = "{ \"tasks\": [" }] }),
+                _ => then.SendMessageAsync(messages, tools, systemPrompt, cancellationToken)
+            };
+
+        public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
+            string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task A_stop_after_the_breakdown_is_read_saves_it()
+    {
+        var project = await AddProject("nearly", ProjectStatus.WyrmAssigned);
+        Directory.CreateDirectory(Path.Combine(project.Paths.Output, "workspace"));
+        await File.WriteAllTextAsync(Path.Combine(project.Paths.Output, "workspace", "old.py"), "x = 1"); // so the structure is asked for
+        var model = new HeldModel(true, Breakdown);
+        _wyverns.AnalyzerProviderOverride = () => model;
+        using var stopping = new CancellationTokenSource();
+        var wyvern = new RealWyvern(_projects);
+
+        await wyvern.CycleAsync(stopping.Token).WaitAsync(Wait);
+        await model.Held.Task.WaitAsync(Wait);
+        await stopping.CancelAsync();
+        await wyvern.WhenIdleAsync().WaitAsync(Wait);
+
+        _projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.Analyzed, "its features are marked planned by then");
+        File.Exists(Path.Combine(project.Paths.Output, "tasks", "cli-tasks.md")).Should().BeTrue();
+    }
+
+    private sealed class HeldWyrm(WyrmFactory wyrms, ProjectService projects, ILlmProvider model)
+        : WyrmProcessingService(NullLogger<WyrmProcessingService>.Instance, projects, wyrms)
+    {
+        protected override WyrmPreAnalysisAgent CreateAgent(Project project) => new(model, new Birko.AI.AgentOptions());
+        public Task CycleAsync(CancellationToken stopping) => ExecuteCycleAsync(stopping);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_stop_ends_a_running_pre_analysis_and_the_project_stays_New(bool throws)
+    {
+        var project = await AddProject("stopped-wyrm", ProjectStatus.New);
+        var model = new HeldModel(throws);
+        using var stopping = new CancellationTokenSource();
+        var wyrm = new HeldWyrm(_wyrms, _projects, model);
+
+        await wyrm.CycleAsync(stopping.Token).WaitAsync(Wait);
+        await model.Held.Task.WaitAsync(Wait);
+        await stopping.CancelAsync();
+        await wyrm.WhenIdleAsync().WaitAsync(Wait);
+
+        var stored = _projects.GetProject(project.Id)!;
+        stored.Status.Should().Be(ProjectStatus.New);
+        stored.Tracking.ErrorMessage.Should().BeNull();
     }
 
     // --- Verification ---

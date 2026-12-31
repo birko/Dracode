@@ -112,6 +112,26 @@ public class ReopenedPlanTests : IDisposable
         Titles(await plans.LoadPlanAsync(ProjectId, taskId)).Should().Equal("add", "list", "catch ValueError");
     }
 
+    /// <summary>TASK-388: the server's stop dropped plans still in their debounce, though the service said it wrote them.</summary>
+    [Fact]
+    public async Task Flushing_everything_writes_every_waiting_plan()
+    {
+        string[] tasks = [Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), Guid.NewGuid().ToString()];
+        var plans = NewService(debounceMs: 60_000);
+        foreach (var taskId in tasks)
+            await plans.SavePlanAsync(Finished(taskId));
+        await plans.SavePlanDebouncedAsync(Revised(Finished(tasks[0])));
+        await plans.SavePlanDebouncedAsync(Revised(Finished(tasks[1])));
+
+        await plans.FlushAllAsync();
+
+        var after = NewService(); // the next server
+        Titles(await after.LoadPlanAsync(ProjectId, tasks[0])).Should().Equal("add", "list", "catch ValueError");
+        Titles(await after.LoadPlanAsync(ProjectId, tasks[1])).Should().Equal("add", "list", "catch ValueError");
+        Titles(await after.LoadPlanAsync(ProjectId, tasks[2])).Should().Equal("add", "list");
+        plans.Dispose();
+    }
+
     [Fact]
     public async Task Once_written_a_plan_is_read_back_from_the_store_not_shared_from_memory()
     {

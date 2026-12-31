@@ -86,6 +86,9 @@ cause: a double quote inside a string must be written \"" (a quoted phrase from 
          var run = await RunWithOutcomeAsync(prompt, OverseerTurns, cancellationToken);
          var content = ExtractTextFromContent(run.Conversation.LastOrDefault(m => m.Role == "assistant")?.Content);
          LastRawResponse = content;
+         // A call given up because of the cancellation is no failed analysis (TASK-388), however the provider says so
+         if (run.Outcome == AgentRunOutcome.LlmFailed)
+            cancellationToken.ThrowIfCancellationRequested();
          if (run.Outcome == AgentRunOutcome.Truncated)
             throw new AnalysisCutException(content?.Length ?? 0);
          return content;
@@ -223,7 +226,8 @@ the specification above leaves something you need open. Your last message is the
       /// project's structure, constraints, out-of-scope list, its areas (each with its scope) and the specification's
       /// requirements, with no tasks. Each area's tasks follow in a reply of their own (<see cref="AnalyzeAreaAsync"/>).
       /// </summary>
-      public async Task<string> AnalyzeOutlineAsync(string specificationContent, bool mayAsk = false, bool webProject = false)
+      public async Task<string> AnalyzeOutlineAsync(string specificationContent, bool mayAsk = false, bool webProject = false,
+         CancellationToken cancellationToken = default)
       {
          var questionsField = mayAsk
             ? @"  ""questions"": [{ ""question"": ""What the specification leaves open"", ""options"": [""a choice"", ""another""], ""allowFreeText"": true, ""context"": ""why the task breakdown depends on it"", ""recommended"": ""a choice"", ""recommendedBecause"": ""one line: why you would choose it"" }],
@@ -270,7 +274,7 @@ Order the areas foundation first: an area's tasks may depend on the tasks of the
 holds the README task. {PureJson}{questionsRule}
 
 {LookingThingsUp}";
-         return ExtractJson(await JsonReplyAsync(prompt));
+         return ExtractJson(await JsonReplyAsync(prompt, cancellationToken));
       }
 
       /// <summary>
@@ -281,7 +285,8 @@ holds the README task. {PureJson}{questionsRule}
       /// of its tasks not written yet, and says in <c>"more"</c> whether the area has tasks left.
       /// </summary>
       public async Task<string> AnalyzeAreaAsync(string specificationContent, string plan, string areaName, string areaScope,
-         string writtenTasks, bool webProject = false, int batchSize = 0)
+         string writtenTasks, bool webProject = false, int batchSize = 0,
+         CancellationToken cancellationToken = default)
       {
          var inBatches = batchSize > 0;
          var opening = inBatches
@@ -339,7 +344,7 @@ false when these finish it. `requirementsCoverage` names the plan's requirements
 {closing} {PureJson}
 
 {LookingThingsUp}";
-         return ExtractJson(await JsonReplyAsync(prompt));
+         return ExtractJson(await JsonReplyAsync(prompt, cancellationToken));
       }
 
       /// <summary>
@@ -347,7 +352,8 @@ false when these finish it. `requirementsCoverage` names the plan's requirements
       /// <c>{ "areas": [{ "name", "tasks" }], "requirementsCoverage": {...} }</c>, each task in one of the plan's areas.
       /// </summary>
       public async Task<string> AnalyzeGapsAsync(string specificationContent, string plan, IReadOnlyList<string> uncovered,
-         string writtenTasks, bool webProject = false)
+         string writtenTasks, bool webProject = false,
+         CancellationToken cancellationToken = default)
       {
          var prompt = $@"This project's analysis was made in parts, and these requirements of its plan have no task yet:
 
@@ -385,7 +391,7 @@ Write the tasks that cover them, each in the plan's area it belongs to.
 {PureJson}
 
 {LookingThingsUp}";
-         return ExtractJson(await JsonReplyAsync(prompt));
+         return ExtractJson(await JsonReplyAsync(prompt, cancellationToken));
       }
 
       /// <summary>
@@ -396,7 +402,8 @@ Write the tasks that cover them, each in the plan's area it belongs to.
       /// <param name="mayAsk">Whether the reply may carry questions for a person instead of tasks (TASK-170).</param>
       /// <param name="webProject">Whether Wyrm's recommendation names a web stack: only then are the web file rules
       /// given (TASK-305, <see cref="WebStack"/>).</param>
-      public async Task<string> AnalyzeSpecificationAsync(string specificationContent, bool mayAsk = false, bool webProject = false)
+      public async Task<string> AnalyzeSpecificationAsync(string specificationContent, bool mayAsk = false, bool webProject = false,
+         CancellationToken cancellationToken = default)
       {
          var questionsField = mayAsk
             ? @"  ""questions"": [{ ""question"": ""What the specification leaves open"", ""options"": [""a choice"", ""another""], ""allowFreeText"": true, ""context"": ""why the task breakdown depends on it"", ""recommended"": ""a choice"", ""recommendedBecause"": ""one line: why you would choose it"" }],
@@ -460,7 +467,7 @@ you run again with the answers. Otherwise leave ""questions"" out and return the
 {LookingThingsUp}";
 
          // Several turns: the overseer may look things up with its read-only tools first (TASK-204); its last reply is the JSON
-         var content = await JsonReplyAsync(prompt);
+         var content = await JsonReplyAsync(prompt, cancellationToken);
 
          // Extract JSON from the response if the LLM added extra text; an empty reply throws rather than
          // passing for an analysis with no work in it

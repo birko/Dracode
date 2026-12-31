@@ -523,7 +523,8 @@ namespace DraCode.KoboldLair.Orchestrators
         /// Analyzes project structure using LLM to extract conventions and guidelines.
         /// If no existing files, uses the structure proposed by Wyvern analysis.
         /// </summary>
-        private async Task<ProjectStructure> AnalyzeProjectStructureAsync(ProjectStructure scannedStructure, string specificationContent, ProjectStructure? proposedStructure = null)
+        private async Task<ProjectStructure> AnalyzeProjectStructureAsync(ProjectStructure scannedStructure, string specificationContent, ProjectStructure? proposedStructure = null,
+            CancellationToken cancellationToken = default)
         {
             // If we have a proposed structure from Wyvern analysis, use it as the base
             if (proposedStructure != null)
@@ -571,7 +572,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
 
             try
             {
-                var jsonContent = await _analyzerAgent.AnalyzeSpecificationAsync(structurePrompt);
+                var jsonContent = await _analyzerAgent.AnalyzeSpecificationAsync(structurePrompt, cancellationToken: cancellationToken);
 
                 var options = new JsonSerializerOptions
                 {
@@ -589,7 +590,8 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             }
             catch
             {
-                // If LLM analysis fails, return scanned structure
+                // If LLM analysis fails, return scanned structure. So does a cancelled one: the features are marked planned by
+                // now, and the analysis holding their tasks must still be saved (TASK-388)
             }
 
             return scannedStructure;
@@ -607,8 +609,12 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         /// <see cref="WyvernAnalysis.Questions"/> and no tasks, and leaves <see cref="Analysis"/> as it was; questions in a reply
         /// that may not ask are dropped.
         /// </param>
+        /// <param name="cancellationToken">
+        /// Ends the model calls that make the analysis (TASK-388), with nothing changed; once its reply is read, the analysis is
+        /// finished and saved.
+        /// </param>
         public async Task<WyvernAnalysis> AnalyzeProjectAsync(Specification? specification = null, WyrmRecommendation? wyrmRecommendation = null,
-            IReadOnlyList<(string Question, string Answer)>? answers = null, bool mayAsk = false)
+            IReadOnlyList<(string Question, string Answer)>? answers = null, bool mayAsk = false, CancellationToken cancellationToken = default)
         {
             if (specification != null)
             {
@@ -728,12 +734,12 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             try
             {
                 if (AnalyzesInParts)
-                    analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject, mayAddNothing);
+                    analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject, mayAddNothing, cancellationToken);
                 else
                 {
                     try
                     {
-                        analysisJson = await _analyzerAgent.AnalyzeSpecificationAsync(prompt, mayAsk, webProject);
+                        analysisJson = await _analyzerAgent.AnalyzeSpecificationAsync(prompt, mayAsk, webProject, cancellationToken);
                     }
                     catch (AnalysisCutException cut)
                     {
@@ -741,7 +747,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                         _logger?.LogWarning("Wyvern's analysis of {ProjectName} was cut at {Characters} characters; producing it in parts",
                             _projectName, cut.CharactersReceived);
                         AnalyzesInParts = true;
-                        analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject, mayAddNothing);
+                        analysisJson = await AnalyzeInPartsAsync(prompt, mayAsk, webProject, mayAddNothing, cancellationToken);
                     }
                 }
             }
@@ -763,7 +769,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 LogUnusableReply($"invalid JSON, asking for a repair: {ex.Message}");
                 try
                 {
-                    analysisJson = await _analyzerAgent.RepairJsonAsync(analysisJson, ex.Message);
+                    analysisJson = await _analyzerAgent.RepairJsonAsync(analysisJson, ex.Message, cancellationToken);
                 }
                 catch (InvalidOperationException repairFailed)
                 {
@@ -790,7 +796,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 if (asked && parsed.Areas.All(a => a.Tasks.Count == 0))
                 {
                     _logger?.LogWarning("None of Wyvern's questions for project {ProjectName} can be asked; analysing again without questions", _projectName);
-                    return await AnalyzeProjectAsync(specification, wyrmRecommendation, answers, mayAsk: false);
+                    return await AnalyzeProjectAsync(specification, wyrmRecommendation, answers, mayAsk: false, cancellationToken);
                 }
 
                 // A reply that parses but carries no tasks is not "nothing to do" — it is a reply we could not use, unless
@@ -843,7 +849,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
 
                 // Scan and analyze project structure
                 var scannedStructure = ScanWorkspaceStructure();
-                _analysis.Structure = await AnalyzeProjectStructureAsync(scannedStructure, specContent, proposedStructure);
+                _analysis.Structure = await AnalyzeProjectStructureAsync(scannedStructure, specContent, proposedStructure, cancellationToken);
 
                 // Link features to analysis
                 if (_specification != null)
@@ -950,9 +956,10 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         /// JSON, read on as the one reply's is. An area cut at the output limit is written in batches (TASK-331); a batch still
         /// cut at the smallest size, or another part cut, fails as <see cref="AnalysisCutException"/>.
         /// </summary>
-        private async Task<string> AnalyzeInPartsAsync(string prompt, bool mayAsk, bool webProject, bool mayAddNothing)
+        private async Task<string> AnalyzeInPartsAsync(string prompt, bool mayAsk, bool webProject, bool mayAddNothing,
+            CancellationToken cancellationToken)
         {
-            var outline = await ParsePartAsync<WyvernOutline>(await _analyzerAgent.AnalyzeOutlineAsync(prompt, mayAsk, webProject), "outline");
+            var outline = await ParsePartAsync<WyvernOutline>(await _analyzerAgent.AnalyzeOutlineAsync(prompt, mayAsk, webProject, cancellationToken), "outline", cancellationToken);
             var analysis = WyvernAnalysisParts.Start(outline);
             // Questions that cannot be asked do not stop an outline that plans; one that only asks is made again by the caller
             if (mayAsk && outline.Questions.Count > 0 && (outline.Areas.Count == 0 || Askable(outline.Questions).Count > 0))
@@ -973,13 +980,13 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 try
                 {
                     part = await ParsePartAsync<AreaTasksPart>(await _analyzerAgent.AnalyzeAreaAsync(prompt, plan, area.Name, area.Scope,
-                        WyvernAnalysisParts.WrittenText(analysis), webProject), $"area {area.Name}");
+                        WyvernAnalysisParts.WrittenText(analysis), webProject, cancellationToken: cancellationToken), $"area {area.Name}", cancellationToken);
                 }
                 catch (AnalysisCutException)
                 {
                     _logger?.LogInformation("Wyvern's tasks for area {Area} of {ProjectName} were cut at the output limit; writing them in batches",
                         area.Name, _projectName);
-                    await AnalyzeAreaInBatchesAsync(analysis, prompt, plan, area, webProject);
+                    await AnalyzeAreaInBatchesAsync(analysis, prompt, plan, area, webProject, cancellationToken);
                     continue;
                 }
                 WyvernAnalysisParts.Add(analysis, area.Name, part.Tasks, part.RequirementsCoverage);
@@ -991,7 +998,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 _logger?.LogInformation("Wyvern's analysis in parts left {Count} requirement(s) uncovered; asking for their tasks: {Requirements}",
                     uncovered.Count, string.Join("; ", uncovered));
                 var gaps = await ParsePartAsync<GapTasksPart>(await _analyzerAgent.AnalyzeGapsAsync(prompt, plan, uncovered,
-                    WyvernAnalysisParts.WrittenText(analysis), webProject), "uncovered requirements");
+                    WyvernAnalysisParts.WrittenText(analysis), webProject, cancellationToken), "uncovered requirements", cancellationToken);
                 WyvernAnalysisParts.Add(analysis, gaps.Areas, gaps.RequirementsCoverage);
                 var still = WyvernAnalysisParts.Uncovered(analysis, outline.Requirements);
                 if (still.Count > 0)
@@ -1018,7 +1025,8 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         /// to <see cref="MinAreaBatchSize"/>, after which the cut fails the analysis. Each batch is merged as an area's reply
         /// is, so ids stay unique and a batch's dependencies on the area's earlier tasks hold.
         /// </summary>
-        private async Task AnalyzeAreaInBatchesAsync(WyvernAnalysis analysis, string prompt, string plan, OutlineArea area, bool webProject)
+        private async Task AnalyzeAreaInBatchesAsync(WyvernAnalysis analysis, string prompt, string plan, OutlineArea area, bool webProject,
+            CancellationToken cancellationToken)
         {
             var size = AreaBatchSize;
             for (var batches = 0; batches < MaxAreaBatches; )
@@ -1027,7 +1035,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 try
                 {
                     part = await ParsePartAsync<AreaTasksPart>(await _analyzerAgent.AnalyzeAreaAsync(prompt, plan, area.Name, area.Scope,
-                        WyvernAnalysisParts.WrittenText(analysis), webProject, size), $"area {area.Name}, a batch of {size}");
+                        WyvernAnalysisParts.WrittenText(analysis), webProject, size, cancellationToken), $"area {area.Name}, a batch of {size}", cancellationToken);
                 }
                 catch (AnalysisCutException) when (size > MinAreaBatchSize)
                 {
@@ -1057,7 +1065,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         }
 
         /// <summary>A part of an analysis in parts, read as the one reply is: repaired once when it is not valid JSON.</summary>
-        private async Task<T> ParsePartAsync<T>(string json, string part) where T : class
+        private async Task<T> ParsePartAsync<T>(string json, string part, CancellationToken cancellationToken) where T : class
         {
             try
             {
@@ -1067,7 +1075,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             catch (JsonException ex)
             {
                 LogUnusableReply($"{part}: invalid JSON, asking for a repair: {ex.Message}");
-                var repaired = await _analyzerAgent.RepairJsonAsync(json, ex.Message);
+                var repaired = await _analyzerAgent.RepairJsonAsync(json, ex.Message, cancellationToken);
                 try
                 {
                     return JsonSerializer.Deserialize<T>(repaired, _jsonOptions)

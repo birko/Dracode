@@ -4,7 +4,7 @@ using DraCode.KoboldLair.Services;
 namespace DraCode.KoboldLair.Server.Services
 {
     /// <summary>
-    /// Saves what is still in memory when the server stops (TASK-121): Drakes' pending task-file saves, the shared
+    /// Saves what is still in memory when the server stops (TASK-121): Drakes' pending task-file saves, the plans waiting to be written (TASK-388), the shared
     /// planning contexts, pending notifications and the run records not yet stored (TASK-185). It is registered before the background services, and hosted
     /// services stop in reverse order, so it runs after <see cref="DrakeExecutionService"/> has drained its runs — the
     /// host cancels that service's stopping token, the runs save their plans and end, and its cycle returns. Everything
@@ -13,6 +13,7 @@ namespace DraCode.KoboldLair.Server.Services
     public class ShutdownFlushService : IHostedService
     {
         private readonly DrakeFactory _drakeFactory;
+        private readonly KoboldPlanService _plans;
         private readonly SharedPlanningContextService _planningContext;
         private readonly ProjectNotificationService _notifications;
         private readonly RunRegistry _runs;
@@ -20,13 +21,14 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly ILogger<ShutdownFlushService> _logger;
 
         // Taken when the host starts: by the time hosted services stop, a test host has already disposed its provider
-        public ShutdownFlushService(DrakeFactory drakeFactory, SharedPlanningContextService planningContext,
+        public ShutdownFlushService(DrakeFactory drakeFactory, KoboldPlanService plans, SharedPlanningContextService planningContext,
             ProjectNotificationService notifications, RunRegistry runs, ILogger<ShutdownFlushService> logger,
             Birko.AI.Resilience.Services.ProviderCircuitBreaker? circuitBreaker = null)
         {
             _circuitBreaker = circuitBreaker;
             _runs = runs;
             _drakeFactory = drakeFactory;
+            _plans = plans;
             _planningContext = planningContext;
             _notifications = notifications;
             _logger = logger;
@@ -44,6 +46,8 @@ namespace DraCode.KoboldLair.Server.Services
                     _logger.LogInformation("Flushing {Count} Drake save channel(s)...", drakes.Count);
                     await Task.WhenAll(drakes.Select(d => d.FlushAndCloseAsync())).WaitAsync(cancellationToken);
                 }
+
+                await _plans.FlushAllAsync(cancellationToken).WaitAsync(cancellationToken);
 
                 _logger.LogInformation("Persisting shared planning contexts on shutdown...");
                 await _planningContext.PersistAllContextsAsync().WaitAsync(cancellationToken);
