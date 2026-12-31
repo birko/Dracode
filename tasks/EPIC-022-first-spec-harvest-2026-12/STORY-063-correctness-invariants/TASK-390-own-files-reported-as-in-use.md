@@ -3,7 +3,7 @@ id: TASK-390
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -36,9 +36,9 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-41 no longer happens
-- [ ] SH-47 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-41 no longer happens
+- [x] SH-47 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -50,4 +50,12 @@ N/A — to be covered by automated tests; revise when the fix is planned.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-390` — leave empty until then._
+1. SH-41: `GetFilesInUseAsync` takes the asking task's id, leaves out every agent of that task (its parallel batches
+   included) and counts only plans in progress. The planner and the Kobold's first prompt both pass their task.
+   `IsFileInUseAsync`, which nothing called, is gone.
+2. SH-47: an agent is released wherever its run ends: `ExecuteTaskAsync`'s end, a parallel batch's end, and
+   `UnsummonKobold` (a cancel, a reassignment, a retry, the monitor's sweep). `ReleaseAgent` counts neither a completed nor
+   a failed task; Done and Failed are still recorded by the task's sync, which runs first. An agent is registered only once
+   its summon succeeded.
+3. The unread 120-minute cache is gone, and with it the activity timestamps nothing updated. The active count is taken from
+   the agents at work, not from a number stored in `planning-context.json`.

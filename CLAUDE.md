@@ -749,8 +749,11 @@ Located in `DraCode.KoboldLair/Services/`:
   - **Thread-Safe Design**: Concurrent dictionaries, file locking, LRU cache (max 50 projects)
   - **Persistence**: Auto-saves to `planning-context.json` per project on agent completion + shutdown
   - **Key Methods**:
-    - `RegisterAgentAsync` / `UnregisterAgentAsync` - Lifecycle management
-    - `IsFileInUseAsync` / `GetFilesInUseAsync` - File conflict detection
+    - `RegisterAgent` / `UnregisterAgentAsync` (a run's outcome) / `ReleaseAgent` (a run ended without one: cancelled,
+      parked, stopped, unfinished) - Lifecycle management. An agent is at work until its run ends; nothing expires it, so
+      whoever takes a Kobold away releases it (`Drake.UnsummonKobold` does; TASK-390)
+    - `GetFilesInUseAsync(projectId, askingTaskId)` - The files of the other tasks' plans in progress, never the asking
+      task's own
     - `GetRelatedPlansAsync` - Find plans touching similar files
     - `GetSimilarTaskInsightsAsync` - Learn from past executions (duration, steps, iterations)
     - `GetProjectStatisticsAsync` - Aggregate metrics (success rate, avg duration, active agents)

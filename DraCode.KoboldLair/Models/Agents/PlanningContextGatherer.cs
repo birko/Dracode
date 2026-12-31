@@ -60,7 +60,7 @@ namespace DraCode.KoboldLair.Models.Agents
 
                 if (_shared != null && !string.IsNullOrEmpty(_projectId))
                 {
-                    filesInUse = await _shared.GetFilesInUseAsync(_projectId);
+                    filesInUse = await _shared.GetFilesInUseAsync(_projectId, _taskId);
 
                     var metadataDict = await _shared.GetFileMetadataAsync(_projectId);
                     fileMetadata = metadataDict.ToDictionary(
