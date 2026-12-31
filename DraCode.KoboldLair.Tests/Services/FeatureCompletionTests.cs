@@ -165,7 +165,7 @@ public class FeatureCompletionTests : IAsyncLifetime
         kobold.AssignTask(Guid.Parse(task.Id), task.Task, _project.Id);
         await drake.UpdateTaskWithWalAsync(task, TaskStatus.Working, "coding");
         await drake.SaveTasksToFileAsync();
-        await kobold.StartWorkingAsync(maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
         await new TaskCompletionPipeline(drake).SyncTaskFromKoboldAsync(kobold, worktree);
         task.Status.Should().Be(TaskStatus.Done, task.ErrorMessage);
         await drake.ReleaseWorktreeAsync(task, worktree);

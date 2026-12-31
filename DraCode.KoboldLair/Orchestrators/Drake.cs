@@ -1085,39 +1085,6 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
-        /// Starts a Kobold working on its assigned task (executes the task automatically).
-        /// The Kobold manages its own state transitions during execution.
-        /// </summary>
-        /// <param name="koboldId">ID of the Kobold to start</param>
-        /// <param name="maxIterations">Maximum iterations for agent execution</param>
-        /// <returns>Messages from agent execution</returns>
-        public async Task<List<Message>> StartKoboldWorkAsync(Guid koboldId, int maxIterations = 30)
-        {
-            var kobold = _koboldFactory.GetKobold(koboldId);
-            if (kobold == null)
-                throw new InvalidOperationException($"Kobold {koboldId} not found");
-
-            if (!kobold.TaskId.HasValue)
-                throw new InvalidOperationException($"Kobold {koboldId} has no assigned task");
-
-            // Update task status to Working (informational only - Kobold controls its own state)
-            var task = _taskTracker.GetTaskById(kobold.TaskId.Value.ToString());
-            if (task != null)
-            {
-                _taskTracker.UpdateTask(task, TaskStatus.Working);
-                SaveTasksToFile();
-            }
-
-            // Start the Kobold (this executes the task and manages state automatically)
-            var messages = await kobold.StartWorkingAsync(maxIterations);
-
-            // Sync task status from Kobold's final state
-            await SyncTaskFromKoboldAsync(kobold);
-
-            return messages;
-        }
-
-        /// <summary>
         /// Syncs task status from Kobold's current state.
         /// Drake observes Kobold state but does not forcefully change it.
         /// Also commits changes to git when a task completes successfully.
@@ -1606,11 +1573,11 @@ namespace DraCode.KoboldLair.Orchestrators
                 {
                     messages = new List<Message>();
                 }
-                // Use plan-aware execution if we have a plan
-                else if (kobold.ImplementationPlan != null)
+                else
                 {
                     // Phase 4: Check if parallel execution mode is enabled
-                    bool useParallelExecution = _planningConfig?.ExecutionMode == "parallel" && _planningEnabled;
+                    bool useParallelExecution = _planningConfig?.ExecutionMode == "parallel" && _planningEnabled
+                        && kobold.ImplementationPlan != null;
 
                     if (useParallelExecution)
                     {
@@ -1621,7 +1588,7 @@ namespace DraCode.KoboldLair.Orchestrators
                         await SyncTaskFromKoboldAsync(kobold);
 
                         // Get the plan before removing the Kobold
-                        var plan = kobold.ImplementationPlan;
+                        var plan = kobold.ImplementationPlan!;
                         var taskIdStr = task.Id; // TaskId is used to load plans
 
                         // Remove the initial Kobold (we'll create new ones for each batch)
@@ -1644,7 +1611,8 @@ namespace DraCode.KoboldLair.Orchestrators
                     }
                     else
                     {
-                        // The one plan run (TASK-311 deleted the basic path)
+                        // The one run (TASK-311), of a task with no plan too (TASK-391): a path of its own ran those without
+                        // the run's cancellation and without the person's answers
                         messages = await kobold.StartWorkingWithPlanAsync(
                             _planService,
                             maxIterations,
@@ -1652,10 +1620,6 @@ namespace DraCode.KoboldLair.Orchestrators
                             _autoApproveModifications,
                             cancellationToken);
                     }
-                }
-                else
-                {
-                    messages = await StartKoboldWorkAsync(kobold.Id, maxIterations);
                 }
 
                 // Check Kobold's final state
@@ -1737,7 +1701,8 @@ namespace DraCode.KoboldLair.Orchestrators
             for (int groupIndex = 0; groupIndex < parallelGroups.Count; groupIndex++)
             {
                 var group = parallelGroups[groupIndex];
-                var pendingSteps = group.Where(s => s.Status == StepStatus.Pending).ToList();
+                // A step an earlier run left in progress is open too: its batch lost its model or was stopped (TASK-391)
+                var pendingSteps = group.Where(s => s.Status is StepStatus.Pending or StepStatus.InProgress).ToList();
 
                 if (pendingSteps.Count == 0)
                 {

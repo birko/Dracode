@@ -74,7 +74,7 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
     }
 
     // A plan run whose task has no plan is the fallback left of the basic plan path (TASK-311)
-    public enum RunPath { NoPlan, PlanRunWithoutPlan, Plan }
+    public enum RunPath { WithoutPlan, Plan }
 
     private async Task<string> FirstPromptOf(RunPath path)
     {
@@ -89,15 +89,13 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
                 Steps = [new ImplementationStep { Index = 1, Title = "write the page" }]
             };
 
-        if (path == RunPath.NoPlan) await kobold.StartWorkingAsync(maxIterations: 2);
-        else await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         return model.FirstPrompt!;
     }
 
     [Theory]
-    [InlineData(RunPath.NoPlan)]
-    [InlineData(RunPath.PlanRunWithoutPlan)]
+    [InlineData(RunPath.WithoutPlan)]
     [InlineData(RunPath.Plan)]
     public async Task An_unchanged_specification_keeps_the_context_drake_gave(RunPath path)
     {
@@ -107,8 +105,7 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(RunPath.NoPlan)]
-    [InlineData(RunPath.PlanRunWithoutPlan)]
+    [InlineData(RunPath.WithoutPlan)]
     [InlineData(RunPath.Plan)]
     public async Task A_changed_specification_is_reloaded_with_the_constraints_and_the_rest_kept(RunPath path)
     {
@@ -124,8 +121,7 @@ public class KoboldSpecificationCheckTests : IAsyncLifetime
             };
         File.WriteAllText(_spec, Changed); // changed while the task waited
 
-        if (path == RunPath.NoPlan) await kobold.StartWorkingAsync(maxIterations: 2);
-        else await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         model.FirstPrompt.Should().Contain(Constraints + Changed + Dependencies);
         model.FirstPrompt.Should().NotContain("A menu page.\n", "the old text is replaced, not kept beside the new");

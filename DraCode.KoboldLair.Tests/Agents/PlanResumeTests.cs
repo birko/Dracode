@@ -74,8 +74,20 @@ public class PlanResumeTests : IDisposable
     {
         var (message, answers) = new PlanResume(KoboldAt(1), null).Message(AtStep1, [User("start")], resumeStepIndex: 1);
 
-        message.Should().Contain("The server was restarted. Continue from step 2 of 2.");
+        message.Should().Contain("working on this task and finished step(s) 1. The server was restarted. Continue from step 2 of 2.",
+            "step 2 is the one to do, not a finished one (TASK-391)");
         answers.Should().Be(0);
+    }
+
+    [Fact]
+    public void Nothing_is_called_finished_when_no_step_is()
+    {
+        var kobold = KoboldAt(0);
+        kobold.ImplementationPlan!.Steps[0].Status = StepStatus.InProgress;
+
+        var (message, _) = new PlanResume(kobold, null).Message(new() { StepIndex = 0, MessageCount = 1 }, [User("start")], resumeStepIndex: 0);
+
+        message.Should().StartWith("You were previously working on this task. The server was restarted.");
     }
 
     [Fact]

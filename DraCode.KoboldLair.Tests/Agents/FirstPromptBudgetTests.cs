@@ -90,7 +90,7 @@ public class FirstPromptBudgetTests : IDisposable
         var specification = LargeSpecification();
         var (kobold, provider) = KoboldWith(specification, _ => Done, withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         var first = provider.Calls[0][0].GetText();
         first.Length.Should().BeLessThan(FirstPromptBudget.SpecificationCharacters + 5_000);
@@ -171,7 +171,7 @@ public class FirstPromptBudgetTests : IDisposable
         var (kobold, provider) = KoboldWith("# Spec\n\nExport tasks as CSV.",
             call => call == 1 ? Call("read_file", new() { ["file_path"] = "big.txt" }) : Done, withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 3);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
 
         provider.Calls.Should().HaveCount(2, "the model hears the read and answers");
         var result = JsonSerializer.SerializeToElement(provider.Calls[1].Last().Content).EnumerateArray()

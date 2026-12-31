@@ -63,6 +63,20 @@ namespace DraCode.KoboldLair.Models.Agents
         }
 
         /// <summary>
+        /// Moves the plan on from the step just finished (TASK-391): to the next open step, else to an open one before it, else
+        /// to one that failed or was not done because another failed, which the model may still do; past the end when every
+        /// step succeeded. Steps finished out of order are passed over: moving one position on restarted them.
+        /// </summary>
+        public void MoveToNextOpenStep()
+        {
+            static bool Open(ImplementationStep s) => s.Status is StepStatus.Pending or StepStatus.InProgress;
+            var next = Steps.FindIndex(Math.Min(CurrentStepIndex + 1, Steps.Count), Open);
+            if (next < 0) next = Steps.FindIndex(Open);
+            if (next < 0) next = Steps.FindIndex(s => !RunOutcomePolicy.Succeeded(s));
+            CurrentStepIndex = next < 0 ? Steps.Count : next;
+        }
+
+        /// <summary>
         /// Set on a parallel batch Kobold's copy of the plan (0-based step positions): the steps this copy owns. Saving
         /// such a copy merges those steps and its new log entries into the stored plan rather than writing the copy over
         /// it (TASK-171, FEATURE-028 D10). Never stored.

@@ -3,7 +3,7 @@ id: TASK-391
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -45,11 +45,11 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-78 no longer happens
-- [ ] SH-80 no longer happens
-- [ ] SH-81 no longer happens
-- [ ] SH-82 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-78 no longer happens
+- [x] SH-80 no longer happens
+- [x] SH-81 no longer happens
+- [x] SH-82 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -57,8 +57,22 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-391` — leave empty until then._
+1. **SH-78.** `KoboldImplementationPlan.MoveToNextOpenStep` moves the plan on, in `update_plan_step` and in the
+   auto-advance: the next open step, else an open one before it, else one that did not succeed (the model may still do it),
+   else past the end. `RunHooks.StartCurrentStep` starts only an open step.
+2. **SH-80.** A run that failed marks its plan failed only when `RunOutcomePolicy.FromPlan` says a step did not succeed.
+   Otherwise the plan stays `InProgress`, with the reason in its log, and the retry goes on after its finished steps. The
+   failed task's saved conversation is still deleted, so the retry starts from a fresh prompt over the kept plan. A run
+   that threw marks its plan failed, as before.
+   - Parallel runs: a step a batch left in progress was never taken up again, which the kept plan would have made common,
+     so the next run now takes it. A batch's failed plan was never written to the stored one; it is now.
+3. **SH-81.** The resume message names the steps the plan holds as finished, rather than a number derived from the
+   checkpoint's position. With none finished it names none.
+4. **SH-82.** Drake runs a task without a plan through `StartWorkingWithPlanAsync` with the run's token.
+   `Kobold.StartWorkingAsync` and `Drake.StartKoboldWorkAsync` are deleted; the tests that used them use the one run.
+
+Tests: `Services/PlanRunProgressTests.cs`, `Agents/PlanResumeTests.cs`.

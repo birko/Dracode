@@ -138,7 +138,7 @@ public class KoboldConversationBudgetTests : IDisposable
         kobold.Agent.Options.MaxConversationCharacters.Should().Be(45_000);
         kobold.AssignTask(Guid.NewGuid(), "[read-1] read every part file", "proj", "# Spec\n\nRead the parts.");
 
-        await kobold.StartWorkingAsync(maxIterations: 20);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 20);
 
         kobold.Status.Should().Be(KoboldStatus.Done, kobold.ErrorMessage);
         model.Calls.Should().HaveCount(Reads + 1);
@@ -173,7 +173,7 @@ public class KoboldConversationBudgetTests : IDisposable
             .CreateKobold("ollama", "coding", new AgentOptions { WorkingDirectory = _dir, Verbose = false });
         kobold.AssignTask(Guid.NewGuid(), "[big-1] work", "proj", "# Spec");
 
-        await kobold.StartWorkingAsync(maxIterations: 5);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 5);
 
         kobold.Status.Should().Be(KoboldStatus.Failed);
         kobold.Failure!.Kind.Should().Be(LlmFailureKind.ContextWindowExceeded);

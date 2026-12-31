@@ -74,7 +74,7 @@ public class PipelineRunsTests : IDisposable
         var taskId = Guid.NewGuid();
         var kobold = PipelineKobold(events, taskId);
 
-        await kobold.StartWorkingAsync(maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         var run = registry.Get(kobold.RunId);
         run.Should().NotBeNull("the no-plan path now starts a run, and the registry picks it up");
@@ -110,7 +110,7 @@ public class PipelineRunsTests : IDisposable
         var kobold = PipelineKobold(events, Guid.NewGuid());
         kobold.AssignRunId(runId);
 
-        await kobold.StartWorkingAsync(maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         await WaitUntil(() => registry.Get(runId)!.IsTerminal);
         var run = registry.Get(runId)!;
@@ -127,7 +127,7 @@ public class PipelineRunsTests : IDisposable
         var registry = new RunRegistry(events);
         var kobold = PipelineKobold(events, Guid.NewGuid());
 
-        await kobold.StartWorkingAsync(maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         registry.List().Should().BeEmpty();
     }

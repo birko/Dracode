@@ -116,11 +116,10 @@ public class KoboldToolNamesTests : IDisposable
     }
 
     // TASK-332: Drake writes the ask-human note before planning. A task whose planning gave no plan runs without one
-    // (Drake's StartWorkingAsync, or a plan run's own fallback), holding no ask_human, and its prompt named it.
-    public enum Without { PlanlessRun, PlanRunWithNoPlan, PlanRunNotWiredToAsk }
+    // (a plan run's own fallback), holding no ask_human, and its prompt named it.
+    public enum Without { PlanRunWithNoPlan, PlanRunNotWiredToAsk }
 
     [Theory]
-    [InlineData(Without.PlanlessRun)]
     [InlineData(Without.PlanRunWithNoPlan)]
     [InlineData(Without.PlanRunNotWiredToAsk)]
     public async Task A_run_without_ask_human_is_told_the_note_without_it_and_names_only_tools_it_holds(Without run)
@@ -129,8 +128,7 @@ public class KoboldToolNamesTests : IDisposable
         if (run == Without.PlanRunNotWiredToAsk)
             kobold.OnAskHuman = null;
 
-        if (run == Without.PlanlessRun) await kobold.StartWorkingAsync(maxIterations: 3);
-        else await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 4);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 4);
 
         EveryNamedToolIsOffered(provider);
         provider.Calls[0].Messages.Should().Contain(m => m.GetText().Contains(Drake.ExternalLocationNote(canAskHuman: false)),

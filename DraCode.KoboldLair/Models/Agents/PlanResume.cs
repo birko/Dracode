@@ -71,6 +71,9 @@ namespace DraCode.KoboldLair.Models.Agents
             var continueFrom = resumeStepIndex >= plan.Steps.Count
                 ? $"Every step of the plan is done. If the answer changes anything you did, change it; then finish. Do NOT redo completed steps."
                 : $"Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. Do NOT redo already-completed steps.";
+            // The plan says what is finished: the checkpoint's position is the next step's, not the last finished one's (TASK-391)
+            var finished = plan.Steps.Where(RunOutcomePolicy.Succeeded).Select(s => s.Index).ToList();
+            var progress = finished.Count == 0 ? "" : $" and finished step(s) {string.Join(", ", finished)}";
             var message = undelivered.Count > 0
                 ? HumanAnswer.Compose(undelivered) + "\n\n" +
                   "Your task was paused for a person's decision. " + continueFrom
@@ -78,7 +81,7 @@ namespace DraCode.KoboldLair.Models.Agents
                     // A revision, not a restart (TASK-267): the note above says what changed
                     ? $"Your plan was revised (see above). Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}: " +
                       $"{plan.Steps[resumeStepIndex].Title}. Do NOT redo already-completed steps."
-                    : $"You were previously working on this task and completed steps up to step {checkpoint.StepIndex + 1}. " +
+                    : $"You were previously working on this task{progress}. " +
                       $"The server was restarted. Continue from step {resumeStepIndex + 1} of {plan.Steps.Count}. " +
                       "Do NOT redo already-completed steps.";
             if (unheardNotes.Count > 0)
