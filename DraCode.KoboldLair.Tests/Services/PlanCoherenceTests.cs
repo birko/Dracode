@@ -165,6 +165,7 @@ public class PlanCoherenceTests : IDisposable
     {
         var plan = Plan();
         Step(plan, 2).Complete("parser.py defines word_count");
+        Step(plan, 4).ExpectedContent.Add("count_words(");
         var offered = PlanCoherence.Revisable(plan, Step(plan, 2));
 
         var outcome = PlanCoherence.Apply(plan, Step(plan, 2), offered, new CoherenceVerdict([Revise(4)]));
@@ -176,6 +177,7 @@ public class PlanCoherenceTests : IDisposable
         (four.Title, four.Description, four.Status).Should().Be(("Revised 4", "Revised description 4", StepStatus.Pending));
         four.FilesToCreate.Should().Equal("new4.py");
         four.FilesToModify.Should().BeEmpty();
+        four.ExpectedContent.Should().BeEmpty("it named what the step produced before it was rewritten (TASK-389)");
         plan.Steps.Where(s => s.Index != 4).Select(s => s.Title).Should().Equal("Config", "Parser", "README", "Tests");
         Step(plan, 1).Status.Should().Be(StepStatus.Completed);
         plan.CoherenceRevisedSteps.Should().Equal(4);

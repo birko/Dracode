@@ -734,9 +734,11 @@ After analyzing the task, use the create_implementation_plan tool to output your
                 prompt.AppendLine();
             }
 
-            // Show failed/pending steps (revisable)
+            // Show failed/pending steps (revisable), and those skipped only because a step they depend on failed: they
+            // are still to be done, and the merge below keeps nothing the planner does not plan again (TASK-389)
             var revisableSteps = existingPlan.Steps
-                .Where(s => s.Status != StepStatus.Completed && s.Status != StepStatus.Skipped)
+                .Where(s => s.Status != StepStatus.Completed
+                            && (s.Status != StepStatus.Skipped || RunOutcomePolicy.SkippedForAFailure(s)))
                 .ToList();
             if (revisableSteps.Any())
             {
@@ -744,6 +746,8 @@ After analyzing the task, use the create_implementation_plan tool to output your
                 foreach (var step in revisableSteps)
                 {
                     prompt.AppendLine($"- Step {step.Index} [{step.Status}]: {step.Title} - {step.Description}");
+                    if (step.Status == StepStatus.Skipped)
+                        prompt.AppendLine($"  Not done yet: {step.Output}");
                 }
                 prompt.AppendLine();
             }
@@ -794,17 +798,19 @@ After analyzing the task, use the create_implementation_plan tool to output your
             var mergedSteps = new List<ImplementationStep>();
             mergedSteps.AddRange(completedSteps);
 
-            var nextIndex = completedSteps.Count + 1;
             foreach (var step in revisedPlan.Steps)
             {
-                step.Index = nextIndex++;
                 step.Status = StepStatus.Pending;
                 mergedSteps.Add(step);
             }
 
+            // Every step, the kept ones too: a kept step 4 beside a new step 4 gave two steps one number (TASK-389)
+            for (var i = 0; i < mergedSteps.Count; i++)
+                mergedSteps[i].Index = i + 1;
+
             // Update the existing plan in-place
             existingPlan.Steps = mergedSteps;
-            existingPlan.CoherenceRevisedSteps.Clear(); // the steps are renumbered (TASK-028)
+            existingPlan.StepsRenumbered();
             existingPlan.CurrentStepIndex = completedSteps.Count;
             existingPlan.Status = PlanStatus.InProgress;
             existingPlan.ErrorMessage = null;

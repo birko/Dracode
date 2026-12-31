@@ -43,6 +43,26 @@ namespace DraCode.KoboldLair.Models.Agents
         public List<int> CoherenceRevisedSteps { get; set; } = new();
 
         /// <summary>
+        /// When the remaining plan was last revised as a whole, null when it never was. A reflection made before it names a
+        /// step by a number that now belongs to another one (TASK-389).
+        /// </summary>
+        public DateTime? RevisedAt { get; set; }
+
+        /// <summary>
+        /// The reflections on the plan as it now stands: those made since its last revision. An older one says nothing
+        /// about whether the revised steps are stuck.
+        /// </summary>
+        public IEnumerable<ReflectionEntry> ReflectionsSinceRevision() =>
+            RevisedAt is { } revised ? Reflections.Where(r => r.Timestamp >= revised) : Reflections;
+
+        /// <summary>The remaining plan was revised and its steps renumbered: what was kept by step number is over.</summary>
+        public void StepsRenumbered()
+        {
+            CoherenceRevisedSteps.Clear();
+            RevisedAt = DateTime.UtcNow;
+        }
+
+        /// <summary>
         /// Set on a parallel batch Kobold's copy of the plan (0-based step positions): the steps this copy owns. Saving
         /// such a copy merges those steps and its new log entries into the stored plan rather than writing the copy over
         /// it (TASK-171, FEATURE-028 D10). Never stored.

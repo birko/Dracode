@@ -45,6 +45,7 @@ namespace DraCode.KoboldLair.Orchestrators
             live.ErrorMessage = revised.ErrorMessage;
             live.ExecutionLog = revised.ExecutionLog;
             live.UpdatedAt = revised.UpdatedAt;
+            live.StepsRenumbered(); // from now, not from when it was proposed: a person may have approved it later (TASK-389)
         }
 
         private static int FinishedSteps(KoboldImplementationPlan plan) =>

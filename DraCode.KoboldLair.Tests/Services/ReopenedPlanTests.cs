@@ -174,6 +174,7 @@ public class ReopenedPlanTests : IDisposable
         var plan = Revised(Finished(taskId));
         plan.ResolutionNotes.Add(new ResolutionNote { EscalationId = "esc-1", Text = "[Escalation resolved — esc-1] catch it" });
         plan.CoherenceRevisedSteps.Add(3);
+        plan.RevisedAt = new DateTime(2026, 12, 31, 8, 0, 0, DateTimeKind.Utc);
         plan.Escalations.Add(new EscalationAlert { Id = "esc-1", Type = EscalationType.WrongApproach, Summary = "Acceptance check failed" });
 
         await new KoboldPlanService(_dir, projectRepository: projects, debounceIntervalMs: 0, planRepository: repo).SavePlanAsync(plan);
@@ -186,6 +187,7 @@ public class ReopenedPlanTests : IDisposable
         back.Status.Should().Be(PlanStatus.InProgress);
         back.ResolutionNotes.Should().ContainSingle().Which.Text.Should().Contain("catch it");
         back.CoherenceRevisedSteps.Should().Equal(3);
+        back.RevisedAt.Should().Be(plan.RevisedAt);
         back.Escalations.Should().ContainSingle().Which.Summary.Should().Be("Acceptance check failed");
         back.PlanFilename.Should().NotBeNullOrEmpty("the stored copy carries the filename set before it was written");
     }
