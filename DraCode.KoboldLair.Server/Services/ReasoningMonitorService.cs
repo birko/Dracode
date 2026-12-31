@@ -148,15 +148,18 @@ namespace DraCode.KoboldLair.Server.Services
             return runStartedAt is { } started && started > lastStep ? started : lastStep;
         }
 
+        /// <summary>
+        /// The blocker each of the last <paramref name="count"/> reflections names, or null. Only reflections made since the
+        /// plan was last revised count: the revision answered the ones before it (TASK-389).
+        /// </summary>
+        internal static string? RepeatedBlocker(KoboldImplementationPlan plan, int count) =>
+            // "None" is no blocker (TASK-261)
+            DraCode.KoboldLair.Services.ReflectionBlockers.Repeated(plan.ReflectionsSinceRevision().ToList(), count);
+
         private void CheckRepeatedErrors(Kobold kobold, KoboldImplementationPlan plan)
         {
             var stallCount = _config.StallDetectionCount;
-            var recentReflections = plan.Reflections.TakeLast(stallCount).ToList();
-
-            if (recentReflections.Count < stallCount) return;
-
-            // The same real blocker in each recent reflection; "None" is no blocker (TASK-261)
-            if (DraCode.KoboldLair.Services.ReflectionBlockers.Repeated(recentReflections, stallCount) is { } blocker)
+            if (RepeatedBlocker(plan, stallCount) is { } blocker)
             {
                 CreateMonitorEscalation(kobold, plan,
                     EscalationType.WrongApproach,

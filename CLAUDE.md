@@ -537,7 +537,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (`NoPlanReminder`); there is no one-step "Execute task" stand-in. Drake fails the task with "Planning failed: …" and
     that classification (`Kobold.FailPlanning`), so recovery retries a transient cause, and the task does not run; any
     other exception while planning still runs the task without a plan
-  - **Plan revision**: `RevisePlanAsync` revises plans after escalation, preserving completed steps and generating new remaining steps
+  - **Plan revision**: `RevisePlanAsync` revises plans after escalation, preserving completed steps and generating new remaining steps.
+    The planner is told of the steps skipped only because one they depend on failed, and every step is renumbered 1..n, the
+    kept ones too. `KoboldImplementationPlan.RevisedAt` marks it (`StepsRenumbered`): judge stalls and repeated blockers on
+    `ReflectionsSinceRevision()`, never on all reflections, since an older one names another step by the same number (TASK-389)
   - **Coherence check** (TASK-028, `Planning:CoherenceCheck`, off by default): after a step fails for good, is skipped,
     or completes with output a later step uses (`PlanCoherence.ToCheck`), `update_plan_step` asks one tool-less call on
     the planner's model (`PlanCoherenceCheck`, tracked as `plan-coherence` under the task's id) which later steps no longer hold. Those are

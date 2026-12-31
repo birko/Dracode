@@ -214,12 +214,17 @@ public class EscalationResolutionFeedbackTests : IAsyncLifetime
     {
         var (drake, task, plans) = NewDrake();
         var plan = await SavePlan(plans, task);
+        plan.CoherenceRevisedSteps.Add(2);
+        var before = DateTime.UtcNow;
         var kobold = _kobolds.CreateKobold("ollama", "csharp", new AgentOptions { WorkingDirectory = _workspace }, projectId: ProjectId);
         kobold.AssignTask(Guid.Parse(task.Id), task.Task, ProjectId);
         kobold.ImplementationPlan = plan;
 
         await drake.HandleEscalationAsync(Alert(kobold.Id.ToString(), task.Id));
 
+        // The planner revised a copy: the live plan must know its steps were renumbered too (TASK-389)
+        plan.RevisedAt.Should().NotBeNull().And.BeOnOrAfter(before);
+        plan.CoherenceRevisedSteps.Should().BeEmpty("step 2 is another step now");
         var tag = EscalationResolutionNote.TagFor("esc-1234-abcd");
         var stored = await Saved(plans, task);
         stored.Steps.Select(s => s.Title).Should().Equal("Write AuthService with login", "Add refresh(token) through the server proxy");

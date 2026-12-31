@@ -179,9 +179,10 @@ namespace DraCode.KoboldLair.Agents.Tools
                     EscalationType autoEscalationType = EscalationType.WrongApproach;
                     string escalationReason = "";
 
-                    // Stall detection: check if last N reflections show no progress
+                    // Stall detection: check if last N reflections show no progress. Only those made since the plan was
+                    // last revised: older ones are about another step with this number (TASK-389)
                     var stallCount = config.StallDetectionCount;
-                    var recentReflections = _currentPlan.Reflections
+                    var recentReflections = _currentPlan.ReflectionsSinceRevision()
                         .Where(r => r.StepIndex == currentStepIndex)
                         .TakeLast(stallCount)
                         .ToList();
@@ -261,7 +262,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                             Summary = escalationReason,
                             // Who should take the task instead (TASK-258)
                             SuggestedAgentType = autoEscalationType == EscalationType.WrongAgentType ? suggestedAgentType : null,
-                            ReflectionHistory = _currentPlan.Reflections
+                            ReflectionHistory = _currentPlan.ReflectionsSinceRevision()
                                 .Where(r => r.StepIndex == currentStepIndex)
                                 .ToList()
                         };

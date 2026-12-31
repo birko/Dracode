@@ -156,6 +156,7 @@ namespace DraCode.KoboldLair.Services
                 step.Description = r.Description;
                 step.FilesToCreate = r.FilesToCreate.ToList();
                 step.FilesToModify = r.FilesToModify.ToList();
+                step.ExpectedContent.Clear(); // what the step expected before it was rewritten (TASK-389)
                 step.Status = StepStatus.Pending;
                 step.Output = null;
                 step.ErrorMessage = null;

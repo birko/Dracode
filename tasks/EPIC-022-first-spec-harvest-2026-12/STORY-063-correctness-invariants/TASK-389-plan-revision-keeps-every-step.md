@@ -3,7 +3,7 @@ id: TASK-389
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-39, SH-111, SH-38, SH-45]
-pr: null
+pr: 319
 github-issue: null
 jira-key: null
 ---
@@ -46,11 +46,11 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-39 no longer happens
-- [ ] SH-111 no longer happens
-- [ ] SH-38 no longer happens
-- [ ] SH-45 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-39 no longer happens
+- [x] SH-111 no longer happens
+- [x] SH-38 no longer happens
+- [x] SH-45 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -62,4 +62,12 @@ N/A — to be covered by automated tests; revise when the fix is planned.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-389` — leave empty until then._
+1. SH-39: `RevisePlanAsync` lists the steps skipped because one they depend on failed (`RunOutcomePolicy.SkippedForAFailure`)
+   among those to revise, with why. A step the Kobold chose to skip is left out as before.
+2. SH-38: the merged plan is renumbered 1..n, the kept steps included.
+3. SH-111: `KoboldImplementationPlan.RevisedAt` is stamped when a revision is applied (approved later, from then), and
+   `reflect` judges a stall on `ReflectionsSinceRevision()`. The reasoning monitor's repeated blocker had the same fault
+   and uses the same rule.
+4. SH-45: a step the coherence check rewrites loses its old `ExpectedContent`.
+5. Found on the way: a revision is made on a copy, and the clearing of `CoherenceRevisedSteps` never reached the live plan,
+   so the old numbers held for other steps. `StepsRenumbered()` does it on both.
