@@ -93,7 +93,7 @@ Examples:
         /// </param>
         /// <returns>JSON string with Wyrm recommendations</returns>
         public async Task<string> AnalyzeSpecificationAsync(string specificationContent, string? crossProjectContext = null,
-            string? recordsSection = null)
+            string? recordsSection = null, CancellationToken cancellationToken = default)
         {
             var records = recordsSection == null ? "" : "\n" + recordsSection;
             var recordsFormat = recordsSection == null ? "" :
@@ -141,7 +141,7 @@ Examples:
 
 Response must be pure JSON - no code blocks or explanations.";
 
-            var content = await ReplyToAsync(prompt, CancellationToken.None);
+            var content = await ReplyToAsync(prompt, cancellationToken);
 
             // An empty reply throws here: read as {} it was a recommendation with no constraints (TASK-299)
             return ExtractJson(content);
@@ -185,7 +185,7 @@ cause: a double quote inside a string must be written \"" (a quoted phrase from 
         public async Task<WyrmRecommendation> RecommendAsync(string specificationContent, string? crossProjectContext = null,
             string? recordsSection = null, CancellationToken cancellationToken = default)
         {
-            var json = await AnalyzeSpecificationAsync(specificationContent, crossProjectContext, recordsSection);
+            var json = await AnalyzeSpecificationAsync(specificationContent, crossProjectContext, recordsSection, cancellationToken);
             WyrmRecommendation? recommendation;
             try
             {

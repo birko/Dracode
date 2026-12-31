@@ -3,7 +3,7 @@ id: TASK-388
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-76, SH-43]
-pr: null
+pr: 318
 github-issue: null
 jira-key: null
 ---
@@ -36,9 +36,9 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-76 no longer happens
-- [ ] SH-43 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-76 no longer happens
+- [x] SH-43 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -50,4 +50,8 @@ N/A — to be covered by automated tests; revise when the fix is planned.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-388` — leave empty until then._
+- SH-76: the service's stopping token reaches every model call of a pre-analysis and an analysis (whole, repaired or in parts).
+  A cancelled one changes nothing: the project keeps its status and is analysed after the restart. Once the breakdown is
+  read it is finished and saved, since its features are marked planned by then.
+- SH-43: `KoboldPlanService.FlushAllAsync` writes every plan still in its debounce; `ShutdownFlushService` calls it after the
+  Drakes' saves.

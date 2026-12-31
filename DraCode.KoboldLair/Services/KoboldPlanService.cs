@@ -980,6 +980,23 @@ namespace DraCode.KoboldLair.Services
             }
         }
 
+        /// <summary>
+        /// Writes every plan still waiting in its save queue (TASK-388), for the server's stop. One at a time: the plans of a
+        /// project share its index. A queue with nothing waiting is left alone, so a plan deleted since is not written back.
+        /// </summary>
+        public async Task FlushAllAsync(CancellationToken cancellationToken = default)
+        {
+            List<KoboldImplementationPlan> waiting;
+            lock (_saveQueuesLock)
+                waiting = _saveQueues.Values.Select(q => q.Pending).OfType<KoboldImplementationPlan>().ToList();
+
+            foreach (var plan in waiting)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await FlushPlanAsync(plan.ProjectId, plan.TaskId);
+            }
+        }
+
         private PlanSaveQueue? QueueFor(string projectId, string taskId)
         {
             lock (_saveQueuesLock)
@@ -1000,7 +1017,7 @@ namespace DraCode.KoboldLair.Services
         private static string GetPlanKey(string projectId, string taskId) => $"{projectId}_{taskId}";
 
         /// <summary>
-        /// Disposes resources used by the service, flushing any pending saves.
+        /// Disposes resources used by the service. A save still waiting is dropped: call <see cref="FlushAllAsync"/> first.
         /// </summary>
         public void Dispose()
         {
@@ -1011,7 +1028,6 @@ namespace DraCode.KoboldLair.Services
                 _saveQueues.Clear();
             }
 
-            // Flush all pending saves before disposal
             foreach (var queue in queuesToDispose)
             {
                 queue.Dispose();

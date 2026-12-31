@@ -677,7 +677,11 @@ namespace DraCode.KoboldLair.Services
                                           && f.Decisions.Any(d => d.State == FeatureDecisionState.Proposed));
         }
 
-        public async Task<WyvernAnalysis> AnalyzeProjectAsync(string projectId)
+        /// <summary>
+        /// Analyses a project, or the areas an earlier analysis left. Cancelled while its model works, it changes nothing and
+        /// throws <see cref="OperationCanceledException"/>: the project still waits for its analysis (TASK-388).
+        /// </summary>
+        public async Task<WyvernAnalysis> AnalyzeProjectAsync(string projectId, CancellationToken cancellationToken = default)
         {
             var project = _repository.GetById(projectId);
             if (project == null)
@@ -747,7 +751,7 @@ namespace DraCode.KoboldLair.Services
 
                     // Run full analysis with optional Wyrm recommendations
                     var specification = await LoadSpecificationForAnalysisAsync(project);
-                    analysis = await wyvern.AnalyzeProjectAsync(specification, wyrmRecommendation, answers, mayAsk);
+                    analysis = await wyvern.AnalyzeProjectAsync(specification, wyrmRecommendation, answers, mayAsk, cancellationToken);
 
                     if (analysis.Questions.Count > 0)
                     {
@@ -763,7 +767,7 @@ namespace DraCode.KoboldLair.Services
                             return analysis;
                         }
                         // Asking failed after all: plan without asking
-                        analysis = await wyvern.AnalyzeProjectAsync(specification, wyrmRecommendation, answers, mayAsk: false);
+                        analysis = await wyvern.AnalyzeProjectAsync(specification, wyrmRecommendation, answers, mayAsk: false, cancellationToken);
                     }
 
                     // Save analysis report (simplified name - project folder provides context)
@@ -778,7 +782,8 @@ namespace DraCode.KoboldLair.Services
                         project.Tracking.PendingAreas.Count, project.Name);
 
                     // For reprocessing, we need the existing analysis
-                    analysis = wyvern.Analysis ?? await wyvern.AnalyzeProjectAsync(await LoadSpecificationForAnalysisAsync(project));
+                    analysis = wyvern.Analysis ?? await wyvern.AnalyzeProjectAsync(await LoadSpecificationForAnalysisAsync(project),
+                        cancellationToken: cancellationToken);
                 }
 
                 // Create tasks (process only pending areas if reprocessing)
@@ -852,6 +857,11 @@ namespace DraCode.KoboldLair.Services
                 }
 
                 return analysis;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogInformation("Wyvern analysis of {ProjectName} was stopped; it is made again after the restart", project.Name);
+                throw;
             }
             catch (Exception ex)
             {

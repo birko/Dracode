@@ -1689,8 +1689,10 @@ DraCode.Birko imports only Birko.Telemetry, the part with no ASP.NET Core (Birko
 Sets `HostOptions.ShutdownTimeout` (default 30 s), the whole budget for stopping. On Ctrl+C the host cancels each
 background service's stopping token and waits: `DrakeExecutionService`'s runs take that token, so a Kobold saves its
 plan and its run ends before the service stops. `ShutdownFlushService`, registered before the background services
-(hosted services stop in reverse order), then saves Drakes' pending task files, the planning contexts and the
-notifications. No lifetime callback blocks or sleeps.
+(hosted services stop in reverse order), then saves Drakes' pending task files, the plans still in their
+debounce (`KoboldPlanService.FlushAllAsync`, TASK-388; disposing the service writes nothing), the planning contexts and the
+notifications. A pre-analysis or an analysis ends at the stop too (TASK-388): pass the stopping token to every model call it
+makes; cancelled, it leaves the project's status alone, and it is made again after the restart. No lifetime callback blocks or sleeps.
 
 ### Daemon mode (TASK-047, FEATURE-020)
 

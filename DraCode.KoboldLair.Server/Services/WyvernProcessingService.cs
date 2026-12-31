@@ -160,12 +160,16 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>One project's analysis or re-analysis, within the service's concurrency limit.</summary>
-        private async Task ThrottledAsync(Project project, Func<Project, Task> analyse, string what, CancellationToken cancellationToken)
+        private async Task ThrottledAsync(Project project, Func<Project, CancellationToken, Task> analyse, string what, CancellationToken cancellationToken)
         {
             await _projectThrottle.WaitAsync(cancellationToken);
             try
             {
-                await analyse(project);
+                await analyse(project, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The server stops: the project keeps its status and is analysed after the restart (TASK-388)
             }
             catch (Exception ex)
             {
@@ -180,12 +184,12 @@ namespace DraCode.KoboldLair.Server.Services
         /// <summary>
         /// Runs Wyvern analysis on a project with timing
         /// </summary>
-        protected virtual async Task AnalyzeProjectAsync(Project project)
+        protected virtual async Task AnalyzeProjectAsync(Project project, CancellationToken cancellationToken)
         {
             _logger.LogInformation("[Wyvern] START {ProjectName} | Beginning analysis", project.Name);
 
             var analysisStart = DateTime.UtcNow;
-            var analysis = await _projectService.AnalyzeProjectAsync(project.Id);
+            var analysis = await _projectService.AnalyzeProjectAsync(project.Id, cancellationToken);
             var analysisDuration = DateTime.UtcNow - analysisStart;
 
             _logger.LogInformation("[Wyvern] COMPLETE {ProjectName} | Duration: {Duration}ms | Tasks: {TaskCount}",
@@ -203,7 +207,7 @@ namespace DraCode.KoboldLair.Server.Services
         /// Reanalyzes a project whose specification was modified.
         /// First transitions back to WyvernAssigned, then runs normal analysis.
         /// </summary>
-        protected virtual async Task ReanalyzeModifiedProjectAsync(Project project)
+        protected virtual async Task ReanalyzeModifiedProjectAsync(Project project, CancellationToken cancellationToken)
         {
             _logger.LogInformation("[Wyvern] REANALYZE {ProjectName} | Starting reanalysis", project.Name);
 
@@ -218,7 +222,7 @@ namespace DraCode.KoboldLair.Server.Services
             _projectService.UpdateProjectStatus(project.Id, ProjectStatus.WyrmAssigned);
 
             // Run analysis (which will create new tasks for changes)
-            var analysis = await _projectService.AnalyzeProjectAsync(project.Id);
+            var analysis = await _projectService.AnalyzeProjectAsync(project.Id, cancellationToken);
             var reanalysisDuration = DateTime.UtcNow - reanalysisStart;
 
             _logger.LogInformation("[Wyvern] REANALYZE COMPLETE {ProjectName} | Duration: {Duration}ms | Tasks: {TaskCount}",
