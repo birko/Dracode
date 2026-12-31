@@ -35,12 +35,19 @@ public class AgentAnswerReviewTests : IAsyncLifetime
     private DecisionDesk _desk = null!;
     private readonly List<PendingDecision> _cards = new();
     private readonly List<PendingDecision> _retired = new();
+    private readonly List<bool> _overturned = new();
 
-    private sealed class AnsweringLevel(QuestionLevel level, string answer) : IQuestionLevel
+    private sealed class AnsweringLevel(QuestionLevel level, string answer, List<bool>? overturned = null) : IQuestionLevel
     {
         public QuestionLevel Level { get; } = level;
         public Task<LevelAnswer?> TryAnswerAsync(ChainQuestion question, CancellationToken cancellationToken) =>
             Task.FromResult<LevelAnswer?>(new LevelAnswer(answer, "The specification says: use SQLite."));
+
+        public Task OnAnsweredAsync(ChainQuestion question, string answer, QuestionLevel answeredBy, CancellationToken cancellationToken)
+        {
+            overturned?.Add(question.Overturned);
+            return Task.CompletedTask;
+        }
     }
 
     public async Task InitializeAsync()
@@ -72,7 +79,7 @@ public class AgentAnswerReviewTests : IAsyncLifetime
             pendingDecisions: _decisions)
         {
             // Wyvern answers a Kobold's question; Dragon answers the analyzer's (asked from the Overseer's level)
-            Chain = new QuestionChain().Register(new AnsweringLevel(QuestionLevel.Overseer, "SQLite"))
+            Chain = new QuestionChain().Register(new AnsweringLevel(QuestionLevel.Overseer, "SQLite", _overturned))
                 .Register(new AnsweringLevel(QuestionLevel.Dragon, "SQLite")),
             OnDecisionRequired = (_, d) => _cards.Add(d),
             OnDecisionResolved = (_, d) => _retired.Add(d)
@@ -193,6 +200,7 @@ public class AgentAnswerReviewTests : IAsyncLifetime
 
         reply.Result.Should().Be(DecisionAnswerResult.Resolved);
         reply.Message.Should().Contain("the task reopens and its plan is revised");
+        _overturned.Should().Equal([true], "the level that answered hears that its answer was replaced (TASK-392)");
         task.Status.Should().Be(TaskStatus.Unassigned);
         ReadTask(taskFile, taskId).Status.Should().Be(TaskStatus.Unassigned);
         _projects.GetById(project.Id)!.Status.Should().Be(ProjectStatus.InProgress, "a reopened task of a finished project is run");

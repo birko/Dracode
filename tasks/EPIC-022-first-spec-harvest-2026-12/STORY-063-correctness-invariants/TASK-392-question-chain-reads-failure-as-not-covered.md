@@ -3,7 +3,7 @@ id: TASK-392
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -36,9 +36,9 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-95 no longer happens
-- [ ] SH-92 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-95 no longer happens
+- [x] SH-92 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -46,8 +46,15 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-392` — leave empty until then._
+1. **SH-95.** A level answers, declines (`LevelAnswer.Declined`: it looked, and its sources do not settle the question, or it
+   has none) or returns null: it could not check. `QuotedAnswerAgent` throws on a failed model call and tells a declined
+   reply from an unusable one. The chain asks for the note only of a level that declined.
+   - Dragon's level writes the person's answer into the specification only when the stored card carries its note, which
+     holds across a restart and for cards stored before this change, or when the person overturned an answer Dragon gave.
+2. **SH-92.** A quote needs at least 3 letters or digits, and to be in the sources.
+
+Tests: `Services/DragonLevelTests.cs`, `Services/SpecificationDefinitionTests.cs`.

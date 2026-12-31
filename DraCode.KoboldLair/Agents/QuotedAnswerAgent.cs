@@ -1,10 +1,18 @@
 using Birko.AI;
 using Birko.AI.Agents;
+using Birko.AI.Models;
 using Birko.AI.Providers;
 using Birko.AI.Tools;
 
 namespace DraCode.KoboldLair.Agents
 {
+    /// <summary>What a <see cref="QuotedAnswerAgent"/> replied: an answer with the line that settles it, or <see cref="Declined"/>.</summary>
+    public sealed record QuotedReply(string Answer, string Quote)
+    {
+        /// <summary>The model read the sources and they do not settle the question.</summary>
+        public static readonly QuotedReply Declined = new("", "");
+    }
+
     /// <summary>
     /// Answers a question at one level of the question chain (FEATURE-078 D18, D19) only from the sources that level owns,
     /// quoting the line that settles it; anything those sources do not settle it leaves unanswered, so the question goes
@@ -47,9 +55,11 @@ namespace DraCode.KoboldLair.Agents
 Reply with the JSON object the message asks for, and nothing else.";
 
         /// <summary>
-        /// The answer the sources give, with its quote; null when they do not settle the question (or the reply is unusable).
+        /// The answer the sources give, with its quote, or a declined reply when they do not settle the question. Null when the
+        /// reply is unusable (no JSON, no answer field, an answer without a quote), which says nothing about the sources
+        /// (TASK-392); a failed model call throws <see cref="ModelCallFailedException"/>.
         /// </summary>
-        public async Task<(string Answer, string Quote)?> AnswerAsync(string question, string sources, CancellationToken cancellationToken = default)
+        public async Task<QuotedReply?> AnswerAsync(string question, string sources, CancellationToken cancellationToken = default)
         {
             var prompt = $@"## QUESTION
 {question}
@@ -60,15 +70,21 @@ Reply with the JSON object the message asks for, and nothing else.";
 ## OUTPUT (JSON only)
 {{ ""answer"": ""the answer, or null when the sources do not settle it"", ""quote"": ""the line from the sources that settles it, word for word"" }}";
 
-            var messages = await RunAsync(prompt, maxIterations: 1, cancellationToken);
-            var text = ExtractTextFromContent(messages.LastOrDefault(m => m.Role == "assistant")?.Content);
+            var run = await RunWithOutcomeAsync(prompt, maxIterations: 1, cancellationToken);
+            if (run.Outcome is AgentRunOutcome.LlmFailed or AgentRunOutcome.NotConfigured)
+                throw new ModelCallFailedException(run.Detail ?? "the model call failed", run.Failure ?? LlmFailure.Unknown);
+            var text = ExtractTextFromContent(run.Conversation.LastOrDefault(m => m.Role == "assistant")?.Content);
             try
             {
                 using var json = System.Text.Json.JsonDocument.Parse(ExtractJson(text));
                 var root = json.RootElement;
-                var answer = root.TryGetProperty("answer", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String ? a.GetString() : null;
+                if (!root.TryGetProperty("answer", out var a))
+                    return null;
+                if (a.ValueKind == System.Text.Json.JsonValueKind.Null)
+                    return QuotedReply.Declined;
+                var answer = a.ValueKind == System.Text.Json.JsonValueKind.String ? a.GetString() : null;
                 var quote = root.TryGetProperty("quote", out var q) && q.ValueKind == System.Text.Json.JsonValueKind.String ? q.GetString() : null;
-                return string.IsNullOrWhiteSpace(answer) || string.IsNullOrWhiteSpace(quote) ? null : (answer.Trim(), quote.Trim());
+                return string.IsNullOrWhiteSpace(answer) || string.IsNullOrWhiteSpace(quote) ? null : new QuotedReply(answer.Trim(), quote.Trim());
             }
             catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
             {

@@ -5,10 +5,19 @@ namespace DraCode.KoboldLair.Services
 {
     /// <summary>A question on its way up the hierarchy: who asked it, for which project and task, and what it asks.</summary>
     /// <param name="TaskId">The task it is about; null for a question about the whole project (the analyzer's, TASK-170).</param>
-    public sealed record ChainQuestion(string ProjectId, string? TaskId, QuestionLevel AskedBy, AskHumanQuestion Question);
+    /// <param name="Overturned">On the way down: the person replaced an answer an agent had given (TASK-208).</param>
+    public sealed record ChainQuestion(string ProjectId, string? TaskId, QuestionLevel AskedBy, AskHumanQuestion Question,
+        bool Overturned = false);
 
     /// <summary>A level's answer, and what settled it (FEATURE-078 D18: each level answers only from what it owns).</summary>
-    public sealed record LevelAnswer(string Answer, string Reason);
+    public sealed record LevelAnswer(string Answer, string Reason)
+    {
+        /// <summary>
+        /// The level looked, and what it owns does not settle the question (TASK-392). Null instead means it could not tell:
+        /// its model call failed, or its reply was dropped.
+        /// </summary>
+        public static readonly LevelAnswer Declined = new("", "its sources do not settle the question");
+    }
 
     /// <summary>
     /// Where a question ended: the level that answered it and the levels it passed, in order. A question no agent
@@ -24,7 +33,8 @@ namespace DraCode.KoboldLair.Services
 
     /// <summary>
     /// One level of the hierarchy that may answer questions from below (FEATURE-078 D18). A level that cannot settle a
-    /// question from what it owns returns null, and the question goes up.
+    /// question from what it owns returns <see cref="LevelAnswer.Declined"/>, one that could not check returns null, and
+    /// either way the question goes up.
     /// </summary>
     public interface IQuestionLevel
     {
@@ -33,8 +43,8 @@ namespace DraCode.KoboldLair.Services
         Task<LevelAnswer?> TryAnswerAsync(ChainQuestion question, CancellationToken cancellationToken);
 
         /// <summary>
-        /// What this level, having passed the question on, tells the person it reaches (TASK-206: Dragon asks them to define
-        /// it); null for nothing.
+        /// What this level, having declined the question, tells the person it reaches (TASK-206: Dragon asks them to define
+        /// it); null for nothing. Not asked of a level that could not check (TASK-392).
         /// </summary>
         string? NoteForPerson(ChainQuestion question) => null;
 
@@ -104,7 +114,7 @@ namespace DraCode.KoboldLair.Services
                         level, question.ProjectId, answer.Reason);
                     return new ChainOutcome(level, answer, path);
                 }
-                if (answerer.NoteForPerson(question) is { Length: > 0 } note)
+                if (answer == LevelAnswer.Declined && answerer.NoteForPerson(question) is { Length: > 0 } note)
                     notes.Add(note);
             }
 

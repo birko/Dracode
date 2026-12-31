@@ -74,12 +74,16 @@ namespace DraCode.KoboldLair.Services
 
         /// <summary>
         /// The person's answer to a question Dragon passed on defines what the specification lacked (TASK-207, D20): it is
-        /// written into the specification, so the next such question is answered from it.
+        /// written into the specification, so the next such question is answered from it. Only when Dragon declined, which the
+        /// stored card's note says (it outlives a restart), or when the person overturned Dragon's own answer: a question Dragon
+        /// could not check may be covered already (TASK-392).
         /// </summary>
         public override async Task OnAnsweredAsync(ChainQuestion question, string answer, QuestionLevel answeredBy,
             CancellationToken cancellationToken)
         {
             if (answeredBy != QuestionLevel.Person || _recordDefinition == null || string.IsNullOrWhiteSpace(answer))
+                return;
+            if (!question.Overturned && question.Question.Context?.Contains(DefineNote, StringComparison.Ordinal) != true)
                 return;
             await _recordDefinition(question.ProjectId, question.Question.Question, answer);
             Logger?.LogInformation("The person's answer to \"{Question}\" was written into project {ProjectId}'s specification",
