@@ -488,12 +488,6 @@ namespace DraCode.KoboldLair.Orchestrators
                 kobold.SetSharedPlanningContext(_sharedPlanningContext);
             }
 
-            // Register with shared planning context if available
-            if (!string.IsNullOrEmpty(projectId) && _sharedPlanningContext != null)
-            {
-                _ = _sharedPlanningContext.RegisterAgentAsync(kobold.Id.ToString(), projectId, task.Id.ToString(), agentType);
-            }
-
             // Publish Kobold lifecycle started event
             if (_eventBus != null)
             {
@@ -845,6 +839,10 @@ namespace DraCode.KoboldLair.Orchestrators
             _taskTracker.UpdateTask(task, TaskStatus.NotInitialized, agentType);
             SaveTasksToFile();
 
+            // At work from here, so a summon that failed above leaves nobody registered; its run's end releases it (TASK-390)
+            if (!string.IsNullOrEmpty(projectId))
+                _sharedPlanningContext?.RegisterAgent(kobold.Id.ToString(), projectId, task.Id, agentType);
+
             return kobold;
         }
 
@@ -1058,6 +1056,18 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <param name="koboldId">ID of the Kobold to unsummon</param>
         /// <returns>True if unsummoned successfully</returns>
         public bool UnsummonKobold(Guid koboldId)
+        {
+            ReleaseAgent(koboldId);
+            return RemoveKobold(koboldId);
+        }
+
+        /// <summary>
+        /// The agent's files are no longer in use, however its run ended (TASK-390). Its outcome, when it has one, was
+        /// recorded before by the task's sync (<see cref="SharedPlanningContextService.UnregisterAgentAsync"/>).
+        /// </summary>
+        private void ReleaseAgent(Guid koboldId) => _sharedPlanningContext?.ReleaseAgent(koboldId.ToString());
+
+        private bool RemoveKobold(Guid koboldId)
         {
             var kobold = _koboldFactory.GetKobold(koboldId);
             if (kobold == null)
@@ -1500,6 +1510,29 @@ namespace DraCode.KoboldLair.Orchestrators
             if (runId.HasValue)
                 kobold.AssignRunId(runId.Value, endsRun: false);
 
+            try
+            {
+                return await RunSummonedKoboldAsync(kobold, task, agentType, maxIterations, provider, messageCallback,
+                    cancellationToken, runId, featureBranch, worktreePath);
+            }
+            finally
+            {
+                ReleaseAgent(kobold.Id);
+            }
+        }
+
+        private async Task<(List<Message> messages, Kobold kobold)?> RunSummonedKoboldAsync(
+            Kobold kobold,
+            TaskRecord task,
+            string agentType,
+            int maxIterations,
+            string? provider,
+            Action<string, string>? messageCallback,
+            CancellationToken cancellationToken,
+            Guid? runId,
+            string? featureBranch,
+            string? worktreePath)
+        {
             if (featureBranch != null)
                 messageCallback?.Invoke("info", $"🐉 Drake summoned Kobold {kobold.Id.ToString()[..8]} on branch `{featureBranch}` (worktree) for task {task.Id.ToString()[..8]}");
             else
@@ -1593,6 +1626,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                         // Remove the initial Kobold (we'll create new ones for each batch)
                         _koboldFactory.RemoveKobold(kobold.Id);
+                        ReleaseAgent(kobold.Id);
                         koboldRemovedByParallel = true;
 
                         // Use parallel execution
@@ -1647,7 +1681,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 // This frees the parallel slot immediately instead of waiting for monitoring cleanup.
                 if (!koboldRemovedByParallel)
                 {
-                    UnsummonKobold(kobold.Id);
+                    RemoveKobold(kobold.Id); // its agent is released after the last sync, which records its outcome
                     _logger?.LogDebug("Unsummoned Kobold {KoboldId} after task {TaskId} execution",
                         kobold.Id.ToString()[..8], task.Id.ToString()[..8]);
                 }
@@ -1909,7 +1943,10 @@ namespace DraCode.KoboldLair.Orchestrators
                 // Its own steps done, the plan still open: the Kobold stays Working and would hold its place for good. A
                 // failed one is left for the monitor, which fails the task by it
                 if (kobold.Status is KoboldStatus.Assigned or KoboldStatus.Working)
+                {
                     _koboldFactory.RemoveKobold(kobold.Id);
+                    ReleaseAgent(kobold.Id);
+                }
             }
         }
 

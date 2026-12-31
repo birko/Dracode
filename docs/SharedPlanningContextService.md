@@ -14,7 +14,6 @@ The `SharedPlanningContextService` provides comprehensive context sharing and co
 
 ### 2. **Drake Supervisor Support**
 - Agent registration/unregistration lifecycle management
-- Activity heartbeat monitoring for stuck agent detection
 - Project-wide statistics and metrics
 - Real-time agent status tracking
 
@@ -47,10 +46,8 @@ public class ProjectPlanningContext
     public string ProjectId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime LastAccessedAt { get; set; }
-    public int ActiveAgentCount { get; set; }
     public int CompletedTasksCount { get; set; }
     public int FailedTasksCount { get; set; }
-    public ConcurrentDictionary<string, string> ActiveAgents { get; set; }
     public List<PlanningInsight> Insights { get; set; }
 }
 ```
@@ -64,7 +61,6 @@ public class AgentPlanningContext
     public string TaskId { get; set; }
     public string AgentType { get; set; }
     public DateTime StartedAt { get; set; }
-    public DateTime LastActivityAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public bool Success { get; set; }
     public string? ErrorMessage { get; set; }
@@ -154,7 +150,7 @@ var drake = new Drake(
 var kobold = _koboldFactory.CreateKobold(...);
 if (_sharedPlanningContext != null)
 {
-    await _sharedPlanningContext.RegisterAgentAsync(
+    _sharedPlanningContext.RegisterAgent(
         kobold.Id.ToString(), 
         projectId, 
         task.Id.ToString(), 
@@ -175,23 +171,13 @@ if (_sharedPlanningContext != null)
 
 ### Drake: Register a Kobold
 ```csharp
-await sharedContext.RegisterAgentAsync(
-    koboldId, 
-    projectId, 
-    taskId, 
-    "csharp");
-```
+sharedContext.RegisterAgent(koboldId, projectId, taskId, "csharp");
 
-### Kobold: Check File Conflicts
-```csharp
-var isInUse = await sharedContext.IsFileInUseAsync(
-    projectId, 
-    "src/Program.cs");
+// Its run ended with an outcome: recorded, and learned from
+await sharedContext.UnregisterAgentAsync(koboldId, success: true);
 
-if (isInUse)
-{
-    // Wait or work on different file
-}
+// Its run ended without one (cancelled, parked, stopped, unfinished): just no longer at work
+sharedContext.ReleaseAgent(koboldId);
 ```
 
 ### Kobold Planner: Get Similar Task Insights
@@ -252,7 +238,8 @@ foreach (var plan in relatedPlans)
 
 ### Get Files Currently In Use
 ```csharp
-var filesInUse = await sharedContext.GetFilesInUseAsync(projectId);
+// Those of the other tasks' plans in progress; the asking task's own are left out
+var filesInUse = await sharedContext.GetFilesInUseAsync(projectId, taskId);
 
 // Avoid these files or coordinate access
 foreach (var file in filesInUse)

@@ -309,7 +309,7 @@ namespace DraCode.KoboldLair.Models.Agents
                     
                     if (sharedPlanningContext != null && !string.IsNullOrEmpty(ProjectId))
                     {
-                        filesInUse = await sharedPlanningContext.GetFilesInUseAsync(ProjectId);
+                        filesInUse = await sharedPlanningContext.GetFilesInUseAsync(ProjectId, TaskId?.ToString() ?? "");
                         fileMetadata = await sharedPlanningContext.GetFileMetadataAsync(ProjectId);
                     }
 

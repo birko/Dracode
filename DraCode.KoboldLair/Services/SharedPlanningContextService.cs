@@ -11,7 +11,8 @@ namespace DraCode.KoboldLair.Services;
 /// Service for sharing planning context between multiple Kobolds, Drake supervisors, and across projects.
 /// Enables coordination, learning from past executions, and intelligent task distribution.
 /// Thread-safe for concurrent access from multiple agents.
-/// Uses Birko.Caching.MemoryCache for automatic TTL/expiry of project contexts and agent tracking.
+/// Uses Birko.Caching.MemoryCache for automatic TTL/expiry of project contexts. An agent is tracked from its summon until
+/// its run ends, whatever the outcome (TASK-390); nothing expires it.
 /// </summary>
 public class SharedPlanningContextService
 {
@@ -24,10 +25,7 @@ public class SharedPlanningContextService
     // Birko.Caching for project contexts — sliding expiration keeps active projects cached
     private readonly ICache _projectCache;
 
-    // Birko.Caching for active agent tracking — absolute expiry auto-cleans stale agents
-    private readonly ICache _agentCache;
-
-    // Agent contexts also kept in ConcurrentDictionary for enumeration (ICache doesn't support iteration)
+    // The agents at work, by agent id
     private readonly ConcurrentDictionary<string, AgentPlanningContext> _activeAgentContexts = new();
 
     // Insights stored in ConcurrentDictionary (cross-project, no TTL needed)
@@ -42,22 +40,19 @@ public class SharedPlanningContextService
 
     // Cache TTLs
     private static readonly TimeSpan ProjectCacheSlidingTtl = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan AgentCacheAbsoluteTtl = TimeSpan.FromMinutes(120);
 
     public SharedPlanningContextService(
         string projectsPath,
         KoboldPlanService planService,
         IProjectRepository projectRepository,
         ILogger<SharedPlanningContextService>? logger = null,
-        ICache? projectCache = null,
-        ICache? agentCache = null)
+        ICache? projectCache = null)
     {
         _projectsPath = projectsPath;
         _planService = planService;
         _projectRepository = projectRepository;
         _logger = logger;
         _projectCache = projectCache ?? new Birko.Caching.Memory.MemoryCache(cleanupInterval: TimeSpan.FromSeconds(60));
-        _agentCache = agentCache ?? new Birko.Caching.Memory.MemoryCache(cleanupInterval: TimeSpan.FromSeconds(30));
         _jsonOptions = new JsonSerializerOptions
         {
             WriteIndented = true,
@@ -92,10 +87,10 @@ public class SharedPlanningContextService
     }
 
     /// <summary>
-    /// Registers an active agent working on a task.
-    /// Agent entry auto-expires after AgentCacheAbsoluteTtl if not unregistered (stale agent cleanup).
+    /// Registers an active agent working on a task. Whoever registers it ends it: <see cref="UnregisterAgentAsync"/> with
+    /// its outcome, or <see cref="ReleaseAgent"/>.
     /// </summary>
-    public async Task RegisterAgentAsync(string agentId, string projectId, string taskId, string agentType)
+    public void RegisterAgent(string agentId, string projectId, string taskId, string agentType)
     {
         var agentContext = new AgentPlanningContext
         {
@@ -103,21 +98,21 @@ public class SharedPlanningContextService
             ProjectId = projectId,
             TaskId = taskId,
             AgentType = agentType,
-            StartedAt = DateTime.UtcNow,
-            LastActivityAt = DateTime.UtcNow
+            StartedAt = DateTime.UtcNow
         };
 
         _activeAgentContexts[agentId] = agentContext;
-        await _agentCache.SetAsync($"agent:{agentId}", agentContext,
-            CacheEntryOptions.Absolute(AgentCacheAbsoluteTtl));
-
-        var projectContext = await GetProjectContextAsync(projectId);
-        projectContext.ActiveAgentCount++;
-        projectContext.ActiveAgents[agentId] = taskId;
 
         _logger?.LogDebug("Registered agent {AgentId} ({AgentType}) for task {TaskId} in project {ProjectId}",
             agentId[..8], agentType, taskId[..8], projectId);
     }
+
+    /// <summary>
+    /// Releases an agent whose run ended with no outcome of its own (cancelled, parked on a question, stopped or left
+    /// unfinished): it holds no files any more and counts neither as a completed task nor as a failed one (TASK-390).
+    /// Nothing for an agent already gone.
+    /// </summary>
+    public void ReleaseAgent(string agentId) => _activeAgentContexts.TryRemove(agentId, out _);
 
     /// <summary>
     /// Unregisters an agent when it completes or fails
@@ -129,11 +124,7 @@ public class SharedPlanningContextService
             return;
         }
 
-        await _agentCache.RemoveAsync($"agent:{agentId}");
-
         var projectContext = await GetProjectContextAsync(agentContext.ProjectId);
-        projectContext.ActiveAgentCount = Math.Max(0, projectContext.ActiveAgentCount - 1);
-        projectContext.ActiveAgents.TryRemove(agentId, out _);
 
         if (success)
         {
@@ -156,43 +147,10 @@ public class SharedPlanningContextService
     }
 
     /// <summary>
-    /// Updates agent activity timestamp (for heartbeat/monitoring).
-    /// Also refreshes the cache TTL so active agents don't expire.
-    /// </summary>
-    public async Task UpdateAgentActivityAsync(string agentId)
-    {
-        if (_activeAgentContexts.TryGetValue(agentId, out var context))
-        {
-            context.LastActivityAt = DateTime.UtcNow;
-            // Refresh cache TTL
-            await _agentCache.SetAsync($"agent:{agentId}", context,
-                CacheEntryOptions.Absolute(AgentCacheAbsoluteTtl));
-        }
-    }
-
-    /// <summary>
-    /// Updates agent activity timestamp (synchronous compatibility wrapper)
-    /// </summary>
-    public void UpdateAgentActivity(string agentId)
-    {
-        if (_activeAgentContexts.TryGetValue(agentId, out var context))
-        {
-            context.LastActivityAt = DateTime.UtcNow;
-            _ = _agentCache.SetAsync($"agent:{agentId}", context,
-                CacheEntryOptions.Absolute(AgentCacheAbsoluteTtl));
-        }
-    }
-
-    /// <summary>
     /// Gets all active agents for a project
     /// </summary>
-    public async Task<List<AgentPlanningContext>> GetActiveAgentsAsync(string projectId)
-    {
-        var projectContext = await GetProjectContextAsync(projectId);
-        return _activeAgentContexts.Values
-            .Where(a => a.ProjectId == projectId)
-            .ToList();
-    }
+    public List<AgentPlanningContext> GetActiveAgents(string projectId) =>
+        _activeAgentContexts.Values.Where(a => a.ProjectId == projectId).ToList();
 
     #endregion
 
@@ -219,43 +177,22 @@ public class SharedPlanningContextService
     }
 
     /// <summary>
-    /// Checks if a file is currently being modified by another agent
+    /// The files the other tasks' agents are working on: those of the current step of each plan in progress. The agents of
+    /// <paramref name="askingTaskId"/> are left out, since a task's own files are not in another's hands (TASK-390).
     /// </summary>
-    public async Task<bool> IsFileInUseAsync(string projectId, string filePath)
-    {
-        var activeAgents = await GetActiveAgentsAsync(projectId);
-        
-        foreach (var agent in activeAgents)
-        {
-            var plan = await _planService.LoadPlanAsync(agent.ProjectId, agent.TaskId);
-            if (plan?.CurrentStep != null)
-            {
-                if (plan.CurrentStep.FilesToCreate.Contains(filePath) ||
-                    plan.CurrentStep.FilesToModify.Contains(filePath))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Gets files currently being modified across all agents in a project
-    /// </summary>
-    public async Task<HashSet<string>> GetFilesInUseAsync(string projectId)
+    public async Task<HashSet<string>> GetFilesInUseAsync(string projectId, string askingTaskId)
     {
         var filesInUse = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var activeAgents = await GetActiveAgentsAsync(projectId);
+        var otherTasks = GetActiveAgents(projectId).Select(a => a.TaskId)
+            .Where(id => !string.Equals(id, askingTaskId, StringComparison.OrdinalIgnoreCase)).Distinct();
 
-        foreach (var agent in activeAgents)
+        foreach (var taskId in otherTasks)
         {
-            var plan = await _planService.LoadPlanAsync(agent.ProjectId, agent.TaskId);
-            if (plan?.CurrentStep != null)
+            var plan = await _planService.LoadPlanAsync(projectId, taskId);
+            if (plan is { Status: PlanStatus.InProgress, CurrentStep: { } step })
             {
-                filesInUse.UnionWith(plan.CurrentStep.FilesToCreate);
-                filesInUse.UnionWith(plan.CurrentStep.FilesToModify);
+                filesInUse.UnionWith(step.FilesToCreate);
+                filesInUse.UnionWith(step.FilesToModify);
             }
         }
 
@@ -704,7 +641,7 @@ public class SharedPlanningContextService
             ProjectId = projectId,
             TotalTasksCompleted = projectContext.CompletedTasksCount,
             TotalTasksFailed = projectContext.FailedTasksCount,
-            CurrentlyActive = projectContext.ActiveAgentCount,
+            CurrentlyActive = GetActiveAgents(projectId).Count,
             AverageDurationSeconds = successfulInsights.Any()
                 ? successfulInsights.Average(i => i.DurationSeconds)
                 : 0,
@@ -922,10 +859,8 @@ public class ProjectPlanningContext
     public string ProjectId { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public DateTime LastAccessedAt { get; set; }
-    public int ActiveAgentCount { get; set; }
     public int CompletedTasksCount { get; set; }
     public int FailedTasksCount { get; set; }
-    public ConcurrentDictionary<string, string> ActiveAgents { get; set; } = new();
     public List<PlanningInsight> Insights { get; set; } = new();
     public ConcurrentDictionary<string, FileMetadata> FileRegistry { get; set; } = new();
 
@@ -963,7 +898,6 @@ public class AgentPlanningContext
     public string TaskId { get; set; } = string.Empty;
     public string AgentType { get; set; } = string.Empty;
     public DateTime StartedAt { get; set; }
-    public DateTime LastActivityAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public bool Success { get; set; }
     public string? ErrorMessage { get; set; }
