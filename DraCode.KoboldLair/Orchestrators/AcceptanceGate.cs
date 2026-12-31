@@ -335,7 +335,8 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>
         /// Sends each failed task whose fix finished since it failed back to run, with its retries cleared (TASK-223).
         /// Each such rerun is an automatic attempt, which the fix does not clear (TASK-288, CR-12): a task whose attempts
-        /// are used up is not reopened but returned in <c>Spent</c>, for the caller to give up on.
+        /// are used up is not reopened but returned in <c>Spent</c>, for the caller to give up on. One already given up on
+        /// stays failed: a person may have chosen that (TASK-393).
         /// </summary>
         internal (bool Reopened, List<TaskRecord> Spent) ReopenFixedTasks()
         {
@@ -345,6 +346,8 @@ namespace DraCode.KoboldLair.Orchestrators
             foreach (var failed in all.Where(t => t.Status == TaskStatus.Failed))
             {
                 if (!all.Any(f => f.FixesTaskId == failed.Id && f.Status == TaskStatus.Done && f.UpdatedAt >= failed.UpdatedAt))
+                    continue;
+                if (failed.ErrorMessage?.StartsWith(ErrorClassifier.AttemptsSpentPrefix, StringComparison.OrdinalIgnoreCase) == true)
                     continue;
                 if (!_drake._router.AttemptsLeft(failed))
                 {
@@ -401,6 +404,8 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>Fails the task for good; with <paramref name="unmet"/>, files one fix task naming it.</summary>
         private async Task FailAcceptanceAsync(TaskRecord task, string error, IReadOnlyList<string>? unmet)
         {
+            if (task.Status == TaskStatus.Cancelled)
+                return; // cancelled while it was checked, so its card could not be raised (TASK-393)
             var previous = task.Status;
             await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent, error);
 

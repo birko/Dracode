@@ -679,20 +679,23 @@ namespace DraCode.KoboldLair.Factories
             {
                 if (await drake.ApplyOverturnAsync(decision))
                 {
+                    if (drake.GetAllTasks().FirstOrDefault(t => t.Id == decision.TaskId)?.Status == TaskStatus.Cancelled)
+                        return new AgentAnswerReviewResult(DecisionAnswerResult.Resolved, AgentAnswerReviewOutcome.TaskCancelled);
                     ReopenFinishedProject(projectId);
                     return new AgentAnswerReviewResult(DecisionAnswerResult.Resolved, AgentAnswerReviewOutcome.TaskReopened);
                 }
             }
-            await ReopenTaskWithoutDrakeAsync(projectId, decision.TaskId);
+            if (!await ReopenTaskWithoutDrakeAsync(projectId, decision.TaskId))
+                return new AgentAnswerReviewResult(DecisionAnswerResult.Resolved, AgentAnswerReviewOutcome.TaskCancelled);
             ReopenFinishedProject(projectId);
             return new AgentAnswerReviewResult(DecisionAnswerResult.Resolved, AgentAnswerReviewOutcome.TaskReopened);
         }
 
         /// <summary>
         /// Reopens a task no Drake holds, in its file and the store (as a retry does); its Drake revises the plan when it
-        /// next summons a Kobold for it (TASK-208).
+        /// next summons a Kobold for it (TASK-208). False for a cancelled task, which stays cancelled (TASK-393).
         /// </summary>
-        private async Task ReopenTaskWithoutDrakeAsync(string projectId, string taskId)
+        private async Task<bool> ReopenTaskWithoutDrakeAsync(string projectId, string taskId)
         {
             var project = _projectRepository?.GetById(projectId);
             foreach (var filePath in project?.Paths.TaskFiles.Values ?? Enumerable.Empty<string>())
@@ -702,8 +705,10 @@ namespace DraCode.KoboldLair.Factories
                 var task = tracker.GetTaskById(taskId);
                 if (task == null)
                     continue;
+                if (task.Status == TaskStatus.Cancelled)
+                    return false;
                 if (task.Status == TaskStatus.Unassigned || TaskLifecycle.IsParked(task.Status))
-                    return;
+                    return true;
                 tracker.Repository = _taskRepository;
                 tracker.Logger = _loggerFactory?.CreateLogger<TaskTracker>();
                 tracker.ProjectId = projectId;
@@ -717,6 +722,7 @@ namespace DraCode.KoboldLair.Factories
             if (_taskRepository != null && await _taskRepository.GetByIdAsync(taskId) is { } row
                 && row.Status != TaskStatus.Unassigned && !TaskLifecycle.IsParked(row.Status))
                 await _taskRepository.SetStatusAsync(taskId, TaskStatus.Unassigned);
+            return true;
         }
 
         private void RaiseResolved(string projectId, PendingDecision decision)

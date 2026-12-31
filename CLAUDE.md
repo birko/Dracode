@@ -284,7 +284,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     parked before this to `Verify`. A cancelled task is never picked up, counts as finished for its area and project, and
     the tasks waiting on it wait, flagged; cancel through `Drake.CancelTaskAsync` / `DrakeFactory.CancelTaskAsync` (Warden's
     `cancel_task`, `POST /api/v1/tasks/{id}/cancel { reason }`, the Board's Cancel), refused for a done, cancelled or
-    parked task; a running task's run is stopped, and its end writes nothing over the cancel (TASK-257). The task views
+    parked task; a running task's run is stopped, and its end writes nothing over the cancel (TASK-257). A cancelled
+    task is never parked, and overturning an agent's answer on one only records the answer (TASK-393). The task views
     carry `state` and `blocked`; the task file's status cell reads "🟡 in progress · working"
     (the stored word last, which the reader takes); the Board's columns are To do, In progress, Verify, Done and
     Failed · Cancelled
@@ -1433,7 +1434,9 @@ included. At `MaxAutomaticAttempts` the next attempt is not made: the task waits
 escalation, its question opening `Drake.AttemptBudgetMarker` and listing the attempts) that never times out; instructions
 clear the count and rerun it, "Handle it automatically" fails it for good, also when answered with no Drake holding the
 task (its Drake's reconcile applies the stored answer so, TASK-317). With no decision store it fails with
-`ErrorClassifier.AttemptsSpentPrefix`, permanent, and recovery files no fix task for it. A split part (`-sN` tag) is not
+`ErrorClassifier.AttemptsSpentPrefix`, permanent, and recovery files no fix task for it. An escalation card settled automatically ("Handle it automatically", a timeout) past the budget
+becomes the budget card, a revision applied by its card's timeout counts as an attempt, and a finished fix never brings back
+a task given up on (TASK-393). A split part (`-sN` tag) is not
 split again without a person, and a plan run whose model ended its turn with steps open is told once which steps are open
 (`Kobold.OpenStepsNudge`) before it ends unfinished; a parallel batch is told only of its own steps (`BatchSteps`,
 TASK-325), while its verdict still reads the whole plan, Drake deciding the task from the merged plan (TASK-303).

@@ -97,10 +97,11 @@ namespace DraCode.KoboldLair.Orchestrators
         private async Task<string> FailUnassignableAsync(TaskRecord task, EscalationAlert alert, IReadOnlyCollection<string> tried)
         {
             var previous = task.Status;
-            var error = $"No agent type could take this task: it ran as {string.Join(", ", tried)}, and each escalated that it " +
+            var error = $"{ErrorClassifier.UnassignablePrefix} this task: it ran as {string.Join(", ", tried)}, and each escalated that it " +
                         $"was the wrong type ({alert.Summary})";
             _drake.TakeTaskFromItsKobolds(task);
-            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent, error);
+            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Failed, task.AssignedAgent, error,
+                category: ErrorClassifier.ErrorCategory.Permanent);
             await _drake.SaveTasksToFileAsync();
             _drake.PublishStatusChange(task, previous, error);
             await _drake.FileFixTaskAsync(task, "reassignment", $"no agent type could take it (tried {string.Join(", ", tried)})");

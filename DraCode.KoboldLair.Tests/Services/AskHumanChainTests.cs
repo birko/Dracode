@@ -28,16 +28,18 @@ public class AskHumanChainTests : IAsyncLifetime
     private readonly List<PendingDecision> _cards = new();
 
     /// <summary>A level that answers when told to, and records the answers it hears coming back down.</summary>
-    private sealed class TestLevel(QuestionLevel level, string? answer = null) : IQuestionLevel
+    private sealed class TestLevel(QuestionLevel level, string? answer = null, Func<Task>? meanwhile = null) : IQuestionLevel
     {
         public QuestionLevel Level { get; } = level;
         public readonly List<ChainQuestion> Asked = new();
         public readonly List<string> Heard = new();
 
-        public Task<LevelAnswer?> TryAnswerAsync(ChainQuestion question, CancellationToken cancellationToken)
+        public async Task<LevelAnswer?> TryAnswerAsync(ChainQuestion question, CancellationToken cancellationToken)
         {
             Asked.Add(question);
-            return Task.FromResult(answer is null ? null : new LevelAnswer(answer, "the plan says so"));
+            if (meanwhile != null)
+                await meanwhile();
+            return answer is null ? null : new LevelAnswer(answer, "the plan says so");
         }
 
         public Task OnAnsweredAsync(ChainQuestion question, string answer, QuestionLevel answeredBy, CancellationToken cancellationToken)
@@ -94,6 +96,22 @@ public class AskHumanChainTests : IAsyncLifetime
         var decision = (await _decisions.GetUnresolvedForTaskAsync(task.Id))!;
         decision.Path.Should().Equal(QuestionLevel.Supervisor, QuestionLevel.Overseer, QuestionLevel.Dragon, QuestionLevel.Person);
         _cards.Should().ContainSingle(c => c.Id == decision.Id);
+    }
+
+    [Fact]
+    public async Task A_task_cancelled_while_its_question_climbs_stays_cancelled_and_raises_no_card()
+    {
+        Drake drake = null!;
+        TaskRecord task = null!;
+        (drake, task) = NewDrake(new QuestionChain().Register(
+            new TestLevel(QuestionLevel.Dragon, meanwhile: () => drake.CancelTaskAsync(task.Id, "not needed"))));
+
+        var outcome = await drake.AskHumanAsync(task, Asked);
+
+        outcome.Parked.Should().BeFalse();
+        task.Status.Should().Be(TaskStatus.Cancelled);
+        (await _decisions.GetUnresolvedForTaskAsync(task.Id)).Should().BeNull();
+        _cards.Should().BeEmpty();
     }
 
     [Fact]

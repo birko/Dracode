@@ -33,7 +33,8 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>
         /// The task used its automatic attempts and <paramref name="next"/> would be one more: it goes to a person on a
         /// card listing them, which never times out, or fails with a permanent error when no card can be raised. Nothing
-        /// more is filed or rerun automatically.
+        /// more is filed or rerun automatically. A task still parked on a decision being settled ("Handle it automatically",
+        /// a timeout) moves to the card; one parked on an open decision already waits on a person (TASK-393).
         /// </summary>
         internal async Task GiveUpAttemptsAsync(TaskRecord task, string next)
         {
@@ -43,14 +44,15 @@ namespace DraCode.KoboldLair.Orchestrators
                 Source = PendingDecisionSource.Escalation,
                 Question = AttemptBudgetQuestion(task, next)
             };
-            if (!TaskLifecycle.IsParked(task.Status) && await _drake.ParkTaskAsync(task, decision))
+            if (await _drake.ParkTaskAsync(task, decision, replaceSettled: true))
             {
                 _drake._logger?.LogWarning("Task {TaskId} used its {Max} automatic attempts and waits on a person",
                     task.Id[..Math.Min(8, task.Id.Length)], MaxAutomaticAttempts);
                 return;
             }
-            if (TaskLifecycle.IsParked(task.Status))
-                return; // already waiting on a person, who decides
+            if (task.Status is TaskStatus.Done or TaskStatus.Cancelled
+                || TaskLifecycle.IsParked(task.Status) && await _drake.HasOpenDecisionAsync(task.Id))
+                return; // finished, or already waiting on a person, who decides
             await FailAttemptsSpentAsync(task, next);
         }
 

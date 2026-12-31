@@ -236,6 +236,57 @@ public class AgentAnswerReviewTests : IAsyncLifetime
         (await _decisions.GetByIdAsync(outcome.DecisionId!))!.RevisedAt.Should().NotBeNull("the plan is revised before the run");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Overturning_it_on_a_cancelled_task_records_the_answer_and_leaves_the_task_cancelled(bool drakeHoldsIt)
+    {
+        var (project, taskFile, taskId) = ProjectWithTask(TaskStatus.Working);
+        var drake = await DrakeHolding(project, taskFile);
+        var outcome = await drake.AskHumanAsync(drake.GetAllTasks().Single(), Asked);
+        await drake.CancelTaskAsync(taskId, "not needed");
+        if (!drakeHoldsIt)
+            _drakes.RemoveAllDrakesForProject(project.Id);
+        var stored = _projects.GetById(project.Id)!;
+        stored.Status = ProjectStatus.Completed;
+        _projects.Update(stored);
+
+        var reply = await _desk.AnswerAsync([Ref(project)], outcome.DecisionId!, "Postgres");
+
+        reply.Result.Should().Be(DecisionAnswerResult.Resolved);
+        reply.Message.Should().Contain("the task stays cancelled");
+        ReadTask(taskFile, taskId).Status.Should().Be(TaskStatus.Cancelled);
+        if (drakeHoldsIt)
+            drake.GetAllTasks().Single().Status.Should().Be(TaskStatus.Cancelled);
+        _projects.GetById(project.Id)!.Status.Should().Be(ProjectStatus.Completed, "nothing runs again");
+        (await _decisions.GetByIdAsync(outcome.DecisionId!))!.Resolution.Should().Be("Postgres");
+    }
+
+    private sealed class TokenLevel(List<CancellationToken> tokens) : IQuestionLevel
+    {
+        public QuestionLevel Level => QuestionLevel.Dragon;
+        public Task<LevelAnswer?> TryAnswerAsync(ChainQuestion question, CancellationToken cancellationToken)
+        {
+            tokens.Add(cancellationToken);
+            return Task.FromResult<LevelAnswer?>(new LevelAnswer("SQLite", "the specification says so"));
+        }
+    }
+
+    [Fact]
+    public async Task A_Kobolds_question_climbs_the_levels_under_its_runs_cancellation()
+    {
+        var tokens = new List<CancellationToken>();
+        _drakes.Chain = new QuestionChain().Register(new TokenLevel(tokens));
+        var (project, taskFile, _) = ProjectWithTask(TaskStatus.Unassigned);
+        var drake = await DrakeHolding(project, taskFile);
+        var kobold = (await drake.SummonKoboldAsync(drake.GetAllTasks().Single(), "csharp"))!;
+        using var run = new CancellationTokenSource();
+
+        await kobold.OnAskHuman!(Asked, run.Token);
+
+        tokens.Should().Equal(run.Token);
+    }
+
     [Fact]
     public async Task An_answer_the_question_does_not_accept_is_refused_and_the_card_stays()
     {

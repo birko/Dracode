@@ -160,6 +160,9 @@ namespace DraCode.KoboldLair.Server.Jobs
             // A task that used its automatic attempts (TASK-288) gets nothing more filed
             if (task.ErrorMessage.StartsWith(ErrorClassifier.AttemptsSpentPrefix, StringComparison.OrdinalIgnoreCase))
                 return null;
+            // One no agent type could take filed its own fix task when it failed (TASK-393)
+            if (task.ErrorMessage.StartsWith(ErrorClassifier.UnassignablePrefix, StringComparison.OrdinalIgnoreCase))
+                return null;
             if (IsPermanent(task))
                 return $"it failed with an error that is not retried: {Truncate(task.ErrorMessage, 300)}";
             if (task.RetryCount >= maxRetryAttempts)

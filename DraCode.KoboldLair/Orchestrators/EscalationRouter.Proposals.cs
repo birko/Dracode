@@ -146,7 +146,7 @@ namespace DraCode.KoboldLair.Orchestrators
             a.Steps.Select(s => (s.Title, s.Status)).SequenceEqual(b.Steps.Select(s => (s.Title, s.Status)));
 
         /// <summary>Applies a proposal the person approved, or whose card timed out.</summary>
-        internal async Task ApplyProposalAsync(TaskRecord task, EscalationAlert alert, ChangeProposal proposal)
+        internal async Task ApplyProposalAsync(TaskRecord task, EscalationAlert alert, ChangeProposal proposal, bool timedOut = false)
         {
             string resolution;
             if (proposal.Kind == ChangeProposal.TaskRefinement && proposal.Refinement != null)
@@ -160,6 +160,11 @@ namespace DraCode.KoboldLair.Orchestrators
                 if (_drake.ResolutionFeedback)
                     plan.ResolutionNotes.Add(EscalationResolutionNote.ForRevision(alert, plan));
                 await _drake._planService.SavePlanAsync(plan);
+                if (timedOut) // nobody approved it, so it is an automatic attempt like any other (TASK-393)
+                {
+                    CountAttempt(task, $"plan revised after {alert.Type}, its card unanswered: {alert.Summary}");
+                    _drake.SaveTasksToFile();
+                }
                 resolution = $"Plan revised with {plan.Steps.Count(s => s.Status == StepStatus.Pending)} new/revised steps (approved)";
             }
             else

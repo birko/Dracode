@@ -251,6 +251,55 @@ public class DecisionParkingTests : IAsyncLifetime
         done.Status.Should().Be(TaskStatus.Unassigned);
     }
 
+    [Theory]
+    [InlineData(TaskStatus.Done)]
+    [InlineData(TaskStatus.Cancelled)]
+    public async Task A_finished_or_cancelled_task_is_not_parked(TaskStatus status)
+    {
+        var (parking, tracker) = NewParking();
+        var task = Working(tracker, "[api-1] Greet");
+        tracker.UpdateTask(task, status, "csharp");
+
+        (await parking.ParkTaskAsync(task, Escalation())).Should().BeFalse();
+
+        task.Status.Should().Be(status);
+        (await _decisions.GetUnresolvedForTaskAsync(task.Id)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Only_a_task_whose_decision_is_settled_moves_to_another()
+    {
+        var (parking, tracker) = NewParking();
+        var task = Working(tracker, "[api-1] Greet");
+        var first = Escalation();
+        await parking.ParkTaskAsync(task, first);
+
+        (await parking.ParkTaskAsync(task, Escalation("next"), replaceSettled: true)).Should().BeFalse("the first is still open");
+        await _decisions.ResolveAsync(first.Id, PendingDecisionResolution.Answered, "x", DateTime.UtcNow);
+        (await parking.ParkTaskAsync(task, Escalation("next"), replaceSettled: true)).Should().BeTrue();
+
+        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        (await _decisions.GetUnresolvedForTaskAsync(task.Id))!.Question.Should().Be("next");
+    }
+
+    [Fact]
+    public async Task A_cancel_waits_for_a_park_in_progress()
+    {
+        var (_, tracker) = NewParking();
+        var task = Working(tracker, "[api-1] Greet");
+        var parked = new TaskCompletionSource<bool>();
+        var parking = _drake._parking.WhileNotParkingAsync(() => parked.Task);
+
+        var cancel = _drake.CancelTaskAsync(task.Id, null);
+        await Task.Delay(50);
+        cancel.IsCompleted.Should().BeFalse();
+        task.Status.Should().Be(TaskStatus.Working);
+        parked.SetResult(true);
+        await parking;
+
+        (await cancel).Outcome.Should().Be(TaskCancelOutcome.Cancelled);
+    }
+
     [Fact]
     public async Task Unparking_returns_only_a_parked_task_to_the_queue()
     {

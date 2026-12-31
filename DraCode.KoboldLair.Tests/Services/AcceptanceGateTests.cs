@@ -148,6 +148,19 @@ public class AcceptanceGateTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_task_cancelled_during_its_checks_is_not_failed_when_its_card_cannot_be_raised()
+    {
+        var (gate, tracker) = NewGate();
+        var task = InStatus(tracker, AuthTask, TaskStatus.Cancelled);
+        task.AcceptanceAttempts = 2;
+
+        await gate.ReopenOrEscalateAsync(task, ["Export refresh is not declared."], null);
+
+        task.Status.Should().Be(TaskStatus.Cancelled);
+        tracker.GetAllTasks().Should().ContainSingle("no fix task is filed for it");
+    }
+
+    [Fact]
     public async Task A_persons_note_reopens_the_task_past_the_limit_and_counts_no_automatic_attempt()
     {
         var (gate, tracker) = NewGate();

@@ -115,6 +115,9 @@ namespace DraCode.KoboldLair.Services
         /// <summary>How a task that used its automatic attempts is described (TASK-288); always permanent, and no fix task.</summary>
         public const string AttemptsSpentPrefix = "automatic attempts used up";
 
+        /// <summary>How a task whose every agent type escalated is described (TASK-258); permanent, and it files its own fix task.</summary>
+        public const string UnassignablePrefix = "No agent type could take";
+
         public static ErrorCategory Classify(string? errorMessage)
         {
             if (string.IsNullOrWhiteSpace(errorMessage))

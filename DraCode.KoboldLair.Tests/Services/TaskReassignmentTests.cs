@@ -232,6 +232,8 @@ public class TaskReassignmentTests : IAsyncLifetime
 
         s.Task.Status.Should().Be(TaskStatus.Failed);
         s.Task.ErrorMessage.Should().Contain("typescript, coding");
+        DraCode.KoboldLair.Server.Jobs.FailureRecoveryJob.IsPermanent(s.Task).Should().BeTrue("another run cannot change it (TASK-393)");
+        DraCode.KoboldLair.Server.Jobs.FailureRecoveryJob.GaveUpReason(s.Task, 5).Should().BeNull("its own fix task is filed");
         run.IsCancellationRequested.Should().BeTrue();
     }
 

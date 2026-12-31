@@ -828,7 +828,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 });
             };
 
-            kobold.OnAskHuman = (question, _) => AskHumanAsync(task, question);
+            kobold.OnAskHuman = (question, ct) => AskHumanAsync(task, question, ct);
             kobold.IsTaskParked = () => IsTaskParked(task.Id);
             kobold.HumanAnswers = humanAnswers;
 
@@ -2167,8 +2167,8 @@ namespace DraCode.KoboldLair.Orchestrators
         #region Parked tasks (TASK-019)
 
         /// <summary>Parks a task on a pending decision (TASK-019); <see cref="DecisionParking.ParkTaskAsync"/>.</summary>
-        public Task<bool> ParkTaskAsync(TaskRecord task, PendingDecision decision, bool cancelRun = true) =>
-            _parking.ParkTaskAsync(task, decision, cancelRun);
+        public Task<bool> ParkTaskAsync(TaskRecord task, PendingDecision decision, bool cancelRun = true, bool replaceSettled = false) =>
+            _parking.ParkTaskAsync(task, decision, cancelRun, replaceSettled);
 
         /// <summary>The question as the person sees it (TASK-206); <see cref="DecisionParking.WithNote"/>.</summary>
         internal static AskHumanQuestion WithNote(AskHumanQuestion question, string? note) => DecisionParking.WithNote(question, note);
@@ -2185,7 +2185,10 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <paramref name="reason"/> is kept as its message. A task that is done, already cancelled, or waits on a person's
         /// decision (answer that instead) is not cancelled.
         /// </summary>
-        public async Task<TaskCancel> CancelTaskAsync(string taskId, string? reason)
+        public Task<TaskCancel> CancelTaskAsync(string taskId, string? reason) =>
+            _parking.WhileNotParkingAsync(() => CancelTaskLockedAsync(taskId, reason));
+
+        private async Task<TaskCancel> CancelTaskLockedAsync(string taskId, string? reason)
         {
             var task = _taskTracker.GetTaskById(taskId);
             if (task == null)
@@ -2247,7 +2250,8 @@ namespace DraCode.KoboldLair.Orchestrators
         public Func<Task>? OnTasksSaved { get; set; }
 
         /// <summary>A Kobold asks a person (TASK-021); <see cref="DecisionParking.AskHumanAsync"/>.</summary>
-        public Task<AskHumanOutcome> AskHumanAsync(TaskRecord task, AskHumanQuestion question) => _parking.AskHumanAsync(task, question);
+        public Task<AskHumanOutcome> AskHumanAsync(TaskRecord task, AskHumanQuestion question, CancellationToken cancellationToken = default) =>
+            _parking.AskHumanAsync(task, question, cancellationToken);
 
         /// <summary>
         /// The message a sequential run's end is reported with (level, text), or null for none: done, failed, parked,
