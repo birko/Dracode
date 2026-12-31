@@ -9,6 +9,7 @@ using DraCode.KoboldLair.Models.Agents;
 using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Models.Tasks;
 using DraCode.KoboldLair.Orchestrators;
+using DraCode.KoboldLair.Services.Checks;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -165,6 +166,101 @@ public class TaskCompletionPipelineTests : IAsyncLifetime
 
         task.Status.Should().Be(TaskStatus.Working);
         saves.Should().BeEmpty();
+    }
+
+    /// <summary>A checker that takes long enough for something to happen to the task meanwhile.</summary>
+    private sealed class SlowChecker(Func<Task> meanwhile, params TaskFinding[] findings) : ITaskChecker
+    {
+        public string Name => "slow";
+        public int Cost => 1;
+        public async Task<IReadOnlyList<TaskFinding>> CheckAsync(TaskCheckInput input, CancellationToken cancellationToken = default)
+        {
+            await meanwhile();
+            return findings;
+        }
+    }
+
+    private (Drake Drake, TaskRecord Task) DrakeWithChecks(Func<Drake, TaskRecord, Task> meanwhile, bool finding)
+    {
+        var tracker = new TaskTracker();
+        var task = tracker.AddTask("[api-1] Build the store");
+        tracker.UpdateTask(task, TaskStatus.Working, "coding");
+        var drake = new Drake(_kobolds, tracker, _taskFile, "ollama", projectId: ProjectId,
+            acceptance: new VerificationConfiguration { TaskAcceptanceEnabled = true });
+        drake.TaskChecks = new TaskCheckRunner([new SlowChecker(() => meanwhile(drake, task),
+            finding ? [new TaskFinding("slow", "missing", "the store is not written", "Build the store")] : [])]);
+        return (drake, task);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_task_cancelled_while_its_finished_work_is_checked_stays_cancelled(bool finding)
+    {
+        var (drake, task) = DrakeWithChecks((d, t) => d.CancelTaskAsync(t.Id, "not needed"), finding);
+        var kobold = await RanTo(task, Finished);
+
+        await drake.SyncTaskFromKoboldAsync(kobold);
+
+        task.Status.Should().Be(TaskStatus.Cancelled);
+        task.AcceptanceAttempts.Should().Be(0, "it is not reopened either");
+        (await StatusOnDisk(task)).Should().Be(TaskStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task A_recovered_task_cancelled_while_it_is_checked_stays_cancelled()
+    {
+        var (drake, task) = DrakeWithChecks((d, t) => d.CancelTaskAsync(t.Id, "not needed"), finding: false);
+
+        await drake._completion.CompleteOrphanedTaskAsync(task);
+
+        task.Status.Should().Be(TaskStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task A_task_given_to_another_agent_type_while_it_is_checked_is_not_marked_done()
+    {
+        var kobold = (Kobold?)null;
+        var (drake, task) = DrakeWithChecks(async (d, t) =>
+        {
+            d._settledKobolds.TryAdd(kobold!.Id, 0); // what taking the task from its runs records
+            await d.ReassignTaskAsync(t, "python");
+        }, finding: false);
+        kobold = await RanTo(task, Finished);
+
+        await drake.SyncTaskFromKoboldAsync(kobold);
+
+        task.Status.Should().Be(TaskStatus.Unassigned);
+        task.AssignedAgent.Should().Be("python");
+    }
+
+    [Theory]
+    [InlineData(TaskStatus.Cancelled, false)]
+    [InlineData(TaskStatus.Working, true)]
+    public async Task The_runs_last_write_is_dropped_once_the_task_is_taken(TaskStatus status, bool written)
+    {
+        var (drake, task, _) = DrakeWithWorkingTask();
+        task.Status = status;
+        var wrote = false;
+
+        (await drake._completion.UnlessTakenAsync(task, null, () => { wrote = true; return Task.CompletedTask; })).Should().Be(written);
+
+        wrote.Should().Be(written);
+    }
+
+    [Fact]
+    public async Task A_cancel_waits_for_the_runs_last_write_and_then_finds_the_task_done()
+    {
+        var (drake, task, _) = DrakeWithWorkingTask();
+        var writing = new TaskCompletionSource();
+        var end = drake._completion.UnlessTakenAsync(task, null, async () => { await writing.Task; task.Status = TaskStatus.Done; });
+
+        var cancel = drake.CancelTaskAsync(task.Id, null);
+        writing.SetResult();
+        await end;
+
+        (await cancel).Outcome.Should().Be(TaskCancelOutcome.NotCancellable);
+        task.Status.Should().Be(TaskStatus.Done);
     }
 
     [Fact]
