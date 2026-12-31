@@ -250,6 +250,7 @@ public class ProposalApprovalTests : IAsyncLifetime
         var plan = await Saved(s);
         plan.Steps.Select(st => st.Title).Should().Equal("Login endpoint", "Revision 1: refresh through the proxy");
         plan.ResolutionNotes.Should().ContainSingle().Which.Text.Should().Contain("Revision 1");
+        s.Task.AutomaticAttempts.Should().Be(0, "a person approved it");
         var heard = (await s.Drake.LoadHumanAnswersAsync(s.Task.Id))!.Should().ContainSingle().Subject;
         heard.ToMessage().Should().Contain("A person approved the change proposed for your escalation");
     }
@@ -341,6 +342,7 @@ public class ProposalApprovalTests : IAsyncLifetime
         s.Task.Status.Should().Be(TaskStatus.Unassigned);
         (await Saved(s)).Steps.Select(st => st.Title).Should().Contain("Revision 1: refresh through the proxy");
         s.Planner.Revisions.Should().Be(1, "the timeout applies the proposal, it does not ask again");
+        s.Task.AutomaticAttempts.Should().Be(1, "nobody approved it, so it counts as an automatic attempt (TASK-393)");
         (await s.Drake.LoadHumanAnswersAsync(s.Task.Id))!.Single().ToMessage().Should().Contain("timed out, so it was applied");
     }
 

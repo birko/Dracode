@@ -112,6 +112,8 @@ namespace DraCode.KoboldLair.Services
                 AgentAnswerReviewOutcome.Kept => $"Kept the answer {who} gave to \"{question}\".",
                 AgentAnswerReviewOutcome.TaskReopened =>
                     $"Overturned the answer {who} gave to \"{question}\": the task reopens and its plan is revised with yours.",
+                AgentAnswerReviewOutcome.TaskCancelled =>
+                    $"Overturned the answer {who} gave to \"{question}\": yours is recorded, and the task stays cancelled.",
                 AgentAnswerReviewOutcome.Reanalyzing =>
                     $"Overturned the answer {who} gave to \"{question}\": no task had started, so the project's analysis runs again with yours.",
                 AgentAnswerReviewOutcome.Recorded =>

@@ -261,6 +261,97 @@ public class AttemptBudgetTests : IAsyncLifetime
         Drake.IsAttemptBudgetCard((await OpenCard(task))!).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_escalation_card_settled_automatically_past_the_limit_becomes_the_budget_card(bool timesOut)
+    {
+        var (drake, tracker) = NewDrake();
+        var wyvern = GiveWyvern(drake, """{ "action": "revise", "reason": "too big", "revised": "Build the store, smaller" }""");
+        var task = tracker.AddTask("[api-1] Build the store");
+        task.AutomaticAttempts = Limit;
+        tracker.UpdateTask(task, TaskStatus.Working, "python");
+        await drake.HandleEscalationAsync(Alert(EscalationType.TaskInfeasible, task), EscalationDisposition.HumanDecisionRequired);
+        var escalation = (await OpenCard(task))!;
+
+        if (timesOut)
+        {
+            escalation.Timeout.Should().BeNull();
+            await ReplaceWithTimeoutAsync(drake, task, escalation);
+        }
+        else
+        {
+            await drake.ResolvePendingDecisionAsync(escalation.Id, PendingDecisionNotification.HandleAutomatically);
+        }
+
+        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision, "it is not run again on its own");
+        Drake.IsAttemptBudgetCard((await OpenCard(task))!).Should().BeTrue();
+        wyvern.Calls.Should().Be(0);
+        await drake.ReconcilePendingDecisionsAsync();
+        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+    }
+
+    /// <summary>Settles the open card, parks the task on the same escalation with a timeout, and lets it pass.</summary>
+    private async Task ReplaceWithTimeoutAsync(Drake drake, TaskRecord task, PendingDecision escalation)
+    {
+        await _decisions.ResolveAsync(escalation.Id, PendingDecisionResolution.Answered, "x", DateTime.UtcNow);
+        var timed = new PendingDecision
+        {
+            Disposition = EscalationDisposition.HumanDecisionRequired, Source = PendingDecisionSource.Escalation,
+            Question = escalation.Question, Escalation = escalation.Escalation, Timeout = TimeSpan.FromMinutes(5)
+        };
+        (await drake.ParkTaskAsync(task, timed, replaceSettled: true)).Should().BeTrue();
+        (await drake.ExpirePendingDecisionsAsync(timed.CreatedAt.AddHours(1))).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(TaskStatus.Cancelled)]
+    [InlineData(TaskStatus.Done)]
+    public async Task A_cancelled_or_finished_task_is_not_given_up_on(TaskStatus status)
+    {
+        var (drake, tracker) = NewDrake();
+        var task = tracker.AddTask("[api-1] Build the store");
+        tracker.UpdateTask(task, status, "python");
+
+        await drake.GiveUpAttemptsAsync(task, "another rerun");
+
+        task.Status.Should().Be(status);
+    }
+
+    [Fact]
+    public async Task A_task_waiting_on_an_open_card_is_not_given_up_on()
+    {
+        var (drake, tracker) = NewDrake();
+        var task = tracker.AddTask("[api-1] Build the store");
+        tracker.UpdateTask(task, TaskStatus.Working, "python");
+        await drake.HandleEscalationAsync(Alert(EscalationType.TaskInfeasible, task), EscalationDisposition.HumanDecisionRequired);
+        var open = (await OpenCard(task))!;
+
+        await drake.GiveUpAttemptsAsync(task, "another rerun");
+
+        task.Status.Should().Be(TaskStatus.AwaitingHumanDecision);
+        (await OpenCard(task))!.Id.Should().Be(open.Id);
+    }
+
+    [Fact]
+    public async Task A_task_a_person_stopped_for_good_stays_failed_when_an_earlier_fix_finishes()
+    {
+        var (drake, tracker) = NewDrake();
+        var task = tracker.AddTask("[api-1] Build the store");
+        task.AutomaticAttempts = Limit;
+        tracker.UpdateTask(task, TaskStatus.Working, "python");
+        var fix = (await drake.FileFixTaskAsync(task, "monitor-stalled", "it stalls"))!;
+        await drake.RecoverOrphanedTasksAsync();
+        await drake.ResolvePendingDecisionAsync((await OpenCard(task))!.Id, PendingDecisionNotification.HandleAutomatically);
+        await Task.Delay(5);
+        tracker.UpdateTask(fix, TaskStatus.Done, "python");
+
+        await drake.ReopenFixedTasksAsync();
+
+        task.Status.Should().Be(TaskStatus.Failed);
+        (await OpenCard(task)).Should().BeNull("the person already decided");
+    }
+
     private const string SplitReply = """
         { "action": "split", "reason": "still too big", "remaining": "Wire the parts together",
           "subtasks": [ { "title": "Half one", "description": "a.ts" }, { "title": "Half two", "description": "b.ts" } ] }

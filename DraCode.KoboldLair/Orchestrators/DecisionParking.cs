@@ -77,9 +77,11 @@ namespace DraCode.KoboldLair.Orchestrators
         /// moves to <see cref="TaskStatus.AwaitingHumanDecision"/>, its running Kobold's run is cancelled (unless
         /// <paramref name="cancelRun"/> is false: a question's run stops itself at its next turn boundary), and the
         /// decision card is raised. Returns false, changing nothing, when no decision store is configured (a non-SQL
-        /// backend) or the task is already parked, so the caller keeps the automatic path.
+        /// backend) or the task is already parked, so the caller keeps the automatic path; also for a finished or cancelled
+        /// task, which waits on nobody (TASK-393). With <paramref name="replaceSettled"/>, a task still parked on a decision
+        /// that is already settled moves to this one without returning to the queue between.
         /// </summary>
-        internal async Task<bool> ParkTaskAsync(TaskRecord task, PendingDecision decision, bool cancelRun = true)
+        internal async Task<bool> ParkTaskAsync(TaskRecord task, PendingDecision decision, bool cancelRun = true, bool replaceSettled = false)
         {
             if (_drake._pendingDecisions == null)
             {
@@ -90,7 +92,7 @@ namespace DraCode.KoboldLair.Orchestrators
             await _parkLock.WaitAsync();
             try
             {
-                return await ParkTaskLockedAsync(task, decision, cancelRun);
+                return await ParkTaskLockedAsync(task, decision, cancelRun, replaceSettled);
             }
             finally
             {
@@ -98,10 +100,28 @@ namespace DraCode.KoboldLair.Orchestrators
             }
         }
 
-        private async Task<bool> ParkTaskLockedAsync(TaskRecord task, PendingDecision decision, bool cancelRun)
+        /// <summary>Runs a change that must not interleave with a park: a cancel written while one is stored would be lost (TASK-393).</summary>
+        internal async Task<T> WhileNotParkingAsync<T>(Func<Task<T>> change)
         {
+            await _parkLock.WaitAsync();
+            try
+            {
+                return await change();
+            }
+            finally
+            {
+                _parkLock.Release();
+            }
+        }
 
-            if (TaskLifecycle.IsParked(task.Status))
+        private async Task<bool> ParkTaskLockedAsync(TaskRecord task, PendingDecision decision, bool cancelRun, bool replaceSettled)
+        {
+            if (task.Status is TaskStatus.Done or TaskStatus.Cancelled)
+            {
+                _drake._logger?.LogInformation("Task {TaskId} not parked: it is {Status}", task.Id[..Math.Min(8, task.Id.Length)], task.Status);
+                return false;
+            }
+            if (TaskLifecycle.IsParked(task.Status) && !(replaceSettled && !await HasOpenDecisionAsync(task.Id)))
             {
                 _drake._logger?.LogWarning("Task {TaskId} is already parked", task.Id[..Math.Min(8, task.Id.Length)]);
                 return false;
@@ -252,7 +272,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     && ChangeProposal.Of(decision) is { } proposal && decision.Escalation is { } proposed)
                 {
                     await UnparkAsync(task);
-                    await _drake._router.ApplyProposalAsync(task, proposed, proposal);
+                    await _drake._router.ApplyProposalAsync(task, proposed, proposal, timedOut: true);
                 }
                 else
                 {
@@ -350,9 +370,10 @@ namespace DraCode.KoboldLair.Orchestrators
         /// A Kobold asks a person (TASK-021, FEATURE-028): parks the task on the question, leaving the run to stop at its
         /// next turn boundary. Refused when the project's policy disallows asking, the task has reached its question
         /// cap (every question it ever asked counts), there is no decision store, or the task is already parked. A
-        /// failing policy is read as allow, no cap. A question has no timeout until TASK-023 supplies one.
+        /// failing policy is read as allow, no cap. Cancelled with the run, whose task may be cancelled (TASK-393). A question has no timeout until TASK-023 supplies one.
         /// </summary>
-        internal async Task<AskHumanOutcome> AskHumanAsync(TaskRecord task, AskHumanQuestion question)
+        internal async Task<AskHumanOutcome> AskHumanAsync(TaskRecord task, AskHumanQuestion question,
+            CancellationToken cancellationToken = default)
         {
             if (_drake._pendingDecisions == null)
                 return new AskHumanOutcome(false, null, "asking a person is not available on this server");
@@ -380,7 +401,7 @@ namespace DraCode.KoboldLair.Orchestrators
             // The question climbs the hierarchy first (TASK-202, D23); only one no level answers parks the task for a person
             var projectId = _drake._projectId ?? task.ProjectId ?? "";
             var chainQuestion = new ChainQuestion(projectId, task.Id, QuestionLevel.Worker, question);
-            var outcome = await _drake.QuestionChain.AskAsync(chainQuestion);
+            var outcome = await _drake.QuestionChain.AskAsync(chainQuestion, cancellationToken);
             var decision = new PendingDecision
             {
                 Disposition = EscalationDisposition.HumanDecisionRequired,
@@ -420,14 +441,16 @@ namespace DraCode.KoboldLair.Orchestrators
         /// The person overturned an agent's answer to one of this Drake's tasks (TASK-208, FEATURE-078 D21): the task's
         /// plan is revised through the WrongApproach route with their answer, finished steps kept. A task a Kobold is
         /// running keeps running on its revised plan; any other task (Done included) reopens to the queue, and its Kobold
-        /// hears the person's answer as overriding the agent's. A parked task stays parked. False when this Drake does not
-        /// hold the task.
+        /// hears the person's answer as overriding the agent's. A parked task stays parked, and a cancelled one
+        /// cancelled (TASK-393). False when this Drake does not hold the task.
         /// </summary>
         internal async Task<bool> ApplyOverturnAsync(PendingDecision decision)
         {
             var task = _drake._taskTracker.GetTaskById(decision.TaskId);
             if (task == null)
                 return false;
+            if (task.Status == TaskStatus.Cancelled)
+                return true; // the person's answer is recorded; nothing runs again
 
             var running = _drake._runCancellations.ContainsKey(task.Id);
             if (!running && !_drake.IsTaskParked(task.Id) && task.Status != TaskStatus.Unassigned)

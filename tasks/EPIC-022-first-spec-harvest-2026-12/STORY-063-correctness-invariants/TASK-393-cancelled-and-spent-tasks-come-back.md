@@ -3,7 +3,7 @@ id: TASK-393
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -55,13 +55,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-93 no longer happens
-- [ ] SH-94 no longer happens
-- [ ] SH-109 no longer happens
-- [ ] SH-110 no longer happens
-- [ ] SH-113 no longer happens
-- [ ] SH-176 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-93 no longer happens
+- [x] SH-94 no longer happens
+- [x] SH-109 no longer happens
+- [x] SH-110 no longer happens
+- [x] SH-113 no longer happens
+- [x] SH-176 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -69,8 +69,19 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-393` — leave empty until then._
+1. **SH-93.** An overturn on a cancelled task records the person's answer and changes nothing else, with or without a Drake
+   holding it; the reply says the task stays cancelled (`AgentAnswerReviewOutcome.TaskCancelled`).
+2. **SH-94.** The run's cancellation reaches the question chain, a Done or Cancelled task is never parked, and a cancel does
+   not interleave with a park (`DecisionParking.WhileNotParkingAsync`). A card refused for that reason fails nothing.
+3. **SH-109.** `GiveUpAttemptsAsync` moves a task parked on a settled decision to the budget card
+   (`ParkTaskAsync(replaceSettled)`), without returning it to the queue between.
+4. **SH-110.** A revision applied by its card's timeout counts as an automatic attempt; an approved one does not.
+5. **SH-113.** A task no agent type could take fails as permanent, and recovery files no second fix task for it.
+6. **SH-176.** A finished fix does not reopen a task that was given up on.
+
+Tests: `AgentAnswerReviewTests`, `AskHumanChainTests`, `DecisionParkingTests`, `AcceptanceGateTests`, `AttemptBudgetTests`,
+`ProposalApprovalTests`, `TaskReassignmentTests`.

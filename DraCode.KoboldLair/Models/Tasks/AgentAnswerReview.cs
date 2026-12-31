@@ -12,7 +12,9 @@ namespace DraCode.KoboldLair.Models.Tasks
         /// <summary>Overturned on the project before any task started: the analysis runs again with the person's answer.</summary>
         Reanalyzing,
         /// <summary>Overturned on the project after work started: recorded for every later run; nothing done is redone.</summary>
-        Recorded
+        Recorded,
+        /// <summary>Overturned on a cancelled task: recorded, and the task stays cancelled (TASK-393).</summary>
+        TaskCancelled
     }
 
     /// <param name="Result">As for any answer to a decision: Resolved, NotFound, AlreadyResolved or InvalidAnswer.</param>
