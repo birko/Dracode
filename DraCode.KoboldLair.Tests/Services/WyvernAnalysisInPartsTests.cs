@@ -270,6 +270,46 @@ public class WyvernAnalysisInPartsTests : IDisposable
         provider.Prompts.Should().NotContain(p => p.Contains("## YOUR AREA"), "the person answers before the tasks are written");
     }
 
+    /// <summary>TASK-387: the coverage followed only the first area's renames, and named another area's task.</summary>
+    [Fact]
+    public async Task Coverage_of_the_reply_for_uncovered_requirements_names_the_task_it_meant()
+    {
+        const string Gaps = """
+            { "areas": [ { "name": "Backend", "tasks": [ { "id": "orders-1", "name": "Order API", "description": "src/api/orders.ts", "dependencies": ["frontend-1"] } ] },
+                         { "name": "Frontend", "tasks": [ { "id": "frontend-1", "name": "Checkout page", "description": "src/web/checkout.ts" } ] } ],
+              "requirementsCoverage": { "Checkout": "frontend-1" } }
+            """;
+        var provider = new ByPrompt(p => p.Contains("have no task yet") ? Reply(Gaps) : Parts(p));
+
+        var analysis = await WyvernOn(provider).AnalyzeProjectAsync();
+
+        var tasks = analysis.Areas.SelectMany(a => a.Tasks).ToDictionary(t => t.Id);
+        tasks["frontend-1"].Name.Should().Be("Cart page");
+        tasks["frontend-1-2"].Name.Should().Be("Checkout page");
+        analysis.RequirementsCoverage["Checkout"].Should().Be("frontend-1-2");
+        tasks["orders-1"].Dependencies.Should().Equal("frontend-1-2");
+    }
+
+    /// <summary>TASK-387: an outline whose questions cannot be asked was returned without tasks, and the analysis failed.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_outline_whose_questions_cannot_be_asked_is_planned(bool namesAreas)
+    {
+        var asking = Outline.Replace("\"projectName\"", "\"questions\": [ { \"question\": \"Which one?\" } ], \"projectName\"");
+        var askingOnly = """{ "projectName": "Shop", "questions": [ { "question": "Which one?" } ], "areas": [] }""";
+        var outlines = 0;
+        var provider = new ByPrompt(p => p.Contains("plan it WITHOUT tasks") && outlines++ == 0 ? Reply(namesAreas ? asking : askingOnly) : Parts(p));
+        var wyvern = WyvernOn(provider);
+        wyvern.AnalyzesInParts = true;
+
+        var analysis = await wyvern.AnalyzeProjectAsync(mayAsk: true);
+
+        analysis.TotalTasks.Should().Be(5);
+        analysis.Questions.Should().BeEmpty();
+        outlines.Should().Be(namesAreas ? 1 : 2, "an outline that plans is not made again");
+    }
+
     [Fact]
     public void A_coverage_entry_naming_no_task_of_the_whole_is_uncovered()
     {

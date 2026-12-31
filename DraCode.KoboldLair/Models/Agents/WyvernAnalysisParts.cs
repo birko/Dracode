@@ -67,36 +67,101 @@ namespace DraCode.KoboldLair.Models.Agents
         /// coverage follow the rename; the part's coverage joins the analysis's, an earlier entry standing.
         /// </summary>
         public static void Add(WyvernAnalysis analysis, string areaName, IReadOnlyList<WyvernTask> tasks,
-            IReadOnlyDictionary<string, string> coverage)
-        {
-            var used = new HashSet<string>(analysis.Areas.SelectMany(a => a.Tasks).Select(t => t.Id), StringComparer.OrdinalIgnoreCase);
-            var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var task in tasks)
-            {
-                if (used.Contains(task.Id))
-                {
-                    var n = 2;
-                    while (used.Contains($"{task.Id}-{n}")) n++;
-                    renamed.TryAdd(task.Id, $"{task.Id}-{n}");
-                    task.Id = $"{task.Id}-{n}";
-                }
-                used.Add(task.Id);
-            }
-            foreach (var task in tasks)
-                task.Dependencies = task.Dependencies.Select(d => renamed.GetValueOrDefault(d, d)).ToList();
+            IReadOnlyDictionary<string, string> coverage) =>
+            Add(analysis, [new WorkArea { Name = areaName, Tasks = tasks.ToList() }], coverage);
 
-            var area = analysis.Areas.FirstOrDefault(a => a.Name.Equals(areaName, StringComparison.OrdinalIgnoreCase));
-            if (area == null)
-                analysis.Areas.Add(area = new WorkArea { Name = areaName });
-            area.Tasks.AddRange(tasks);
+        /// <summary>
+        /// Adds a reply of several areas. Its ids are settled over the whole reply before any area joins, so its coverage and
+        /// dependencies name the tasks it meant (TASK-387).
+        /// </summary>
+        public static void Add(WyvernAnalysis analysis, IReadOnlyList<WorkArea> areas, IReadOnlyDictionary<string, string> coverage)
+        {
+            (coverage, _) = SettleIds(areas, coverage, analysis.Areas.SelectMany(a => a.Tasks).Select(t => t.Id), _ => null);
+            foreach (var added in areas)
+            {
+                var area = analysis.Areas.FirstOrDefault(a => a.Name.Equals(added.Name, StringComparison.OrdinalIgnoreCase));
+                if (area == null)
+                    analysis.Areas.Add(area = new WorkArea { Name = added.Name });
+                area.Tasks.AddRange(added.Tasks);
+            }
 
             foreach (var (requirement, ids) in coverage)
             {
                 var key = analysis.RequirementsCoverage.Keys.FirstOrDefault(k => Same(k, requirement)) ?? requirement.Trim();
                 if (!analysis.RequirementsCoverage.ContainsKey(key) || !IsCovered(analysis, analysis.RequirementsCoverage[key]))
-                    analysis.RequirementsCoverage[key] = string.Join(", ", Ids(ids).Select(id => renamed.GetValueOrDefault(id, id)));
+                    analysis.RequirementsCoverage[key] = ids;
             }
             analysis.TotalTasks = analysis.Areas.Sum(a => a.Tasks.Count);
+        }
+
+        /// <summary>
+        /// Gives each task of a reply an id of its own (TASK-387), changing the tasks in place. A task that is one of the
+        /// project's already (<paramref name="known"/> names it) takes that task's id; an id <paramref name="taken"/> or used
+        /// earlier in the reply by another task is renamed (<c>id-2</c>, <c>id-3</c>, …); a task written twice stays once.
+        /// Dependencies and coverage follow: an id used in two areas means, inside each, that area's own task.
+        /// Returns the coverage, and what was changed, for the log.
+        /// </summary>
+        public static (Dictionary<string, string> Coverage, List<string> Changes) SettleIds(IReadOnlyList<WorkArea> areas,
+            IReadOnlyDictionary<string, string>? coverage, IEnumerable<string> taken, Func<WyvernTask, string?> known)
+        {
+            var ids = StringComparer.OrdinalIgnoreCase;
+            var used = new HashSet<string>(taken, ids);
+            var reserved = new HashSet<string>(used.Concat(areas.SelectMany(a => a.Tasks).Select(t => t.Id ?? "")), ids);
+            var first = new Dictionary<string, (string Id, WyvernTask Task, WorkArea Area)>(ids);
+            var placed = new HashSet<string>(ids);
+            var ofArea = areas.ToDictionary(a => a, _ => new Dictionary<string, string>(ids));
+            var changes = new List<string>();
+
+            foreach (var area in areas)
+            {
+                foreach (var task in area.Tasks.ToList())
+                {
+                    var given = task.Id ??= ""; // a reply may say null
+                    var repeated = first.TryGetValue(given, out var earlier);
+                    var existing = known(task);
+                    var id = existing ?? (repeated || used.Contains(given) || string.IsNullOrWhiteSpace(given) ? Free(given) : given);
+
+                    if (existing != null ? placed.Contains(existing)
+                        : repeated && earlier.Task.Name == task.Name && earlier.Task.Description == task.Description)
+                    {
+                        area.Tasks.Remove(task);
+                        changes.Add($"[{given}] {task.Name}: written twice, kept once");
+                        if (existing != null) first.TryAdd(given, (existing, task, area));
+                        continue;
+                    }
+                    if (!repeated)
+                        first[given] = (id, task, area);
+                    else if (earlier.Area != area)
+                        ofArea[area].TryAdd(given, id);
+                    if (!id.Equals(given, StringComparison.OrdinalIgnoreCase))
+                        changes.Add(existing != null
+                            ? $"[{given}] {task.Name}: already there as [{existing}]"
+                            : $"[{given}] {task.Name}: the id is another task's, renamed to [{id}]");
+                    task.Id = id;
+                    used.Add(id);
+                    placed.Add(id);
+                }
+            }
+
+            foreach (var area in areas)
+                foreach (var task in area.Tasks)
+                    task.Dependencies = (task.Dependencies ?? []).OfType<string>().Select(d => DependencyOf(task, d, ofArea[area])).OfType<string>().Distinct(ids).ToList();
+
+            return ((coverage ?? new Dictionary<string, string>()).ToDictionary(c => c.Key, c => string.Join(", ", Ids(c.Value).Select(id => first.TryGetValue(id, out var f) ? f.Id : id))),
+                changes);
+
+            string Free(string id)
+            {
+                var name = string.IsNullOrWhiteSpace(id) ? "task" : id;
+                var n = 2;
+                while (!reserved.Add($"{name}-{n}")) n++;
+                return $"{name}-{n}";
+            }
+
+            // No task waits for itself: its own id then means the other task that has it, if there is one
+            string? DependencyOf(WyvernTask task, string id, Dictionary<string, string> own) =>
+                new[] { own.GetValueOrDefault(id), first.TryGetValue(id, out var f) ? f.Id : null, id }
+                    .FirstOrDefault(d => d != null && !d.Equals(task.Id, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>

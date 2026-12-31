@@ -778,12 +778,19 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                 var parsed = first ?? JsonSerializer.Deserialize<WyvernAnalysis>(analysisJson, _jsonOptions)
                     ?? throw new InvalidOperationException("Failed to parse Wyvern analysis");
 
+                var asked = mayAsk && parsed.Questions is { Count: > 0 };
                 parsed.Questions = mayAsk ? Askable(parsed.Questions) : new List<WyvernQuestion>();
                 if (parsed.Questions.Count > 0)
                 {
                     _logger?.LogInformation("❓ Wyvern asks {Count} question(s) for project {ProjectName} instead of planning",
                         parsed.Questions.Count, _projectName);
                     return parsed;
+                }
+                // It asked instead of planning and no question can be put to a person: it plans without asking (TASK-387)
+                if (asked && parsed.Areas.All(a => a.Tasks.Count == 0))
+                {
+                    _logger?.LogWarning("None of Wyvern's questions for project {ProjectName} can be asked; analysing again without questions", _projectName);
+                    return await AnalyzeProjectAsync(specification, wyrmRecommendation, answers, mayAsk: false);
                 }
 
                 // A reply that parses but carries no tasks is not "nothing to do" — it is a reply we could not use, unless
@@ -799,6 +806,11 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     _logger?.LogInformation("Wyvern's re-analysis of {ProjectName} adds no task to the {Count} planned", _projectName, existingTasks.Count);
                     await KeepPlannedWorkAsync(parsed);
                 }
+                else
+                {
+                    SettleTaskIds(parsed, existingTasks);
+                }
+                parsed.TotalTasks = parsed.Areas.Sum(a => a.Tasks.Count); // counted, not what the model says (TASK-387)
 
                 _analysis = parsed;
 
@@ -885,6 +897,24 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         }
 
         /// <summary>
+        /// Ids unique over the reply and the tasks already written (TASK-387), before features, coverage and task files read
+        /// them. A task is a written one when both id and name say so, or when a Done one has its name.
+        /// </summary>
+        private void SettleTaskIds(WyvernAnalysis analysis, List<(string Id, string Name, TaskStatus Status)> written)
+        {
+            (analysis.RequirementsCoverage, var changes) = WyvernAnalysisParts.SettleIds(analysis.Areas, analysis.RequirementsCoverage,
+                written.Select(w => w.Id), task =>
+                {
+                    var name = NormalizeTaskName(task.Name);
+                    var same = written.Where(w => NormalizeTaskName(w.Name) == name).ToList();
+                    return same.FirstOrDefault(w => w.Id.Equals(task.Id, StringComparison.OrdinalIgnoreCase)).Id
+                        ?? same.FirstOrDefault(w => w.Status == TaskStatus.Done).Id;
+                });
+            foreach (var change in changes)
+                _logger?.LogInformation("Wyvern's analysis of {ProjectName}, task {Change}", _projectName, change);
+        }
+
+        /// <summary>
         /// Carries the planned tasks of the last analysis into one that adds none (TASK-354): <c>analysis.json</c> holds
         /// their descriptions and test plans, and the empty one would replace it.
         /// </summary>
@@ -893,7 +923,6 @@ Respond with ONLY valid JSON (no markdown, no explanations):
             if (await LoadAnalysisAsync() is not { } planned)
                 return;
             analysis.Areas = planned.Areas;
-            analysis.TotalTasks = planned.TotalTasks;
             foreach (var (requirement, task) in planned.RequirementsCoverage)
                 analysis.RequirementsCoverage.TryAdd(requirement, task);
         }
@@ -925,7 +954,8 @@ Respond with ONLY valid JSON (no markdown, no explanations):
         {
             var outline = await ParsePartAsync<WyvernOutline>(await _analyzerAgent.AnalyzeOutlineAsync(prompt, mayAsk, webProject), "outline");
             var analysis = WyvernAnalysisParts.Start(outline);
-            if (mayAsk && outline.Questions.Count > 0)
+            // Questions that cannot be asked do not stop an outline that plans; one that only asks is made again by the caller
+            if (mayAsk && outline.Questions.Count > 0 && (outline.Areas.Count == 0 || Askable(outline.Questions).Count > 0))
             {
                 analysis.Questions = outline.Questions;
                 return JsonSerializer.Serialize(analysis, _jsonOptions);
@@ -962,9 +992,7 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     uncovered.Count, string.Join("; ", uncovered));
                 var gaps = await ParsePartAsync<GapTasksPart>(await _analyzerAgent.AnalyzeGapsAsync(prompt, plan, uncovered,
                     WyvernAnalysisParts.WrittenText(analysis), webProject), "uncovered requirements");
-                var coverage = new Dictionary<string, string>(gaps.RequirementsCoverage, StringComparer.OrdinalIgnoreCase);
-                foreach (var area in gaps.Areas)
-                    WyvernAnalysisParts.Add(analysis, area.Name, area.Tasks, coverage);
+                WyvernAnalysisParts.Add(analysis, gaps.Areas, gaps.RequirementsCoverage);
                 var still = WyvernAnalysisParts.Uncovered(analysis, outline.Requirements);
                 if (still.Count > 0)
                     _logger?.LogWarning("Wyvern's analysis of {ProjectName} covers no task for: {Requirements}",
@@ -1118,12 +1146,9 @@ Respond with ONLY valid JSON (no markdown, no explanations):
 
             _areasWithoutNewTasks.Clear();
 
-            // A re-analysis re-plans against everything already written, in every area: skip a task whose id exists
-            // anywhere, or whose name matches a task that is already Done (a repeated not-yet-done task is kept)
-            var existingTasks = LoadExistingTaskSummaries(_outputPath);
-            var existingTaskIds = existingTasks.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var doneTaskNames = existingTasks.Where(t => t.Status == TaskStatus.Done)
-                .Select(t => NormalizeTaskName(t.Name)).ToHashSet();
+            // A re-analysis re-plans against everything already written, in every area: a task whose id exists anywhere is that
+            // task (SettleTaskIds gave every other one an id of its own)
+            var existingTaskIds = LoadExistingTaskSummaries(_outputPath).Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             foreach (var area in areas)
             {
@@ -1164,8 +1189,9 @@ Respond with ONLY valid JSON (no markdown, no explanations):
                     foreach (var task in area.Tasks.OrderBy(t => t.DependencyLevel))
                     {
                         // Skip tasks that already exist - preserve their current status
-                        if (existingTaskIds.Contains(task.Id) || doneTaskNames.Contains(NormalizeTaskName(task.Name)))
+                        if (existingTaskIds.Contains(task.Id))
                         {
+                            _logger?.LogInformation("Task [{TaskId}] {Name} of {ProjectName} is written already; left as it is", task.Id, task.Name, _projectName);
                             continue;
                         }
                         existingTaskIds.Add(task.Id);

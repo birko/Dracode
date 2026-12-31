@@ -223,6 +223,61 @@ public class WyvernFeatureLinkingTests : IDisposable
         second.AreasWithoutNewTasks.Should().Contain("docs");
     }
 
+    /// <summary>TASK-387: the second area's task was left out of its file, and what waited for it waited for the first's.</summary>
+    [Fact]
+    public async Task An_id_used_in_two_areas_keeps_both_tasks_and_counts_them()
+    {
+        var reply = Reply(("backend", "core-1", "Shared types", null), ("frontend", "core-1", "Page shell", null),
+            ("frontend", "web-1>core-1", "Cart page", null), ("docs", "doc-1>core-1", "Describe the types", null),
+            ("docs", "core-1>core-1", "Index page", null), ("docs", "DOC-1", "Describe the types", null),
+            ("docs", "core-1-2", "Examples", null));
+        reply = reply.Replace("\"projectName\"", "\"totalTasks\":15,\"requirementsCoverage\":{\"Types\":\"core-1\"},\"projectName\"");
+        var wyvern = NewWyvern(new SequenceProvider(reply));
+
+        var analysis = await wyvern.AnalyzeProjectAsync();
+        await wyvern.CreateTasksAsync();
+
+        AllTaskRecords().Select(r => r.Task).Should().BeEquivalentTo("[core-1] Shared types", "[core-1-3] Page shell", "[core-1-2] Examples",
+            "[web-1] Cart page (depends on: core-1-3)", "[doc-1] Describe the types (depends on: core-1-4)",
+            "[core-1-4] Index page (depends on: core-1)");
+        analysis.TotalTasks.Should().Be(6, "counted, whatever the model says; a task written twice is one");
+        analysis.RequirementsCoverage["Types"].Should().Be("core-1");
+    }
+
+    [Fact]
+    public async Task A_reply_with_nulls_and_no_ids_still_plans()
+    {
+        var wyvern = NewWyvern(new SequenceProvider("{\"projectName\":\"p\",\"requirementsCoverage\":null,\"areas\":[{\"name\":\"cli\",\"tasks\":[" +
+            "{\"id\":null,\"name\":\"One\",\"dependencies\":null},{\"name\":\"Two\",\"dependencies\":[null]}]}]}"));
+
+        await wyvern.AnalyzeProjectAsync();
+        await wyvern.CreateTasksAsync();
+
+        AllTaskRecords().Select(r => r.Task).Should().BeEquivalentTo("[task-2] One", "[task-3] Two");
+    }
+
+    /// <summary>TASK-387: new work under a used id was left out, and a task waiting for a Done one's new id waited for ever.</summary>
+    [Fact]
+    public async Task A_reanalysis_keeps_new_work_under_a_used_id_and_points_at_the_finished_task()
+    {
+        var first = NewWyvern(new SequenceProvider(Reply(("cli", "cli-1", "Implement greet.py", null), ("cli", "cli-2", "Parse arguments", null))));
+        await first.AnalyzeProjectAsync();
+        var (files, _) = await first.CreateTasksAsync();
+        var tracker = new TaskTracker();
+        tracker.LoadFromFile(files["cli"]);
+        tracker.UpdateTask(tracker.GetAllTasks().Single(t => t.Task.StartsWith("[cli-1]")), TaskStatus.Done);
+        tracker.SaveToFile(files["cli"]);
+
+        var second = NewWyvern(new SequenceProvider(Reply(("cli", "greet-9", "Implement greet.py", null), ("cli", "cli-7>greet-9", "Add --upper", null),
+            ("cli", "cli-2", "Parse arguments", null),
+            ("web", "cli-2>cli-2", "Greeting page", null), ("web", "web-1>cli-2", "Page styles", null))));
+        await second.AnalyzeProjectAsync();
+        await second.CreateTasksAsync(existingTaskFiles: files);
+
+        AllTaskRecords().Select(r => r.Task).Should().BeEquivalentTo("[cli-1] Implement greet.py", "[cli-2] Parse arguments",
+            "[cli-7] Add --upper (depends on: cli-1)", "[cli-2-2] Greeting page (depends on: cli-2)", "[web-1] Page styles (depends on: cli-2-2)");
+    }
+
     [Fact]
     public void Drake_resolves_a_tasks_branch_from_its_feature()
     {
