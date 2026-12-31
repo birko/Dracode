@@ -552,9 +552,7 @@ namespace DraCode.KoboldLair.Orchestrators
         /// </summary>
         internal async Task CompleteOrphanedTaskAsync(TaskRecord task)
         {
-            var (_, worktreePath) = await _drake._worktrees.SetupFeatureBranchWorktreeAsync(task);
-            if (worktreePath != null)
-                _drake._worktrees.AcquireWorktree(worktreePath);
+            var (_, worktreePath) = await _drake._worktrees.AcquireFeatureWorktreeAsync(task);
             try
             {
                 if (!await PassesPostTaskVerificationAsync(task, null, worktreePath))

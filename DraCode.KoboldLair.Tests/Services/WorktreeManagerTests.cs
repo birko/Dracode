@@ -1,5 +1,11 @@
+using Birko.AI;
+using Birko.AI.Agents;
+using Birko.AI.Models;
+using Birko.AI.Providers;
+using Birko.AI.Tools;
 using Birko.VersionControl.Git;
 using System.Diagnostics;
+using DraCode.KoboldLair.Agents;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Factories;
 using DraCode.KoboldLair.Models.Configuration;
@@ -223,6 +229,152 @@ public class WorktreeManagerTests : IAsyncLifetime
         task.Status.Should().Be(TaskStatus.Done);
         task.CommitSha.Should().NotBeNullOrEmpty("its work is committed on the feature branch");
         Directory.Exists(path).Should().BeFalse("a committed, clean worktree is released");
+    }
+
+    // --- TASK-395: a worktree in use is not removed ---------------------------------------------------
+
+    private static TaskRecord TaskOfF1(TaskTracker tracker, string text = "[api-1] Build the store")
+    {
+        var task = tracker.AddTask(text);
+        task.FeatureId = "f1";
+        return task;
+    }
+
+    /// <summary>A run of the feature in another area, with its own Drake, that starts and ends clean.</summary>
+    private async Task<string?> AnotherAreasRunEndsAsync()
+    {
+        var (other, tracker) = NewManager();
+        var task = TaskOfF1(tracker, "[web-1] Build the page");
+        var (_, path) = await other.AcquireFeatureWorktreeAsync(task);
+        task.Status = TaskStatus.Done;
+        return await other.ReleaseWorktreeAsync(task, path);
+    }
+
+    [Fact]
+    public async Task A_worktree_taken_in_one_area_outlives_a_run_of_another_area()
+    {
+        var (worktrees, tracker) = NewManager();
+        var task = TaskOfF1(tracker);
+        var (_, path) = await worktrees.AcquireFeatureWorktreeAsync(task);
+
+        (await AnotherAreasRunEndsAsync()).Should().Contain("another task");
+
+        Directory.Exists(path).Should().BeTrue();
+        task.Status = TaskStatus.Done;
+        (await worktrees.ReleaseWorktreeAsync(task, path)).Should().BeNull("the last use has ended");
+        Directory.Exists(path).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_worktree_is_never_removed_between_being_set_up_and_taken()
+    {
+        var (worktrees, tracker) = NewManager();
+        var task = TaskOfF1(tracker);
+        task.Status = TaskStatus.Done;
+        var (_, first) = await worktrees.AcquireFeatureWorktreeAsync(task);
+        Task<(string? BranchName, string? WorktreePath)>? starting = null;
+        worktrees.BeforeRemoval = async () =>
+        {
+            // Another run starts just as this one's worktree is about to go: it has to wait for the removal
+            starting = NewManager().worktrees.AcquireFeatureWorktreeAsync(task);
+            await Task.WhenAny(starting, Task.Delay(TimeSpan.FromSeconds(2)));
+        };
+
+        (await worktrees.ReleaseWorktreeAsync(task, first)).Should().BeNull();
+
+        var (_, second) = await starting!;
+        Directory.Exists(second).Should().BeTrue("the second run works in it");
+        worktrees.BeforeRemoval = null;
+        await worktrees.ReleaseWorktreeAsync(task, second);
+    }
+
+    [Fact]
+    public async Task Orphan_recovery_leaves_the_worktree_to_a_run_of_another_area()
+    {
+        var (worktrees, tracker) = NewManager();
+        var (_, path) = await worktrees.AcquireFeatureWorktreeAsync(TaskOfF1(tracker));
+        var (recovering, others) = NewDrake();
+        var orphan = TaskOfF1(others, "[web-1] Build the page");
+        others.UpdateTask(orphan, TaskStatus.Working, "javascript");
+        await File.WriteAllTextAsync(Path.Combine(path!, "page.js"), "module.exports = {};");
+
+        await recovering._completion.CompleteOrphanedTaskAsync(orphan);
+
+        orphan.Status.Should().Be(TaskStatus.Done);
+        Directory.Exists(path).Should().BeTrue();
+        worktrees.GiveBackWorktree(path);
+        (await AnotherAreasRunEndsAsync()).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_run_that_could_not_start_no_longer_counts_and_leaves_the_worktree()
+    {
+        var (drake, tracker) = NewDrake();
+        var task = TaskOfF1(tracker);
+        var places = new List<IDisposable>();
+        while (_kobolds.TryReservePlace("proj-wtm") is { } place)
+            places.Add(place);
+
+        (await drake.ExecuteTaskAsync(task, "coding")).Should().BeNull("the project is at its limit");
+
+        var path = Path.Combine(_repo, ".worktrees");
+        Directory.GetDirectories(path).Should().ContainSingle("the task is tried again");
+        (await AnotherAreasRunEndsAsync()).Should().BeNull("nothing uses it");
+        Directory.GetDirectories(path).Should().BeEmpty();
+        places.ForEach(p => p.Dispose());
+    }
+
+    private sealed class Replying(Func<Task> meanwhile, LlmResponse reply) : ILlmProvider
+    {
+        public string Name => "scripted";
+        public Action<string, string>? MessageCallback { get; set; }
+        public async Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
+            CancellationToken cancellationToken = default)
+        {
+            await meanwhile();
+            return reply;
+        }
+        public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
+            string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task A_working_run_keeps_its_worktree_from_another_areas_and_gives_it_back_at_its_end()
+    {
+        var (drake, tracker) = NewDrake();
+        var task = TaskOfF1(tracker);
+        string? kept = null;
+        var model = new Replying(async () => kept = await AnotherAreasRunEndsAsync(),
+            LlmResponse.Error("LLM error: 401 unauthorized", new LlmFailure(LlmFailureKind.Unauthorized, 401)));
+
+        using (KoboldLairAgentFactory.UseProviders((_, _) => model))
+            await drake.ExecuteTaskAsync(task, "coding").WaitAsync(TimeSpan.FromSeconds(60));
+
+        kept.Should().Contain("another task");
+        task.Status.Should().Be(TaskStatus.Failed);
+        Directory.GetDirectories(Path.Combine(_repo, ".worktrees")).Should().BeEmpty("the run wrote nothing and has ended");
+    }
+
+    [Fact]
+    public async Task A_planner_revising_in_the_worktree_holds_it_until_it_is_done()
+    {
+        var tracker = new TaskTracker();
+        var planner = new KoboldPlannerAgent(new Replying(() => Task.CompletedTask, new LlmResponse()),
+            new AgentOptions { WorkingDirectory = _repo });
+        var drake = new Drake(_kobolds, tracker, Path.Combine(_repo, "tasks", "backend-tasks.md"), "ollama",
+            specificationPath: Path.Combine(_repo, "specification.md"), projectId: "proj-wtm",
+            projectRepository: _projects, gitService: _git, plannerAgent: planner);
+        var task = TaskOfF1(tracker);
+
+        var revising = await drake.PlannerForAsync(task.Id, null);
+        (await AnotherAreasRunEndsAsync()).Should().Contain("another task");
+        var (_, path) = await drake._worktrees.AcquireFeatureWorktreeAsync(task); // a run beside it
+        revising.Dispose();
+        revising.Dispose();
+
+        (await AnotherAreasRunEndsAsync()).Should().Contain("another task", "the planner gave back its own use only");
+        drake._worktrees.GiveBackWorktree(path);
+        (await AnotherAreasRunEndsAsync()).Should().BeNull("the planner is done with it");
     }
 
     [Fact]

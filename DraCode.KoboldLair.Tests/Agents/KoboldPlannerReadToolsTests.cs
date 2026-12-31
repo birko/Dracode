@@ -194,12 +194,12 @@ public class KoboldPlannerReadToolsTests : IAsyncLifetime
             WorkingDirectory = _taskWorkspace, AllowedExternalPaths = [Path.Combine(_dir, "granted")]
         }, projectId: ProjectId);
 
-        var live = await drake.PlannerForAsync(task.Id, kobold);
+        var live = (await drake.PlannerForAsync(task.Id, kobold)).Agent;
         live.WorkingDirectory.Should().Be(_taskWorkspace);
         live.Options.AllowedExternalPaths.Should().Equal(Path.Combine(_dir, "granted"));
 
         // No live run and no git: the project's workspace, as the shared planner had
-        var parked = await drake.PlannerForAsync(task.Id, null);
+        var parked = (await drake.PlannerForAsync(task.Id, null)).Agent;
         Path.GetFullPath(parked.WorkingDirectory).TrimEnd(Path.DirectorySeparatorChar)
             .Should().Be(Path.GetFullPath(_shared).TrimEnd(Path.DirectorySeparatorChar));
     }

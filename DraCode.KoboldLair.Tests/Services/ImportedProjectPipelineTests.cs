@@ -206,6 +206,8 @@ public class ImportedProjectPipelineTests : IAsyncLifetime
         Git(Repository, "diff", "--name-only", $"main...{branch}").Should().Be(file, "the feature's work is on its branch, beside the code");
         Git(Repository, "rev-parse", "HEAD").Should().Be(theirs, "nothing is committed on the person's branch");
         Git(Repository, "status", "--porcelain").Should().BeEmpty("nor left in their working tree");
+        Git(Repository, "worktree", "list", "--porcelain").Split('\n').Count(l => l.StartsWith("worktree ")).Should()
+            .Be(1, "the run gave its worktree back, a parallel plan's too (TASK-395)");
     }
 
     [Theory]
