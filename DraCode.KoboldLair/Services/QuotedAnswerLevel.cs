@@ -16,10 +16,14 @@ namespace DraCode.KoboldLair.Services
     /// A level of the question chain that answers only from its own sources, quoting them (Drake, TASK-203; Dragon,
     /// TASK-206). A question already answered there is answered from that record without a model; otherwise a
     /// <see cref="QuotedAnswerAgent"/> answers, kept only when its quote is in the sources and the answer is acceptable for
-    /// the question. Anything else goes up.
+    /// the question. Anything else goes up: as declined when its sources do not settle the question, as not checked (null)
+    /// when the model could not be asked or its reply was dropped (TASK-392).
     /// </summary>
     public abstract class QuotedAnswerLevel : IQuestionLevel
     {
+        /// <summary>The fewest letters and digits a quote holds: fewer point at no line of the sources.</summary>
+        private const int MinQuoteCharacters = 3;
+
         private readonly Func<string, ILlmProvider?> _providerFor;
         protected readonly ILogger? Logger;
 
@@ -41,7 +45,7 @@ namespace DraCode.KoboldLair.Services
         {
             var sources = await SourcesAsync(question);
             if (sources == null)
-                return null;
+                return LevelAnswer.Declined; // it owns nothing that could settle it
 
             var asked = question.Question;
             var earlier = sources.EarlierAnswers.FirstOrDefault(a => Same(a.Question, asked.Question));
@@ -55,8 +59,14 @@ namespace DraCode.KoboldLair.Services
             var agent = new QuotedAnswerAgent(provider, role, sourceNames, otherwise, new AgentOptions { Verbose = false });
             var reply = await agent.AnswerAsync(Describe(asked), sources.Text, cancellationToken);
             if (reply is not { } r)
+            {
+                Logger?.LogInformation("{Level} gave no usable reply for project {ProjectId}", Level, question.ProjectId);
                 return null;
-            if (!Normalize(sources.Text).Contains(Normalize(r.Quote)))
+            }
+            if (r == QuotedReply.Declined)
+                return LevelAnswer.Declined;
+            // Dots, quotation marks and spaces normalize to nothing, which is in every text (TASK-392)
+            if (r.Quote.Count(char.IsLetterOrDigit) < MinQuoteCharacters || !Normalize(sources.Text).Contains(Normalize(r.Quote)))
             {
                 Logger?.LogInformation("{Level} answer dropped for project {ProjectId}: its quote is not in the sources", Level, question.ProjectId);
                 return null;

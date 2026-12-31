@@ -146,7 +146,7 @@ public class SupervisorLevelTests : IAsyncLifetime
 
         var answer = await level.TryAnswerAsync(new ChainQuestion(ProjectId, null, QuestionLevel.Worker, Storage), CancellationToken.None);
 
-        answer.Should().BeNull();
+        answer.Should().Be(LevelAnswer.Declined);
         _model.Calls.Should().Be(0);
     }
 

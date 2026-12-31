@@ -35,6 +35,7 @@ public class DragonLevelTests : IAsyncLifetime
     {
         public readonly Queue<string> Replies = new();
         public int Calls;
+        public bool Fails;
         public string Name => "scripted";
         public Action<string, string>? MessageCallback { get; set; }
 
@@ -42,6 +43,8 @@ public class DragonLevelTests : IAsyncLifetime
             CancellationToken cancellationToken = default)
         {
             Calls++;
+            if (Fails)
+                return Task.FromResult(LlmResponse.Error("HTTP 503", new LlmFailure(LlmFailureKind.ServerError, 503)));
             return Task.FromResult(new LlmResponse
             {
                 StopReason = "end_turn",
@@ -110,17 +113,66 @@ public class DragonLevelTests : IAsyncLifetime
         _model.Calls.Should().Be(0, "the same question was answered before in the project");
     }
 
-    [Theory]
-    [InlineData("SQLite", "Use SQLite everywhere")]   // a quote that is not in the specification: Dragon's own judgement
-    [InlineData(null, "")]                             // the specification is silent
-    public async Task A_question_neither_settles_reaches_the_person_asking_them_to_define_it(string? answer, string quote)
+    [Fact]
+    public async Task A_question_neither_settles_reaches_the_person_asking_them_to_define_it()
     {
-        _model.Replies.Enqueue(Reply(answer, quote));
+        _model.Replies.Enqueue(Reply(null, ""));
 
         var outcome = await Chain().AskAsync(FromOverseer(new AskHumanQuestion("Which database?", [], true, null)));
 
         outcome.ReachesPerson.Should().BeTrue();
         outcome.PersonNote.Should().Be(DragonLevel.DefineNote);
+    }
+
+    [Theory]
+    [InlineData(null)]                                                             // the model call fails
+    [InlineData("I could not find that.")]                                         // no JSON
+    [InlineData("{\"quote\": \"Notes are kept\"}")]                                // no answer field
+    [InlineData("{\"answer\": \"SQLite\", \"quote\": \"\"}")]                      // an answer without a quote
+    [InlineData("{\"answer\": \"SQLite\", \"quote\": \"Use SQLite everywhere\"}")] // a quote that is not in the specification
+    public async Task A_question_Dragon_could_not_check_is_not_said_to_be_uncovered_nor_recorded_as_a_definition(string? reply)
+    {
+        _model.Fails = reply == null;
+        if (reply != null) _model.Replies.Enqueue(reply);
+        var defined = new List<string>();
+        var chain = Defining(defined);
+        var question = FromOverseer(Storage);
+
+        var outcome = await chain.AskAsync(question);
+        await chain.DeliverAnswerAsync(question with { Question = Drake.WithNote(Storage, outcome.PersonNote) }, outcome.Path, "in a file", QuestionLevel.Person);
+
+        outcome.ReachesPerson.Should().BeTrue();
+        outcome.PersonNote.Should().BeNull("nobody knows whether the specification covers it");
+        defined.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_overturned_answer_of_Dragons_own_is_still_written_into_the_specification()
+    {
+        var defined = new List<string>();
+
+        await Defining(defined).DeliverAnswerAsync(FromOverseer(Storage) with { Overturned = true }, [QuestionLevel.Dragon], "in SQLite", QuestionLevel.Person);
+
+        defined.Should().Equal("in SQLite");
+    }
+
+    private QuestionChain Defining(List<string> defined) =>
+        new QuestionChain().Register(new DragonLevel(_ => _spec, _decisions, _ => _model,
+            recordDefinition: (_, _, answer) => { defined.Add(answer); return Task.CompletedTask; }));
+
+    [Theory]
+    [InlineData("...")]
+    [InlineData("''")]
+    [InlineData(". . '")]
+    [InlineData("##")]   // in the text, but no line of it
+    [InlineData("in")]
+    public async Task An_answer_whose_quote_points_at_nothing_is_dropped(string quote)
+    {
+        _model.Replies.Enqueue(Reply("SQLite", quote));
+
+        var outcome = await Chain().AskAsync(FromOverseer(Storage));
+
+        outcome.ReachesPerson.Should().BeTrue();
     }
 
     [Fact]
@@ -149,6 +201,7 @@ public class DragonLevelTests : IAsyncLifetime
         var outcome = await Chain().AskAsync(FromOverseer(Storage));
 
         outcome.ReachesPerson.Should().BeTrue();
+        outcome.PersonNote.Should().Be(DragonLevel.DefineNote, "there is nothing that could cover it");
         _model.Calls.Should().Be(0);
     }
 

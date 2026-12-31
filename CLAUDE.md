@@ -162,7 +162,10 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     for it and the tasks it depends on). A repeated question is answered from the record without a model; otherwise a
     tool-less `QuotedAnswerAgent` (the Kobold planner's model, tracked as `drake-supervisor`) must quote the settling
     line, and its answer is dropped unless the quote is in the sources and the answer is acceptable for the question
-    (`QuotedAnswerLevel`, shared with Wyvern's and Dragon's levels). Wyvern's and Dragon's levels also read the features'
+    (`QuotedAnswerLevel`, shared with Wyvern's and Dragon's levels). A level that looked and found nothing returns
+    `LevelAnswer.Declined`; one that could not check (a failed model call, an unusable reply, a quote with under 3 letters or
+    digits or not in the sources) returns null, and Dragon then neither says the specification is silent nor records the
+    person's answer as its definition (TASK-392). Wyvern's and Dragon's levels also read the features'
     decision ledgers (TASK-239, `FeatureLedger.SourceText`: each decision with what its state means for building). **Wyvern answers** at the Overseer level (TASK-205,
     `OverseerLevel`) from the project's `specification.md`, its `analysis.md` and the project's answered decisions, with
     Wyvern's model (`wyvern-answer`). **Dragon answers** at its level (TASK-206, `DragonLevel`) only from

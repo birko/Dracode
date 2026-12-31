@@ -663,7 +663,7 @@ namespace DraCode.KoboldLair.Factories
             if (AskHumanQuestion.TryParse(decision) is { } question)
             {
                 var task = decision.TaskId.Length == 0 ? null : decision.TaskId;
-                await Chain.DeliverAnswerAsync(new ChainQuestion(projectId, task, task == null ? QuestionLevel.Overseer : QuestionLevel.Worker, question),
+                await Chain.DeliverAnswerAsync(new ChainQuestion(projectId, task, task == null ? QuestionLevel.Overseer : QuestionLevel.Worker, question, Overturned: true),
                     decision.Path, overturnWith, QuestionLevel.Person);
             }
 

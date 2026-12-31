@@ -1,3 +1,6 @@
+using Birko.AI.Models;
+using Birko.AI.Providers;
+using Birko.AI.Tools;
 using DraCode.KoboldLair.Data.Repositories.Sql;
 using DraCode.KoboldLair.Models.Tasks;
 using DraCode.KoboldLair.Services;
@@ -61,17 +64,35 @@ public class SpecificationDefinitionTests : IAsyncLifetime
         (await _specs.LoadByNameAsync("nowhere")).Should().BeNull();
     }
 
+    /// <summary>Dragon's model when the specification is silent.</summary>
+    private sealed class Declines : ILlmProvider
+    {
+        public string Name => "scripted";
+        public Action<string, string>? MessageCallback { get; set; }
+
+        public Task<LlmResponse> SendMessageAsync(List<Message> messages, List<Tool> tools, string systemPrompt,
+            CancellationToken cancellationToken = default) => Task.FromResult(new LlmResponse
+        {
+            StopReason = "end_turn", Content = [new ContentBlock { Type = "text", Text = "{\"answer\": null, \"quote\": \"\"}" }]
+        });
+
+        public Task<LlmStreamingResponse> SendMessageStreamingAsync(List<Message> messages, List<Tool> tools,
+            string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task The_persons_answer_to_a_question_Dragon_passed_on_is_written_into_the_specification()
     {
         var defined = new List<(string Project, string Question, string Answer)>();
-        var dragon = new DragonLevel(_ => "# Greeter", _decisions, _ => null,
+        var dragon = new DragonLevel(_ => "# Greeter", _decisions, _ => new Declines(),
             recordDefinition: (project, question, answer) => { defined.Add((project, question, answer)); return Task.CompletedTask; });
         var chain = new QuestionChain().Register(dragon);
         var question = new ChainQuestion(ProjectId, null, QuestionLevel.Overseer,
             new AskHumanQuestion("Which license should greet.py be under?", ["MIT", "Apache-2.0"], false, null));
         var outcome = await chain.AskAsync(question);
 
+        // The stored card carries the note, and the answer comes back with the card's question
+        question = question with { Question = DraCode.KoboldLair.Orchestrators.Drake.WithNote(question.Question, outcome.PersonNote) };
         await chain.DeliverAnswerAsync(question, outcome.Path, "MIT", QuestionLevel.Person);
 
         defined.Should().ContainSingle().Which.Should().Be((ProjectId, "Which license should greet.py be under?", "MIT"));
