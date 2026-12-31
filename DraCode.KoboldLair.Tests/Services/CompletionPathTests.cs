@@ -162,6 +162,27 @@ public class CompletionPathTests : IAsyncLifetime
         task.CommitSha.Should().BeNull();
     }
 
+    [Fact]
+    public async Task A_task_cancelled_while_a_critical_step_ran_is_not_reopened_by_its_failure()
+    {
+        if (!PosixShell) return;
+        var tracker = new TaskTracker();
+        var task = await OrphanWithCompletedPlan(tracker);
+        var drake = NewDrake(tracker);
+        typeof(Drake).GetField("_wyrmRecommendation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(drake, new WyrmRecommendation
+            {
+                VerificationSteps = [new VerificationStepDefinition { CheckType = "build", Command = "exit 2", Priority = "Critical",
+                    SuccessCriteria = "exit_code_0", TimeoutSeconds = 60, Description = "Type check" }]
+            });
+        tracker.UpdateTask(task, TaskStatus.Cancelled, "typescript");
+
+        (await drake._completion.PassesPostTaskVerificationAsync(task, null, null)).Should().BeFalse();
+
+        task.Status.Should().Be(TaskStatus.Cancelled);
+        task.AcceptanceAttempts.Should().Be(0);
+    }
+
     // --- CR-9: a failed commit ----------------------------------------------------------------------
 
     [Fact]
@@ -190,6 +211,105 @@ public class CompletionPathTests : IAsyncLifetime
         task.ErrorMessage.Should().StartWith("git commit failed");
         task.ErrorCategory.Should().Be(nameof(ErrorClassifier.ErrorCategory.Permanent), "a rerun meets the same repository");
         task.NextRetryAt.Should().BeNull();
+    }
+
+    // --- TASK-394: a finished rerun ------------------------------------------------------------------
+
+    /// <summary>A Kobold that finished <paramref name="task"/> in its own worktree, a clean repository beside the project's.</summary>
+    private async Task<(Kobold Kobold, string Worktree)> FinishedInWorktree(TaskRecord task)
+    {
+        var worktree = Path.Combine(_dir, "worktree");
+        if (!Directory.Exists(worktree))
+        {
+            Directory.CreateDirectory(worktree);
+            (await _git.InitRepositoryAsync(worktree)).Should().BeTrue();
+            await File.WriteAllTextAsync(Path.Combine(worktree, "README.md"), "# proj");
+            Git(worktree, "add", "-A");
+            Git(worktree, "commit", "-m", "init");
+        }
+        var kobold = _kobolds.CreateKobold("ollama", "typescript", new AgentOptions { WorkingDirectory = worktree }, projectId: ProjectId);
+        kobold.AssignTask(Guid.Parse(task.Id), task.Task, ProjectId);
+        typeof(Kobold).GetProperty(nameof(Kobold.Status))!.SetValue(kobold, KoboldStatus.Done);
+        return (kobold, worktree);
+    }
+
+    private static TaskRecord WorkingTask(TaskTracker tracker)
+    {
+        var task = tracker.AddTask("[api-1] Write the users endpoint (src/users.ts)");
+        tracker.UpdateTask(task, TaskStatus.Working, "typescript");
+        return task;
+    }
+
+    [Fact]
+    public async Task A_run_that_changed_nothing_fails_and_the_retry_that_commits_is_no_longer_reported_uncommitted()
+    {
+        var tracker = new TaskTracker();
+        var task = WorkingTask(tracker);
+        var drake = NewDrake(tracker);
+        var (first, worktree) = await FinishedInWorktree(task);
+        await drake.SyncTaskFromKoboldAsync(first, worktree);
+        task.Status.Should().Be(TaskStatus.Failed, "nothing says the work was ever done");
+        task.CommitFailed.Should().BeTrue();
+
+        tracker.UpdateTask(task, TaskStatus.Working, "typescript");
+        await File.WriteAllTextAsync(Path.Combine(worktree, "users.ts"), "export const users = [];");
+        await drake.SyncTaskFromKoboldAsync((await FinishedInWorktree(task)).Kobold, worktree);
+
+        task.Status.Should().Be(TaskStatus.Done);
+        task.CommitSha.Should().NotBeNullOrEmpty();
+        task.CommitFailed.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]   // its own commit, from an earlier run
+    [InlineData(false)]  // its fix task's
+    public async Task A_rerun_with_nothing_left_to_change_is_done_when_the_work_is_already_committed(bool own)
+    {
+        var tracker = new TaskTracker();
+        var task = WorkingTask(tracker);
+        task.CommitFailed = true;
+        if (own)
+        {
+            task.CommitSha = "abc123";
+        }
+        else
+        {
+            var fix = tracker.AddTask("[fix-1] Fix what made it fail");
+            fix.FixesTaskId = task.Id;
+            tracker.UpdateTask(fix, TaskStatus.Done, "typescript");
+        }
+        var (kobold, worktree) = await FinishedInWorktree(task);
+
+        await NewDrake(tracker).SyncTaskFromKoboldAsync(kobold, worktree);
+
+        task.Status.Should().Be(TaskStatus.Done);
+        task.CommitFailed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_rerun_with_no_changes_still_fails_while_its_fix_task_is_open()
+    {
+        var tracker = new TaskTracker();
+        var task = WorkingTask(tracker);
+        tracker.AddTask("[fix-1] Fix what made it fail").FixesTaskId = task.Id;
+        var (kobold, worktree) = await FinishedInWorktree(task);
+
+        await NewDrake(tracker).SyncTaskFromKoboldAsync(kobold, worktree);
+
+        task.Status.Should().Be(TaskStatus.Failed);
+    }
+
+    [Fact]
+    public async Task Recovery_with_nothing_left_to_commit_clears_the_failed_commit()
+    {
+        var tracker = new TaskTracker();
+        var task = WorkingTask(tracker);
+        task.CommitFailed = true;
+        var (_, worktree) = await FinishedInWorktree(task);
+
+        await NewDrake(tracker)._completion.CommitTaskCompletionAsync(null, task, worktree);
+
+        task.CommitFailed.Should().BeFalse();
     }
 
     // --- CR-10: the WAL replay ----------------------------------------------------------------------
@@ -227,6 +347,23 @@ public class CompletionPathTests : IAsyncLifetime
 
         replayed.Status.Should().Be(TaskStatus.Done);
         replayed.CommitSha.Should().Be("abc123");
+    }
+
+    [Fact]
+    public async Task A_replayed_commit_replaces_the_one_of_the_attempt_before_and_its_failure()
+    {
+        var task = await CrashedAfter(DoneEntry,
+            t => new WalEntry(DateTime.UtcNow, t.Id, "Done", "Done", "typescript", CommitSha: "new456"));
+        var saved = new TaskTracker();
+        await saved.LoadFromFileAsync(TaskFile);
+        saved.GetTaskById(task.Id)!.CommitSha = "old123";
+        saved.GetTaskById(task.Id)!.CommitFailed = true;
+        await saved.SaveToFileAsync(TaskFile);
+
+        var replayed = await Replayed(task, git: true);
+
+        replayed.CommitSha.Should().Be("new456");
+        replayed.CommitFailed.Should().BeFalse();
     }
 
     [Fact]

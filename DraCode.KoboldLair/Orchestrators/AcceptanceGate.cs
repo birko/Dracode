@@ -62,6 +62,10 @@ namespace DraCode.KoboldLair.Orchestrators
                 && task.FixKind != AdvisoryFixKind)
                 result = await WithCheckersAsync(task, workspace, result);
 
+            // The checks take minutes: a task cancelled or reassigned meanwhile is neither reopened, parked nor done (TASK-394)
+            if (_drake._completion.WasTaken(task, kobold))
+                return false;
+
             if (result.CriteriaToJudge.Count > 0)
                 result = result with { NeedsHuman = [.. result.NeedsHuman, .. result.CriteriaToJudge], Criteria = [] };
 
@@ -238,7 +242,10 @@ namespace DraCode.KoboldLair.Orchestrators
                     task.Id[..Math.Min(8, task.Id.Length)]);
             }
 
-            await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent);
+            // The plan's revision is a model call, in which the task may have been cancelled (TASK-394)
+            if (!await _drake._completion.UnlessTakenAsync(task, kobold,
+                    () => _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent)))
+                return;
             await _drake.SaveTasksToFileAsync();
             _drake.PublishStatusChange(task, previous, $"_drake.Acceptance check failed (attempt {task.AcceptanceAttempts}): {summary}");
             _drake._logger?.LogWarning("Task {TaskId} reopened by the acceptance check (attempt {Attempt}/{Max}): {Summary}",

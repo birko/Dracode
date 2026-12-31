@@ -284,7 +284,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     parked before this to `Verify`. A cancelled task is never picked up, counts as finished for its area and project, and
     the tasks waiting on it wait, flagged; cancel through `Drake.CancelTaskAsync` / `DrakeFactory.CancelTaskAsync` (Warden's
     `cancel_task`, `POST /api/v1/tasks/{id}/cancel { reason }`, the Board's Cancel), refused for a done, cancelled or
-    parked task; a running task's run is stopped, and its end writes nothing over the cancel (TASK-257). A cancelled
+    parked task; a running task's run is stopped, and its end writes nothing over the cancel (TASK-257). A
+    task cancelled, refined or reassigned while its finished work is checked stays so (`TaskCompletionPipeline.WasTaken`, asked again
+    after the checks; write a run's end through `UnlessTakenAsync`, TASK-394). A cancelled
     task is never parked, and overturning an agent's answer on one only records the answer (TASK-393). The task views
     carry `state` and `blocked`; the task file's status cell reads "🟡 in progress · working"
     (the stored word last, which the reader takes); the Board's columns are To do, In progress, Verify, Done and
@@ -800,7 +802,9 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
     `ErrorCategory` and retries no sooner than Retry-After (the later of it and the backoff). Text alone (tool output,
     exceptions, timeouts) goes through `ErrorClassifier`, which reads network, timeout, auth, config and syntax words,
     but no longer HTTP codes, rate limits or quotas; unrecognised text is transient. The recovery job reads the stored
-    category. A failed commit is a permanent error, written through the WAL (TASK-286). A landed commit is recorded in
+    category. A failed commit is a permanent error, written through the WAL (TASK-286).
+    A run that changed nothing fails, unless the task's work is already committed, by an earlier run or its finished fix task
+    (TASK-394); a landed commit clears `CommitFailed`. A landed commit is recorded in
     the WAL too, so a replay after a crash before the save keeps the task Done with its commit; a project with no
     repository keeps a replayed Done, and only a git project's Done with no commit is demoted for a rerun
   - Background service runs every 5 minutes (`FailureRecoveryJob`, on Birko's `AddBackgroundJobs` /

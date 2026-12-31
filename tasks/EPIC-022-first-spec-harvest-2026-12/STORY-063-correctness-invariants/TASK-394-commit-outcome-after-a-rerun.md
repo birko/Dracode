@@ -3,7 +3,7 @@ id: TASK-394
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -34,12 +34,16 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
   - When: A task escalated after its reopens is answered 'Handle it automatically', the fix task commits the fix, and the rerun rightly changes nothing: it fails as 'no diff', and is retried until its retries or attempts run out.
   - Needs: Lifecycle layer on, or the acceptance check on, and a task working in a feature worktree or an imported repository
   - Fix: Accept NoChanges when the task already has a CommitSha or a finished fix task, since its checks have just passed.
+- **Added while fixing TASK-393 (P2).** A task cancelled while its finished run is still being checked is marked done, or reopened, when the checks end.
+  - Where: `DraCode.KoboldLair/Orchestrators/TaskCompletionPipeline.cs:SyncTaskFromKoboldCoreAsync`, `AcceptanceGate.cs:PassesAcceptanceAsync`
+  - Fix: Ask again after the checks whether the task was taken from the run, and write nothing over it if so.
 
 ## Acceptance criteria
 
-- [ ] SH-128 no longer happens
-- [ ] SH-129 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-128 no longer happens
+- [x] SH-129 no longer happens
+- [x] A task cancelled while its finished work is checked stays cancelled
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -47,8 +51,15 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-394` — leave empty until then._
+1. **SH-128.** `CommitFailed` is cleared when a commit lands, when a run finds its work already committed, and when a crash
+   replay finds the landed commit (which now also replaces an older attempt's).
+2. **SH-129.** A run with no changes is accepted when the task has a commit of its own or a finished fix task.
+3. **The cancel.** `TaskCompletionPipeline.WasTaken` is asked again after the verification steps, the checks and the plan's
+   revision, and a run's last write goes through `UnlessTakenAsync`, which a cancel cannot interleave with. The same holds for
+   a task refined or given to another agent type meanwhile, and for one finished by recovery.
+
+Tests: `CompletionPathTests`, `TaskCompletionPipelineTests`.

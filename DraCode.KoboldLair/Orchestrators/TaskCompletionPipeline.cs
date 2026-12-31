@@ -61,6 +61,27 @@ namespace DraCode.KoboldLair.Orchestrators
             }
         }
 
+        /// <summary>
+        /// Whether the task was taken from its finished run: cancelled, or refined or given to another agent type. Its checks
+        /// take minutes, so this is asked again after them; the run's end then writes nothing over it (TASK-394).
+        /// </summary>
+        internal bool WasTaken(TaskRecord task, Kobold? kobold) =>
+            task.Status == TaskStatus.Cancelled || kobold != null && _drake._settledKobolds.ContainsKey(kobold.Id);
+
+        /// <summary>Runs the write that ends the run unless the task was taken; a cancel cannot come between the two.</summary>
+        internal Task<bool> UnlessTakenAsync(TaskRecord task, Kobold? kobold, Func<Task> write) =>
+            _drake._parking.WhileNotParkingAsync(async () =>
+            {
+                if (WasTaken(task, kobold))
+                {
+                    _drake._logger?.LogInformation("Task {TaskId} was taken from its run while it was checked; left {Status}",
+                        task.Id[..Math.Min(8, task.Id.Length)], task.Status);
+                    return false;
+                }
+                await write();
+                return true;
+            });
+
         internal async Task SyncTaskFromKoboldCoreAsync(Kobold kobold, string? worktreePath)
         {
             var task = _drake._taskTracker.GetTaskById(kobold.TaskId!.Value.ToString());
@@ -72,7 +93,7 @@ namespace DraCode.KoboldLair.Orchestrators
                 return;
 
             // Drake took the task from this Kobold (a refinement or a cancel): its run's end writes nothing (TASK-257)
-            if (_drake._settledKobolds.ContainsKey(kobold.Id))
+            if (WasTaken(task, kobold))
                 return;
 
             // Store previous status to detect transitions
@@ -108,8 +129,9 @@ namespace DraCode.KoboldLair.Orchestrators
                 _drake._committingTasks[task.Id] = 0;
 
             // Update task with WAL logging for crash safety
-            await _drake.UpdateTaskWithWalAsync(task, taskStatus, task.AssignedAgent, kobold.HasError ? (kobold.ErrorMessage ?? "Unknown error") : null,
-                kobold.HasError ? kobold.Failure : null);
+            if (!await UnlessTakenAsync(task, kobold, () => _drake.UpdateTaskWithWalAsync(task, taskStatus, task.AssignedAgent,
+                    kobold.HasError ? (kobold.ErrorMessage ?? "Unknown error") : null, kobold.HasError ? kobold.Failure : null)))
+                return;
 
             // Unregister agent from shared planning context when done or failed
             if ((taskStatus == TaskStatus.Done || taskStatus == TaskStatus.Failed) &&
@@ -243,6 +265,8 @@ namespace DraCode.KoboldLair.Orchestrators
             var failures = await PostTaskVerificationFailuresAsync(kobold, task, worktreePath);
             if (failures.Count == 0)
                 return true;
+            if (WasTaken(task, kobold))
+                return false;
 
             _drake._logger?.LogWarning("Post-task verification failed for task {TaskId}: {Failures}",
                 task.Id[..Math.Min(8, task.Id.Length)], string.Join(" ", failures));
@@ -319,6 +343,7 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 if (commitResult == CommitResult.Committed)
                 {
+                    task.CommitFailed = false; // an earlier run's may have (TASK-394)
                     var projectInfo = _drake._projectId ?? "unknown project";
                     var taskSummary = task.Task.Length > 50 ? task.Task[..50] + "..." : task.Task;
                     _drake._logger?.LogInformation(
@@ -350,9 +375,17 @@ namespace DraCode.KoboldLair.Orchestrators
                 }
                 else if (commitResult == CommitResult.NoChanges && kobold == null)
                 {
+                    task.CommitFailed = false;
                     // Recovery finishing a task found nothing left to commit: its work may already be in a commit made
                     // before a crash, so this is no sign the run did nothing (TASK-286)
                     _drake._logger?.LogInformation("Task {TaskId} finished by recovery: nothing left to commit",
+                        task.Id[..Math.Min(8, task.Id.Length)]);
+                }
+                else if (commitResult == CommitResult.NoChanges && WorkIsCommitted(task))
+                {
+                    // A rerun rightly changes nothing when an earlier run or the task's fix task did the work (TASK-394)
+                    task.CommitFailed = false;
+                    _drake._logger?.LogInformation("Task {TaskId} changed nothing: its work is already committed",
                         task.Id[..Math.Min(8, task.Id.Length)]);
                 }
                 else if (commitResult == CommitResult.NoChanges)
@@ -389,6 +422,11 @@ namespace DraCode.KoboldLair.Orchestrators
                 await _drake.SaveTasksToFileAsync();
             }
         }
+
+        /// <summary>Whether the task's work can already be in a commit: its own from an earlier run, or its finished fix task's.</summary>
+        private bool WorkIsCommitted(TaskRecord task) =>
+            !string.IsNullOrEmpty(task.CommitSha)
+            || _drake._taskTracker.GetAllTasks().Any(t => t.FixesTaskId == task.Id && t.Status == TaskStatus.Done);
 
         /// <summary>
         /// Registers output files from a completed task with SharedPlanningContextService (GAP 4 FIX)
@@ -525,7 +563,8 @@ namespace DraCode.KoboldLair.Orchestrators
                     return;
 
                 _drake._committingTasks[task.Id] = 0;
-                await _drake.UpdateTaskWithWalAsync(task, TaskStatus.Done, task.AssignedAgent);
+                if (!await UnlessTakenAsync(task, null, () => _drake.UpdateTaskWithWalAsync(task, TaskStatus.Done, task.AssignedAgent)))
+                    return;
                 await WriteHandoffNoteAsync(task, null, worktreePath);
                 await CommitTaskCompletionAsync(null, task, worktreePath);
             }

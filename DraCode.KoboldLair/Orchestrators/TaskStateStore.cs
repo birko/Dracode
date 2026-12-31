@@ -252,10 +252,10 @@ namespace DraCode.KoboldLair.Orchestrators
 
                     if (Enum.TryParse<TaskStatus>(entry.NewStatus, out var newStatus))
                     {
-                        if (newStatus == TaskStatus.Done && string.IsNullOrEmpty(task.CommitSha)
-                            && landed.TryGetValue(entry.TaskId, out var sha))
+                        if (newStatus == TaskStatus.Done && landed.TryGetValue(entry.TaskId, out var sha))
                         {
                             task.CommitSha = sha; // committed before the crash; only the save was lost
+                            task.CommitFailed = false; // the file still held the attempt before (TASK-394)
                         }
 
                         // Done in the log with no commit: the run crashed between the log and the commit, so it reruns
