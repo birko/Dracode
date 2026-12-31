@@ -34,7 +34,7 @@ public enum PlanStatus
 
 #### 2. **Ready → InProgress**
 - **When**: When Kobold starts executing the first step
-- **Where**: `Kobold.StartWorkingAsync()` - When `LoadOrCreatePlanAsync()` loads an existing plan or creates a new one
+- **Where**: `Kobold.StartWorkingWithPlanAsync()` - When `EnsurePlanAsync()` loads an existing plan or creates a new one
 - **Code**: Automatically transitioned when Kobold begins work with a plan
 
 #### 3. **InProgress → Completed**
@@ -50,9 +50,10 @@ public enum PlanStatus
 - **Important**: If the Kobold finishes its work session but some steps are still `Pending` or `InProgress`, the plan stays in `InProgress` state for later resumption
 
 #### 4. **InProgress → Failed**
-- **When**: Kobold encounters an unrecoverable error
+- **When**: A step failed, or was not done because one it depends on failed, or the run threw. A run that only lost its
+  model (a failed model call) keeps its plan `InProgress`, so the retry goes on after its finished steps
 - **Where**: `Kobold.UpdatePlanStatusAsync()` with `success = false`
-- **Triggers**: Exception in `StartWorkingAsync()`, timeout (marked as stuck), or explicit failure
+- **Triggers**: A step that did not succeed at the run's end, or an exception in `StartWorkingWithPlanAsync()`
 
 ## Step Status States
 

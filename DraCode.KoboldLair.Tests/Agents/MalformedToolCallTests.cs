@@ -114,7 +114,7 @@ public class MalformedToolCallTests : IDisposable
     {
         var (kobold, provider) = KoboldOn(withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 5);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 5);
 
         kobold.Status.Should().Be(KoboldStatus.Done, kobold.ErrorMessage);
         TheBrokenCallIsAnsweredAndTheGoodOneRuns(provider);

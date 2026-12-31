@@ -575,7 +575,7 @@ var bitmapKobold = factory.CreateKobold("gemini", "bitmap");
 
 // Assign and execute
 phpKobold.AssignTask(taskId);
-await phpKobold.StartWorkingAsync();
+await phpKobold.StartWorkingWithPlanAsync(planService: null);
 ```
 
 ---

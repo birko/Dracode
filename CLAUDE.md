@@ -554,7 +554,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
 - **Kobold**: Executes plans step-by-step → outputs to `workspace/` subfolder
   - **How a run ends** (TASK-282, `RunOutcomePolicy`): one decision for all three run paths, from Birko's
     `AgentRunOutcome` and the plan, never from words in the reply. A failed LLM call or unconfigured provider fails the
-    run; with a plan, a `Failed` step or one skipped because a step it depends on failed (`PlanCoherence.BlockedPrefix`)
+    run (its plan is kept, TASK-391); with a plan, a `Failed` step or one skipped because a step it depends on failed (`PlanCoherence.BlockedPrefix`)
     fails it (the plan is marked failed, so the next run plans afresh), an open step leaves it Working to resume, and
     only then is it Done; without a plan, only `Completed` with a tool call or a non-empty reply is Done, and running out
     of iterations, a cut reply, a missing tool call or another stop fails it
@@ -599,6 +599,13 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     protocol (`KoboldPromptBuilder.PlanProtocol`) through one builder (`AppendPlan`); each instruction is said once, the
     tools keep their own argument lists, and no "ERROR ANALYSIS" block is asked for (nothing read it). `KoboldPromptTests`
     pins it
+  - **Moving through the plan** (TASK-391): the plan moves on with `KoboldImplementationPlan.MoveToNextOpenStep` (the next
+    open step, else an earlier open one, else a failed one, else past the end), never with Birko's `AdvanceToNextStep`,
+    which landed on steps finished out of order and restarted them. A run that failed only on its model call keeps its
+    plan `InProgress`, so the retry goes on after the finished steps; the plan is marked failed when a step did not succeed
+    (`RunOutcomePolicy.FromPlan`) or the run threw. A task with no plan goes through `StartWorkingWithPlanAsync` too, with
+    the run's cancellation and the person's answers (`StartWorkingAsync` is gone). A parallel run also takes up a step an
+    earlier batch left in progress
   - **One plan run** (TASK-311): `Kobold.StartWorkingWithPlanAsync` works a plan with step detection, conversation
     checkpoints and resume; a task with no plan (planning off or gave nothing, an ad-hoc `/kobold` run) runs without one
     (`RunWithoutPlanAsync`). The basic plan path, which saved only the plan and detected no steps, was deleted, and

@@ -210,7 +210,7 @@ namespace DraCode.KoboldLair.Models.Agents
                 currentStep.Complete("Auto-completed by validation (agent didn't mark explicitly)");
                 currentStep.Metrics.IterationsUsed = _stepIterationCount;
                 currentStep.Metrics.AutoCompleted = true;
-                Plan.CurrentStepIndex++;
+                Plan.MoveToNextOpenStep();
                 Plan.AddLogEntry($"Auto-advanced from step {currentStep.Index} after validation passed");
 
                 if (CanSaveCheckpoint)
@@ -230,6 +230,8 @@ namespace DraCode.KoboldLair.Models.Agents
                 if (CurrentStepIndex >= Plan.Steps.Count) return;
 
                 var step = Plan.Steps[CurrentStepIndex];
+                // Never restart a step that ended (TASK-391): a finished one was reopened and done again
+                if (step.Status is not (StepStatus.Pending or StepStatus.InProgress)) return;
                 step.Start();
                 _kobold._logger?.LogInformation(
                     "🔷 Kobold {KoboldId} starting step {StepIndex}/{TotalSteps}: {StepTitle}\n" +

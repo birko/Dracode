@@ -89,7 +89,7 @@ public class TaskCompletionPipelineTests : IAsyncLifetime
     {
         var kobold = new Kobold(new CodingAgent(new Replying(reply), new AgentOptions { WorkingDirectory = _dir, Verbose = false }), "coding");
         kobold.AssignTask(Guid.Parse(task.Id), task.Task, ProjectId);
-        await kobold.StartWorkingAsync(maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
         return kobold;
     }
 

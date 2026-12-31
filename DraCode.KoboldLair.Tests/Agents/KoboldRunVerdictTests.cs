@@ -176,7 +176,7 @@ public class KoboldRunVerdictTests : IDisposable
     {
         var kobold = KoboldOn(_ => Touch, withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 2);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 2);
 
         kobold.Status.Should().Be(KoboldStatus.Failed);
         kobold.ErrorMessage.Should().Contain("iterations");
@@ -187,7 +187,7 @@ public class KoboldRunVerdictTests : IDisposable
     {
         var kobold = KoboldOn(_ => Reply(null), withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 5);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 5);
 
         kobold.Status.Should().Be(KoboldStatus.Failed);
         kobold.ErrorMessage.Should().Contain("empty reply");
@@ -199,7 +199,7 @@ public class KoboldRunVerdictTests : IDisposable
         var kobold = KoboldOn(_ => new LlmResponse { StopReason = "max_tokens", Content = [new ContentBlock { Type = "text", Text = "Here is the fi" }] },
             withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 5);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 5);
 
         kobold.Status.Should().Be(KoboldStatus.Failed);
         kobold.ErrorMessage.Should().Contain("cut off");
@@ -220,7 +220,7 @@ public class KoboldRunVerdictTests : IDisposable
     {
         var kobold = KoboldOn(call => call == 1 ? Touch : Reply("Wrote the store."), withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 5);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 5);
 
         kobold.Status.Should().Be(KoboldStatus.Done);
     }
@@ -232,7 +232,7 @@ public class KoboldRunVerdictTests : IDisposable
     {
         var kobold = KoboldOn(call => call == 1 ? Touch : Reply(GoodWorkWithScaryWords), withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 5);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 5);
 
         kobold.Status.Should().Be(KoboldStatus.Done);
         kobold.ErrorMessage.Should().BeNull();
@@ -256,7 +256,7 @@ public class KoboldRunVerdictTests : IDisposable
         var failure = new LlmFailure(LlmFailureKind.Billing, 402);
         var kobold = KoboldOn(_ => LlmResponse.Error("Payment required", failure), withPlan: false);
 
-        await kobold.StartWorkingAsync(maxIterations: 3);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
 
         kobold.Status.Should().Be(KoboldStatus.Failed);
         kobold.ErrorMessage.Should().Contain("LLM request failed: Payment required");

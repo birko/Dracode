@@ -219,7 +219,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                         (newStatus == StepStatus.Completed || newStatus == StepStatus.Skipped) &&
                         !wasResetForRetry)
                     {
-                        _currentPlan.AdvanceToNextStep();
+                        _currentPlan.MoveToNextOpenStep();
                         _logger?.LogDebug("Plan advanced to step {CurrentStep}/{TotalSteps} at {Timestamp:o}",
                             _currentPlan.CurrentStepIndex + 1, _currentPlan.Steps.Count, DateTime.UtcNow);
                     }

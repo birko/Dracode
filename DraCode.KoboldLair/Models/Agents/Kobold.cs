@@ -645,128 +645,6 @@ namespace DraCode.KoboldLair.Models.Agents
         }
 
         /// <summary>
-        /// Starts working on the assigned task and executes it through the underlying agent.
-        /// Automatically transitions to Done on success or captures error on failure.
-        /// </summary>
-        /// <param name="maxIterations">Maximum iterations for agent execution</param>
-        /// <returns>Messages from agent execution</returns>
-        public async Task<List<Message>> StartWorkingAsync(int maxIterations = 30)
-        {
-            if (Status != KoboldStatus.Assigned)
-            {
-                throw new InvalidOperationException($"Cannot start working - Kobold {Id} is not assigned (current status: {Status})");
-            }
-
-            if (string.IsNullOrEmpty(TaskDescription))
-            {
-                throw new InvalidOperationException($"Cannot start working - Kobold {Id} has no task description");
-            }
-
-            var workStart = DateTime.UtcNow;
-            Status = KoboldStatus.Working;
-            StartedAt = workStart;
-            LastLlmResponseAt = DateTime.UtcNow; // Initialize to start time
-            // A run without a plan has telemetry too (TASK-184): started now, ended in the finally below
-            RunId = ConsumeAssignedRunId();
-            PublishRunEvent(new RunStartedEvent());
-
-            var taskPreview = TaskDescription?.Length > 60
-                ? TaskDescription.Substring(0, 60) + "..."
-                : TaskDescription ?? "unknown";
-
-            _logger?.LogInformation("[Kobold] START {KoboldId} | Type: {AgentType} | Task: {TaskPreview}",
-                Id.ToString()[..8], AgentType, taskPreview);
-
-            // Check if specification version changed before starting work
-            await EnsureCurrentSpecificationAsync();
-
-            try
-            {
-                // Build the full task prompt with specification context if available
-                var fullTaskPrompt = TaskDescription!;
-
-                // Track LLM call timing
-                var llmStart = DateTime.UtcNow;
-                
-                if (!string.IsNullOrEmpty(SpecificationContext))
-                {
-                    fullTaskPrompt = $@"# Task Context
-
-You are working on a task that is part of a larger project. Below is the project specification that provides important context for this task.
-
-## Project Specification
-
-{SpecificationForPrompt()}
-
----
-
-## Your Task
-
-{TaskDescription}
-
-**Important**: Keep the project specification in mind while completing this task. Ensure your implementation aligns with the overall project requirements and architecture described above.";
-                }
-
-                // Execute the task through the underlying agent in non-interactive mode
-                var run = await ContinuePastTruncationAsync(
-                    await Agent.RunWithOutcomeAsync(fullTaskPrompt, maxIterations), maxIterations, planService: null,
-                    CancellationToken.None);
-                var messages = run.Conversation;
-                Failure = run.Failure;
-
-                var llmDuration = DateTime.UtcNow - llmStart;
-                _logger?.LogDebug("[Kobold] LLM call completed in {Duration}ms | {KoboldId}",
-                    llmDuration.TotalMilliseconds.ToString("F0"), Id.ToString()[..8]);
-
-                // How the run ended decides, never words in the reply (TASK-282)
-                var verdict = RunOutcomePolicy.Decide(run.Outcome, run.Detail, run.StopReason, plan: null, parked: false, messages, run.Failure);
-                if (verdict.Kind != RunVerdictKind.Done)
-                {
-                    var executionError = verdict.Error ?? "The run ended before the model finished.";
-                    ErrorMessage = executionError;
-                    Status = KoboldStatus.Failed;
-                    CompletedAt = DateTime.UtcNow;
-
-                    _logger?.LogWarning(
-                        "Kobold {KoboldId} failed with errors\n" +
-                        "  Project: {ProjectId}\n" +
-                        "  Task ID: {TaskId}\n" +
-                        "  Task: {TaskDescription}\n" +
-                        "  Error: {ErrorMessage}",
-                        Id.ToString()[..8], ProjectId ?? "unknown", TaskId?.ToString()[..8] ?? "unknown", taskPreview, executionError);
-                    return messages;
-                }
-
-                // Task completed successfully - transition to Done
-                Status = KoboldStatus.Done;
-                CompletedAt = DateTime.UtcNow;
-
-                var totalDuration = DateTime.UtcNow - workStart;
-                _logger?.LogInformation("[Kobold] COMPLETE {KoboldId} | Type: {AgentType} | Duration: {Duration}ms | Task: {TaskPreview}",
-                    Id.ToString()[..8], AgentType, totalDuration.TotalMilliseconds.ToString("F0"), taskPreview);
-
-                return messages;
-            }
-            catch (Exception ex)
-            {
-                // Task failed - capture error and transition to Failed
-                ErrorMessage = ex.Message;
-                Status = KoboldStatus.Failed;
-                CompletedAt = DateTime.UtcNow;
-
-                var totalDuration = DateTime.UtcNow - workStart;
-                _logger?.LogError(ex,
-                    "[Kobold] FAILED {KoboldId} | Type: {AgentType} | Duration: {Duration}ms | Task: {TaskPreview}",
-                    Id.ToString()[..8], AgentType, totalDuration.TotalMilliseconds.ToString("F0"), taskPreview);
-                throw; // Re-throw so caller knows it failed
-            }
-            finally
-            {
-                EndRunTelemetry();
-            }
-        }
-
-        /// <summary>
         /// Ensures an implementation plan exists for this task.
         /// Loads existing plan from disk or creates a new one using the planner agent.
         /// </summary>
@@ -1066,8 +944,17 @@ You are working on a task that is part of a larger project. Below is the project
                     Status = KoboldStatus.Failed;
                     CompletedAt = DateTime.UtcNow;
 
-                    // Update plan status on failure
-                    await UpdatePlanStatusAsync(planService, success: false, ErrorMessage);
+                    // A plan whose steps did not succeed fails with the run, and the next run plans afresh. A run that only
+                    // lost its model keeps its plan, finished steps included, for the retry to go on with (TASK-391)
+                    if (RunOutcomePolicy.FromPlan(ImplementationPlan).Kind == RunVerdictKind.Failed)
+                    {
+                        await UpdatePlanStatusAsync(planService, success: false, ErrorMessage);
+                    }
+                    else
+                    {
+                        ImplementationPlan.AddLogEntry($"Run failed, plan kept: {ErrorMessage}");
+                        await SaveFinalPlanAsync(planService);
+                    }
 
                     var taskPreview = TaskDescription?.Length > 60
                         ? TaskDescription.Substring(0, 60) + "..."
@@ -1497,6 +1384,20 @@ You are working on a task that is part of a larger project. Below is the project
             else
             {
                 ImplementationPlan.MarkFailed(errorMessage ?? "Unknown error");
+            }
+            await SaveFinalPlanAsync(planService);
+        }
+
+        /// <summary>Writes the plan as the run left it, now rather than when the debounce ends.</summary>
+        private async Task SaveFinalPlanAsync(KoboldPlanService? planService)
+        {
+            if (ImplementationPlan == null) return;
+
+            // A parallel batch's copy never waits in a queue, so there is nothing of it to flush
+            if (planService != null && !string.IsNullOrEmpty(ProjectId) && ImplementationPlan.BatchSteps != null)
+            {
+                await planService.SavePlanAsync(ImplementationPlan);
+                return;
             }
 
             if (planService != null && !string.IsNullOrEmpty(ProjectId))

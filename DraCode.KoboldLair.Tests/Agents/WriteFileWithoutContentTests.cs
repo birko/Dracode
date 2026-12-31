@@ -56,7 +56,7 @@ public class WriteFileWithoutContentTests : IDisposable
         var kobold = new Kobold(new CodingAgent(provider, new AgentOptions { WorkingDirectory = _dir, Verbose = false }), "coding");
         kobold.AssignTask(Guid.NewGuid(), "[cli-1] add the export command", "proj", "# Spec\n\nExport tasks as CSV.");
 
-        await kobold.StartWorkingAsync(maxIterations: 3);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
 
         provider.Calls.Should().HaveCountGreaterThan(1, "the model hears the tool's result on its next call");
         // Tool results go back as the next user message, a list of { type, tool_use_id, content } objects.

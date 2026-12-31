@@ -119,7 +119,7 @@ public class ClassifiedFailureTests : IDisposable
         var kobold = new Kobold(agent, "coding");
         kobold.AssignTask(Guid.NewGuid(), "build the API", "proj-classified");
 
-        await kobold.StartWorkingAsync(maxIterations: 3);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
 
         kobold.HasError.Should().BeTrue();
         kobold.Failure.Should().Be(failure);
