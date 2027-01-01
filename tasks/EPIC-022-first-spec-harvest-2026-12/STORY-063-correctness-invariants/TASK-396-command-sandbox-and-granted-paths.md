@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-236, SH-232, SH-237, SH-238]
-pr: null
+pr: 326
 github-issue: null
 jira-key: null
 ---
