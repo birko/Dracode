@@ -96,10 +96,12 @@ namespace DraCode.KoboldLair.Agents.Tools
         {
             try
             {
-                var tasks = GetTasksForProject(projectIdOrName, cancellationToken);
-                if (tasks == null || tasks.Count == 0)
+                var areas = AreasOf(projectIdOrName, cancellationToken);
+                var tasks = areas.SelectMany(a => a.Tasks).ToList();
+                var unreadable = ProjectTasks.UnreadableNote(areas);
+                if (tasks.Count == 0)
                 {
-                    return $"No tasks found for project '{projectIdOrName}'.";
+                    return $"No tasks found for project '{projectIdOrName}'." + (unreadable.Length > 0 ? "\n" + unreadable : "");
                 }
 
                 // Apply status filter
@@ -138,6 +140,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                 // Overall progress summary at the top
                 sb.AppendLine($"# Project: {projectIdOrName}\n");
                 sb.AppendLine($"**Overall Progress:** [{bar}] {percent:F1}% ({done}/{total} tasks completed)\n");
+                if (unreadable.Length > 0)
+                    sb.AppendLine(unreadable + "\n");
                 sb.AppendLine($"**Task Breakdown:** ⏳ {Count(TaskLifecycle.ToDo)} to do | 🔨 {Count(TaskLifecycle.InProgress)} in progress | " +
                               $"🔍 {Count(TaskLifecycle.VerifyState)} verify | ✅ {done} done | ❌ {Count(TaskLifecycle.FailedState)} failed | " +
                               $"⚫ {Count(TaskLifecycle.CancelledState)} cancelled | 🚫 {blocked} blocked\n");
@@ -168,16 +172,14 @@ namespace DraCode.KoboldLair.Agents.Tools
                 }
 
                 // Summary by area (if available)
-                if (input.TryGetValue("show_areas", out var showAreasVal) && showAreasVal?.ToString() == "true")
+                if (ToolArguments.ReadFlag(input, "show_areas"))
                 {
                     sb.AppendLine();
                     sb.AppendLine("**By Area:**");
-                    var byArea = tasks.GroupBy(t => ExtractAreaFromTask(t.Task)).OrderBy(g => g.Key);
-                    foreach (var area in byArea)
+                    foreach (var area in areas.Where(a => a.Tasks.Count > 0))
                     {
-                        var areaDone = area.Count(t => t.Status == TaskStatus.Done);
-                        var areaPercent = area.Count() > 0 ? areaDone * 100.0 / area.Count() : 0;
-                        sb.AppendLine($"  - {area.Key}: {areaDone}/{area.Count()} ({areaPercent:F0}%)");
+                        var areaDone = area.Tasks.Count(t => t.Status == TaskStatus.Done);
+                        sb.AppendLine($"  - {area.Area}: {areaDone}/{area.Tasks.Count} ({areaDone * 100.0 / area.Tasks.Count:F0}%)");
                     }
                 }
 
@@ -406,48 +408,13 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
-        private List<TaskRecord>? GetTasksForProject(string projectIdOrName, CancellationToken cancellationToken)
-        {
-            if (_drakeFactory == null) return null;
+        private List<TaskRecord> GetTasksForProject(string projectIdOrName, CancellationToken cancellationToken) =>
+            AreasOf(projectIdOrName, cancellationToken).SelectMany(a => a.Tasks).ToList();
 
-            var drakes = FindDrakesForProject(projectIdOrName);
-            var allTasks = new List<TaskRecord>();
-
-            foreach (var drake in drakes)
-            {
-                var tasks = drake.GetAllTasks();
-                if (tasks != null)
-                    allTasks.AddRange(tasks);
-            }
-
-            // If no in-memory drakes, try loading from files
-            if (allTasks.Count == 0)
-            {
-                var project = FindProject(projectIdOrName);
-                if (project?.Paths?.TaskFiles != null)
-                {
-                    foreach (var taskFile in project.Paths.TaskFiles.Values)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var tracker = new TaskTracker();
-                        var resolved = Path.IsPathRooted(taskFile)
-                            ? taskFile
-                            : Path.Combine(_projectsPath, taskFile);
-                        tracker.LoadFromFile(resolved);
-                        allTasks.AddRange(tracker.GetAllTasks());
-                    }
-                }
-            }
-
-            return allTasks;
-        }
-
-        private List<Orchestrators.Drake> FindDrakesForProject(string projectIdOrName)
-        {
-            var project = FindProject(projectIdOrName);
-            if (project == null) return new();
-            return _drakeFactory!.GetDrakesByProject(project.Id);
-        }
+        private List<AreaTasks> AreasOf(string projectIdOrName, CancellationToken cancellationToken) =>
+            _drakeFactory != null && FindProject(projectIdOrName) is { } project
+                ? ProjectTasks.Areas(_drakeFactory, project, cancellationToken, _projectsPath)
+                : [];
 
         private Models.Projects.Project? FindProject(string projectIdOrName) => _projects.Find(projectIdOrName);
 
@@ -478,16 +445,6 @@ namespace DraCode.KoboldLair.Agents.Tools
         {
             if (string.IsNullOrEmpty(text) || text.Length <= maxLength) return text;
             return text[..(maxLength - 3)] + "...";
-        }
-
-        /// <summary>
-        /// Extracts the area name from a task description.
-        /// Task format: "[frontend-1] Task name..." → "frontend"
-        /// </summary>
-        private static string ExtractAreaFromTask(string taskDescription)
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(taskDescription, @"^\[([a-zA-Z]+)-\d+\]");
-            return match.Success ? match.Groups[1].Value : "general";
         }
     }
 }

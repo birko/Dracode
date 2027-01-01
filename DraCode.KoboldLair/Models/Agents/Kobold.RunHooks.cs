@@ -129,6 +129,14 @@ namespace DraCode.KoboldLair.Models.Agents
                     _calledUpdatePlanStep = true;
                     TrackStepChange();
                 }
+                else if (call.ToolName == "modify_plan" && Plan.CurrentStepIndex != CurrentStepIndex)
+                {
+                    // The plan changed shape (TASK-398): the old position may hold another step, so it is not closed by it
+                    CurrentStepIndex = Plan.CurrentStepIndex;
+                    _stepIterationCount = 0;
+                    _checkpointPending = true;
+                    StartCurrentStep();
+                }
                 return ValueTask.CompletedTask;
             }
 

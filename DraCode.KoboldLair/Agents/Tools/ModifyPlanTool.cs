@@ -121,12 +121,13 @@ The modification will be logged and may require approval depending on configurat
                 return "Error: Plan modifications are not enabled. Set AllowPlanModifications=true in configuration.";
             }
 
-            if (!parameters.TryGetValue("operation", out var operationObj) || operationObj is not string operation)
+            // A model's arguments arrive as JSON values, never as .NET strings (TASK-398)
+            if (ToolArguments.ReadText(parameters, "operation") is not { } operation)
             {
                 return "Error: Missing or invalid 'operation' parameter.";
             }
 
-            if (!parameters.TryGetValue("reason", out var reasonObj) || reasonObj is not string reason)
+            if (ToolArguments.ReadText(parameters, "reason") is not { } reason)
             {
                 return "Error: Missing or invalid 'reason' parameter.";
             }
@@ -149,6 +150,9 @@ The modification will be logged and may require approval depending on configurat
                 string result;
                 lock (_lockObject)
                 {
+                    if (plan.BatchSteps != null && operation is "reorder" or "add")
+                        return "Error: The plan runs in parallel batches, so its steps cannot be moved or added.";
+                    var current = plan.Steps.ElementAtOrDefault(plan.CurrentStepIndex);
                     result = operation switch
                     {
                         "skip" => HandleSkipStep(parameters, reason),
@@ -157,6 +161,8 @@ The modification will be logged and may require approval depending on configurat
                         "add" => HandleAddStep(parameters, reason),
                         _ => $"Error: Unknown operation '{operation}'"
                     };
+                    if (!result.StartsWith("Error"))
+                        KeepPlace(current, renumbered: operation is "reorder" or "add");
                 }
 
                 // Save the modified plan
@@ -174,6 +180,24 @@ The modification will be logged and may require approval depending on configurat
             }
         }
 
+        /// <summary>The plan stays on the step being worked, wherever it stands now; once that is skipped, it moves on.</summary>
+        private void KeepPlace(ImplementationStep? current, bool renumbered)
+        {
+            if (renumbered)
+                _currentPlan.StepsRenumbered();
+            _currentPlan.CurrentStepIndex = current == null ? _currentPlan.Steps.Count : _currentPlan.Steps.IndexOf(current);
+            if (current is not { Status: StepStatus.Pending or StepStatus.InProgress })
+                _currentPlan.MoveToNextOpenStep();
+        }
+
+        /// <summary>Why this run may not change the step: it ended already, or another batch works it. Null when it may.</summary>
+        private string? NotChangeable(ImplementationStep step) =>
+            step.Status is not (StepStatus.Pending or StepStatus.InProgress)
+                ? $"Error: Step {step.Index} is already {step.Status.ToString().ToLowerInvariant()}."
+            : _currentPlan.BatchSteps is { } own && !own.Contains(_currentPlan.Steps.IndexOf(step))
+                ? $"Error: Step {step.Index} is worked by another batch of this plan."
+            : null;
+
         private string HandleSkipStep(Dictionary<string, object> parameters, string reason)
         {
             if (!parameters.TryGetValue("step_number", out var stepNumObj) || 
@@ -187,6 +211,9 @@ The modification will be logged and may require approval depending on configurat
             {
                 return $"Error: Step {stepNumber} not found.";
             }
+
+            if (NotChangeable(step) is { } refused)
+                return refused;
 
             step.Skip(reason);
             _currentPlan.AddLogEntry($"Step {stepNumber} skipped: {reason}");
@@ -216,6 +243,11 @@ The modification will be logged and may require approval depending on configurat
             {
                 return $"Error: One or both steps not found.";
             }
+
+            if (ReferenceEquals(step1, step2))
+                return "Error: 'step_number' and 'next_step_number' name the same step.";
+            if ((NotChangeable(step1) ?? NotChangeable(step2)) is { } refused)
+                return refused;
 
             // Combine step descriptions
             step1.Description += $"\n\n**Combined with Step {nextStepNumber}:**\n{step2.Description}";

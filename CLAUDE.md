@@ -735,6 +735,11 @@ Located in `DraCode.KoboldLair/Agents/Tools/`:
 - `pending_decisions` - List and answer the decisions agents wait on, for the user's projects (Warden, TASK-024)
 - `batch_task_operations` - Batch task ops: list/reset blocked tasks, reassign agent type (NEW - 2026-03-19)
 
+A tool that reads a project's tasks uses `ProjectTasks.Areas` (TASK-398): each area from its live Drake, else from its task
+file, an unreadable one named; never "the files when there is no Drake", which left finished and fully blocked areas out. A
+tool that takes a task finds it with `ProjectTasks.Find`: its id, the first 8 characters or its tag, and a reference to several
+tasks is refused with their full ids. Read a tool's arguments with `ToolArguments`: a model's arrive as JSON values, not strings.
+
 ### Kobold Planner Tools (1 + 3 read-only)
 
 Located in `DraCode.KoboldLair/Agents/Tools/`:
@@ -746,7 +751,8 @@ Located in `DraCode.KoboldLair/Agents/Tools/`:
 Located in `DraCode.KoboldLair/Agents/Tools/`:
 - `update_plan_step` - Mark plan steps as completed/failed/skipped (injected during execution)
 - `reflect` - Self-assessment tool called every 3 iterations: reports progress, confidence, blockers, and decision (continue/pivot/escalate). Triggers escalation alerts on low confidence or stalled progress (NEW - 2026-03-15)
-- `modify_plan` - Suggest plan modifications during execution (if enabled)
+- `modify_plan` - Suggest plan modifications during execution (if enabled). It keeps the plan on the step being worked, changes
+  no finished step, and in a parallel batch only the batch's own, moving and adding none (TASK-398)
 - `ask_human` - Ask a person a question on a plan run; parks the task until answered (TASK-021). Kobold only
 
 `update_plan_step`'s `step_index` and `reflect`'s `progress_percent` / `confidence_percent` take `3`, `3.0` or `"3"`

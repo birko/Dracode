@@ -3,7 +3,7 @@ id: TASK-398
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-35, SH-173, SH-34, SH-37, SH-175]
-pr: null
+pr: 328
 github-issue: null
 jira-key: null
 ---
@@ -49,12 +49,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-35 no longer happens
-- [ ] SH-173 no longer happens
-- [ ] SH-34 no longer happens
-- [ ] SH-37 no longer happens
-- [ ] SH-175 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-35 no longer happens
+- [x] SH-173 no longer happens
+- [x] SH-34 no longer happens
+- [x] SH-37 no longer happens
+- [x] SH-175 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -62,8 +62,19 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-398` — leave empty until then._
+1. **SH-35.** `ProjectTasks.Areas` gives every area, from its live Drake or else its task file. `project_progress`,
+   `view_task_details`, `retry_failed_task`, `cancel_task` and `batch_task_operations` (same gap: a fully blocked area has no
+   Drake) use it. An unreadable file is named in the reply and hides no other area.
+2. **SH-173.** `ProjectTasks.Find` takes the id, its first 8 characters or the tag; a reference to several tasks changes nothing.
+3. **SH-34.** `ToolArguments.ReadFlag`; the breakdown is by the project's areas.
+4. **SH-37.** `ToolArguments.ReadText`. With the tool reachable, the plan also stays on the step being worked when steps move,
+   finished steps are refused, and a parallel batch changes only its own.
+5. **SH-175.** `retry_all` retries each task through `DrakeFactory.RetryFailedTaskAsync`; `reset_blocked` likewise.
+
+Not changed: reassigning a task no Drake holds still updates its file only, not its store row.
+
+Tests: `CouncilTaskToolsTests`, `ModifyPlanToolTests`, `PlanRunProgressTests`.

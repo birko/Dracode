@@ -52,7 +52,7 @@ Examples:
                 task_id = new
                 {
                     type = "string",
-                    description = "Task ID (for 'reassign')"
+                    description = "The task (for 'reassign'): its id, the first 8 characters of it, or its tag (e.g. api-1)"
                 },
                 agent_type = new
                 {
@@ -72,7 +72,7 @@ Examples:
                 return action switch
                 {
                     "list_blocked" => ListBlocked(cancellationToken),
-                    "reset_blocked" => ResetBlocked(input, cancellationToken),
+                    "reset_blocked" => await ResetBlockedAsync(input, cancellationToken),
                     "reassign" => await ReassignTaskAsync(input, cancellationToken),
                     _ => $"Error: Unknown action '{action}'. Use: list_blocked, reset_blocked, reassign"
                 };
@@ -91,36 +91,19 @@ Examples:
         {
             var allProjects = _projects.All;
             var blockedTasks = new List<(string ProjectName, string ProjectId, string TaskId, string Description, string? ErrorMessage)>();
+            var unreadable = new List<string>();
 
             foreach (var project in allProjects)
             {
-                var drakes = _drakeFactory.GetDrakesForProject(project.Id);
-
-                foreach (var (drake, _) in drakes)
-                {
-                    foreach (var task in drake.GetAllTasks().Where(t => t.Status == TaskStatus.BlockedByFailure))
-                    {
-                        blockedTasks.Add((project.Name, project.Id, task.Id, task.Task, task.ErrorMessage));
-                    }
-                }
-
-                if (drakes.Count == 0)
-                {
-                    foreach (var (area, filePath) in project.Paths.TaskFiles)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var tracker = new TaskTracker();
-                        tracker.LoadFromFile(filePath);
-                        foreach (var task in tracker.GetAllTasks().Where(t => t.Status == TaskStatus.BlockedByFailure))
-                        {
-                            blockedTasks.Add((project.Name, project.Id, task.Id, task.Task, task.ErrorMessage));
-                        }
-                    }
-                }
+                var areas = ProjectTasks.Areas(_drakeFactory, project, cancellationToken);
+                if (ProjectTasks.UnreadableNote(areas) is { Length: > 0 } note)
+                    unreadable.Add($"{project.Name}: {note}");
+                blockedTasks.AddRange(areas.SelectMany(a => a.Tasks).Where(t => t.Status == TaskStatus.BlockedByFailure)
+                    .Select(t => (project.Name, project.Id, t.Id, t.Task, t.ErrorMessage)));
             }
 
             if (blockedTasks.Count == 0)
-                return "No blocked tasks found across any project.";
+                return string.Join("\n", unreadable.Prepend("No blocked tasks found across any project."));
 
             var sb = new StringBuilder();
             sb.AppendLine($"Found {blockedTasks.Count} blocked task(s):\n");
@@ -137,11 +120,13 @@ Examples:
                 sb.AppendLine();
             }
 
+            foreach (var note in unreadable)
+                sb.AppendLine(note);
             sb.AppendLine("Use `{\"action\": \"reset_blocked\", \"project\": \"<name-or-id>\"}` to unblock all tasks in a project.");
             return sb.ToString();
         }
 
-        private string ResetBlocked(Dictionary<string, object> input, CancellationToken cancellationToken)
+        private async Task<string> ResetBlockedAsync(Dictionary<string, object> input, CancellationToken cancellationToken)
         {
             if (!input.TryGetValue("project", out var projObj) || string.IsNullOrEmpty(projObj?.ToString()))
                 return "Error: 'project' is required for 'reset_blocked'.";
@@ -151,49 +136,26 @@ Examples:
             if (project == null)
                 return $"Project '{projectIdOrName}' not found.";
 
-            var drakes = _drakeFactory.GetDrakesForProject(project.Id);
+            // Every area, and the task store with it (TASK-398): a fully blocked area has no Drake, so it was left out
+            var areas = ProjectTasks.Areas(_drakeFactory, project, cancellationToken);
+            var unreadable = ProjectTasks.UnreadableNote(areas);
+            if (unreadable.Length > 0)
+                unreadable = "\n" + unreadable;
             var resetCount = 0;
-
-            if (drakes.Count > 0)
+            foreach (var task in areas.SelectMany(a => a.Tasks).Where(t => t.Status == TaskStatus.BlockedByFailure).ToList())
             {
-                foreach (var (drake, _) in drakes)
-                {
-                    var blocked = drake.GetAllTasks().Where(t => t.Status == TaskStatus.BlockedByFailure).ToList();
-                    foreach (var task in blocked)
-                    {
-                        drake.UpdateTask(task, TaskStatus.Unassigned);
-                        resetCount++;
-                    }
-                    if (blocked.Count > 0)
-                        drake.UpdateTasksFile();
-                }
-            }
-            else
-            {
-                foreach (var (area, filePath) in project.Paths.TaskFiles)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var tracker = new TaskTracker();
-                    tracker.LoadFromFile(filePath);
-                    var blocked = tracker.GetAllTasks().Where(t => t.Status == TaskStatus.BlockedByFailure).ToList();
-                    foreach (var task in blocked)
-                    {
-                        tracker.UpdateTask(task, TaskStatus.Unassigned);
-                        tracker.ClearError(task);
-                        resetCount++;
-                    }
-                    if (blocked.Count > 0)
-                        tracker.SaveToFile(filePath);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (await _drakeFactory.ResetBlockedTaskAsync(project, task.Id))
+                    resetCount++;
             }
 
             if (resetCount == 0)
-                return $"No blocked tasks found in project {project.Name}.";
+                return $"No blocked tasks found in project {project.Name}." + unreadable;
 
-            var suffix = drakes.Count == 0
+            var suffix = areas.All(a => a.Drake == null)
                 ? "Tasks will be re-evaluated when Drake starts."
                 : "Drake will re-evaluate dependencies on the next cycle.";
-            return $"Reset {resetCount} blocked task(s) to Unassigned in project {project.Name}.\n{suffix}";
+            return $"Reset {resetCount} blocked task(s) to Unassigned in project {project.Name}.\n{suffix}" + unreadable;
         }
 
         private async Task<string> ReassignTaskAsync(Dictionary<string, object> input, CancellationToken cancellationToken)
@@ -213,15 +175,19 @@ Examples:
                 // Normalize mapped it to a fallback — warn but proceed
             }
 
-            var allProjects = _projects.All;
+            var found = ProjectTasks.Find(_drakeFactory, _projects.All, taskId, cancellationToken);
+            if (found.Error != null)
+                return found.Error;
+            if (found.Task != null)
+                taskId = found.Task.Id;
 
-            foreach (var project in allProjects)
+            if (found.Project is { } project)
             {
                 // Try in-memory Drakes first
                 var drakes = _drakeFactory.GetDrakesForProject(project.Id);
                 foreach (var (drake, _) in drakes)
                 {
-                    var task = drake.GetAllTasks().FirstOrDefault(t => t.Id == taskId || t.Id.StartsWith(taskId));
+                    var task = drake.GetAllTasks().FirstOrDefault(t => t.Id == taskId);
                     if (task == null) continue;
 
                     if (task.Status == TaskStatus.Done)
@@ -238,33 +204,30 @@ Examples:
                            $"Task will be picked up by Drake on the next cycle.";
                 }
 
-                // File fallback
-                if (drakes.Count == 0)
+                // An area no Drake holds
+                foreach (var (area, filePath) in project.Paths.TaskFiles)
                 {
-                    foreach (var (area, filePath) in project.Paths.TaskFiles)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var tracker = new TaskTracker();
-                        tracker.LoadFromFile(filePath);
-                        var task = tracker.GetTaskById(taskId) ?? tracker.GetAllTasks().FirstOrDefault(t => t.Id.StartsWith(taskId));
-                        if (task == null) continue;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var tracker = new TaskTracker();
+                    tracker.LoadFromFile(filePath);
+                    var task = tracker.GetTaskById(taskId);
+                    if (task == null) continue;
 
-                        if (task.Status == TaskStatus.Done)
-                            return $"Task {taskId[..Math.Min(8, taskId.Length)]} is already Done and cannot be reassigned.";
-                        if (TaskLifecycle.IsParked(task.Status))
-                            return $"Task {taskId[..Math.Min(8, taskId.Length)]} is waiting on a pending decision and cannot be reassigned until it is answered.";
+                    if (task.Status == TaskStatus.Done)
+                        return $"Task {taskId[..Math.Min(8, taskId.Length)]} is already Done and cannot be reassigned.";
+                    if (TaskLifecycle.IsParked(task.Status))
+                        return $"Task {taskId[..Math.Min(8, taskId.Length)]} is waiting on a pending decision and cannot be reassigned until it is answered.";
 
-                        var oldAgent = task.AssignedAgent;
-                        task.AssignedAgent = normalized;
-                        tracker.UpdateTask(task, TaskStatus.Unassigned);
-                        tracker.ClearError(task);
-                        tracker.SaveToFile(filePath);
+                    var oldAgent = task.AssignedAgent;
+                    task.AssignedAgent = normalized;
+                    tracker.UpdateTask(task, TaskStatus.Unassigned);
+                    tracker.ClearError(task);
+                    tracker.SaveToFile(filePath);
 
-                        return $"Reassigned task `{taskId[..Math.Min(8, taskId.Length)]}` from {oldAgent} to {normalized}.\n" +
-                               $"Project: {project.Name}\n" +
-                               $"Task: {task.Task}\n" +
-                               $"(Reset via file — task will be picked up when Drake starts)";
-                    }
+                    return $"Reassigned task `{taskId[..Math.Min(8, taskId.Length)]}` from {oldAgent} to {normalized}.\n" +
+                           $"Project: {project.Name}\n" +
+                           $"Task: {task.Task}\n" +
+                           $"(Reset via file — task will be picked up when Drake starts)";
                 }
             }
 

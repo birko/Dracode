@@ -153,7 +153,8 @@ public class PlanRunProgressTests : IAsyncLifetime
         var kobold = new Kobold(agent, "coding");
         kobold.AssignTask(Guid.NewGuid(), "work the plan");
         kobold.ImplementationPlan = plan;
-        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10).WaitAsync(Wait);
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10,
+            allowPlanModifications: true, autoApproveModifications: true).WaitAsync(Wait);
         return kobold;
     }
 
@@ -253,6 +254,31 @@ public class PlanRunProgressTests : IAsyncLifetime
         plan.Steps[1].Status.Should().Be(StepStatus.Completed);
         plan.Steps[1].StartedAt.Should().BeNull();
         plan.CurrentStepIndex.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task A_step_added_before_the_one_worked_does_not_close_it_and_a_skip_goes_on()
+    {
+        // TASK-398: the run followed the plan by position, which now holds another step
+        static LlmResponse Modify(Dictionary<string, object> input) => new()
+        {
+            StopReason = "tool_use",
+            Content = [new ContentBlock { Type = "tool_use", Id = Guid.NewGuid().ToString("N"), Name = "modify_plan", Input = input }]
+        };
+        var plan = PlanOf(StepStatus.Pending, StepStatus.Pending);
+        var (first, second) = (plan.Steps[0], plan.Steps[1]);
+        var model = Scripted(
+            Modify(new() { ["operation"] = "add", ["position"] = 1, ["title"] = "setup", ["description"] = "d", ["reason"] = "r" }),
+            Modify(new() { ["operation"] = "skip", ["step_number"] = 2, ["reason"] = "r" }),
+            Mark(3), Mark(1));
+
+        var kobold = await RunAsync(plan, model);
+
+        plan.Steps.Should().HaveCount(3);
+        first.Status.Should().Be(StepStatus.Skipped);
+        second.StartedAt.Should().NotBeNull("the run went on with it after the skip");
+        kobold.Status.Should().Be(KoboldStatus.Done);
+        model.Calls.Should().Be(4, "the run ends with the last open step");
     }
 
     // --- SH-80: a failed model call ---

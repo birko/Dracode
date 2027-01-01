@@ -78,7 +78,11 @@ namespace DraCode.KoboldLair.Agents.Tools
                 if (project == null)
                     return $"Project '{projectIdOrName}' not found.";
 
-                var tasks = GetTasksForProject(project, cancellationToken);
+                var areas = AreasOf(project, cancellationToken);
+                var tasks = areas.SelectMany(a => a.Tasks).ToList();
+                var unreadable = ProjectTasks.UnreadableNote(areas);
+                if (tasks.Count == 0 && unreadable.Length > 0)
+                    return $"No tasks could be shown for project '{project.Name}'.\n{unreadable}";
                 if (tasks.Count == 0)
                 {
                     if (project.Status == ProjectStatus.Prototype)
@@ -126,6 +130,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                 var filledLength = (int)(percent / 100 * barLength);
                 var bar = new string('█', filledLength) + new string('░', barLength - filledLength);
                 sb.AppendLine($"**Progress:** [{bar}] {percent:F1}% ({done}/{total} tasks)");
+                if (unreadable.Length > 0)
+                    sb.AppendLine(unreadable);
                 sb.AppendLine();
 
                 sb.AppendLine("## Task Breakdown");
@@ -177,22 +183,20 @@ namespace DraCode.KoboldLair.Agents.Tools
                     }
                 }
 
-                // Area breakdown (from task files)
-                if (project.Paths?.TaskFiles != null && project.Paths.TaskFiles.Count > 0)
+                if (areas.Count > 0)
                 {
                     sb.AppendLine();
                     sb.AppendLine("## By Area");
                     sb.AppendLine("| Area | Total | Done | % |");
                     sb.AppendLine("|------|-------|------|---|");
 
-                    foreach (var kvp in project.Paths.TaskFiles)
+                    foreach (var area in areas)
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var areaTasks = LoadAreaTasks(kvp.Value);
+                        var areaTasks = area.Tasks;
                         if (areaTasks.Count == 0) continue;
                         var areaDone = areaTasks.Count(t => t.Status == TaskStatus.Done);
                         var areaPercent = areaTasks.Count > 0 ? areaDone * 100.0 / areaTasks.Count : 0;
-                        sb.AppendLine($"| {kvp.Key} | {areaTasks.Count} | {areaDone} | {areaPercent:F0}% |");
+                        sb.AppendLine($"| {area.Area} | {areaTasks.Count} | {areaDone} | {areaPercent:F0}% |");
                     }
                 }
 
@@ -234,11 +238,14 @@ namespace DraCode.KoboldLair.Agents.Tools
                 var totalTasks = 0;
                 var totalDone = 0;
                 var totalFailed = 0;
+                var unreadable = new List<string>();
 
                 foreach (var project in projects.OrderByDescending(p => p.Timestamps.UpdatedAt))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var tasks = GetTasksForProject(project, cancellationToken);
+                    var areas = AreasOf(project, cancellationToken);
+                    if (ProjectTasks.UnreadableNote(areas) is { Length: > 0 } note)
+                        unreadable.Add($"{project.Name}: {note}");
+                    var tasks = areas.SelectMany(a => a.Tasks).ToList();
                     var done = tasks.Count(t => t.Status == TaskStatus.Done);
                     var failed = tasks.Count(t => t.Status == TaskStatus.Failed);
                     var percent = tasks.Count > 0 ? (done * 100.0 / tasks.Count) : 0;
@@ -258,6 +265,8 @@ namespace DraCode.KoboldLair.Agents.Tools
                 var totalPercent = totalTasks > 0 ? (totalDone * 100.0 / totalTasks) : 0;
                 sb.AppendLine();
                 sb.AppendLine($"**Totals:** {totalTasks} tasks, {totalDone} done ({totalPercent:F0}%), {totalFailed} failed");
+                foreach (var note in unreadable)
+                    sb.AppendLine(note);
 
                 // Check for projects in Prototype status
                 var prototypeProjects = projects.Where(p => p.Status == ProjectStatus.Prototype).ToList();
@@ -285,50 +294,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             }
         }
 
-        private List<TaskRecord> GetTasksForProject(Models.Projects.Project project, CancellationToken cancellationToken)
-        {
-            var allTasks = new List<TaskRecord>();
-
-            // Try in-memory drakes first
-            if (_drakeFactory != null)
-            {
-                var drakes = _drakeFactory.GetDrakesByProject(project.Id);
-                foreach (var drake in drakes)
-                {
-                    var tasks = drake.GetAllTasks();
-                    if (tasks != null) allTasks.AddRange(tasks);
-                }
-            }
-
-            // Fall back to file-based loading
-            if (allTasks.Count == 0 && project.Paths?.TaskFiles != null)
-            {
-                foreach (var taskFile in project.Paths.TaskFiles.Values)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    allTasks.AddRange(LoadAreaTasks(taskFile));
-                }
-            }
-
-            return allTasks;
-        }
-
-        private List<TaskRecord> LoadAreaTasks(string taskFile)
-        {
-            var tracker = new TaskTracker();
-            var resolved = Path.IsPathRooted(taskFile)
-                ? taskFile
-                : Path.Combine(_projectsPath, taskFile);
-            try
-            {
-                tracker.LoadFromFile(resolved);
-                return tracker.GetAllTasks();
-            }
-            catch
-            {
-                return new();
-            }
-        }
+        private List<AreaTasks> AreasOf(Models.Projects.Project project, CancellationToken cancellationToken) =>
+            ProjectTasks.Areas(_drakeFactory, project, cancellationToken, _projectsPath);
 
         private Models.Projects.Project? FindProject(string projectIdOrName) => _projects.Find(projectIdOrName);
 
