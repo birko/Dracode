@@ -129,19 +129,17 @@ public sealed class FederatedSessions(OAuthServer server, IOAuthClientStore clie
         return await server.Token.HandleAsync(request, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Ends the session that <paramref name="refreshToken"/> belongs to. Unknown tokens are ignored.</summary>
-    public async Task RevokeAsync(string refreshToken, CancellationToken ct = default)
-    {
-        if (string.IsNullOrEmpty(refreshToken))
-            return;
-        var record = await refreshTokens.GetByHashAsync(HashRefreshToken(refreshToken), ct).ConfigureAwait(false);
-        if (record is { Revoked: false } && record.ClientId == ClientId)
-            await refreshTokens.TryRevokeAsync(record, ct).ConfigureAwait(false);
-    }
+    /// <summary>
+    /// Ends the session that <paramref name="refreshToken"/> belongs to, and no other. Unknown tokens are ignored. The server
+    /// forgets the token: one only marked revoked reads as stolen when another tab renews with it, which ends every session
+    /// of the person (TASK-401).
+    /// </summary>
+    public Task RevokeAsync(string refreshToken, CancellationToken ct = default) =>
+        server.Token.RevokeRefreshTokenAsync(ClientId, refreshToken, ct);
 
     /// <summary>
-    /// The server's stored form of a refresh token: hex SHA-256 (Birko's internal ClientSecretHasher). Birko has no
-    /// public single-token revoke yet; <c>FederatedSessionsTests</c> fails if the format changes.
+    /// The server's stored form of a refresh token: hex SHA-256 (Birko's internal ClientSecretHasher), to read whose a
+    /// token is before renewing it. <c>FederatedSessionsTests</c> fails if the format changes.
     /// </summary>
     public static string HashRefreshToken(string refreshToken) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));

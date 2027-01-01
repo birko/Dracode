@@ -83,7 +83,7 @@ public static class GitHubAuthEndpoints
         {
             gitHubToken = (await exchanger.ExchangeAsync(code, ct: ctx.RequestAborted).ConfigureAwait(false)).AccessToken;
         }
-        catch (Exception ex) when (ex is OAuthException or HttpRequestException)
+        catch (Exception ex) when (GitHubFailed(ex, ctx))
         {
             return Results.BadRequest(new { error = "code_exchange_failed", detail = ex.Message });
         }
@@ -97,6 +97,11 @@ public static class GitHubAuthEndpoints
         {
             return Results.Json(new { error = "forbidden", detail = ex.Message }, statusCode: StatusCodes.Status403Forbidden);
         }
+        catch (Exception ex) when (GitHubFailed(ex, ctx))
+        {
+            return Results.Json(new { error = "github_unavailable", detail = "GitHub did not say who is signing in. Try again in a moment." },
+                statusCode: StatusCodes.Status502BadGateway);
+        }
 
         // Hand the tokens to the SPA via the URL fragment — it never reaches the server/logs; the
         // SPA reads location.hash and stores it as authToken (TASK-056). PostLoginRedirectUri is a
@@ -106,4 +111,9 @@ public static class GitHubAuthEndpoints
                        $"&expires_at={Uri.EscapeDataString(login.ExpiresAt.ToString("o"))}";
         return Results.Redirect(redirect);
     }
+
+    /// <summary>GitHub refused, could not be reached or did not answer in time; not the browser giving up.</summary>
+    private static bool GitHubFailed(Exception ex, HttpContext ctx) =>
+        ex is OAuthException or HttpRequestException
+        || ex is TaskCanceledException && !ctx.RequestAborted.IsCancellationRequested;
 }

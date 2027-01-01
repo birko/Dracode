@@ -8,7 +8,7 @@
  */
 
 import { createAuthSession, readAuthFragment } from 'birko-web-shell/auth';
-import { authHandle, authStore, clearAuth, setAuth } from '../auth-store.js';
+import { authHandle, authStore, clearAuth, followOtherTabs, setAuth, storedTokens } from '../auth-store.js';
 import { serverHttpOrigin } from './http.js';
 
 /** Where the sign-in button sends the browser: the server's GitHub flow. */
@@ -16,7 +16,24 @@ export function gitHubSignInUrl(): string {
   return `${serverHttpOrigin()}/auth/github/login`;
 }
 
+/**
+ * One tab refreshes at a time, and the next takes what the first got (TASK-401): a refresh token works once, and a second
+ * use ends every session of the person.
+ */
 async function refresh(refreshToken: string): Promise<{ accessToken: string; refreshToken?: string } | null> {
+  const once = async () => {
+    const shared = storedTokens();
+    if (!shared) return null; // another tab signed out
+    if (shared.refreshToken !== refreshToken) return shared;
+    const renewed = await askForNewTokens(refreshToken);
+    if (renewed) setAuth({ ...renewed, refreshToken: renewed.refreshToken ?? refreshToken }); // stored before the next tab looks
+    return renewed;
+  };
+  // Browsers offer locks on https and localhost only; elsewhere the storage event alone keeps the tabs together
+  return navigator.locks ? await navigator.locks.request('koboldlair-auth-refresh', once) : await once();
+}
+
+async function askForNewTokens(refreshToken: string): Promise<{ accessToken: string; refreshToken?: string } | null> {
   const response = await fetch(`${serverHttpOrigin()}/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -41,6 +58,7 @@ export const authSession = createAuthSession({ auth: authHandle, refresh, onSess
 export function startAuth(): void {
   const fragment = readAuthFragment();
   if (fragment) setAuth({ accessToken: fragment.accessToken, refreshToken: fragment.refreshToken });
+  followOtherTabs(toLogin);
   authSession.start();
 }
 
@@ -52,7 +70,7 @@ export function endSession(): void {
 
 /** Sign out: revoke the refresh token on the server (best effort) and clear the store. */
 export function signOut(): void {
-  const refreshToken = authStore.get('refreshToken');
+  const refreshToken = storedTokens()?.refreshToken ?? authStore.get('refreshToken'); // another tab may have renewed it
   if (refreshToken) {
     void fetch(`${serverHttpOrigin()}/auth/logout`, {
       method: 'POST',

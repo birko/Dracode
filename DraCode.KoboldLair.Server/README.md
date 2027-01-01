@@ -214,9 +214,7 @@ is the OAuth 2.1 server. It is **off by default**; with it off, the server is a 
       "Enabled": true,
       "Secret": "${KOBOLDLAIR_JWT_SECRET}",
       "Issuer": "KoboldLair",
-      "Audience": "KoboldLair",
-      "ExpirationMinutes": 60,
-      "RefreshExpirationDays": 7
+      "Audience": "KoboldLair"
     },
     "GitHub": { "Enabled": true, "ClientId": "...", "ClientSecret": "...", "AllowedGitHubIds": [12345] },
     "OAuth": { "Enabled": true }
@@ -230,7 +228,7 @@ is the OAuth 2.1 server. It is **off by default**; with it off, the server is a 
   refresh token. Renew with `POST /auth/refresh {refreshToken}`; end the session with `POST /auth/logout {refreshToken}`.
   Only GitHub ids in `AllowedGitHubIds` may sign in. Sessions live on the OAuth server under the client
   `koboldlair-sign-in`, so they survive a restart (with the SQLite backend). Each refresh rotates the refresh token;
-  presenting a used or logged-out one signs that person out everywhere. Lifetimes come from
+  presenting a used one signs that person out everywhere; a logged-out one is only refused. Lifetimes come from
   `Authentication:OAuth:AccessTokenLifetimeSeconds` and `RefreshTokenLifetimeSeconds`.
 - **CLIs and devices — OAuth device code:** `POST /device_authorization`, approve at `/device/approve` while signed in,
   then poll `POST /token`.
