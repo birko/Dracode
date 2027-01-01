@@ -58,8 +58,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                 if (success)
                 {
                     return Task.FromResult($"✅ **Verification skipped for '{project}'**\n\n" +
-                           "The project has been marked as Verified without running checks.\n" +
-                           "Project status has been updated to 'Verified'.");
+                           "No checks were run, and the project's status is now 'Completed'.");
                 }
                 else
                 {

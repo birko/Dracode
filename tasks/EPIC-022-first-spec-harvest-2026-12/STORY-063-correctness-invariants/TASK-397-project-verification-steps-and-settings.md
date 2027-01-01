@@ -3,7 +3,7 @@ id: TASK-397
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -65,16 +65,16 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-179 no longer happens
-- [ ] SH-180 no longer happens
-- [ ] SH-181 no longer happens
-- [ ] SH-184 no longer happens
-- [ ] SH-182 no longer happens
-- [ ] SH-183 no longer happens
-- [ ] SH-185 no longer happens
-- [ ] SH-186 no longer happens
-- [ ] SH-187 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-179 no longer happens
+- [x] SH-180 no longer happens
+- [x] SH-181 no longer happens
+- [x] SH-184 no longer happens
+- [x] SH-182 no longer happens
+- [x] SH-183 no longer happens
+- [x] SH-185 no longer happens
+- [x] SH-186 no longer happens
+- [x] SH-187 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -82,8 +82,20 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-397` — leave empty until then._
+1. **SH-179.** `ProjectService.RetryVerification` also takes a project failed because its verification gave up, known by its
+   error message: one failed for another reason is still refused.
+2. **SH-180, SH-186.** An empty list counts as none, and `VerificationStepDetector` chooses by the build files found (up to three
+   folders deep, each step in its file's folder), not by words. Commands that could never pass were corrected with it: npm
+   scripts only when present, Gradle with Gradle, CMake configured first. Wyrm's output format shows an example step.
+3. **SH-181.** A cancelled fix is no longer open; the check then gives up, saying the fix was cancelled.
+4. **SH-182, SH-183.** A timed-out check fails; a priority is read in any case, after each task too.
+5. **SH-184.** Both settings are read. `SkipForImportedProjects` is shipped off, so imported projects are still verified.
+6. **SH-185.** Three errors in a row give up like any other verification, with the notification.
+7. **SH-187.** The reply says 'Completed'.
+
+Tests: `VerificationGiveUpTests`, `VerificationStepDetectorTests`, `VerificationCheckRunnerTests`, `VerificationFixLimitTests`,
+`CompletionPathTests`, `CouncilAccessTests`.

@@ -126,6 +126,34 @@ public class VerificationCheckRunnerTests : IDisposable
         check.Output.Should().Contain("[a b] [$x]", "the command reaches the shell as one argument, quotes and $ intact");
     }
 
+    [Theory]
+    [InlineData("contains:started")]
+    [InlineData("not_contains:error")]
+    [InlineData("exit_code_0")]
+    public async Task A_check_killed_at_its_limit_fails_whatever_its_criterion(string criteria)
+    {
+        if (!PosixShell) return;
+        var step = Step("echo started; sleep 30", criteria);
+        step.TimeoutSeconds = 2;
+
+        var check = await VerificationCheckRunner.RunAsync(NewProject(), step, 60, CancellationToken.None);
+
+        check.Passed.Should().BeFalse();
+        check.Output.Should().Contain("started").And.Contain("TIMEOUT");
+    }
+
+    [Theory]
+    [InlineData("critical", VerificationCheckPriority.Critical)]
+    [InlineData("HIGH", VerificationCheckPriority.High)]
+    [InlineData("urgent", VerificationCheckPriority.Medium)]
+    public async Task A_steps_priority_is_read_in_any_case(string written, VerificationCheckPriority priority)
+    {
+        var step = Step("echo hi");
+        step.Priority = written;
+
+        (await VerificationCheckRunner.RunAsync(NewProject(), step, 60, CancellationToken.None)).Priority.Should().Be(priority);
+    }
+
     [Fact]
     public async Task A_failing_command_fails_the_check_with_its_output()
     {

@@ -36,7 +36,7 @@ public class VerificationGiveUpTests : IDisposable
         try { if (Directory.Exists(_projectsPath)) Directory.Delete(_projectsPath, recursive: true); } catch { }
     }
 
-    private WebApplicationFactory<Program> CreateFactory() => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    private WebApplicationFactory<Program> CreateFactory(params (string Key, string Value)[] settings) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
     {
         builder.UseEnvironment("Testing");
         builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
@@ -47,7 +47,7 @@ public class VerificationGiveUpTests : IDisposable
             ["Authentication:Jwt:Audience"] = "KoboldLair",
             ["KoboldLair:ProjectsPath"] = _projectsPath,
             ["KoboldLair:Verification:MaxFixRounds"] = "2",
-        }));
+        }.Concat(settings.Select(s => new KeyValuePair<string, string?>($"KoboldLair:Verification:{s.Key}", s.Value)))));
         builder.ConfigureTestServices(services => services.RemoveAll<IHostedService>());
     });
 
@@ -180,6 +180,145 @@ public class VerificationGiveUpTests : IDisposable
         after.Status.Should().Be(ProjectStatus.Failed);
         after.VerificationReport.Should().Contain("cannot run");
         (await FixTaskCount(project)).Should().Be(0);
+    }
+
+    // --- TASK-397 ---
+
+    [Fact]
+    public async Task A_project_that_gave_up_is_verified_again_when_asked_and_completes_once_the_cause_is_fixed()
+    {
+        using var factory = CreateFactory();
+        var project = await ProjectVerifying(factory, "test -f fixed || exit 127");
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        await Service(factory).RunVerificationAsync(project, CancellationToken.None);
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.Failed);
+
+        await File.WriteAllTextAsync(Path.Combine(project.Paths.Output, "workspace", "fixed"), "");
+        projects.RetryVerification(project.Id).Should().BeTrue();
+
+        var retried = projects.GetProject(project.Id)!;
+        retried.Status.Should().Be(ProjectStatus.AwaitingVerification);
+        retried.VerificationStatus.Should().Be(VerificationStatus.NotStarted);
+        retried.Tracking.ErrorMessage.Should().BeNullOrEmpty();
+        retried.VerificationReport.Should().BeNullOrEmpty();
+        await Service(factory).RunVerificationAsync(retried, CancellationToken.None);
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.Completed);
+    }
+
+    [Fact]
+    public async Task A_project_failed_for_another_reason_is_not_sent_to_verification()
+    {
+        using var factory = CreateFactory();
+        var project = await ProjectVerifying(factory, "exit 3");
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        await Service(factory).RunVerificationAsync(project, CancellationToken.None);
+        projects.UpdateProjectStatus(project.Id, ProjectStatus.Failed, "Analysis failed: no areas");
+
+        projects.RetryVerification(project.Id).Should().BeFalse("its last verification failed, but that is not why it stands");
+
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.Failed);
+        projects.RetryVerification("no-such-project").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_cancelled_fix_ends_the_rounds_instead_of_leaving_the_project_in_progress()
+    {
+        using var factory = CreateFactory();
+        var project = await ProjectVerifying(factory, "echo broken; exit 3");
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        await Service(factory).RunVerificationAsync(project, CancellationToken.None);
+        var file = Path.Combine(project.Paths.Output, "tasks", VerificationFixTasks.FileName);
+        var tracker = new TaskTracker();
+        await tracker.LoadFromFileAsync(file);
+        tracker.UpdateTask(tracker.GetAllTasks().Single(), TaskStatus.Cancelled);
+        await tracker.SaveToFileAsync(file);
+        projects.UpdateProjectStatus(project.Id, ProjectStatus.AwaitingVerification);
+
+        await Service(factory).RunVerificationAsync(projects.GetProject(project.Id)!, CancellationToken.None);
+
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.Failed);
+        projects.GetProject(project.Id)!.VerificationReport.Should().Contain("its fix task was cancelled");
+        (await FixTaskCount(project)).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("Enabled", "false", false, true)]
+    [InlineData("Enabled", "false", true, true)]
+    [InlineData("SkipForImportedProjects", "true", true, true)]
+    [InlineData("SkipForImportedProjects", "true", false, false)]
+    [InlineData("Enabled", "true", true, false)] // as shipped: an imported project is verified
+    public async Task The_settings_that_switch_verification_off_are_followed(string setting, string value, bool imported, bool skipped)
+    {
+        using var factory = CreateFactory((setting, value));
+        var project = await ProjectVerifying(factory, "echo x > ran");
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        var code = Path.Combine(project.Paths.Output, "workspace");
+        if (imported)
+        {
+            project.Metadata["IsExistingProject"] = "true";
+            project.Metadata["SourcePath"] = code;
+            projects.UpdateProject(project);
+        }
+
+        await Service(factory).RunVerificationAsync(projects.GetProject(project.Id)!, CancellationToken.None);
+
+        var after = projects.GetProject(project.Id)!;
+        after.Status.Should().Be(ProjectStatus.Completed);
+        after.VerificationStatus.Should().Be(skipped ? VerificationStatus.Skipped : VerificationStatus.Passed);
+        File.Exists(Path.Combine(code, "ran")).Should().Be(!skipped);
+        if (skipped)
+            after.VerificationReport.Should().Contain($"KoboldLair:Verification:{setting}");
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public async Task Without_steps_from_Wyrm_the_projects_build_files_give_them(string steps)
+    {
+        using var factory = CreateFactory();
+        var project = await ProjectVerifying(factory, "unused");
+        await File.WriteAllTextAsync(Path.Combine(project.Paths.Output, "wyrm-recommendation.json"), "{ \"VerificationSteps\": " + steps + " }");
+        await File.WriteAllTextAsync(Path.Combine(project.Paths.Output, "workspace", "package.json"), "{ not json");
+
+        await Service(factory).RunVerificationAsync(project, CancellationToken.None);
+
+        var after = factory.Services.GetRequiredService<ProjectService>().GetProject(project.Id)!;
+        after.VerificationChecks.Select(c => c.Command).Should().Equal("npm run build --if-present", "npm run test --if-present");
+        after.Status.Should().NotBe(ProjectStatus.Completed, "the broken build is found");
+    }
+
+    [Fact]
+    public async Task An_error_in_the_verification_itself_gives_up_after_three_in_a_row_and_tells_the_person()
+    {
+        using var factory = CreateFactory();
+        var project = await ProjectVerifying(factory, "true");
+        var recommendation = Path.Combine(project.Paths.Output, "wyrm-recommendation.json");
+        var good = await File.ReadAllTextAsync(recommendation);
+        var projects = factory.Services.GetRequiredService<ProjectService>();
+        var service = Service(factory);
+        async Task Cycle(string content)
+        {
+            await File.WriteAllTextAsync(recommendation, content);
+            await service.RunVerificationAsync(projects.GetProject(project.Id)!, CancellationToken.None);
+        }
+
+        await Cycle("{ broken");
+        await Cycle("{ broken");
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.AwaitingVerification, "it may pass next time");
+        await Cycle(good); // not in a row any more
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.Completed);
+        projects.UpdateProjectStatus(project.Id, ProjectStatus.AwaitingVerification);
+        await Cycle("{ broken");
+        await Cycle("{ broken");
+        projects.GetProject(project.Id)!.Status.Should().Be(ProjectStatus.AwaitingVerification);
+        await Cycle("{ broken");
+
+        var after = projects.GetProject(project.Id)!;
+        after.Status.Should().Be(ProjectStatus.Failed);
+        after.VerificationReport.Should().Contain("3 times in a row");
+        factory.Services.GetRequiredService<ProjectNotificationService>().GetPendingNotifications(project.Name)
+            .Should().ContainSingle(n => n.Type == ProjectNotificationService.VerificationFailedType);
+        projects.RetryVerification(project.Id).Should().BeTrue();
     }
 
     [Fact]

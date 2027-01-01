@@ -293,7 +293,7 @@ namespace DraCode.KoboldLair.Orchestrators
         internal async Task<IReadOnlyList<string>> PostTaskVerificationFailuresAsync(Kobold? kobold, TaskRecord task, string? worktreePath)
         {
             var verificationSteps = _drake._wyrmRecommendation?.VerificationSteps?
-                .Where(v => v.Priority == "Critical")
+                .Where(v => string.Equals(v.Priority?.Trim(), "Critical", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             if (verificationSteps == null || !verificationSteps.Any())

@@ -154,7 +154,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                     sb.AppendLine();
                 }
 
-                if (rec.VerificationSteps.Count > 0)
+                if (rec.VerificationSteps is { Count: > 0 })
                 {
                     sb.AppendLine($"### Verification Steps");
                     foreach (var v in rec.VerificationSteps)

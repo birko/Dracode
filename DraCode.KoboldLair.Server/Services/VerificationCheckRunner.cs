@@ -25,7 +25,7 @@ namespace DraCode.KoboldLair.Server.Services
             {
                 CheckType = step.CheckType,
                 Command = step.Command,
-                Priority = Enum.TryParse<VerificationCheckPriority>(step.Priority, out var priority)
+                Priority = Enum.TryParse<VerificationCheckPriority>(step.Priority, ignoreCase: true, out var priority)
                     ? priority
                     : VerificationCheckPriority.Medium,
                 ExecutedAt = DateTime.UtcNow
@@ -43,12 +43,12 @@ namespace DraCode.KoboldLair.Server.Services
                     throw new DirectoryNotFoundException($"Working directory not found: {workingDir}");
 
                 var timeout = step.TimeoutSeconds > 0 ? step.TimeoutSeconds : defaultTimeoutSeconds;
-                var (exitCode, output) = await RunCommandAsync(project, step.Command, workingDir, timeout, requireCommandSandbox, stoppingToken);
+                var (exitCode, output, timedOut) = await RunCommandAsync(project, step.Command, workingDir, timeout, requireCommandSandbox, stoppingToken);
                 stoppingToken.ThrowIfCancellationRequested();
 
                 check.ExitCode = exitCode;
                 check.Output = output;
-                check.Passed = EvaluateSuccessCriteria(step.SuccessCriteria, exitCode, output);
+                check.Passed = !timedOut && EvaluateSuccessCriteria(step.SuccessCriteria, exitCode, output);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -69,7 +69,7 @@ namespace DraCode.KoboldLair.Server.Services
             return check;
         }
 
-        private static async Task<(int exitCode, string output)> RunCommandAsync(
+        private static async Task<(int exitCode, string output, bool timedOut)> RunCommandAsync(
             Project project, string command, string workingDir, int timeoutSeconds, bool requireCommandSandbox,
             CancellationToken stoppingToken)
         {
@@ -80,7 +80,7 @@ namespace DraCode.KoboldLair.Server.Services
             var output = string.Join("\n", new[] { result.StandardOutput, result.StandardError }.Where(o => o.Length > 0));
             if (result.TimedOut)
                 output += $"\n[TIMEOUT: Process killed after {timeoutSeconds}s]";
-            return (result.ExitCode, output);
+            return (result.ExitCode, output, result.TimedOut);
         }
 
         private static bool EvaluateSuccessCriteria(string criteria, int exitCode, string output)

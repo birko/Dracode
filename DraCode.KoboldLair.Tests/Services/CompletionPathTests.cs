@@ -162,6 +162,26 @@ public class CompletionPathTests : IAsyncLifetime
         task.CommitSha.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("critical", 1)]
+    [InlineData(" CRITICAL ", 1)]
+    [InlineData("High", 0)]
+    public async Task A_critical_step_runs_after_a_task_however_Wyrm_writes_the_word(string priority, int failures)
+    {
+        if (!PosixShell) return;
+        var tracker = new TaskTracker();
+        var task = await OrphanWithCompletedPlan(tracker);
+        var drake = NewDrake(tracker);
+        typeof(Drake).GetField("_wyrmRecommendation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(drake, new WyrmRecommendation
+            {
+                VerificationSteps = [new VerificationStepDefinition { CheckType = "build", Command = "exit 2", Priority = priority,
+                    SuccessCriteria = "exit_code_0", TimeoutSeconds = 60, Description = "Type check" }]
+            });
+
+        (await drake._completion.PostTaskVerificationFailuresAsync(null, task, null)).Should().HaveCount(failures);
+    }
+
     [Fact]
     public async Task A_task_cancelled_while_a_critical_step_ran_is_not_reopened_by_its_failure()
     {

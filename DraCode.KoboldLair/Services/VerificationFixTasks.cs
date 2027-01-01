@@ -17,7 +17,7 @@ namespace DraCode.KoboldLair.Services
         private const string Title = "KoboldLair verification-fixes Tasks";
         private const int MaxErrorLength = 200;
 
-        /// <summary>How each fix task's text starts; a task with this start that is not Done is the check type's open fix.</summary>
+        /// <summary>How each fix task's text starts; a task with this start that is not finished is the check type's open fix.</summary>
         public static string DescriptionPrefix(string checkType) => $"Fix {checkType} failure:";
 
         /// <summary>
@@ -26,6 +26,7 @@ namespace DraCode.KoboldLair.Services
         /// <para>With <paramref name="limits"/> (TASK-263), a check gives up instead of getting another fix when:</para>
         /// <list type="bullet">
         /// <item>its command cannot run here;</item>
+        /// <item>its last fix was cancelled by a person;</item>
         /// <item>it already had <see cref="VerificationFixLimits.MaxFixRounds"/> fixes;</item>
         /// <item>it fails with the same output right after its last fix.</item>
         /// </list>
@@ -60,7 +61,7 @@ namespace DraCode.KoboldLair.Services
             {
                 var prefix = DescriptionPrefix(check.CheckType);
                 var open = tracker.GetAllTasks().FirstOrDefault(t =>
-                    t.Status != TaskStatus.Done && t.Task.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+                    IsOpen(t) && t.Task.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
                 if (open != null)
                 {
                     logger?.LogDebug("Fix task {TaskId} for {CheckType} is still open; not adding another", open.Id, check.CheckType);
@@ -80,6 +81,9 @@ namespace DraCode.KoboldLair.Services
             return new VerificationFixOutcome(added, gaveUp);
         }
 
+        /// <summary>A cancelled fix is over like a done one (TASK-397): it used to count as open forever, and nothing followed.</summary>
+        private static bool IsOpen(TaskRecord task) => task.Status is not (TaskStatus.Done or TaskStatus.Cancelled);
+
         /// <summary>Why <paramref name="check"/> gets no further fix, or null when it may get one.</summary>
         private static string? GiveUpReason(TaskTracker tracker, VerificationCheck check, VerificationFixLimits limits)
         {
@@ -88,8 +92,10 @@ namespace DraCode.KoboldLair.Services
 
             var prefix = DescriptionPrefix(check.CheckType);
             var fixes = tracker.GetAllTasks().Where(t => t.Task.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (fixes.Any(t => t.Status != TaskStatus.Done))
+            if (fixes.Any(IsOpen))
                 return null; // its fix is still open: skipped, as before
+            if (fixes.LastOrDefault()?.Status == TaskStatus.Cancelled)
+                return "it still fails, and its fix task was cancelled";
             if (fixes.Count >= limits.MaxFixRounds)
                 return $"it still fails after {fixes.Count} fix rounds (the most a check gets is {limits.MaxFixRounds})";
             var last = fixes.LastOrDefault();

@@ -104,6 +104,18 @@ public class VerificationFixLimitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cancelled_fix_is_over_so_without_limits_the_check_gets_another()
+    {
+        await VerificationFixTasks.AddAsync(File, [Failed("test", "same")], limits: null);
+        var tracker = new TaskTracker();
+        await tracker.LoadFromFileAsync(File);
+        tracker.UpdateTask(tracker.GetAllTasks().Single(), TaskStatus.Cancelled);
+        await tracker.SaveToFileAsync(File);
+
+        (await VerificationFixTasks.AddAsync(File, [Failed("test", "same")], limits: null)).Added.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Without_limits_the_old_behaviour_stays()
     {
         await VerificationFixTasks.AddAsync(File, [Failed("test", "same")], limits: null);

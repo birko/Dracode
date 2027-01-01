@@ -120,7 +120,7 @@ Examples:
   ""Complexity"": ""Low | Medium | High"",
   ""Constraints"": [""every explicit constraint or restriction from the spec - e.g. No external runtime dependencies, No CSS frameworks""],
   ""OutOfScope"": [""features explicitly marked as out of scope or future work""],
-  ""VerificationSteps"": [],
+  ""VerificationSteps"": [{{""CheckType"": ""build"", ""Command"": ""the command that builds THIS project"", ""SuccessCriteria"": ""exit_code_0"", ""Priority"": ""Critical"", ""TimeoutSeconds"": 300, ""Description"": ""what the check validates""}}],
   ""Notes"": ""any additional observations""{recordsFormat}
 }}
 
