@@ -58,8 +58,6 @@ namespace DraCode.KoboldLair.Services
         public static ProjectCommandSandbox ForAdHoc(string cwd, string worktree, bool requireBoundary, Func<bool>? bubblewrapAvailable = null)
         {
             var home = Path.Combine(cwd, ".koboldlair", ".sandbox");
-            Directory.CreateDirectory(home);
-            File.WriteAllText(Path.Combine(home, ".gitignore"), "*\n");
             return new ProjectCommandSandbox(worktree, [home], allowNetwork: true, requireBoundary, bubblewrapAvailable, home);
         }
 
@@ -75,8 +73,12 @@ namespace DraCode.KoboldLair.Services
             };
 
             if (_bubblewrapAvailable())
-                return new BubblewrapSandbox(new BubblewrapOptions { WritablePaths = _writable, AllowNetwork = _allowNetwork })
-                    .Prepare(clean);
+                // bubblewrap refuses to start when a path it binds is gone: a granted folder deleted since is left out (TASK-396)
+                return new BubblewrapSandbox(new BubblewrapOptions
+                {
+                    WritablePaths = _writable.Where((p, i) => i == 0 || Directory.Exists(p) || File.Exists(p)).ToList(),
+                    AllowNetwork = _allowNetwork
+                }).Prepare(clean);
 
             if (_requireBoundary)
                 throw new InvalidOperationException(

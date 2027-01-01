@@ -1,4 +1,5 @@
 ﻿using Birko.AI.Tools;
+using DraCode.KoboldLair.Models.Configuration;
 
 namespace DraCode.KoboldLair.Agents.Tools
 {
@@ -119,7 +120,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                 }
 
                 result.AppendLine();
-                result.AppendLine("Agents can read/write files within these paths and their subdirectories.");
+                result.AppendLine(OpenToAgents(projectId)
+                    ? "Agents can read/write files within these paths and their subdirectories."
+                    : ClosedNote(projectId));
 
                 return result.ToString();
             }
@@ -128,6 +131,14 @@ namespace DraCode.KoboldLair.Agents.Tools
                 return $"Error listing external paths: {ex.Message}";
             }
         }
+
+        /// <summary>Whether the project's sandbox mode opens its granted paths (TASK-396); yes when the mode is not known.</summary>
+        private bool OpenToAgents(string projectId) =>
+            _getSandboxMode == null || SandboxModes.GrantsExternalPaths(_getSandboxMode(projectId));
+
+        private string ClosedNote(string projectId) =>
+            $"The project's sandbox mode is '{SandboxModes.Normalize(_getSandboxMode?.Invoke(projectId))}', which closes granted paths: " +
+            "agents cannot read or write there until the mode is 'relaxed'.";
 
         private async Task<string> AddExternalPathAsync(string project, string? path)
         {
@@ -151,10 +162,10 @@ namespace DraCode.KoboldLair.Agents.Tools
                 }
 
                 // Validate the path exists
-                if (!Directory.Exists(path) && !File.Exists(path))
+                // A path that is not absolute is refused by the rule for grants, which says so
+                if (Path.IsPathFullyQualified(path) && !Directory.Exists(path) && !File.Exists(path))
                 {
-                    return $"⚠️ Warning: The path '{path}' does not currently exist.\n\n" +
-                           "Are you sure you want to add it? The path will be allowed but agents won't be able to access it until it's created.";
+                    return $"Error: The path '{path}' does not exist, so access was not granted. Create it first, then add it.";
                 }
 
                 var modeBefore = _getSandboxMode?.Invoke(projectId);
@@ -165,6 +176,9 @@ namespace DraCode.KoboldLair.Agents.Tools
                 var modeNote = modeBefore != null && modeAfter != null && modeBefore != modeAfter
                     ? $"\n\nThe project's sandbox mode was '{modeBefore}', which grants no external paths; it is now '{modeAfter}'."
                     : "";
+                if (!OpenToAgents(projectId))
+                    return $"External path stored for project '{project}', but not open yet:\n\n" +
+                           $"**Path:** `{normalizedPath}`\n\n" + ClosedNote(projectId);
                 return $"✅ External path access granted for project '{project}':\n\n" +
                        $"**Path:** `{normalizedPath}`\n\n" +
                        "Agents (Kobolds) working on this project can now read/write files in this location and its subdirectories." +
