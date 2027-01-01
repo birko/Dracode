@@ -3,7 +3,7 @@ id: TASK-399
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-162, SH-169, SH-170]
-pr: null
+pr: 329
 github-issue: null
 jira-key: null
 ---
@@ -42,10 +42,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-162 no longer happens
-- [ ] SH-169 no longer happens
-- [ ] SH-170 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-162 no longer happens
+- [x] SH-169 no longer happens
+- [x] SH-170, here: totals of several providers or projects are added up as `long` (the rest, in Birko's store, is TASK-413)
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -53,8 +53,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-399` — leave empty until then._
+1. `view_cost_report budget` lists every budget set, from the live configuration, with its own spend and state; the project budget for the largest spender and any project near or over it; the task budget as information. It says so when cost tracking is off.
+2. `rate_limits` says when limiting is off, before the configured limits.
+3. Token totals over several providers or projects are `long` in the tool, `GET /cost-report` and `get_metrics`.
+
+Found while testing: a single total over 2,147,483,647 is refused by Birko's store itself, in the budget check too. Filed as TASK-413.

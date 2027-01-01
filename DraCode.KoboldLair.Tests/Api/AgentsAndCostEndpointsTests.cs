@@ -93,11 +93,11 @@ public class AgentsAndCostEndpointsTests : IDisposable
         factory.Services.GetRequiredService<KoboldFactory>().CreateKobold("ollama", "coding", projectId: projectId)
             .AssignTask(Guid.NewGuid(), task, projectId);
 
-    private static Task AddUsage(WebApplicationFactory<Program> factory, string projectId, string provider, double cost, DateTime at) =>
+    private static Task AddUsage(WebApplicationFactory<Program> factory, string projectId, string provider, double cost, DateTime at, int tokens = 100) =>
         factory.Services.GetRequiredService<Birko.AI.Resilience.Stores.IUsageRepository>().RecordUsageAsync(new Birko.AI.Resilience.Stores.UsageRecordEntity
         {
             ProjectId = projectId, Provider = provider, Model = "m", PromptTokens = 50, CompletionTokens = 50,
-            TotalTokens = 100, EstimatedCostUsd = cost, RecordedAt = at
+            TotalTokens = tokens, EstimatedCostUsd = cost, RecordedAt = at
         });
 
     private static IEnumerable<string> ProjectIds(JsonElement agents) =>
@@ -205,6 +205,24 @@ public class AgentsAndCostEndpointsTests : IDisposable
         var budget = report.GetProperty("budget");
         budget.GetProperty("dailyBudgetUsd").GetDouble().Should().Be(10);
         budget.GetProperty("spend").GetProperty("todayUsd").GetDouble().Should().BeApproximately(3.0, 1e-9);
+    }
+
+    /// <summary>TASK-399: 2.1 billion tokens in a period used to fail the report with an overflow.</summary>
+    [Fact]
+    public async Task Token_totals_past_an_ints_range_are_added_up()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var mine = await CreateProject(client, Token(factory, Owner), "menu");
+        var second = await CreateProject(client, Token(factory, Owner), "blog");
+        foreach (var (project, provider) in new[] { (mine, "lan2"), (second, "lan2"), (mine, "openai") })
+            await AddUsage(factory, project, provider, 1.0, DateTime.UtcNow, 1_500_000_000);
+
+        // An admin's report also reads the budgets' spend, which Birko's store still adds up as ints (TASK-413)
+        var report = await GetJson(client, Token(factory, Owner), "/api/v1/cost-report?period=monthly");
+
+        report.GetProperty("totals").GetProperty("tokens").GetInt64().Should().Be(4_500_000_000);
+        report.GetProperty("byProvider")[0].GetProperty("tokens").GetInt64().Should().Be(3_000_000_000);
     }
 
     [Fact]

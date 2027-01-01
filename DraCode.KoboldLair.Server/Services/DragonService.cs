@@ -234,6 +234,8 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly DrakeFactory? _drakeFactory;
         private readonly CostTrackingService? _costTracker;
         private readonly ProviderRateLimiter? _rateLimiter;
+        private readonly KoboldLairConfiguration _config;
+        private readonly Birko.AI.Resilience.Stores.IUsageRepository? _usageRepository;
         private readonly KoboldPlanService? _planService;
         private readonly string _projectsPath;
         private readonly Timer _cleanupTimer;
@@ -268,8 +270,11 @@ namespace DraCode.KoboldLair.Server.Services
             DraCode.KoboldLair.Data.Repositories.IUserRepository? userRepository = null,
             CostTrackingService? costTracker = null,
             ProviderRateLimiter? rateLimiter = null,
-            DecisionDesk? decisionDesk = null)
+            DecisionDesk? decisionDesk = null,
+            Birko.AI.Resilience.Stores.IUsageRepository? usageRepository = null)
         {
+            _config = config;
+            _usageRepository = usageRepository;
             _decisionDesk = decisionDesk;
             _costTracker = costTracker;
             _rateLimiter = rateLimiter;
@@ -827,7 +832,7 @@ namespace DraCode.KoboldLair.Server.Services
                 resetProject: async (name, keepHistory) => projects.Find(name) is { } project
                     ? await _projectService.ResetProjectAsync(project.Id, keepHistory)
                     : (false, $"Project '{name}' not found."),
-                viewCostReportTool: _costTracker != null ? new ViewCostReportTool(_costTracker, projects, _rateLimiter) : null,
+                viewCostReportTool: _costTracker != null ? new ViewCostReportTool(_costTracker, projects, _config, _usageRepository, _rateLimiter) : null,
                 lifecycleLayerTool: new LifecycleLayerTool(
                     projects,
                     (id, on) => _projectService.SetLifecycleEnabledAsync(id, on),

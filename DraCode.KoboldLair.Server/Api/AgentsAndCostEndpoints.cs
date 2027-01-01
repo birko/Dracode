@@ -52,12 +52,12 @@ public static class AgentsAndCostEndpoints
                 }
 
                 var byProvider = usage.GroupBy(u => u.Provider)
-                    .Select(g => new { provider = g.Key, requests = g.Sum(u => u.TotalRequests), tokens = g.Sum(u => u.TotalTokens), costUsd = Math.Round(g.Sum(u => u.TotalCostUsd), 6) })
+                    .Select(g => new { provider = g.Key, requests = g.Sum(u => u.TotalRequests), tokens = g.Sum(u => (long)u.TotalTokens), costUsd = Math.Round(g.Sum(u => u.TotalCostUsd), 6) })
                     .OrderByDescending(p => p.costUsd).ThenBy(p => p.provider, StringComparer.Ordinal).ToList();
                 var totals = new
                 {
                     requests = usage.Sum(u => u.TotalRequests),
-                    tokens = usage.Sum(u => u.TotalTokens),
+                    tokens = usage.Sum(u => (long)u.TotalTokens),
                     costUsd = Math.Round(usage.Sum(u => u.TotalCostUsd), 6)
                 };
                 var periodName = period ?? "daily";
@@ -70,7 +70,7 @@ public static class AgentsAndCostEndpoints
                         projectId = g.Key,
                         projectName = g.Key is null ? null : projects.GetById(g.Key)?.Name,
                         requests = g.Sum(u => u.TotalRequests),
-                        tokens = g.Sum(u => u.TotalTokens),
+                        tokens = g.Sum(u => (long)u.TotalTokens),
                         costUsd = Math.Round(g.Sum(u => u.TotalCostUsd), 6)
                     })
                     .OrderByDescending(p => p.costUsd).ToList();

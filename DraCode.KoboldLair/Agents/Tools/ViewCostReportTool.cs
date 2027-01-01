@@ -1,6 +1,8 @@
 ﻿using System.Text;
 using Birko.AI.Resilience.Services;
+using Birko.AI.Resilience.Stores;
 using Birko.AI.Tools;
+using DraCode.KoboldLair.Models.Configuration;
 using DraCode.KoboldLair.Services;
 
 namespace DraCode.KoboldLair.Agents.Tools
@@ -13,12 +15,19 @@ namespace DraCode.KoboldLair.Agents.Tools
         private readonly CostTrackingService _costTracker;
         private readonly ProviderRateLimiter? _rateLimiter;
         private readonly CallerProjects _projects;
+        private readonly KoboldLairConfiguration _config;
+        private readonly IUsageRepository? _usage;
 
         private const string ServerWideOnly = "That figure is the whole server's, and only an administrator may see it. " +
             "Use 'summary', 'daily' or 'project' for the user's own projects.";
 
-        public ViewCostReportTool(CostTrackingService costTracker, CallerProjects projects, ProviderRateLimiter? rateLimiter = null)
+        /// <param name="config">The live configuration: a budget set in Settings is written over its budgets (TASK-163).</param>
+        /// <param name="usage">The usage records each budget's spend is read from; null when none are kept.</param>
+        public ViewCostReportTool(CostTrackingService costTracker, CallerProjects projects, KoboldLairConfiguration config,
+            IUsageRepository? usage = null, ProviderRateLimiter? rateLimiter = null)
         {
+            _config = config;
+            _usage = usage;
             _costTracker = costTracker;
             _projects = projects;
             _rateLimiter = rateLimiter;
@@ -84,7 +93,7 @@ namespace DraCode.KoboldLair.Agents.Tools
             sb.AppendLine("|----------|----------|--------------|-----------|");
 
             var totalCost = 0.0;
-            var totalTokens = 0;
+            var totalTokens = 0L;
             foreach (var s in summary)
             {
                 sb.AppendLine($"| {s.Provider} | {s.TotalRequests} | {s.TotalTokens:N0} | ${s.TotalCostUsd:F4} |");
@@ -113,14 +122,14 @@ namespace DraCode.KoboldLair.Agents.Tools
         }
 
         /// <summary>Requests, tokens and cost between two moments: the server's, or the caller's own projects'.</summary>
-        private async Task<(int Requests, int Tokens, double Cost)> TotalsAsync(DateTime from, DateTime to, CancellationToken cancellationToken)
+        private async Task<(int Requests, long Tokens, double Cost)> TotalsAsync(DateTime from, DateTime to, CancellationToken cancellationToken)
         {
             if (_projects.SeesEverything)
             {
                 var all = await _costTracker.GetUsageSummaryAsync(from, to, cancellationToken);
-                return (all.Sum(s => s.TotalRequests), all.Sum(s => s.TotalTokens), all.Sum(s => s.TotalCostUsd));
+                return (all.Sum(s => s.TotalRequests), all.Sum(s => (long)s.TotalTokens), all.Sum(s => s.TotalCostUsd));
             }
-            var total = (Requests: 0, Tokens: 0, Cost: 0.0);
+            var total = (Requests: 0, Tokens: 0L, Cost: 0.0);
             foreach (var project in _projects.All)
                 if (await _costTracker.GetProjectUsageAsync(project.Id, from, to, cancellationToken) is { } usage)
                     total = (total.Requests + usage.TotalRequests, total.Tokens + usage.TotalTokens, total.Cost + usage.TotalCostUsd);
@@ -176,31 +185,62 @@ namespace DraCode.KoboldLair.Agents.Tools
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Each budget set, with its spend in the window enforcement uses (UTC), as the Budgets tab shows them (TASK-399).
+        /// <see cref="CostTrackingService.CheckBudgetAsync"/> names a budget only once it is near its limit, so it cannot
+        /// say which are set.
+        /// </summary>
         private async Task<string> ExecuteBudgetAsync(CancellationToken cancellationToken)
         {
-            var status = await _costTracker.CheckBudgetAsync(ct: cancellationToken);
+            var budget = _config.CostTracking.Budget;
             var sb = new StringBuilder();
             sb.AppendLine("# Budget Status\n");
 
-            if (status.BudgetType == "none" && status.IsWithinBudget)
+            if (budget.DailyBudgetUsd <= 0 && budget.MonthlyBudgetUsd <= 0 && budget.ProjectBudgetUsd <= 0 && budget.TaskBudgetUsd <= 0)
             {
                 sb.AppendLine("No budget limits configured.");
-                sb.AppendLine("\nConfigure in `appsettings.json` under `KoboldLair.CostTracking.Budget`:");
+                sb.AppendLine("\nAn administrator sets them in Settings → Budgets, or in `appsettings.json` under `KoboldLair.CostTracking.Budget`:");
                 sb.AppendLine("- `DailyBudgetUsd`: Daily spending limit");
                 sb.AppendLine("- `MonthlyBudgetUsd`: Monthly spending limit");
                 sb.AppendLine("- `ProjectBudgetUsd`: Per-project spending limit");
-            }
-            else
-            {
-                var icon = status.IsWithinBudget ? (status.IsWarning ? "Warning" : "OK") : "EXCEEDED";
-                sb.AppendLine($"- **Status**: {icon}");
-                sb.AppendLine($"- **Scope**: {status.BudgetType}");
-                sb.AppendLine($"- **Spent**: ${status.CurrentSpend:F4}");
-                sb.AppendLine($"- **Budget**: ${status.BudgetLimit:F4}");
-                sb.AppendLine($"- **Remaining**: ${Math.Max(0, status.BudgetLimit - status.CurrentSpend):F4}");
+                return sb.ToString();
             }
 
+            if (!_config.CostTracking.Enabled)
+                sb.AppendLine("**Cost tracking is off**: no usage is recorded and no budget is enforced.\n");
+
+            sb.AppendLine("| Budget | Status | Spent | Limit | Remaining |");
+            sb.AppendLine("|--------|--------|-------|-------|-----------|");
+
+            var today = DateTime.UtcNow.Date;
+            if (budget.DailyBudgetUsd > 0)
+                Row("Today", await SpentAsync(today, today.AddDays(1)), budget.DailyBudgetUsd);
+            if (budget.MonthlyBudgetUsd > 0)
+            {
+                var month = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+                Row("This month", await SpentAsync(month, month.AddMonths(1)), budget.MonthlyBudgetUsd);
+            }
+            if (budget.ProjectBudgetUsd > 0)
+            {
+                // Every project has this budget of its own: the one that spent most, and any other near or over it
+                var byProject = _usage == null ? [] : (await _usage.GetSpendByProjectAsync(cancellationToken)).OrderByDescending(p => p.Value).ToList();
+                if (byProject.Count == 0)
+                    Row("Each project", 0, budget.ProjectBudgetUsd);
+                foreach (var project in byProject.Where((p, i) => i == 0 || NearLimit(p.Value, budget.ProjectBudgetUsd)))
+                    Row($"Project {_projects.Find(project.Key)?.Name ?? project.Key}", project.Value, budget.ProjectBudgetUsd);
+            }
+
+            if (budget.TaskBudgetUsd > 0)
+                sb.AppendLine($"\nEach task's budget is ${budget.TaskBudgetUsd:F2}: agents are told of it, it is never enforced.");
             return sb.ToString();
+
+            async Task<double> SpentAsync(DateTime from, DateTime to) =>
+                _usage == null ? 0 : await _usage.GetTotalSpendAsync(from, to, ct: cancellationToken);
+
+            bool NearLimit(double spent, double limit) => spent >= limit * (budget.WarningThresholdPercent / 100.0);
+
+            void Row(string name, double spent, double limit) => sb.AppendLine(
+                $"| {name} | {(spent >= limit ? "EXCEEDED" : NearLimit(spent, limit) ? "Warning" : "OK")} | ${spent:F4} | ${limit:F2} | ${Math.Max(0, limit - spent):F4} |");
         }
 
         private string ExecuteRateLimits()
@@ -210,10 +250,12 @@ namespace DraCode.KoboldLair.Agents.Tools
 
             var statuses = _rateLimiter.GetAllStatuses();
             if (statuses.Count == 0)
-                return "No rate limit configurations found.";
+                return _config.RateLimiting.Enabled ? "No rate limit configurations found." : "Rate limiting is not enabled.";
 
             var sb = new StringBuilder();
             sb.AppendLine("# Rate Limit Status\n");
+            if (!_config.RateLimiting.Enabled)
+                sb.AppendLine("**Rate limiting is off** (`KoboldLair.RateLimiting.Enabled`): the limits below are configured but not enforced, and nothing is counted.\n");
 
             foreach (var (provider, status) in statuses)
             {

@@ -810,7 +810,8 @@ builder.Services.AddSingleton<DragonService>(sp =>
     // A test host may register its own (TASK-262)
     var decisionDesk = sp.GetService<DecisionDesk>() ?? new DecisionDesk(sp.GetService<SqlPendingDecisionRepository>(),
         drakeFactory.ResolvePendingDecisionAsync, drakeFactory.ReviewAgentAnswerAsync);
-    return new DragonService(logger, providerConfigService, projectService, projectRepository, gitService, config, koboldFactory, drakeFactory, planService, maxConcurrent, notificationService, historyRepository, specEventService, userRepository, costTracker, rateLimiter, decisionDesk);
+    return new DragonService(logger, providerConfigService, projectService, projectRepository, gitService, config, koboldFactory, drakeFactory, planService, maxConcurrent, notificationService, historyRepository, specEventService, userRepository, costTracker, rateLimiter, decisionDesk,
+        sp.GetService<Birko.AI.Resilience.Stores.IUsageRepository>());
 });
 
 // Graceful shutdown (TASK-121): the host cancels each background service's stopping token and waits for it, up to
