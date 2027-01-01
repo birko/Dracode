@@ -3,7 +3,7 @@ id: TASK-400
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -71,17 +71,17 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-208 no longer happens
-- [ ] SH-209 no longer happens
-- [ ] SH-210 no longer happens
-- [ ] SH-211 no longer happens
-- [ ] SH-214 no longer happens
-- [ ] SH-212 no longer happens
-- [ ] SH-213 no longer happens
-- [ ] SH-215 no longer happens
-- [ ] SH-216 no longer happens
-- [ ] SH-217 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-208 no longer happens
+- [x] SH-209 no longer happens
+- [x] SH-210 no longer happens
+- [x] SH-211 no longer happens
+- [x] SH-214 no longer happens
+- [x] SH-212 no longer happens
+- [x] SH-213 no longer happens
+- [x] SH-215 no longer happens
+- [x] SH-216 no longer happens
+- [x] SH-217 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -89,8 +89,14 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+- [ ] In a real terminal, run the CLI with a working provider and a task that makes the agent ask something: the question shows, and your answer reaches the agent
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-400` — leave empty until then._
+1. Move the run out of `Program.cs` into `CliSettings` (the file and the arguments) and `CliApp` (the console, the environment and the agent's creation passed in), so the tests run the whole program.
+2. Unknown message types are escaped, and `prompt` is left to the question's own panel (SH-208).
+3. `RunWithOutcomeAsync` decides a task's result; its reason is shown, the closing line counts the completed ones, exit code 1 when one was not (SH-209, SH-210).
+4. `${NAME}` is replaced from the environment; a setting whose variable is not set is left out and named. The lookup by setting name is gone (SH-211).
+5. Providers match in any case, an unknown one stops the run (SH-212); the default one is first and marked (SH-213).
+6. Verbose and Interactive are asked for only when nothing gives them, and nothing is asked without a terminal (SH-214).
+7. The question's read is cancellable and ends at the timeout (SH-215). One quote character is a task (SH-216). Displayed text is shown whole in the body, its title as the first line (SH-217).
