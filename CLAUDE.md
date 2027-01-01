@@ -18,6 +18,8 @@ dotnet run --project DraCode.KoboldLair.Client  # KoboldLair web UI
 # CLI agent with task
 dotnet run --project DraCode -- --provider=openai --task="Your task here"
 
+# (the exit code is 1 when a task was not completed)
+
 # Build TypeScript (DraCode.KoboldLair.Client)
 cd DraCode.KoboldLair.Client && npm run build
 ```
@@ -791,6 +793,10 @@ and commit the mapping. A new mirrored skill or counterpart is added to the mapp
 
 ## Key Technical Details
 
+- **The CLI** (TASK-400): `DraCode/Program.cs` only reads the settings file and the terminal; the run is `CliApp` and
+  `CliSettings` (console, environment and agent passed in), compiled into the tests (`CliAppTests`). A task is done only on
+  `AgentRunOutcome.Completed`; without a terminal nothing is asked; provider settings expand `${NAME}`; an unknown
+  provider stops the run. Escape every text put in Spectre markup, `[` included
 - **.NET 10.0**, C# 14.0, nullable reference types enabled
 - **TypeScript 5.7** for DraCode.KoboldLair.Client (ES2020 modules, Shadow DOM components)
 - Configuration in `appsettings.json` / `appsettings.Development.json`

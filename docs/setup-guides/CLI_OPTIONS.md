@@ -27,7 +27,7 @@ dotnet run -- --quiet --task="Your task"
 dotnet run -- --verbose=true --task="Your task"
 dotnet run -- --verbose=false --task="Your task"
 
-# If omitted, interactive prompt will appear
+# If omitted, the Agent:Verbose setting is used; with neither, you are asked
 dotnet run -- --task="Your task"
 ```
 
@@ -49,7 +49,7 @@ dotnet run
 dotnet run -- --provider=claude --verbose --task="Write tests"
 
 # Mix of args and interactive
-dotnet run -- --provider=openai  # Will ask for verbose option and task
+dotnet run -- --provider=openai  # Will ask for the task, and for what the settings leave out
 dotnet run -- --verbose          # Will ask for provider and task
 ```
 
@@ -85,9 +85,12 @@ dotnet run -- --verbose          # Will ask for provider and task
 
 ### Configuration Hierarchy
 1. **Command-line arguments** (highest priority)
-2. **Environment variables**
-3. **appsettings.local.json**
-4. **appsettings.json** (lowest priority)
+2. One settings file: the one `APPSETTINGS_PATH` names, else **appsettings.local.json**, else **appsettings.json**
+
+A provider's setting written `${NAME}` is replaced by that environment variable (`"apiKey": "${OPENAI_API_KEY}"`). When the
+variable is not set, the setting is left out and a warning names the variable.
+
+A provider's name is matched in any case. A name that is not configured stops the run with the list of configured ones.
 
 **Note**: Tasks can be defined in config and additional tasks can be added via command-line. All tasks will be executed sequentially.
 
@@ -109,10 +112,10 @@ Select an AI Provider:
 
 - Use arrow keys ↑↓ to navigate
 - Press Enter to select
-- Default provider is marked with "(default)"
+- The default provider (`Agent:Provider`) is listed first and marked with "(default)"
 
 ### Verbose Output Prompt
-When no `--verbose`, `--no-verbose`, or `--quiet` argument is given:
+When neither an argument (`--verbose`, `--no-verbose`, `--quiet`) nor `Agent:Verbose` is given. Interactive mode is asked for in the same way (`--interactive`, `--no-interactive`, `Agent:Interactive`):
 
 ```
 Enable verbose output?
@@ -222,7 +225,7 @@ dotnet run
 2. **Power users**: Use `--provider=X --quiet --task="Y"` for fast execution
 3. **Batch processing**: Use comma-separated tasks for sequential execution
 4. **Debugging**: Always use `--verbose` to see detailed execution
-5. **CI/CD**: Use explicit arguments to avoid interactive prompts
-6. **Default provider**: Set in config file to skip provider selection
+5. **CI/CD**: With redirected input or output nothing is asked: the default provider is used and the agent runs non-interactively. The exit code is 0 only when every task was completed, else 1
+6. **Default provider**: `Agent:Provider` is preselected in the menu; `--provider` skips the menu
 7. **Multiple providers**: Leave provider unset to see selection menu
 8. **Fresh context**: Each task gets its own agent instance for isolation

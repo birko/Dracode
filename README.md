@@ -221,7 +221,7 @@ dotnet run -- --verbose --task="Your task"
 dotnet run -- --quiet --task="Your task"
 dotnet run -- --no-verbose --task="Your task"
 
-# If omitted, interactive prompt will ask your preference
+# If omitted, the Agent:Verbose setting is used; with neither, you are asked
 dotnet run -- --task="Your task"
 ```
 
