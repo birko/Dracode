@@ -148,6 +148,47 @@ public class SandboxModeTests : IAsyncLifetime
         reply.Should().Contain("was 'workspace'").And.Contain("now 'relaxed'");
     }
 
+    private Task<string> ManagePaths(Project project, string action, string? path = null)
+    {
+        var tool = new ExternalPathTool(_repo.GetAllowedExternalPaths, _repo.AddAllowedExternalPathAsync,
+            _repo.RemoveAllowedExternalPathAsync, () => [(project.Id, project.Name)], _repo.GetSandboxMode);
+        var input = new Dictionary<string, object> { ["action"] = action, ["project"] = project.Name };
+        if (path != null)
+            input["path"] = path;
+        return tool.ExecuteAsync(".", input);
+    }
+
+    [Theory]
+    [InlineData("strict", false)]
+    [InlineData("relaxed", true)]
+    public async Task A_grant_is_said_to_open_the_path_only_where_the_mode_does(string mode, bool open)
+    {
+        var project = await ProjectIn(mode);
+
+        foreach (var reply in new[] { await ManagePaths(project, "add", _granted), await ManagePaths(project, "list") })
+        {
+            reply.Should().Contain(_granted);
+            if (open)
+                reply.Should().Contain("can").And.Contain("read/write").And.NotContain("until");
+            else
+                reply.Should().Contain("'strict'").And.Contain("cannot read or write there until the mode is 'relaxed'").And.NotContain("read/write");
+        }
+        _repo.GetAllowedExternalPaths(project.Id).Should().Equal(_granted);
+    }
+
+    [Fact]
+    public async Task A_path_that_does_not_exist_is_refused_rather_than_promised()
+    {
+        var project = await ProjectIn("workspace");
+
+        var reply = await ManagePaths(project, "add", Path.Combine(_dir, "not-yet"));
+
+        reply.Should().StartWith("Error").And.Contain("Create it first").And.NotContain("will be allowed");
+        _repo.GetAllowedExternalPaths(project.Id).Should().BeEmpty();
+        _repo.GetSandboxMode(project.Id).Should().Be("workspace");
+        (await ManagePaths(project, "add", "not-yet")).Should().StartWith("Error").And.Contain("absolute");
+    }
+
     [Theory]
     [InlineData("workspace", false)]
     [InlineData("strict", false)]

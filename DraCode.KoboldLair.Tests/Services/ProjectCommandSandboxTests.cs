@@ -87,6 +87,37 @@ public class ProjectCommandSandboxTests : IDisposable
     }
 
     [Fact]
+    public void A_granted_folder_that_is_gone_is_left_out_of_the_command_and_comes_back_with_it()
+    {
+        // bwrap --bind refuses to start when its source does not exist (TASK-396)
+        var here = Directory.CreateDirectory(Path.Combine(_dir, "here")).FullName;
+        var gone = Path.Combine(_dir, "gone-since");
+        var sandbox = ProjectCommandSandbox.For(Project("relaxed", null, gone, here), requireBoundary: false, bubblewrapAvailable: () => true);
+        string Arguments() => sandbox.Prepare(Request(Path.Combine(Folder, "workspace"))).RawArguments!.Replace("\\\\", "\\");
+
+        Arguments().Should().Contain(Path.GetFullPath(Folder)).And.Contain(here).And.NotContain(gone);
+
+        Directory.CreateDirectory(gone);
+        Arguments().Should().Contain(gone);
+    }
+
+    [Fact]
+    public async Task The_sandbox_folder_is_never_taken_into_a_commit_of_the_project()
+    {
+        var git = new Birko.VersionControl.Git.GitService();
+        (await git.InitRepositoryAsync(Folder)).Should().BeTrue("the test needs git");
+        var sandbox = ProjectCommandSandbox.For(Project("workspace"), requireBoundary: false, bubblewrapAvailable: () => false);
+        var environment = sandbox.Prepare(Request(Path.Combine(Folder, "workspace"))).Environment!;
+        await File.WriteAllTextAsync(Path.Combine(environment["NUGET_PACKAGES"]!, "package.nupkg"), "cached");
+        await File.WriteAllTextAsync(Path.Combine(Folder, "store.js"), "module.exports = {};");
+
+        await git.StageAllAsync(Folder);
+        await git.CommitChangesAsync(Folder, "feat: the store", "Kobold-javascript");
+
+        (await git.GetFilesInCommitAsync(Folder, (await git.GetHeadShaAsync(Folder))!)).Should().Equal("store.js");
+    }
+
+    [Fact]
     public void An_imported_projects_source_folder_is_writable()
     {
         var source = Path.Combine(_dir, "callers-repo");

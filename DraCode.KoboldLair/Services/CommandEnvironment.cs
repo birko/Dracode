@@ -20,7 +20,8 @@ namespace DraCode.KoboldLair.Services
 
         /// <summary>
         /// The environment for a command of the project whose sandbox folder is <paramref name="sandboxRoot"/>, from the
-        /// server's environment (<paramref name="server"/>; the process's own when null). Creates the folders it names.
+        /// server's environment (<paramref name="server"/>; the process's own when null). Creates the folders it names, in a
+        /// sandbox folder that ignores itself in git: a new project's is inside its repository (TASK-396).
         /// </summary>
         public static Dictionary<string, string?> For(string sandboxRoot, IReadOnlyDictionary<string, string?>? server = null)
         {
@@ -42,6 +43,9 @@ namespace DraCode.KoboldLair.Services
             }
 
             var home = Dir("home");
+            var ignore = Path.Combine(sandboxRoot, ".gitignore");
+            if (!File.Exists(ignore))
+                AtomicText.Write(ignore, "*\n");
             var tmp = Dir("tmp");
             env["HOME"] = home;
             env["USERPROFILE"] = home;

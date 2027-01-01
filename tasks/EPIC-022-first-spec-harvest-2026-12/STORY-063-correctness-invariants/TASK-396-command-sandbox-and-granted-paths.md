@@ -3,7 +3,7 @@ id: TASK-396
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -46,11 +46,11 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-236 no longer happens
-- [ ] SH-232 no longer happens
-- [ ] SH-237 no longer happens
-- [ ] SH-238 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-236 no longer happens
+- [x] SH-232 no longer happens
+- [x] SH-237 no longer happens
+- [x] SH-238 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -58,8 +58,14 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-396` — leave empty until then._
+1. **SH-236.** `CommandEnvironment.For` puts a `.gitignore` holding `*` in every sandbox folder it makes, an existing one
+   included at its next command.
+2. **SH-232.** `manage_external_paths` says a stored path is closed while the mode does not open it, in `add` and in `list`.
+3. **SH-237.** Each command binds only the granted paths (and the imported source) that exist at that moment.
+4. **SH-238.** A path that does not exist is refused: create it first.
+
+Tests: `ProjectCommandSandboxTests`, `SandboxModeTests`.
