@@ -116,6 +116,19 @@ public class CouncilAccessTests : IDisposable
     }
 
     [Fact]
+    public async Task A_verification_that_gave_up_is_retried_from_the_chat_and_a_skip_names_the_status_it_gives()
+    {
+        // TASK-397: the retry the report asks for was always refused, and a skip said 'Verified'
+        Projects.UpdateProjectStatus(_project.Id, ProjectStatus.Failed, ProjectService.VerificationGaveUpPrefix + "test: no luck");
+
+        (await Run(Session(Owner), "retry_verification", ("action", "run"), ("project", Name))).Should().Contain("triggered");
+        Projects.GetProject(_project.Id)!.Status.Should().Be(ProjectStatus.AwaitingVerification);
+
+        (await Run(Session(Owner), "skip_verification", ("project", Name))).Should().Contain("'Completed'").And.NotContain("Verified");
+        Projects.GetProject(_project.Id)!.Status.Should().Be(ProjectStatus.Completed);
+    }
+
+    [Fact]
     public async Task Approving_names_the_features_left_out_as_drafts()
     {
         // TASK-381: a draft is not built, so the person hears it when they approve

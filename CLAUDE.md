@@ -1464,8 +1464,14 @@ again after the restart.
 
 It never loops (TASK-263): a check gives up when:
 - it reached `Verification:MaxFixRounds` (3) fixes;
-- it fails with the same output right after its fix;
+- it fails with the same output right after its fix, or its fix task was cancelled (TASK-397);
 - its command cannot run here (exit 127 or 9009, "command not found", "is not recognized as …").
+
+An error in the verification itself gives up after 3 in a row. `retry_verification` takes a project that gave up back to its
+verification (`ProjectService.RetryVerification`, by `VerificationGaveUpPrefix`). A check that timed out has failed, whatever
+its criterion. Without steps from Wyrm (an empty list too) `VerificationStepDetector` takes them from the build files the code
+folder holds, never from the words of the stack. `Verification:Enabled: false` skips every project's verification,
+`SkipForImportedProjects` (shipped off) an imported one's (TASK-397).
 
 Then nothing more is filed, the project goes to Failed with a "Gave up" section in its report, and a
 `verification_failed` notification shows in the bell and in Needs you. Every task file Drake writes goes through

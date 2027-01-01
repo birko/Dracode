@@ -129,7 +129,7 @@ namespace DraCode.KoboldLair.Agents.Tools
                     return $"❌ Could not trigger verification for '{project}'.\n\n" +
                            "This can happen if:\n" +
                            "- The project doesn't exist\n" +
-                           "- The project is not in 'AwaitingVerification' status\n\n" +
+                           "- The project neither awaits its verification nor failed because its verification gave up\n\n" +
                            "Use action='list' to see projects eligible for verification.";
                 }
             }

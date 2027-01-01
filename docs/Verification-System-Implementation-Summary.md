@@ -86,7 +86,7 @@ Successfully implemented a comprehensive project verification system that automa
     "TimeoutSeconds": 600,
     "AutoCreateFixTasks": true,
     "RequireAllChecksPassing": false,
-    "SkipForImportedProjects": true
+    "SkipForImportedProjects": false
   }
 }
 ```
@@ -179,7 +179,7 @@ When Wyrm recommendations unavailable, auto-detects based on workspace files:
 - `TimeoutSeconds` - Per-check timeout (default: 600)
 - `AutoCreateFixTasks` - Auto-create tasks on failure (default: true)
 - `RequireAllChecksPassing` - Strict mode (default: false)
-- `SkipForImportedProjects` - Skip for imported projects (default: true)
+- `SkipForImportedProjects` - Skip for imported projects (default: false)
 
 ## Testing the Implementation
 

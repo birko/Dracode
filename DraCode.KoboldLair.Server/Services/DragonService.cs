@@ -2473,15 +2473,9 @@ namespace DraCode.KoboldLair.Server.Services
         {
             var project = projects.Find(projectIdOrName);
 
-            if (project == null || project.Status != ProjectStatus.AwaitingVerification)
+            if (project == null || !_projectService.RetryVerification(project.Id))
                 return false;
 
-            project.VerificationStatus = VerificationStatus.NotStarted;
-            project.VerificationStartedAt = null;
-            project.VerificationCompletedAt = null;
-            project.VerificationReport = null;
-            project.VerificationChecks.Clear();
-            _projectService.UpdateProject(project);
             _logger.LogInformation("Verification reset for project: {Project}", projectIdOrName);
             return true;
         }
@@ -2517,7 +2511,7 @@ namespace DraCode.KoboldLair.Server.Services
         }
 
         /// <summary>
-        /// Skips verification and marks project as Verified
+        /// Skips verification and marks project as Completed
         /// </summary>
         private bool SkipVerification(CallerProjects projects, string projectIdOrName)
         {

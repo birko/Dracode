@@ -50,14 +50,18 @@ Status: Completed          Status: InProgress
 
 ### Tech Stack Detection
 
-**Automatic detection** when Wyrm recommendations unavailable:
+**Automatic detection** when Wyrm gave no steps, from the build files in the code folder (up to three folders deep; each step
+runs in its file's folder). The words of the technical stack do not decide:
 
 | Stack | Detection | Checks |
 |-------|-----------|--------|
-| .NET | `*.csproj`, `*.sln` | `dotnet build`, `dotnet test` |
-| Node.js | `package.json` | `npm run build`, `npm test` |
-| Python | `requirements.txt`, `setup.py` | `pytest` |
-| React | `package.json` + React deps | `npm run build`, `npm run lint` |
+| .NET | `*.slnx`, `*.sln`, `*.csproj` | `dotnet build`, `dotnet test` |
+| Node.js | `package.json` | its `build` and `test` scripts, when it has them |
+| Python | `pyproject.toml`, `setup.py`, `requirements.txt`, or `.py` files when Wyrm names Python | `pytest` |
+| Go | `go.mod` | `go build ./...`, `go test ./...` |
+| Rust | `Cargo.toml` | `cargo build`, `cargo test` |
+| Java | `pom.xml`, `build.gradle`, `build.gradle.kts` | Maven or Gradle compile and test |
+| C++ | `CMakeLists.txt` | `cmake` configure and build |
 
 ## Configuration
 
@@ -73,18 +77,18 @@ Status: Completed          Status: InProgress
       "TimeoutSeconds": 600,
       "AutoCreateFixTasks": true,
       "RequireAllChecksPassing": false,
-      "SkipForImportedProjects": true
+      "SkipForImportedProjects": false
     }
   }
 }
 ```
 
 **Settings:**
-- `Enabled` - Master switch for verification system
+- `Enabled` - Master switch; off, finished projects complete with their verification skipped
 - `TimeoutSeconds` - Per-check timeout (default: 600s / 10 minutes)
 - `AutoCreateFixTasks` - Auto-create tasks when checks fail
 - `RequireAllChecksPassing` - Strict mode (all checks must pass)
-- `SkipForImportedProjects` - Skip verification for imported projects
+- `SkipForImportedProjects` - Skip verification for imported projects (default: false)
 
 ### Per-Project Configuration
 
@@ -237,7 +241,7 @@ Persisted in `projects.json`.
 **Causes:**
 - `SkipForImportedProjects=true` and project was imported
 - User manually skipped via Dragon tool
-- No verification steps configured (empty Wyrm recommendations + no auto-detection)
+- No steps from Wyrm, and no build file (`.csproj`, `package.json`, `go.mod`, …) to choose them by
 
 **Resolution:**
 - Check `appsettings.json` → `Verification:SkipForImportedProjects`

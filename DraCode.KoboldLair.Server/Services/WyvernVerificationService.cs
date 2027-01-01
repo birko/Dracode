@@ -22,6 +22,12 @@ namespace DraCode.KoboldLair.Server.Services
         private readonly VerificationFixLimits _fixLimits;
         private readonly bool _requireCommandSandbox;
         private readonly ProjectNotificationService? _notifications;
+        private readonly bool _enabled;
+        private readonly bool _skipImported;
+
+        /// <summary>Errors of the verification itself in a row, per project; at this many it gives up (TASK-397).</summary>
+        private const int MaxErrorsInARow = 3;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _errors = new();
 
         protected override ILogger Logger => _logger;
 
@@ -38,6 +44,8 @@ namespace DraCode.KoboldLair.Server.Services
             _projectThrottle = new SemaphoreSlim(MaxConcurrentProjects, MaxConcurrentProjects);
 
             var verificationConfig = configuration.GetSection("KoboldLair:Verification");
+            _enabled = verificationConfig.GetValue("Enabled", true);
+            _skipImported = verificationConfig.GetValue("SkipForImportedProjects", false);
             _defaultTimeout = verificationConfig.GetValue<int>("TimeoutSeconds", 600);
             _autoCreateFixTasks = verificationConfig.GetValue<bool>("AutoCreateFixTasks", true);
             _requireAllChecksPassing = verificationConfig.GetValue<bool>("RequireAllChecksPassing", false);
@@ -75,6 +83,12 @@ namespace DraCode.KoboldLair.Server.Services
                 project.VerificationStartedAt = startedAt = DateTime.UtcNow;
                 _projectService.UpdateProject(project);
 
+                if (SkippedByConfiguration(project) is { } why)
+                {
+                    Skip(project, startedAt, why);
+                    return;
+                }
+
                 // Load Wyrm recommendations
                 var wyrmRecommendationPath = Path.Combine(project.Paths.Output, "wyrm-recommendation.json");
                 WyrmRecommendation? wyrmRec = null;
@@ -87,19 +101,14 @@ namespace DraCode.KoboldLair.Server.Services
                     });
                 }
 
-                // Get verification steps (from Wyrm or auto-detect)
-                var verificationSteps = wyrmRec?.VerificationSteps ?? await AutoDetectVerificationStepsAsync(project, wyrmRec);
+                // Wyrm's steps, else those of the project's build files: an empty list is no answer either (TASK-397)
+                var verificationSteps = wyrmRec?.VerificationSteps is { Count: > 0 } given
+                    ? given
+                    : VerificationStepDetector.Detect(ProjectWorkspace.For(project), wyrmRec);
 
                 if (!verificationSteps.Any())
                 {
-                    if (Superseded(project, startedAt))
-                        return;
-                    _logger.LogWarning("No verification steps found for {Name}, skipping verification", project.Name);
-                    project.VerificationStatus = VerificationStatus.Skipped;
-                    project.VerificationCompletedAt = DateTime.UtcNow;
-                    project.VerificationReport = "No verification steps configured.";
-                    _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.Completed);
-                    _logger.LogInformation("Project {Name} completed (verification skipped)", project.Name);
+                    Skip(project, startedAt, "No verification steps configured, and no build file was found to choose them by.");
                     return;
                 }
 
@@ -164,7 +173,9 @@ namespace DraCode.KoboldLair.Server.Services
                     var outcome = await CreateFixTasksAsync(project, checks.Where(c => !c.Passed).ToList(), stoppingToken);
                     if (outcome.GaveUp.Count > 0)
                     {
-                        GiveUp(project, startedAt, outcome.GaveUp);
+                        _errors.TryRemove(project.Id, out _);
+                        GiveUp(project, startedAt, outcome.GaveUp
+                            .Select(g => ($"{g.Check.CheckType} (`{g.Check.Command}`)", g.Reason)).ToList());
                         return;
                     }
                     _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.InProgress);
@@ -175,6 +186,7 @@ namespace DraCode.KoboldLair.Server.Services
                     _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.Completed);
                     _logger.LogInformation("Project {Name} completed (verification {Status})", project.Name, project.VerificationStatus);
                 }
+                _errors.TryRemove(project.Id, out _);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -195,7 +207,15 @@ namespace DraCode.KoboldLair.Server.Services
                 project.VerificationStatus = VerificationStatus.Failed;
                 project.VerificationCompletedAt = DateTime.UtcNow;
                 project.VerificationReport = $"Verification error: {ex.Message}";
-                _projectService.UpdateProject(project);
+                // Tried again next cycle, but not without end and without a word to anyone (TASK-397)
+                var errors = _errors.AddOrUpdate(project.Id, 1, (_, n) => n + 1);
+                if (errors < MaxErrorsInARow)
+                {
+                    _projectService.UpdateProject(project);
+                    return;
+                }
+                _errors.TryRemove(project.Id, out _);
+                GiveUp(project, startedAt, [("verification", $"it could not be carried out {errors} times in a row: {ex.Message}")]);
             }
             finally
             {
@@ -215,132 +235,43 @@ namespace DraCode.KoboldLair.Server.Services
             return true;
         }
 
-        private static readonly TechStackDetector[] TechStackDetectors =
-        [
-            new(
-                TechStackKeywords: ["NET", "csharp"],
-                Languages: ["csharp"],
-                FilePatterns: [".csproj", ".sln", ".slnx"],
-                Steps:
-                [
-                    ("build", "dotnet build", "Critical", ".NET build verification"),
-                    ("test", "dotnet test", "High", ".NET unit tests")
-                ]),
-            new(
-                TechStackKeywords: ["Node", "npm"],
-                Languages: ["javascript", "typescript"],
-                FilePatterns: ["package.json"],
-                Steps:
-                [
-                    ("build", "npm run build", "Critical", "Node.js build verification"),
-                    ("test", "npm test", "High", "Node.js unit tests")
-                ]),
-            new(
-                TechStackKeywords: [],
-                Languages: ["python"],
-                FilePatterns: ["requirements.txt", "setup.py", "pyproject.toml"],
-                Steps:
-                [
-                    ("test", "pytest", "High", "Python unit tests")
-                ]),
-            new(
-                TechStackKeywords: ["Go", "golang"],
-                Languages: ["go"],
-                FilePatterns: ["go.mod", "go.sum"],
-                Steps:
-                [
-                    ("build", "go build ./...", "Critical", "Go build verification"),
-                    ("test", "go test ./...", "High", "Go unit tests")
-                ]),
-            new(
-                TechStackKeywords: ["Rust", "cargo"],
-                Languages: ["rust"],
-                FilePatterns: ["Cargo.toml", "Cargo.lock"],
-                Steps:
-                [
-                    ("build", "cargo build", "Critical", "Rust build verification"),
-                    ("test", "cargo test", "High", "Rust unit tests")
-                ]),
-            new(
-                TechStackKeywords: ["Java", "Maven", "Gradle"],
-                Languages: ["java"],
-                FilePatterns: ["pom.xml", "build.gradle", "build.gradle.kts"],
-                Steps:
-                [
-                    ("build", "mvn compile -q", "Critical", "Java build verification"),
-                    ("test", "mvn test -q", "High", "Java unit tests")
-                ]),
-            new(
-                TechStackKeywords: ["C++", "CMake", "cpp"],
-                Languages: ["cpp", "c++"],
-                FilePatterns: ["CMakeLists.txt", "Makefile"],
-                Steps:
-                [
-                    ("build", "cmake --build . --config Release", "Critical", "C++ build verification")
-                ])
-        ];
+        /// <summary>Why the configuration has this project's verification skipped (TASK-397), or null when it is verified.</summary>
+        private string? SkippedByConfiguration(Project project) =>
+            !_enabled ? "Verification is switched off (KoboldLair:Verification:Enabled)."
+            : _skipImported && project.Metadata.TryGetValue("IsExistingProject", out var imported) && imported == "true"
+                ? "Verification is switched off for imported projects (KoboldLair:Verification:SkipForImportedProjects)."
+                : null;
 
-        private Task<List<VerificationStepDefinition>> AutoDetectVerificationStepsAsync(
-            Project project,
-            WyrmRecommendation? wyrmRec)
+        /// <summary>Completes the project without checks, its report saying why.</summary>
+        private void Skip(Project project, DateTime? startedAt, string why)
         {
-            var steps = new List<VerificationStepDefinition>();
-            var workspace = ProjectWorkspace.For(project);
-            var workspaceFiles = Directory.Exists(workspace)
-                ? Directory.GetFiles(workspace, "*", SearchOption.TopDirectoryOnly)
-                : Array.Empty<string>();
-
-            var techStack = wyrmRec?.TechnicalStack ?? new List<string>();
-            var languages = wyrmRec?.RecommendedLanguages ?? new List<string>();
-
-            foreach (var detector in TechStackDetectors)
-            {
-                bool matched =
-                    detector.TechStackKeywords.Any(kw => techStack.Any(t => t.Contains(kw, StringComparison.OrdinalIgnoreCase))) ||
-                    detector.Languages.Any(l => languages.Contains(l)) ||
-                    detector.FilePatterns.Any(fp => workspaceFiles.Any(f => f.EndsWith(fp)));
-
-                if (!matched) continue;
-
-                foreach (var (checkType, command, priority, description) in detector.Steps)
-                {
-                    steps.Add(new VerificationStepDefinition
-                    {
-                        CheckType = checkType,
-                        Command = command,
-                        Priority = priority,
-                        Description = description,
-                        TimeoutSeconds = 600
-                    });
-                }
-            }
-
-            return Task.FromResult(steps);
+            if (Superseded(project, startedAt))
+                return;
+            project.VerificationStatus = VerificationStatus.Skipped;
+            project.VerificationCompletedAt = DateTime.UtcNow;
+            project.VerificationReport = why;
+            _projectService.UpdateProject(project);
+            _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.Completed);
+            _logger.LogInformation("Project {Name} completed (verification skipped): {Why}", project.Name, why);
         }
-
-        private sealed record TechStackDetector(
-            string[] TechStackKeywords,
-            string[] Languages,
-            string[] FilePatterns,
-            (string CheckType, string Command, string Priority, string Description)[] Steps);
 
         /// <summary>
         /// Verification cannot pass (TASK-263): no more fix tasks, the project fails with the report saying why, and the
         /// person is told (the bell and Needs you).
         /// </summary>
-        private void GiveUp(Project project, DateTime? startedAt, IReadOnlyList<VerificationGiveUp> gaveUp)
+        private void GiveUp(Project project, DateTime? startedAt, IReadOnlyList<(string Check, string Reason)> gaveUp)
         {
-            var lines = gaveUp.Select(g => $"- {g.Check.CheckType} (`{g.Check.Command}`): {g.Reason}");
+            var lines = gaveUp.Select(g => $"- {g.Check}: {g.Reason}");
             project.VerificationReport += "\n\n## Gave up\n" + string.Join("\n", lines) +
                                           "\n\nNo further fix task is filed: fix the cause, then retry the project's verification.";
-            project.Tracking.ErrorMessage = "Verification gave up: " +
-                                            string.Join("; ", gaveUp.Select(g => $"{g.Check.CheckType}: {g.Reason}"));
+            project.Tracking.ErrorMessage = ProjectService.VerificationGaveUpPrefix +
+                                            string.Join("; ", gaveUp.Select(g => $"{g.Check}: {g.Reason}"));
             _projectService.UpdateProject(project);
             _projectService.TryEndVerification(project.Id, startedAt, ProjectStatus.Failed);
             _notifications?.Notify(project.Name, ProjectNotificationService.VerificationFailedType,
-                $"Verification of {project.Name} gave up: " + string.Join("; ", gaveUp.Select(g => $"{g.Check.CheckType} {g.Reason}")));
+                $"Verification of {project.Name} gave up: " + string.Join("; ", gaveUp.Select(g => $"{g.Check} {g.Reason}")));
             _logger.LogWarning("Verification of {Name} gave up: {Checks}", project.Name,
-                string.Join(", ", gaveUp.Select(g => g.Check.CheckType)));
+                string.Join(", ", gaveUp.Select(g => g.Check)));
         }
 
         private async Task<VerificationFixOutcome> CreateFixTasksAsync(Project project, List<VerificationCheck> failedChecks,

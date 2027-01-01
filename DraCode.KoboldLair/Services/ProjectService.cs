@@ -912,6 +912,37 @@ namespace DraCode.KoboldLair.Services
                 return IsBeingVerified(projectId, startedAt) && TryMoveStatus(projectId, ProjectStatus.AwaitingVerification, status);
         }
 
+        /// <summary>How the error message of a project whose verification gave up starts.</summary>
+        public const string VerificationGaveUpPrefix = "Verification gave up: ";
+
+        /// <summary>
+        /// Has the project verified again from the start: one awaiting its verification, or one failed because its
+        /// verification gave up (TASK-397), whose report asks for this once the cause is fixed. Returns whether it will be.
+        /// </summary>
+        public bool RetryVerification(string projectId)
+        {
+            lock (_statusGate)
+            {
+                if (_repository.GetById(projectId) is not { } project)
+                    return false;
+                var gaveUp = project.Status == ProjectStatus.Failed
+                    && project.Tracking.ErrorMessage?.StartsWith(VerificationGaveUpPrefix, StringComparison.Ordinal) == true;
+                if (project.Status != ProjectStatus.AwaitingVerification && !gaveUp)
+                    return false;
+
+                if (gaveUp)
+                    project.Tracking.ErrorMessage = null;
+                project.Status = ProjectStatus.AwaitingVerification;
+                project.VerificationStatus = VerificationStatus.NotStarted;
+                project.VerificationStartedAt = null;
+                project.VerificationCompletedAt = null;
+                project.VerificationReport = null;
+                project.VerificationChecks.Clear();
+                _repository.Update(project);
+                return true;
+            }
+        }
+
         /// <summary>
         /// Updates a project in the repository (persists changes to disk).
         /// </summary>
