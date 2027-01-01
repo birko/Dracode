@@ -218,11 +218,18 @@ public class AgentsAndCostEndpointsTests : IDisposable
         foreach (var (project, provider) in new[] { (mine, "lan2"), (second, "lan2"), (mine, "openai") })
             await AddUsage(factory, project, provider, 1.0, DateTime.UtcNow, 1_500_000_000);
 
-        // An admin's report also reads the budgets' spend, which Birko's store still adds up as ints (TASK-413)
         var report = await GetJson(client, Token(factory, Owner), "/api/v1/cost-report?period=monthly");
 
         report.GetProperty("totals").GetProperty("tokens").GetInt64().Should().Be(4_500_000_000);
         report.GetProperty("byProvider")[0].GetProperty("tokens").GetInt64().Should().Be(3_000_000_000);
+
+        // One more on the same provider and project: a single row past the range, and the budgets' own totals (TASK-413)
+        await AddUsage(factory, mine, "lan2", 1.0, DateTime.UtcNow, 1_500_000_000);
+        var admin = Token(factory, Admin, AdminScopes + ",manage_config");
+        var all = await GetJson(client, admin, "/api/v1/cost-report?period=monthly");
+        all.GetProperty("byProject")[0].GetProperty("tokens").GetInt64().Should().Be(4_500_000_000);
+        all.GetProperty("budget").GetProperty("spend").GetProperty("todayUsd").GetDouble().Should().BeApproximately(4, 1e-9);
+        (await GetJson(client, admin, "/api/v1/budgets")).GetProperty("spend").GetProperty("thisMonthUsd").GetDouble().Should().BeApproximately(4, 1e-9);
     }
 
     [Fact]
