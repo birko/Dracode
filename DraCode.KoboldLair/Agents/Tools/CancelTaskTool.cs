@@ -52,7 +52,8 @@ namespace DraCode.KoboldLair.Agents.Tools
             if (project == null)
                 return $"Project '{name}' not found.";
 
-            var matches = TasksOf(project, cancellationToken).Where(task => Matches(task, reference)).ToList();
+            var matches = ProjectTasks.Areas(_drakes, project, cancellationToken).SelectMany(a => a.Tasks)
+                .Where(task => ProjectTasks.Matches(task, reference)).ToList();
             if (matches.Count == 0)
                 return $"No task '{reference}' in '{project.Name}'.";
             if (matches.Count > 1)
@@ -68,25 +69,6 @@ namespace DraCode.KoboldLair.Agents.Tools
                 _ => $"No task '{reference}' in '{project.Name}'."
             };
         }
-
-        /// <summary>The project's tasks: from its Drakes where one holds an area, else from the area's task file.</summary>
-        private List<TaskRecord> TasksOf(Models.Projects.Project project, CancellationToken cancellationToken)
-        {
-            var tasks = _drakes.GetDrakesByProject(project.Id).SelectMany(d => d.GetAllTasks()).ToList();
-            foreach (var file in project.Paths.TaskFiles.Values)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var tracker = new TaskTracker();
-                tracker.LoadFromFile(file);
-                tasks.AddRange(tracker.GetAllTasks().Where(f => tasks.All(known => known.Id != f.Id)));
-            }
-            return tasks;
-        }
-
-        private static bool Matches(TaskRecord task, string reference) =>
-            string.Equals(task.Id, reference, StringComparison.OrdinalIgnoreCase) ||
-            (reference.Length >= 8 && task.Id.StartsWith(reference, StringComparison.OrdinalIgnoreCase)) ||
-            TaskTags.Is(task.Task, reference.Trim('[', ']'));
 
         private static string Label(TaskRecord task) =>
             TaskTags.Of(task.Task) is { } tag ? $"{tag} ({task.Id[..Math.Min(8, task.Id.Length)]})" : task.Id[..Math.Min(8, task.Id.Length)];

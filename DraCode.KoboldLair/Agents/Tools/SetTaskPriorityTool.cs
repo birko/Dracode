@@ -47,7 +47,7 @@ complete, regardless of priority.";
                 task_id = new
                 {
                     type = "string",
-                    description = "ID of the task to update"
+                    description = "The task to update: its id, the first 8 characters of it, or its tag (e.g. api-1)"
                 },
                 priority = new
                 {
@@ -102,7 +102,12 @@ complete, regardless of priority.";
                 }
 
                 // Through DrakeFactory, the same way the REST priority call does it (TASK-154)
-                foreach (var project in _projects.All)
+                var found = ProjectTasks.Find(_drakeFactory, _projects.All, taskId, cancellationToken);
+                if (found.Error != null)
+                    return found.Error;
+                taskId = found.Task?.Id ?? taskId;
+                IEnumerable<Models.Projects.Project> candidates = found.Project == null ? _projects.All : [found.Project];
+                foreach (var project in candidates)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var change = await _drakeFactory.SetTaskPriorityAsync(project, taskId, priority.Value);

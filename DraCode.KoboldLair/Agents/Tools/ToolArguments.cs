@@ -44,6 +44,23 @@ namespace DraCode.KoboldLair.Agents.Tools
             return $"Error: '{key}' must be a whole number, such as 3; got {sent}";
         }
 
+        /// <summary>A yes/no argument: true, or the word in any case; anything else, or none, is no (TASK-398).</summary>
+        public static bool ReadFlag(Dictionary<string, object> arguments, string key) =>
+            arguments.TryGetValue(key, out var raw)
+            && string.Equals(raw?.ToString()?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>A text argument as sent, plain or as JSON; null when it is missing, blank or not text (TASK-398).</summary>
+        public static string? ReadText(Dictionary<string, object> arguments, string key)
+        {
+            var text = arguments.GetValueOrDefault(key) switch
+            {
+                string s => s,
+                JsonElement { ValueKind: JsonValueKind.String } e => e.GetString(),
+                _ => null
+            };
+            return string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+
         private static double? FromText(string? text) =>
             double.TryParse(text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n)
                 ? n

@@ -53,7 +53,7 @@ Examples:
                 task_id = new
                 {
                     type = "string",
-                    description = "Task ID to retry (required for 'retry' action)"
+                    description = "The task to retry (required for 'retry' action): its id, the first 8 characters of it, or its tag (e.g. api-1)"
                 },
                 project_id = new
                 {
@@ -79,7 +79,7 @@ Examples:
                 {
                     "list" => ListFailedTasks(cancellationToken),
                     "retry" => await RetryTaskAsync(arguments, cancellationToken),
-                    "retry_all" => RetryAllProjectTasks(arguments, cancellationToken),
+                    "retry_all" => await RetryAllProjectTasksAsync(arguments, cancellationToken),
                     _ => $"Error: Unknown action '{action}'. Use 'list', 'retry', or 'retry_all'"
                 };
             }
@@ -97,62 +97,22 @@ Examples:
         {
             var allProjects = _projects.All;
             var failedTasks = new List<(string ProjectName, string ProjectId, string TaskId, string Description, string? ErrorMessage)>();
-            var seenTaskIds = new HashSet<string>();
+            var unreadable = new List<string>();
 
             foreach (var project in allProjects)
             {
-                // Try Drakes first (in-memory, available when server has been running)
-                var drakes = _drakeFactory.GetDrakesForProject(project.Id);
-
-                foreach (var (drake, drakeName) in drakes)
-                {
-                    var tasks = drake.GetAllTasks().Where(t => t.Status == TaskStatus.Failed);
-
-                    foreach (var task in tasks)
-                    {
-                        seenTaskIds.Add(task.Id);
-                        var kobold = drake.GetKoboldForTask(task.Id);
-                        var errorMsg = kobold?.ErrorMessage ?? task.ErrorMessage;
-
-                        failedTasks.Add((
-                            project.Name,
-                            project.Id,
-                            task.Id,
-                            task.Task,
-                            errorMsg
-                        ));
-                    }
-                }
-
-                // Fall back to file access if no Drakes found (e.g., after server restart)
-                if (drakes.Count == 0)
-                {
-                    foreach (var (area, filePath) in project.Paths.TaskFiles)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var tracker = new TaskTracker();
-                        tracker.LoadFromFile(filePath);
-
-                        foreach (var task in tracker.GetAllTasks().Where(t => t.Status == TaskStatus.Failed))
-                        {
-                            if (seenTaskIds.Add(task.Id))
-                            {
-                                failedTasks.Add((
-                                    project.Name,
-                                    project.Id,
-                                    task.Id,
-                                    task.Task,
-                                    task.ErrorMessage
-                                ));
-                            }
-                        }
-                    }
-                }
+                var areas = ProjectTasks.Areas(_drakeFactory, project, cancellationToken);
+                if (ProjectTasks.UnreadableNote(areas) is { Length: > 0 } note)
+                    unreadable.Add($"{project.Name}: {note}");
+                foreach (var area in areas)
+                    failedTasks.AddRange(area.Tasks.Where(t => t.Status == TaskStatus.Failed).Select(t => (
+                        project.Name, project.Id, t.Id, t.Task,
+                        area.Drake?.GetKoboldForTask(t.Id)?.ErrorMessage ?? t.ErrorMessage)));
             }
 
             if (failedTasks.Count == 0)
             {
-                return "✅ No failed tasks found across all projects.";
+                return string.Join("\n", unreadable.Prepend("✅ No failed tasks found across all projects."));
             }
 
             var result = new System.Text.StringBuilder();
@@ -177,6 +137,8 @@ Examples:
                 }
             }
 
+            foreach (var note in unreadable)
+                result.AppendLine(note);
             result.AppendLine("To retry a task, use: `{\"action\": \"retry\", \"task_id\": \"<task-id>\"}`");
             result.AppendLine("To retry all tasks in a project, use: `{\"action\": \"retry_all\", \"project_id\": \"<project-id>\"}`");
 
@@ -198,7 +160,13 @@ Examples:
             }
 
             var shortId = taskId[..Math.Min(8, taskId.Length)];
-            foreach (var project in _projects.All)
+            // The list shows the first 8 characters of an id, so those name a task too (TASK-398)
+            var found = ProjectTasks.Find(_drakeFactory, _projects.All, taskId, cancellationToken);
+            if (found.Error != null)
+                return found.Error;
+            taskId = found.Task?.Id ?? taskId;
+            IEnumerable<Project> candidates = found.Project == null ? _projects.All : [found.Project];
+            foreach (var project in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var retry = await _drakeFactory.RetryFailedTaskAsync(project, taskId);
@@ -216,7 +184,7 @@ Examples:
             return $"❌ Task {shortId} not found in any project";
         }
 
-        private string RetryAllProjectTasks(Dictionary<string, object> arguments, CancellationToken cancellationToken)
+        private async Task<string> RetryAllProjectTasksAsync(Dictionary<string, object> arguments, CancellationToken cancellationToken)
         {
             if (!arguments.TryGetValue("project_id", out var projectIdObj))
             {
@@ -235,69 +203,34 @@ Examples:
                 return $"❌ Project {projectId} not found";
             }
 
-            var drakes = _drakeFactory.GetDrakesForProject(project.Id);
+            // Each the way one task is retried, so the task store follows (TASK-398)
+            var areas = ProjectTasks.Areas(_drakeFactory, project, cancellationToken);
+            var unreadable = ProjectTasks.UnreadableNote(areas);
+            if (unreadable.Length > 0)
+                unreadable = "\n" + unreadable;
             var retriedCount = 0;
-
-            if (drakes.Count > 0)
+            ProjectStatus? reopenedFrom = null;
+            foreach (var task in areas.SelectMany(a => a.Tasks).Where(t => t.Status == TaskStatus.Failed).ToList())
             {
-                // Use in-memory Drakes
-                foreach (var (drake, drakeName) in drakes)
-                {
-                    var failedTasks = drake.GetAllTasks().Where(t => t.Status == TaskStatus.Failed).ToList();
-
-                    foreach (var task in failedTasks)
-                    {
-                        drake.UpdateTask(task, TaskStatus.Unassigned);
-
-                        var kobold = drake.GetKoboldForTask(task.Id);
-                        if (kobold != null)
-                        {
-                            drake.UnsummonKobold(kobold.Id);
-                        }
-
-                        retriedCount++;
-                    }
-
-                    if (failedTasks.Count > 0)
-                    {
-                        drake.UpdateTasksFile();
-                    }
-                }
-            }
-            else
-            {
-                // Fall back to file access (e.g., after server restart)
-                foreach (var (area, filePath) in project.Paths.TaskFiles)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var tracker = new TaskTracker();
-                    tracker.LoadFromFile(filePath);
-
-                    var failedTasks = tracker.GetAllTasks().Where(t => t.Status == TaskStatus.Failed).ToList();
-                    if (failedTasks.Count == 0) continue;
-
-                    foreach (var task in failedTasks)
-                    {
-                        tracker.UpdateTask(task, TaskStatus.Unassigned);
-                        tracker.ClearError(task);
-                        retriedCount++;
-                    }
-
-                    tracker.SaveToFile(filePath);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
+                var retry = await _drakeFactory.RetryFailedTaskAsync(project, task.Id);
+                if (retry.Outcome != TaskRetryOutcome.Retried)
+                    continue;
+                retriedCount++;
+                reopenedFrom ??= retry.ReopenedFrom;
             }
 
             if (retriedCount == 0)
             {
-                return $"✅ No failed tasks found in project {project.Name}";
+                return $"✅ No failed tasks found in project {project.Name}" + unreadable;
             }
 
-            var suffix = drakes.Count == 0
+            var suffix = areas.All(a => a.Drake == null)
                 ? "Tasks will be picked up when Drake starts."
                 : "Tasks will be retried on the next Drake execution cycle.";
 
             return $"✅ Reset {retriedCount} failed task(s) to Unassigned status in project {project.Name}.\n{suffix}" +
-                   Reopened(_drakeFactory.ReopenFinishedProject(project.Id));
+                   Reopened(reopenedFrom) + unreadable;
         }
 
         /// <summary>Says that the retry reopened a finished project (TASK-196), or nothing.</summary>

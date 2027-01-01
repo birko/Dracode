@@ -922,7 +922,7 @@ namespace DraCode.KoboldLair.Factories
         /// </summary>
         public async Task<TaskRetry> RetryFailedTaskAsync(Models.Projects.Project project, string taskId)
         {
-            var retry = await ResetFailedTaskAsync(project, taskId);
+            var retry = await ResetTaskAsync(project, taskId, TaskStatus.Failed);
             return retry.Outcome == TaskRetryOutcome.Retried
                 ? retry with { ReopenedFrom = ReopenFinishedProject(project.Id) }
                 : retry;
@@ -1136,14 +1136,18 @@ namespace DraCode.KoboldLair.Factories
             return new TaskCancel(TaskCancelOutcome.Cancelled, TaskStatus.Cancelled);
         }
 
-        private async Task<TaskRetry> ResetFailedTaskAsync(Models.Projects.Project project, string taskId)
+        /// <summary>Puts a blocked task back to Unassigned wherever it lives, like a retry (TASK-398). Returns whether it was blocked.</summary>
+        public async Task<bool> ResetBlockedTaskAsync(Models.Projects.Project project, string taskId) =>
+            (await ResetTaskAsync(project, taskId, TaskStatus.BlockedByFailure)).Outcome == TaskRetryOutcome.Retried;
+
+        private async Task<TaskRetry> ResetTaskAsync(Models.Projects.Project project, string taskId, TaskStatus from)
         {
             foreach (var (drake, _) in GetDrakesForProject(project.Id))
             {
                 var task = drake.GetAllTasks().FirstOrDefault(t => t.Id == taskId);
                 if (task == null)
                     continue;
-                if (task.Status != TaskStatus.Failed)
+                if (task.Status != from)
                     return new TaskRetry(TaskRetryOutcome.NotFailed, task.Status);
                 drake.UpdateTask(task, TaskStatus.Unassigned); // clears the error and queues the file save
                 var kobold = drake.GetKoboldForTask(taskId);
@@ -1160,7 +1164,7 @@ namespace DraCode.KoboldLair.Factories
                 var task = tracker.GetTaskById(taskId);
                 if (task == null)
                     continue;
-                if (task.Status != TaskStatus.Failed)
+                if (task.Status != from)
                     return new TaskRetry(TaskRetryOutcome.NotFailed, task.Status);
                 // Attached after loading, so the load adds no rows and only this change reaches the store.
                 tracker.Repository = _taskRepository;
@@ -1182,7 +1186,7 @@ namespace DraCode.KoboldLair.Factories
             var row = _taskRepository == null ? null : await _taskRepository.GetByIdAsync(taskId);
             if (row == null || row.ProjectId != project.Id)
                 return new TaskRetry(TaskRetryOutcome.NotFound, null);
-            if (row.Status != TaskStatus.Failed)
+            if (row.Status != from)
                 return new TaskRetry(TaskRetryOutcome.NotFailed, row.Status);
             await _taskRepository!.ClearErrorAsync(taskId);
             await _taskRepository.SetStatusAsync(taskId, TaskStatus.Unassigned);
