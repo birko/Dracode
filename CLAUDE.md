@@ -1827,7 +1827,9 @@ LLM usage tracking with per-call token recording, cost estimation, and budget en
 - **Budgets set in Settings** (TASK-163): an admin's change (`GET`/`PUT /api/v1/budgets`, `manage_config`) is stored in
   `budget_settings` and wins over `Budget` here from then on. `BudgetSettingsService` writes it over the live budget
   object at startup and on each change, so enforcement uses it from the next call
-- **Dragon Tool**: `view_cost_report` with actions: summary, daily, project, budget, rate_limits
+- **Dragon Tool**: `view_cost_report` with actions: summary, daily, project, budget, rate_limits. `budget` lists each budget
+  set in the live configuration with its own spend (TASK-399), never from `CheckBudgetAsync`, which names one only near its
+  limit; `rate_limits` says when limiting is off. Add up token totals as `long`
 - **REST** (TASK-046): `GET /api/v1/cost-report?period=daily|monthly` (UTC; the caller's own projects' usage by
   provider; an admin's report has every record, `byProject` and the budgets) and `GET /api/v1/agents/active[?scope=all]`
   (what runs per project, from `AgentStatusService`, the same data as Warden's `agent_status`)

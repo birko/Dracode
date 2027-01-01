@@ -52,7 +52,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
                 : new List<ProviderUsageSummary>();
 
             var totalRequests = providerSummary.Sum(s => s.TotalRequests);
-            var totalTokens = providerSummary.Sum(s => s.TotalTokens);
+            var totalTokens = providerSummary.Sum(s => (long)s.TotalTokens);
             var totalCost = providerSummary.Sum(s => s.TotalCostUsd);
 
             // Get per-project usage
@@ -121,7 +121,7 @@ namespace DraCode.KoboldLair.Server.Services.CommandHandlers
                     {
                         date = dayStart.ToString("yyyy-MM-dd"),
                         requests = daySummary.Sum(s => s.TotalRequests),
-                        tokens = daySummary.Sum(s => s.TotalTokens),
+                        tokens = daySummary.Sum(s => (long)s.TotalTokens),
                         costUsd = daySummary.Sum(s => s.TotalCostUsd)
                     });
                 }

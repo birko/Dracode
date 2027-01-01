@@ -136,6 +136,24 @@ public class WyvernAccessTests : IDisposable
 
     private static readonly string[] ServerWide = ["get_hierarchy", "get_stats", "get_metrics"];
 
+    /// <summary>TASK-399: the dashboard's figures used to fail with an overflow past 2.1 billion tokens.</summary>
+    [Fact]
+    public async Task The_metrics_add_up_tokens_past_an_ints_range()
+    {
+        var (host, _) = await StartAsync();
+        using var disposed = host;
+        foreach (var provider in new[] { "one", "two" })
+            await host.Services.GetRequiredService<Birko.AI.Resilience.Services.CostTrackingService>()
+                .RecordUsageAsync(new Birko.AI.Resilience.Services.UsageRecord(provider, "m", 1_500_000_000, 0));
+        using var admin = await ConnectAsync(host, "/wyvern", "github:9", Admin);
+
+        var (error, data) = await CommandAsync(admin, "get_metrics", new { timeRangeHours = 24 });
+
+        error.Should().BeNull();
+        // The summary's and the day's
+        System.Text.RegularExpressions.Regex.Count(data, "3000000000").Should().Be(2, data);
+    }
+
     [Fact]
     public async Task Another_owners_project_is_answered_like_one_that_is_not_there()
     {
