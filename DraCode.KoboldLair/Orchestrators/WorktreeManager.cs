@@ -50,7 +50,29 @@ namespace DraCode.KoboldLair.Orchestrators
         }
 
         /// <summary>
-        /// Sets up a git worktree for the task's feature branch, enabling parallel work across branches.
+        /// The task's feature worktree, counted as used from here on (TASK-395): a run ending meanwhile cannot remove it. Give it
+        /// back with <see cref="ReleaseWorktreeAsync"/> after a run, or <see cref="GiveBackWorktree"/> when none took place.
+        /// </summary>
+        internal async Task<(string? BranchName, string? WorktreePath)> AcquireFeatureWorktreeAsync(TaskRecord task)
+        {
+            var gate = GateOf(GetProjectFolder());
+            await gate.WaitAsync();
+            try
+            {
+                var worktree = await SetupFeatureBranchWorktreeAsync(task);
+                if (worktree.WorktreePath != null)
+                    AcquireWorktree(worktree.WorktreePath);
+                return worktree;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        /// <summary>
+        /// Sets up a git worktree for the task's feature branch, enabling parallel work across branches. It is not counted as
+        /// used; anything working in it takes it with <see cref="AcquireFeatureWorktreeAsync"/>.
         /// Returns (branchName, worktreePath) if a worktree was created, (null, null) otherwise.
         /// </summary>
         internal async Task<(string? BranchName, string? WorktreePath)> SetupFeatureBranchWorktreeAsync(TaskRecord task)
@@ -132,13 +154,38 @@ namespace DraCode.KoboldLair.Orchestrators
         private Project? Project =>
             string.IsNullOrEmpty(_drake._projectId) ? null : _drake._projectRepository?.GetById(_drake._projectId);
 
-        /// <summary>Runs of this Drake using each feature worktree right now (TASK-168): a worktree is shared by its feature's tasks.</summary>
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _worktreeUsers =
+        /// <summary>
+        /// Runs using each feature worktree right now (TASK-168): a worktree is shared by its feature's tasks. One count for
+        /// the process (TASK-395), since the feature's tasks may be in several areas, each with its own Drake.
+        /// </summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _worktreeUsers =
             new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>One per repository: setting a worktree up and taking it, or checking and removing it, is one step (TASK-395).</summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _gates =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private static SemaphoreSlim GateOf(string? projectFolder) =>
+            _gates.GetOrAdd(string.IsNullOrEmpty(projectFolder) ? "" : Path.GetFullPath(projectFolder), _ => new SemaphoreSlim(1, 1));
 
         /// <summary>A run starts using <paramref name="worktreePath"/>.</summary>
         internal void AcquireWorktree(string worktreePath) =>
-            _worktreeUsers.AddOrUpdate(worktreePath, 1, (_, n) => n + 1);
+            _worktreeUsers.AddOrUpdate(Path.GetFullPath(worktreePath), 1, (_, n) => n + 1);
+
+        /// <summary>
+        /// Stops counting a use and leaves the worktree where it is: the run it was taken for did not start and will be tried
+        /// again, or it was only read. Returns how many uses are left.
+        /// </summary>
+        internal int GiveBackWorktree(string? worktreePath)
+        {
+            if (worktreePath == null)
+                return 0;
+            var key = Path.GetFullPath(worktreePath);
+            var others = _worktreeUsers.AddOrUpdate(key, 0, (_, n) => Math.Max(0, n - 1));
+            if (others == 0)
+                _worktreeUsers.TryRemove(new KeyValuePair<string, int>(key, 0));
+            return others;
+        }
 
         /// <summary>
         /// A run is done with its feature worktree (TASK-168). The worktree is removed only when nothing would be lost:
@@ -153,9 +200,24 @@ namespace DraCode.KoboldLair.Orchestrators
             if (worktreePath == null)
                 return null;
 
-            var others = _worktreeUsers.AddOrUpdate(worktreePath, 0, (_, n) => Math.Max(0, n - 1));
-            if (others == 0)
-                _worktreeUsers.TryRemove(new KeyValuePair<string, int>(worktreePath, 0));
+            var gate = GateOf(GetProjectFolder());
+            await gate.WaitAsync();
+            try
+            {
+                return await ReleaseWorktreeLockedAsync(task, worktreePath);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        /// <summary>For tests: runs once a release has decided to remove its worktree, before it does.</summary>
+        internal Func<Task>? BeforeRemoval { get; set; }
+
+        private async Task<string?> ReleaseWorktreeLockedAsync(TaskRecord task, string worktreePath)
+        {
+            var others = GiveBackWorktree(worktreePath);
 
             string? keep = null;
             if (task.CommitFailed)
@@ -174,6 +236,8 @@ namespace DraCode.KoboldLair.Orchestrators
                 return keep;
             }
 
+            if (BeforeRemoval != null)
+                await BeforeRemoval();
             await CleanupWorktreeAsync(worktreePath);
             return null;
         }

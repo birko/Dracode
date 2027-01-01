@@ -365,18 +365,30 @@ namespace DraCode.KoboldLair.Orchestrators
         /// <summary>
         /// The planner for a revision of <paramref name="taskId"/>'s plan, reading the task's own workspace (TASK-308): a
         /// live Kobold's (its feature worktree when it has one), else the feature worktree's workspace, else the
-        /// project's, with the granted paths.
+        /// project's, with the granted paths. A feature worktree it reads is counted as used until the result is disposed.
         /// </summary>
-        internal async Task<KoboldPlannerAgent> PlannerForAsync(string? taskId, Kobold? kobold)
+        internal async Task<RevisionPlanner> PlannerForAsync(string? taskId, Kobold? kobold)
         {
             if (kobold != null)
-                return _plannerAgent!.InWorkspace(kobold.Agent.Options.WorkingDirectory, kobold.Agent.Options.AllowedExternalPaths);
+                return new RevisionPlanner(_plannerAgent!.InWorkspace(kobold.Agent.Options.WorkingDirectory, kobold.Agent.Options.AllowedExternalPaths), null);
 
-            string? workspace = null;
+            string? workspace = null, taken = null;
             if (!string.IsNullOrEmpty(taskId) && _taskTracker.GetTaskById(taskId) is { } task
-                && (await SetupFeatureBranchWorktreeAsync(task)).WorktreePath is { } worktreePath)
+                && (await _worktrees.AcquireFeatureWorktreeAsync(task)).WorktreePath is { } worktreePath)
+            {
+                taken = worktreePath;
                 workspace = _worktrees.CodeFolderOrProjects(worktreePath);
-            return _plannerAgent!.InWorkspace(workspace ?? ResolveWorkspacePath(), GrantedPathsFor(_projectId));
+            }
+            return new RevisionPlanner(_plannerAgent!.InWorkspace(workspace ?? ResolveWorkspacePath(), GrantedPathsFor(_projectId)),
+                taken == null ? null : () => _worktrees.GiveBackWorktree(taken));
+        }
+
+        /// <summary>The planner of one revision, holding the feature worktree it reads until disposed (TASK-395).</summary>
+        internal sealed class RevisionPlanner(KoboldPlannerAgent agent, Action? giveBack) : IDisposable
+        {
+            private Action? _giveBack = giveBack;
+            internal KoboldPlannerAgent Agent { get; } = agent;
+            public void Dispose() => Interlocked.Exchange(ref _giveBack, null)?.Invoke();
         }
 
         internal IReadOnlyList<string> GrantedPathsFor(string? projectId) =>
@@ -1455,36 +1467,49 @@ namespace DraCode.KoboldLair.Orchestrators
             CancellationToken cancellationToken,
             Guid? runId)
         {
-            // Set up a worktree for the feature branch (safe for parallel execution)
-            var (featureBranch, worktreePath) = await SetupFeatureBranchWorktreeAsync(task);
-
-            // Summon Kobold (may return null if resource limit reached),
-            // working in the worktree's code folder when there is one
-            var kobold = await SummonKoboldAsync(task, agentType, provider,
-                worktreePath != null ? _worktrees.CodeFolder(worktreePath) : null);
-
-            if (kobold == null)
-            {
-                // Resource limit reached, task remains in queue for retry
-                var projectId = task.ProjectId ?? _projectId ?? "(default)";
-                messageCallback?.Invoke("info", $"⏸️ Drake cannot summon kobold for task {task.Id.ToString()[..8]} - project {projectId} at parallel limit. Will retry.");
-                return null;
-            }
-
-            // Adopt an externally-supplied run id (TASK-040 /kobold project mode) so a transport already
-            // subscribed to this run's telemetry receives it under the id it is watching. Its caller ends it, once the
-            // task is finished and committed rather than when its Kobold stops (TASK-384).
-            if (runId.HasValue)
-                kobold.AssignRunId(runId.Value, endsRun: false);
-
+            // Set up a worktree for the feature branch (safe for parallel execution), counted as used at once (TASK-395)
+            var (featureBranch, worktreePath) = await _worktrees.AcquireFeatureWorktreeAsync(task);
+            var ran = false;
             try
             {
-                return await RunSummonedKoboldAsync(kobold, task, agentType, maxIterations, provider, messageCallback,
-                    cancellationToken, runId, featureBranch, worktreePath);
+                // Summon Kobold (may return null if resource limit reached),
+                // working in the worktree's code folder when there is one
+                var kobold = await SummonKoboldAsync(task, agentType, provider,
+                    worktreePath != null ? _worktrees.CodeFolder(worktreePath) : null);
+
+                if (kobold == null)
+                {
+                    // Resource limit reached, task remains in queue for retry
+                    var projectId = task.ProjectId ?? _projectId ?? "(default)";
+                    messageCallback?.Invoke("info", $"⏸️ Drake cannot summon kobold for task {task.Id.ToString()[..8]} - project {projectId} at parallel limit. Will retry.");
+                    return null;
+                }
+                ran = true;
+
+                // Adopt an externally-supplied run id (TASK-040 /kobold project mode) so a transport already
+                // subscribed to this run's telemetry receives it under the id it is watching. Its caller ends it, once the
+                // task is finished and committed rather than when its Kobold stops (TASK-384).
+                if (runId.HasValue)
+                    kobold.AssignRunId(runId.Value, endsRun: false);
+
+                try
+                {
+                    return await RunSummonedKoboldAsync(kobold, task, agentType, maxIterations, provider, messageCallback,
+                        cancellationToken, runId, featureBranch, worktreePath);
+                }
+                finally
+                {
+                    ReleaseAgent(kobold.Id);
+                }
             }
             finally
             {
-                ReleaseAgent(kobold.Id);
+                // After the commit (if any): the worktree is removed only when nothing in it would be lost, so a failed run keeps
+                // what it wrote (TASK-168). A run that never started leaves it for its next try
+                if (ran)
+                    await ReleaseWorktreeAsync(task, worktreePath);
+                else
+                    _worktrees.GiveBackWorktree(worktreePath);
             }
         }
 
@@ -1511,8 +1536,6 @@ namespace DraCode.KoboldLair.Orchestrators
             using var runCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             BeginRun(task.Id, runCancellation);
             cancellationToken = runCancellation.Token;
-            if (worktreePath != null)
-                AcquireWorktree(worktreePath);
 
             try
             {
@@ -1635,8 +1658,6 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 // Sync status from Kobold (it should have captured the error)
                 await SyncTaskFromKoboldAsync(kobold);
-                // A failed run keeps what it wrote (TASK-168)
-                await ReleaseWorktreeAsync(task, worktreePath);
                 throw;
             }
             finally
@@ -1652,15 +1673,11 @@ namespace DraCode.KoboldLair.Orchestrators
 
                 EndRun(task.Id, runCancellation);
 
-                // Note: worktree cleanup happens after SyncTaskFromKoboldAsync below
-                // so commit can still use the worktree path
+                // The worktree is released by the caller, after SyncTaskFromKoboldAsync below has committed in it
             }
 
             // Final sync of task status from Kobold (commits happen here if task completed)
             await SyncTaskFromKoboldAsync(kobold, worktreePath);
-
-            // After the commit (if any): remove the worktree only when nothing in it would be lost
-            await ReleaseWorktreeAsync(task, worktreePath);
 
             return (messages, kobold);
         }

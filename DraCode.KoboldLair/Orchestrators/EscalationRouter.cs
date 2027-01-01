@@ -153,8 +153,8 @@ namespace DraCode.KoboldLair.Orchestrators
                             {
                                 // The planner revises a copy: a revision dropped below leaves the live plan untouched
                                 var finishedBefore = FinishedSteps(currentPlan);
-                                var planner = await _drake.PlannerForAsync(alert.TaskId, kobold);
-                                var revisedPlan = await planner.RevisePlanAsync(
+                                using var planner = await _drake.PlannerForAsync(alert.TaskId, kobold);
+                                var revisedPlan = await planner.Agent.RevisePlanAsync(
                                     CopyOfPlan(currentPlan),
                                     alert.ReflectionHistory,
                                     alert);

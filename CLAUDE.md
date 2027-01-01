@@ -417,7 +417,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     fully blocked area reads through them and its dependency parser rather than a copy of its own, so an unreadable
     area's file no longer hides the done tasks of the areas read after it. **Worktrees** (TASK-341): `WorktreeManager`
     holds where the project's repository lives (`GetProjectFolder`: an imported project's source, else the folder above
-    its tasks), the worktree of a task's feature branch (`SetupFeatureBranchWorktreeAsync`), how many runs use each and
+    its tasks), the worktree of a task's feature branch (`SetupFeatureBranchWorktreeAsync`), how many runs use each (one count for all Drakes, since a feature's tasks may be in
+    several areas; whatever works in a worktree takes it with `AcquireFeatureWorktreeAsync`, one step with setting it up, TASK-395) and
     whether a run's end removes it (`AcquireWorktree`, `ReleaseWorktreeAsync`, TASK-168's rules); the completion pipeline
     uses it, and Drake keeps wrappers
   - **Git Worktrees**: Creates isolated worktrees per feature branch for parallel-safe execution

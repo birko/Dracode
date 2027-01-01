@@ -3,7 +3,7 @@ id: TASK-395
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-219, SH-220]
-pr: null
+pr: 325
 github-issue: null
 jira-key: null
 ---
@@ -38,9 +38,9 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-219 no longer happens
-- [ ] SH-220 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-219 no longer happens
+- [x] SH-220 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -48,8 +48,16 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-395` — leave empty until then._
+1. **SH-219.** The use count in `WorktreeManager` is one for the process instead of one per Drake.
+2. **SH-220.** `AcquireFeatureWorktreeAsync` sets the worktree up and counts it as one step, under a gate per repository that the
+   check and removal at a run's end take too. A run that could not start gives its use back and leaves the worktree.
+3. **Found on the way.**
+   - A parallel plan's run, and a run whose last sync threw, never gave their use back, so the worktree stayed. The release is
+     now in one `finally` in `Drake.ExecuteClaimedTaskAsync`.
+   - A planner revising a waiting task's plan reads the feature's worktree without counting. It now holds it until it is done.
+
+Tests: `WorktreeManagerTests`.
