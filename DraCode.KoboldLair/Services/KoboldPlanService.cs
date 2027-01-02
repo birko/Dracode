@@ -213,30 +213,36 @@ namespace DraCode.KoboldLair.Services
             await _indexLock.WaitAsync();
             try
             {
-                var indexPath = GetPlanIndexPath(projectId);
-
-                if (!File.Exists(indexPath))
-                {
-                    return new Dictionary<string, string>();
-                }
-
-                try
-                {
-                    var json = await File.ReadAllTextAsync(indexPath);
-                    return JsonSerializer.Deserialize<Dictionary<string, string>>(json, _jsonOptions)
-                        ?? new Dictionary<string, string>();
-                }
-                catch (Exception ex)
-                {
-                    // Never "no plans" (TASK-314): the next save writes the index back, and an empty one would lose every
-                    // other task's entry, and with it the lookup of its conversation checkpoint
-                    _logger?.LogWarning(ex, "Plan index {Path} is unreadable; rebuilding it from the plan files", indexPath);
-                    return RebuildPlanIndex(Path.GetDirectoryName(indexPath)!);
-                }
+                return await ReadPlanIndexAsync(projectId);
             }
             finally
             {
                 _indexLock.Release();
+            }
+        }
+
+        /// <summary>Reads the index; the caller holds <see cref="_indexLock"/>.</summary>
+        private async Task<Dictionary<string, string>> ReadPlanIndexAsync(string projectId)
+        {
+            var indexPath = GetPlanIndexPath(projectId);
+
+            if (!File.Exists(indexPath))
+            {
+                return new Dictionary<string, string>();
+            }
+
+            try
+            {
+                var json = await File.ReadAllTextAsync(indexPath);
+                return JsonSerializer.Deserialize<Dictionary<string, string>>(json, _jsonOptions)
+                    ?? new Dictionary<string, string>();
+            }
+            catch (Exception ex)
+            {
+                // Never "no plans" (TASK-314): the next save writes the index back, and an empty one would lose every
+                // other task's entry, and with it the lookup of its conversation checkpoint
+                _logger?.LogWarning(ex, "Plan index {Path} is unreadable; rebuilding it from the plan files", indexPath);
+                return RebuildPlanIndex(Path.GetDirectoryName(indexPath)!);
             }
         }
 
@@ -264,16 +270,17 @@ namespace DraCode.KoboldLair.Services
         }
 
         /// <summary>
-        /// Saves the plan index for a project with file locking to prevent concurrent access issues
+        /// Changes the plan index of a project: read, changed and written under one lock, so tasks saving their plans at the
+        /// same time keep each other's entries (TASK-403)
         /// </summary>
-        private async Task SavePlanIndexAsync(string projectId, Dictionary<string, string> index)
+        private async Task UpdatePlanIndexAsync(string projectId, Action<Dictionary<string, string>> change)
         {
             await _indexLock.WaitAsync();
             try
             {
-                var indexPath = GetPlanIndexPath(projectId);
-                var json = JsonSerializer.Serialize(index, _jsonOptions);
-                await AtomicText.WriteAsync(indexPath, json);
+                var index = await ReadPlanIndexAsync(projectId);
+                change(index);
+                await AtomicText.WriteAsync(GetPlanIndexPath(projectId), JsonSerializer.Serialize(index, _jsonOptions));
             }
             finally
             {
@@ -428,9 +435,7 @@ namespace DraCode.KoboldLair.Services
             await AtomicText.WriteAsync(mdPath, markdown);
 
             // Update index
-            var index = await LoadPlanIndexAsync(plan.ProjectId);
-            index[plan.TaskId] = plan.PlanFilename;
-            await SavePlanIndexAsync(plan.ProjectId, index);
+            await UpdatePlanIndexAsync(plan.ProjectId, index => index[plan.TaskId] = plan.PlanFilename);
 
             _logger?.LogDebug("Saved plan '{PlanFilename}' for task {TaskId} in project {ProjectId}",
                 plan.PlanFilename, plan.TaskId[..Math.Min(8, plan.TaskId.Length)], plan.ProjectId);
@@ -531,8 +536,7 @@ namespace DraCode.KoboldLair.Services
                 if (File.Exists(mdPath)) await Task.Run(() => File.Delete(mdPath));
 
                 // Remove from index
-                index.Remove(taskId);
-                await SavePlanIndexAsync(projectId, index);
+                await UpdatePlanIndexAsync(projectId, entries => entries.Remove(taskId));
             }
 
             _logger?.LogDebug("Deleted plan for task {TaskId} in project {ProjectId}",

@@ -12,6 +12,9 @@ namespace DraCode.KoboldLair.Data.Entities
     [Schema.Table("plans")]
     public class PlanEntity : AbstractDatabaseLogModel
     {
+        /// <summary>The lengths of the text columns, which hold a text cut to fit (<see cref="Fit"/>).</summary>
+        public const int FilenameLength = 100, DescriptionLength = 500, FeatureNameLength = 200;
+
         [RequiredField]
         [MaxLengthField(36)]
         public string TaskId { get; set; } = "";
@@ -20,10 +23,10 @@ namespace DraCode.KoboldLair.Data.Entities
         [MaxLengthField(36)]
         public string ProjectId { get; set; } = "";
 
-        [MaxLengthField(100)]
+        [MaxLengthField(FilenameLength)]
         public string? PlanFilename { get; set; }
 
-        [MaxLengthField(500)]
+        [MaxLengthField(DescriptionLength)]
         public string TaskDescription { get; set; } = "";
 
         /// <summary>
@@ -43,7 +46,7 @@ namespace DraCode.KoboldLair.Data.Entities
         [MaxLengthField(36)]
         public string? FeatureId { get; set; }
 
-        [MaxLengthField(200)]
+        [MaxLengthField(FeatureNameLength)]
         public string? FeatureName { get; set; }
 
         [UtcField]
@@ -55,6 +58,14 @@ namespace DraCode.KoboldLair.Data.Entities
         /// Full plan data serialized as JSON (steps, reflections, escalations, etc.)
         /// </summary>
         public string PlanDataJson { get; set; } = "{}";
+
+        /// <summary>
+        /// A text cut to its column: PostgreSQL refuses a longer one, and the plan with it (TASK-403). Nothing is lost, as
+        /// <see cref="PlanDataJson"/> holds the whole plan and is what a load reads. Never cut inside a surrogate pair.
+        /// </summary>
+        public static string? Fit(string? text, int length) =>
+            text == null || text.Length <= length ? text
+            : text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
 
         public override AbstractModel CopyTo(AbstractModel? clone = null)
         {

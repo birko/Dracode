@@ -56,15 +56,15 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
 
             if (existing != null)
             {
-                existing.PlanFilename = plan.PlanFilename;
-                existing.TaskDescription = plan.TaskDescription;
+                existing.PlanFilename = PlanEntity.Fit(plan.PlanFilename, PlanEntity.FilenameLength);
+                existing.TaskDescription = PlanEntity.Fit(plan.TaskDescription, PlanEntity.DescriptionLength) ?? "";
                 existing.Status = (int)plan.Status;
                 existing.CurrentStepIndex = plan.CurrentStepIndex;
                 existing.ErrorMessage = plan.ErrorMessage;
                 existing.SpecificationVersion = plan.SpecificationVersion;
                 existing.SpecificationContentHash = plan.SpecificationContentHash;
                 existing.FeatureId = plan.FeatureId;
-                existing.FeatureName = plan.FeatureName;
+                existing.FeatureName = PlanEntity.Fit(plan.FeatureName, PlanEntity.FeatureNameLength);
                 existing.PlanUpdatedAt = DateTime.UtcNow;
                 existing.PlanDataJson = planDataJson;
                 existing.UpdatedAt = DateTime.UtcNow;
@@ -76,15 +76,15 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
                 {
                     TaskId = plan.TaskId,
                     ProjectId = plan.ProjectId,
-                    PlanFilename = plan.PlanFilename,
-                    TaskDescription = plan.TaskDescription,
+                    PlanFilename = PlanEntity.Fit(plan.PlanFilename, PlanEntity.FilenameLength),
+                    TaskDescription = PlanEntity.Fit(plan.TaskDescription, PlanEntity.DescriptionLength) ?? "",
                     Status = (int)plan.Status,
                     CurrentStepIndex = plan.CurrentStepIndex,
                     ErrorMessage = plan.ErrorMessage,
                     SpecificationVersion = plan.SpecificationVersion,
                     SpecificationContentHash = plan.SpecificationContentHash,
                     FeatureId = plan.FeatureId,
-                    FeatureName = plan.FeatureName,
+                    FeatureName = PlanEntity.Fit(plan.FeatureName, PlanEntity.FeatureNameLength),
                     PlanCreatedAt = plan.CreatedAt,
                     PlanUpdatedAt = DateTime.UtcNow,
                     PlanDataJson = planDataJson,

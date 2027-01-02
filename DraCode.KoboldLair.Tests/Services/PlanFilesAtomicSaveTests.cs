@@ -177,6 +177,21 @@ public class PlanFilesAtomicSaveTests : IDisposable
         (await NewService().LoadPlanAsync(ProjectId, "t-a")).Should().NotBeNull("a plan stays reachable through the index");
     }
 
+    /// <summary>TASK-403: the index was read and written under two locks, and a save between them was lost.</summary>
+    [Fact]
+    public async Task Tasks_saving_or_deleting_their_plans_at_once_keep_each_others_index_entries()
+    {
+        var plans = NewService();
+        await plans.SavePlanAsync(Plan("gone"));
+        var tasks = Enumerable.Range(1, 30).Select(i => $"t-{i}").ToList();
+
+        await Task.WhenAll(tasks.Select(t => Task.Run(() => plans.SavePlanAsync(Plan(t))))
+            .Append(Task.Run(() => plans.DeletePlanAsync(ProjectId, "gone"))));
+
+        JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(IndexPath))!.Keys
+            .Should().BeEquivalentTo(tasks);
+    }
+
     [Fact]
     public async Task A_cut_off_planning_context_is_kept_aside_not_saved_over()
     {

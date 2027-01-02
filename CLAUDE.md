@@ -1194,6 +1194,10 @@ refuses to start (`DataStorageConfig.EnsureSupported`, checked on start and by `
   reads, never Birko's SQL `[Table]`, on which MongoDB fell back to the class name (TASK-247, `StoredNamesTests`).
 - On either, the OAuth stores live in that database too (TASK-230); no SQLite file is made.
 
+**A text longer than its column** (TASK-403): PostgreSQL refuses it, and SQLite does not, so nothing local shows it. A text a
+person or a model writes gets no `[MaxLengthField]`, or is cut to it when the whole is stored elsewhere (`PlanEntity.Fit`: the
+plan's JSON is what a load reads). `Project.Tracking.WyvernId` is the project's id, not its name.
+
 `EveryStoreOnEveryDatabaseTests` writes every store (OAuth clients included) through one factory and reads it back through a second (as a restart
 would), on SQLite and InMemory always and on PostgreSQL / MongoDB under Birko's live-test variables: `BIRKO_PG_HOST`
 (`BIRKO_PG_PORT`, `BIRKO_PG_USER`, `BIRKO_PG_PASSWORD`) and `BIRKO_MONGO_HOST` (`BIRKO_MONGO_PORT`), each on a fresh

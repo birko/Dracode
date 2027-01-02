@@ -282,6 +282,17 @@ public class ProjectDeletionTests : IAsyncLifetime
         wyvern.ProjectId.Should().Be(fresh.Id);
     }
 
+    /// <summary>TASK-403: the name was stored in a column of 36 characters, which PostgreSQL refuses.</summary>
+    [Fact]
+    public async Task A_project_is_linked_to_its_Wyvern_by_id_however_long_its_name()
+    {
+        var (project, _) = await ProjectWithGitObjectAsync(new string('n', 60));
+
+        await _service.AssignWyvernAsync(project.Id);
+
+        _repo.GetById(project.Id)!.Tracking.WyvernId.Should().Be(project.Id);
+    }
+
     [Fact]
     public async Task A_Wyvern_left_by_another_project_with_the_same_name_is_replaced()
     {

@@ -561,7 +561,7 @@ namespace DraCode.KoboldLair.Services
                 var wyvern = CreateWyvernFor(project);
 
                 // Update project
-                project.Tracking.WyvernId = wyvern.ProjectName; // Using project name as wyvern ID
+                project.Tracking.WyvernId = project.Id; // one Wyvern a project; its name may be longer than the column (TASK-403)
                 project.Status = ProjectStatus.WyrmAssigned;
                 _repository.Update(project);
 
