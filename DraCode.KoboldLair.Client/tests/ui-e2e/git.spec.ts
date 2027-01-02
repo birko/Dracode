@@ -25,22 +25,24 @@ const LOGIN_DIFF = {
 interface Server {
   branches: object[]; repository: boolean; diffs: Record<string, object>; diffRequests: string[];
   /** TASK-157: what a merge answers, and the branches merged. */
-  mergeAnswer?: (name: string) => { status: number; json: object };
+  mergeAnswer?: (name: string) => { status: number; json: object } | Promise<{ status: number; json: object }>;
   merges?: string[];
   /** TASK-372: the repository's own base branch; main unless given. */
   base?: string;
+  /** TASK-405: false on a server without git. */
+  gitInstalled?: boolean;
 }
 
 async function serve(page: Page, server: Server): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('koboldlair_auth', JSON.stringify({ token: 'test-token' })));
   await page.routeWebSocket(/\/dragon(\?|$)/, () => {});
-  await page.route(/\/api\/v1\/(projects|tasks)(\/|\?|$)/, (route: Route) => {
+  await page.route(/\/api\/v1\/(projects|tasks)(\/|\?|$)/, async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
     const merge = /\/git\/branches\/([^/]+)\/merge$/.exec(path);
     if (merge && route.request().method() === 'POST') {
       const name = decodeURIComponent(merge[1]);
       (server.merges ??= []).push(name);
-      const answer = server.mergeAnswer?.(name) ?? { status: 404, json: {} };
+      const answer = await server.mergeAnswer?.(name) ?? { status: 404, json: {} };
       return route.fulfill({ status: answer.status, json: answer.json });
     }
     const diff = /\/git\/branches\/([^/]+)\/diff$/.exec(path);
@@ -49,7 +51,7 @@ async function serve(page: Page, server: Server): Promise<void> {
       server.diffRequests.push(name);
       return server.diffs[name] ? route.fulfill({ json: server.diffs[name] }) : route.fulfill({ status: 404, body: '' });
     }
-    if (path.endsWith('/git/branches')) return route.fulfill({ json: { repository: server.repository, baseBranch: server.base ?? 'main', branches: server.branches } });
+    if (path.endsWith('/git/branches')) return route.fulfill({ json: { repository: server.repository, gitInstalled: server.gitInstalled, baseBranch: server.base ?? 'main', branches: server.branches } });
     return route.fulfill({ json: { id: 'p-1', name: 'Shop', ownerId: 'u-1', status: 'InProgress', executionState: 'Running', createdAt: '2026-11-20T10:00:00Z' } });
   });
 }
@@ -226,4 +228,68 @@ test('a conflicting branch is not merged and the conflicting files are listed', 
   await expect(tab(page).locator('.branch')).toHaveCount(2);
   await tab(page).locator('b-button.merge-dismiss').click();
   await expect(tab(page).locator('b-button.merge')).toHaveCount(1);
+});
+
+// TASK-405: git refuses a merge for other reasons than conflicts
+test('a merge refused for another reason than conflicts is not shown as one', async ({ page }) => {
+  const server: Server = { branches: BRANCHES, repository: true, diffs: { 'feature/f1-login': LOGIN_DIFF }, diffRequests: [],
+    mergeAnswer: () => ({ status: 409, json: { error: 'merge_failed', message: 'Your local changes to app.js would be overwritten.', conflicts: [] } }) };
+  await serve(page, server);
+  await page.goto('/#/projects/p-1/git');
+  await branch(page, 'feature/f1-login').click();
+  await tab(page).locator('b-button.merge').click();
+  await tab(page).locator('b-button.merge-confirm').click();
+
+  await expect(tab(page).locator('.merge-box p')).toHaveText('Not merged: Your local changes to app.js would be overwritten.');
+  await expect(tab(page).locator('.conflicts')).toHaveCount(0);
+});
+
+const GREETING_DIFF = { ...LOGIN_DIFF, branch: 'feature/f2-greeting', files: [LOGIN_DIFF.files[0]] };
+
+test('a merge refused after another branch was opened is told on the branch it was for', async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  const server: Server = { branches: BRANCHES, repository: true, diffs: { 'feature/f1-login': LOGIN_DIFF, 'feature/f2-greeting': GREETING_DIFF }, diffRequests: [],
+    mergeAnswer: async () => { await held; return { status: 409, json: { error: 'merge_failed', message: 'Refused.', conflicts: [] } }; } };
+  await serve(page, server);
+  await page.goto('/#/projects/p-1/git');
+  await branch(page, 'feature/f1-login').click();
+  await tab(page).locator('b-button.merge').click();
+  await tab(page).locator('b-button.merge-confirm').click();
+  await expect(tab(page).locator('.merge-box')).toContainText('Merging feature/f1-login into main');
+  await branch(page, 'feature/f2-greeting').click();
+  await expect(tab(page).locator('.detail h3')).toContainText('feature/f2-greeting');
+
+  const answered = page.waitForResponse(/f1-login\/merge$/);
+  answer();
+  await answered;
+
+  await expect(tab(page).locator('.merge-box')).toContainText('Git expects conflicts with main');
+  await branch(page, 'feature/f1-login').click();
+  await expect(tab(page).locator('.merge-box')).toContainText('Not merged: Refused.');
+});
+
+test('a merge done after another branch was opened keeps that branch open', async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  const server: Server = { branches: BRANCHES, repository: true, diffs: { 'feature/f1-login': LOGIN_DIFF, 'feature/f2-greeting': GREETING_DIFF }, diffRequests: [],
+    mergeAnswer: async () => { await held; server.branches = [BRANCHES[1]]; return { status: 200, json: { merged: true, mergeCommit: 'a1b2c3d4e5f6', deleted: true } }; } };
+  await serve(page, server);
+  await page.goto('/#/projects/p-1/git');
+  await branch(page, 'feature/f1-login').click();
+  await tab(page).locator('b-button.merge').click();
+  await tab(page).locator('b-button.merge-confirm').click();
+  await branch(page, 'feature/f2-greeting').click();
+  await expect(tab(page).locator('.detail h3')).toContainText('feature/f2-greeting');
+  answer();
+
+  await expect(tab(page).locator('.merged')).toContainText('Merged feature/f1-login into main');
+  await expect(tab(page).locator('.branch')).toHaveCount(1);
+  await expect(tab(page).locator('.detail h3')).toContainText('feature/f2-greeting');
+});
+
+test('a server without git says so', async ({ page }) => {
+  await serve(page, { branches: [], repository: false, gitInstalled: false, diffs: {}, diffRequests: [] });
+  await page.goto('/#/projects/p-1/git');
+  await expect(tab(page)).toContainText('Git is not installed on the server.');
 });

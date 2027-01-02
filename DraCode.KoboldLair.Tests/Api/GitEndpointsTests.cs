@@ -46,7 +46,7 @@ public class GitEndpointsTests : IDisposable
         catch { }
     }
 
-    private WebApplicationFactory<Program> CreateFactory()
+    private WebApplicationFactory<Program> CreateFactory(Birko.VersionControl.Git.GitService? git = null)
     {
         var config = new Dictionary<string, string?>
         {
@@ -60,7 +60,11 @@ public class GitEndpointsTests : IDisposable
         {
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(config));
-            builder.ConfigureTestServices(services => services.RemoveAll<IHostedService>());
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                if (git != null) services.Replace(ServiceDescriptor.Singleton(git));
+            });
         });
     }
 
@@ -236,6 +240,44 @@ public class GitEndpointsTests : IDisposable
         (await Merge(client, token, id, "feature/f1-login")).StatusCode.Should().Be(HttpStatusCode.OK);
         File.ReadAllText(Path.Combine(folder, "notes.txt")).Replace("\r", "").Should().Be("kept, and edited\n");
         Git(folder, "status", "--porcelain", "notes.txt").Trim().Should().Be("M notes.txt", "still a local change, not committed");
+    }
+
+    /// <summary>TASK-405: every git route answered 500 on a server without git.</summary>
+    [Fact]
+    public async Task Without_git_on_the_server_the_routes_say_so()
+    {
+        using var factory = CreateFactory(new Birko.VersionControl.Git.GitService(
+            new Birko.VersionControl.Git.GitServiceOptions { GitExecutable = "no-such-git" }));
+        var client = factory.CreateClient();
+        var token = Token(factory, GitHubOwner);
+        var id = await CreateProject(client, token, "Shop");
+
+        var listed = await Get(client, token, $"/api/v1/projects/{id}/git/branches");
+
+        (listed.GetProperty("repository").GetBoolean(), listed.GetProperty("gitInstalled").GetBoolean(),
+            listed.GetProperty("branches").GetArrayLength()).Should().Be((false, false, 0));
+        (await client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{id}/git/branches/x/diff", token)))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var merge = await Merge(client, token, id, "x");
+        merge.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await merge.Content.ReadAsStringAsync()).Should().Contain("git_missing").And.Contain("Git is not installed on the server.");
+    }
+
+    [Fact]
+    public async Task A_branch_merged_while_another_one_is_checked_out_is_deleted()
+    {
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var token = Token(factory, GitHubOwner);
+        var id = await CreateProject(client, token, "Shop");
+        var folder = SeedRepository(factory, id);
+        Git(folder, "checkout", "-q", "-b", "develop", "main~1");
+
+        var response = await Merge(client, token, id, "feature/f1-login");
+
+        (await response.Content.ReadAsStringAsync()).Should().Contain("\"deleted\":true");
+        Git(folder, "branch", "--list", "feature/f1-login").Trim().Should().BeEmpty();
+        Git(folder, "branch", "--show-current").Trim().Should().Be("develop");
     }
 
     [Fact]

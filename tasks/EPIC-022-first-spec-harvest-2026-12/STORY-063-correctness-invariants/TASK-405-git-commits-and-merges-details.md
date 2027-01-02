@@ -3,7 +3,7 @@ id: TASK-405
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -61,14 +61,14 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-11 no longer happens
-- [ ] SH-12 no longer happens
-- [ ] SH-189 no longer happens
-- [ ] SH-190 no longer happens
-- [ ] SH-223 no longer happens
-- [ ] SH-224 no longer happens
-- [ ] SH-225 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-11 no longer happens
+- [x] SH-12 no longer happens
+- [x] SH-189 no longer happens
+- [x] SH-190 no longer happens
+- [x] SH-223 no longer happens
+- [x] SH-224 no longer happens
+- [x] SH-225 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -76,8 +76,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests, the Git tab's in a browser.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-405` — leave empty until then._
+1. SH-11, SH-12: the Git tab shows a conflict only when the server answers `conflicts`, and keeps a merge's state per branch.
+2. SH-189: the changelog entry is placed from the Unreleased heading itself, also when that was just added.
+3. SH-190, SH-224: `ProjectGit.CommitFilesAsync` commits only the files given when something else is staged (`git commit --only`); otherwise it goes through Birko's commit, under its lock.
+4. SH-223: the routes ask for git first: `gitInstalled: false` on the list, 404 on a diff, 409 `git_missing` on a merge.
+5. SH-225: a merged branch is deleted when the base holds all of it, whatever is checked out (`TryDeleteMergedBranchAsync`).

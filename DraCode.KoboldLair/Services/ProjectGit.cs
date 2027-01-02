@@ -83,11 +83,12 @@ namespace DraCode.KoboldLair.Services
             return result.Succeeded ? result.StandardOutput.Trim() : null;
         }
 
-        private static Task<Birko.Helpers.ProcessRunResult> RunGitAsync(string path, IReadOnlyList<string> arguments, CancellationToken ct = default) =>
+        private static Task<Birko.Helpers.ProcessRunResult> RunGitAsync(string path, IReadOnlyList<string> arguments, CancellationToken ct = default,
+            TimeSpan? timeout = null) =>
             Birko.Helpers.ProcessRunner.RunAsync(new Birko.Helpers.ProcessRunRequest("git", arguments)
             {
                 WorkingDirectory = path,
-                Timeout = TimeSpan.FromSeconds(30)
+                Timeout = timeout ?? TimeSpan.FromSeconds(30)
             }, ct);
 
         /// <summary>Creates <paramref name="branch"/> at HEAD (nothing when it exists); false when git refused.</summary>
@@ -140,6 +141,19 @@ namespace DraCode.KoboldLair.Services
             TryAsync(() => git.DeleteBranchAsync(path, branch, force), logger, "delete a branch in {Path}", path);
 
         /// <summary>
+        /// Deletes a branch just merged into <paramref name="baseBranch"/> (TASK-405). Git's own check compares with the branch
+        /// checked out, so on another one it refused; the base is asked instead, and a branch that gained a commit since stays.
+        /// </summary>
+        public static async Task<bool> TryDeleteMergedBranchAsync(this GitService git, string path, string branch, string baseBranch,
+            ILogger? logger = null)
+        {
+            bool merged;
+            try { merged = !(await git.GetUnmergedBranchesAsync(path, baseBranch)).Contains(branch, StringComparer.Ordinal); }
+            catch (Exception ex) when (IsGitFailure(ex)) { merged = false; }
+            return await git.TryDeleteBranchAsync(path, branch, force: merged, logger);
+        }
+
+        /// <summary>
         /// Whether a working tree holds changes no commit has: modified, staged or untracked files (TASK-168). False for a
         /// folder that is gone; null when git cannot tell, which a caller deciding whether to delete the tree treats as "yes".
         /// </summary>
@@ -169,7 +183,10 @@ namespace DraCode.KoboldLair.Services
             }
         }
 
-        /// <summary>Stages exactly <paramref name="files"/> and commits them (the lifecycle layer's own files, TASK-213).</summary>
+        /// <summary>
+        /// Stages exactly <paramref name="files"/> and commits them (the lifecycle layer's own files, TASK-213). Anything else
+        /// already staged, by a person or by a task whose commit failed, stays staged and out of the commit (TASK-405).
+        /// </summary>
         public static async Task<CommitResult> CommitFilesAsync(this GitService git, string path, string message,
             IReadOnlyList<string> files, string? authorName = null, ILogger? logger = null)
         {
@@ -181,7 +198,35 @@ namespace DraCode.KoboldLair.Services
                 logger?.LogError(ex, "Could not stage files in {Path}", path);
                 return CommitResult.Failed;
             }
+            try
+            {
+                // Birko's commit takes all that is staged, under its lock on the repository; git commits named files itself, so
+                // that is done here only when there is something to leave out
+                var others = await RunGitAsync(path, ["diff", "--cached", "--quiet", "--", ":(top)", .. files.Select(f => ":(exclude,literal)" + f)]);
+                if (!others.Succeeded)
+                    return await CommitOnlyAsync(path, message, files, authorName, logger);
+            }
+            catch (Exception ex) when (IsGitFailure(ex))
+            {
+                logger?.LogError(ex, "Could not commit in {Path}", path);
+                return CommitResult.Failed;
+            }
             return await git.CommitChangesAsync(path, message, authorName ?? "KoboldLair", logger);
+        }
+
+        private static async Task<CommitResult> CommitOnlyAsync(string path, string message, IReadOnlyList<string> files,
+            string? authorName, ILogger? logger)
+        {
+            if ((await RunGitAsync(path, ["--literal-pathspecs", "diff", "--cached", "--quiet", "--", .. files])).Succeeded)
+                return CommitResult.NoChanges;
+            var (committer, committerEmail) = Author(null);
+            var (author, authorEmail) = Author(authorName);
+            var commit = await RunGitAsync(path, ["-c", $"user.name={committer}", "-c", $"user.email={committerEmail}", "--literal-pathspecs",
+                "commit", "-m", message, $"--author={author} <{authorEmail}>", "--only", "--", .. files], timeout: TimeSpan.FromMinutes(2));
+            if (commit.Succeeded)
+                return CommitResult.Committed;
+            logger?.LogError("Could not commit in {Path}: {Error}", path, commit.StandardError.Trim());
+            return CommitResult.Failed;
         }
 
         /// <summary>A feature's branch: <c>feature/{first 8 of its id}-{its name, sanitized}</c> (Birko's sanitizing rule).</summary>

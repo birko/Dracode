@@ -25,10 +25,13 @@ public static class GitEndpoints
                 var folder = GitFolder(id, user, projects);
                 if (folder is null)
                     return Results.NotFound();
+                // Without git there is nothing to list, and every call to it throws (TASK-405)
+                if (!await git.IsGitInstalledAsync())
+                    return Results.Ok(new { repository = false, gitInstalled = false, baseBranch = git.DefaultBranch, branches = Array.Empty<object>() });
                 var repository = await git.IsRepositoryAsync(folder);
                 var baseBranch = await git.GetBaseBranchAsync(folder);
                 var branches = repository ? await git.ListBranchReviewsAsync(folder, baseBranch) : [];
-                return Results.Ok(new { repository, baseBranch, branches });
+                return Results.Ok(new { repository, gitInstalled = true, baseBranch, branches });
             })
             .RequirePermission(KoboldLairPermissionChecker.ViewOwn);
 
@@ -36,7 +39,7 @@ public static class GitEndpoints
                 ProjectService projects, GitService git) =>
             {
                 var folder = GitFolder(id, user, projects);
-                if (folder is null)
+                if (folder is null || !await git.IsGitInstalledAsync())
                     return Results.NotFound();
                 var diff = await git.GetBranchReviewAsync(folder, Uri.UnescapeDataString(name), await git.GetBaseBranchAsync(folder));
                 return diff is null ? Results.NotFound() : Results.Ok(diff);
@@ -53,6 +56,8 @@ public static class GitEndpoints
                 if (project is null || !user.CanAccess(project.OwnerId, KoboldLairPermissionChecker.ViewAll))
                     return Results.NotFound();
                 var folder = projects.ResolveProjectFolder(project);
+                if (!await git.IsGitInstalledAsync())
+                    return Results.Conflict(new { error = "git_missing", message = "Git is not installed on the server.", conflicts = new List<string>() });
                 var branch = Uri.UnescapeDataString(name);
                 var baseBranch = folder is null ? null : await git.GetBaseBranchAsync(folder);
                 if (folder is null || baseBranch is null || branch == baseBranch || !await git.HasBranchAsync(folder, branch))
@@ -74,7 +79,7 @@ public static class GitEndpoints
 
                 // The feature goes into the project's changelog (TASK-216)
                 var changelog = await projects.RecordMergeInChangelogAsync(project, branch, baseBranch);
-                var deleted = await git.TryDeleteBranchAsync(folder, branch);
+                var deleted = await git.TryDeleteMergedBranchAsync(folder, branch, baseBranch);
                 // Its "ready to merge" notification is done with: it leaves the bell and Needs you (TASK-147)
                 notifications.RetireFeatureBranch(project.Name, branch);
                 return Results.Ok(new { merged = true, branch, mergeCommit = merge.MergeCommitSha, deleted, changelog });

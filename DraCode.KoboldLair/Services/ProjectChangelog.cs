@@ -31,10 +31,9 @@ namespace DraCode.KoboldLair.Services
                 // Above the first release, or at the end of a changelog with none
                 var firstRelease = lines.FindIndex(l => l.StartsWith("## ", StringComparison.Ordinal));
                 start = firstRelease < 0 ? lines.Count : firstRelease;
-                var inserted = new List<string> { Unreleased, "" };
-                if (start == lines.Count && lines.Count > 0 && lines[^1].Length > 0) inserted.Insert(0, "");
-                lines.InsertRange(start, inserted);
                 if (start > 0 && lines[start - 1].Length > 0) lines.Insert(start++, "");
+                // start is the heading itself: the entry went above it when it was one off (TASK-405)
+                lines.InsertRange(start, firstRelease < 0 ? [Unreleased] : [Unreleased, ""]);
             }
             var end = lines.FindIndex(start + 1, l => l.StartsWith("## ", StringComparison.Ordinal));
             if (end < 0) end = lines.Count;
