@@ -3,7 +3,7 @@ id: TASK-413
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: []
-pr: null
+pr: 331
 github-issue: null
 jira-key: null
 ---
@@ -36,8 +36,8 @@ Found while fixing TASK-399 (the rest of SH-170), and reproduced on SQLite: two 
 
 ## Acceptance criteria
 
-- [ ] Birko.Framework sums tokens as `long` on every database
-- [ ] A budget check, the Budgets tab and the cost report work past 2,147,483,647 tokens in one total (tests here)
+- [x] Birko.Framework sums tokens as `long` (Birko TASK-1186, commit 2693d780)
+- [x] A budget check, the Budgets tab and the cost report work past 2,147,483,647 tokens in one total (tests here)
 
 ## Out of scope
 
@@ -45,8 +45,9 @@ Found while fixing TASK-399 (the rest of SH-170), and reproduced on SQLite: two 
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-413` — leave empty until then._
+1. Birko TASK-1186: `UsageRecordModel.TotalTokens` and the summaries' `TotalTokens` are `long`. An existing SQLite, PostgreSQL or MySQL table needs no migration (tested there).
+2. Here: tests of the budget check, `view_cost_report`, `GET /cost-report` and `GET /budgets` with more than 2,147,483,647 tokens in one window, on SQLite.

@@ -120,6 +120,26 @@ public class CostReportFiguresTests : IDisposable
         report.Contains("Rate limiting is off").Should().Be(!enabled);
     }
 
+    /// <summary>
+    /// TASK-413: the check runs before every model call, and failed with an overflow once one window's tokens passed an
+    /// int's range (Birko TASK-1186).
+    /// </summary>
+    [Fact]
+    public async Task A_budget_is_checked_past_an_ints_range_of_tokens()
+    {
+        (Budget.DailyBudgetUsd, Budget.MonthlyBudgetUsd, Budget.ProjectBudgetUsd) = (10, 10, 3);
+        await Spend("p-1", 1, tokens: 1_500_000_000);
+        await Spend("p-1", 1, tokens: 1_500_000_000);
+        var costs = new CostTrackingService(_config.CostTracking, NullLogger<CostTrackingService>.Instance, _usage);
+
+        (await costs.CheckBudgetAsync("p-1")).IsWithinBudget.Should().BeTrue();
+        await Spend("p-1", 1);
+        (await costs.CheckBudgetAsync("p-1")).Should().Match<BudgetStatus>(s => !s.IsWithinBudget && s.BudgetType == "project");
+
+        (await Report("budget")).Should().Contain("| Today | OK | $3.0000 |").And.Contain("| Project menu | EXCEEDED |");
+        (await Report("summary")).Should().Contain($"| lan2 | 3 | {3_000_000_100:N0} |");
+    }
+
     [Theory]
     [InlineData("summary", true)]
     [InlineData("daily", true)]
