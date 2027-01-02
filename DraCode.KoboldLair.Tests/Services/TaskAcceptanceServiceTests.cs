@@ -116,6 +116,31 @@ public class TaskAcceptanceServiceTests : IDisposable
         result.CriteriaToJudge.Should().Contain(n => n.Contains("whatever the router needs"));
     }
 
+    /// <summary>TASK-404: git names a commit's files from the repository's root, and the code is in a folder below it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_exports_of_a_task_naming_no_file_are_looked_for_in_the_files_it_committed(bool worktree)
+    {
+        var repository = Path.Combine(_workspace, "repo");
+        var code = Path.Combine(repository, "workspace");
+        Directory.CreateDirectory(Path.Combine(code, "src"));
+        if (worktree) File.WriteAllText(Path.Combine(repository, ".git"), "gitdir: elsewhere");
+        else Directory.CreateDirectory(Path.Combine(repository, ".git"));
+        File.WriteAllText(Path.Combine(code, "src", "slug.ts"), "export function slugify(text: string) { return text; }\n");
+        File.WriteAllText(Path.Combine(repository, "notes.ts"), "export function shorten() {}\n");
+        var task = Task("Create the slug helper. Exports: slugify(text): string");
+        task.OutputFiles = ["workspace/src/slug.ts", "notes.ts"];
+
+        var result = await _service.EvaluateAsync(task, code);
+
+        result.Passed.Should().BeTrue();
+        result.Checked.Should().Equal("Export slugify found in src/slug.ts.");
+        task.Task = task.Task.Replace("slugify(text)", "shorten(text)");
+        (await _service.EvaluateAsync(task, code)).Unmet.Should().ContainSingle(u => u.Contains("shorten"),
+            "a file outside the workspace is not read");
+    }
+
     [Fact]
     public async Task Framework_names_are_not_taken_for_files()
     {

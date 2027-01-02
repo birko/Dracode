@@ -467,7 +467,7 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     and cap), all of them at once; the reopen note also asks to keep comments and docs consistent with what the fix changes
     or removes. An **advisory** checker's findings (`ITaskChecker.Advisory`; the comment checker only, FEATURE-078 D32)
     never reopen, never use an attempt and never reach a person: a task with only advisory findings is Done and they go
-    to one Low-priority fix task of kind `advisory` (a fix task's own are only logged); beside blocking findings they ride
+    to one Low-priority fix task of kind `advisory` (any fix task's own are only logged, TASK-404); beside blocking findings they ride
     in the reopen note as optional; on a review card they show as "Noted, not blocking". An advisory fix task quotes the
     task it tidies after `TaskAcceptanceService.TidiedTaskMarker` and is held only to that task's files (paths its findings
     quote, a data file say, are no promise) and skips the checkers; a checker that throws goes to the review card as "could not run", never a pass. A checker is usually a
@@ -626,7 +626,8 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
   - **Constraints display**: Project constraints shown prominently to prevent spec violations
   - **Handoff notes** (TASK-274, `Planning:HandoffNotes`, on by default): one Kobold per task stays. When a task is
     Done, before its commit (so the diff is its own), one tool-less call on the planner's model (`HandoffNoteWriter`,
-    tracked as `handoff-note` under the task's id) writes `TaskRecord.HandoffNote` in four sections: `## Interface`
+    tracked as `handoff-note` under the task's id; a task going to a person's review or escalation card has it written before
+    its commit too, as an approval finds no diff, TASK-404) writes `TaskRecord.HandoffNote` in four sections: `## Interface`
     (routes with request and response shapes, exported names, formats), `## Choices`, `## Unfinished or fragile` and
     `## Do not redo` (`HandoffNote.Parse`, 4,000 characters). A failure leaves no note; the task stays Done.
     - **Who reads it.** A task's dependency context (`BuildDependencyContextAsync`) carries each Done dependency's note.

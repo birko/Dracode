@@ -3,7 +3,7 @@ id: TASK-404
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -58,13 +58,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-130 no longer happens
-- [ ] SH-131 no longer happens
-- [ ] SH-132 no longer happens
-- [ ] SH-133 no longer happens
-- [ ] SH-134 no longer happens
-- [ ] SH-177 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-130 no longer happens
+- [x] SH-131 no longer happens
+- [x] SH-132 no longer happens
+- [x] SH-133 no longer happens
+- [x] SH-134 no longer happens
+- [x] SH-177 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -72,8 +72,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-404` — leave empty until then._
+1. SH-130: the reopen limit is read from the configuration, whether or not the check is on (`AcceptanceGate.MaxReopens`).
+2. SH-131: no fix task files another for its own advisory findings, whatever its kind.
+3. SH-132: a task about to wait on a person's card has its handoff note written first, before its commit and while its Kobold still holds it (`LeaveNoteForApprovalAsync`). A new note replaces an earlier run's, also when it cannot be written.
+4. SH-133: a task's committed files are found from the repository's root and read relative to the workspace.
+5. SH-134: an answer's verdict is read as a whole word: approve, approved, reject, rejected.
+6. SH-177: the code fragment is gone from the published reason and the two log lines.

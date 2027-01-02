@@ -270,6 +270,8 @@ namespace DraCode.KoboldLair.Orchestrators
 
             _drake._logger?.LogWarning("Post-task verification failed for task {TaskId}: {Failures}",
                 task.Id[..Math.Min(8, task.Id.Length)], string.Join(" ", failures));
+            if (!await _drake._gate.LeaveNoteForApprovalAsync(task, kobold, worktreePath, unmet: true))
+                return false;
             ReleaseFinishedKobold(task, kobold, "post-task verification failed");
             await _drake._gate.ReopenOrEscalateAsync(task, failures, kobold, worktreePath);
             return false;
@@ -584,6 +586,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var workspace = kobold?.Agent.Options.WorkingDirectory is { Length: > 0 } w ? w : _drake._worktrees.CodeFolderOrProjects(worktreePath);
             if (string.IsNullOrEmpty(workspace))
                 return;
+            task.HandoffNote = null; // an earlier run's describes work since redone (TASK-404)
             try
             {
                 var projectId = _drake._projectId ?? task.ProjectId ?? "";

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using DraCode.KoboldLair.Services;
 
 namespace DraCode.KoboldLair.Models.Tasks
@@ -8,28 +9,21 @@ namespace DraCode.KoboldLair.Models.Tasks
     /// answer starting with "Approve" approves, anything after it a remark; anything else rejects, the text being the note
     /// the reopened task is given.
     /// </summary>
-    public static class AcceptanceReview
+    public static partial class AcceptanceReview
     {
         public const string Approve = "Approve";
         public const string Reject = "Reject";
 
         public static bool IsApproval(string? answer) =>
-            answer != null && answer.TrimStart().StartsWith(Approve, StringComparison.OrdinalIgnoreCase);
+            answer != null && Verdict().Match(answer) is { Success: true } verdict
+            && verdict.Groups[1].Value.StartsWith(Approve, StringComparison.OrdinalIgnoreCase);
+
+        // The verdict an answer opens with, as a whole word: "Rejected: …" lost only "Reject" (TASK-404)
+        [GeneratedRegex(@"^\s*(approved?|reject(?:ed)?)\b[\s,:;.\-—]*", RegexOptions.IgnoreCase)]
+        private static partial Regex Verdict();
 
         /// <summary>The answer less its leading Approve / Reject and separators; empty for a bare choice.</summary>
-        public static string Note(string? answer)
-        {
-            var text = (answer ?? "").Trim();
-            foreach (var word in new[] { Approve, Reject })
-            {
-                if (text.StartsWith(word, StringComparison.OrdinalIgnoreCase))
-                {
-                    text = text[word.Length..].TrimStart(' ', ',', ':', ';', '-', '—', '.');
-                    break;
-                }
-            }
-            return text.Trim();
-        }
+        public static string Note(string? answer) => Verdict().Replace(answer ?? "", "").Trim();
 
         /// <summary>
         /// Whether a review card is an escalation (TASK-222, FEATURE-078 D9, D29): a task whose checks failed past the
