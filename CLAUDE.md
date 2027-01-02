@@ -1195,6 +1195,12 @@ refuses to start (`DataStorageConfig.EnsureSupported`, checked on start and by `
   reads, never Birko's SQL `[Table]`, on which MongoDB fell back to the class name (TASK-247, `StoredNamesTests`).
 - On either, the OAuth stores live in that database too (TASK-230); no SQLite file is made.
 
+**A `projects.json` from before the database** (TASK-406, `JsonToSqlMigration.RunOnceAsync`) is moved at startup through the
+server's own repositories, so its projects show at once, in the configured database, with their own creation times.
+`<SqLitePath>.migrated` is written only when everything was moved; otherwise the next start tries the rest, leaving what the
+database holds as it is and a project deleted meanwhile deleted (`.migrated.partial`). Delete the marker to move the file
+again, as a server on another database that upgraded before this must.
+
 **A text longer than its column** (TASK-403): PostgreSQL refuses it, and SQLite does not, so nothing local shows it. A text a
 person or a model writes gets no `[MaxLengthField]`, or is cut to it when the whole is stored elsewhere (`PlanEntity.Fit`: the
 plan's JSON is what a load reads). `Project.Tracking.WyvernId` is the project's id, not its name.

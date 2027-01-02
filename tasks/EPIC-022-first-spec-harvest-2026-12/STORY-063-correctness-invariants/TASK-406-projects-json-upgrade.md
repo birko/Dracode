@@ -3,7 +3,7 @@ id: TASK-406
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -58,13 +58,13 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-85 no longer happens
-- [ ] SH-86 no longer happens
-- [ ] SH-157 no longer happens
-- [ ] SH-158 no longer happens
-- [ ] SH-159 no longer happens
-- [ ] SH-160 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-85 no longer happens
+- [x] SH-86 no longer happens
+- [x] SH-157 no longer happens
+- [x] SH-158 no longer happens
+- [x] SH-159 no longer happens
+- [x] SH-160 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -72,8 +72,12 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-406` — leave empty until then._
+1. SH-85, SH-86, SH-157, SH-158: the move uses the server's registered repositories, so it writes to the configured database and the projects show at once.
+2. SH-159: the marker is written only when everything was moved. The next start tries the rest: what the database holds stays as it is (the old move overwrote it, which a repeated try must not), and a project deleted meanwhile is not brought back (`.migrated.partial` keeps the ids).
+3. SH-160: a project added with a creation time keeps it.
+
+A server that upgraded on another database before this has the marker and its projects in the wrong file: delete the marker and restart.

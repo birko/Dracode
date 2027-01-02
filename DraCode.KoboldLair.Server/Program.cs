@@ -985,52 +985,20 @@ if (app.Services.GetService<SpecificationEventService>() is { } specificationEve
 // Stored budgets in force from the start, for the stats and get_metrics too, not only from the first LLM call (TASK-163)
 app.Services.GetRequiredService<BudgetSettingsService>();
 
-// Move a pre-database projects.json into the database once, on the first startup that finds it
-using (var scope = app.Services.CreateScope())
+// Move a pre-database projects.json into the database once, through the repositories the server itself uses (TASK-406)
 {
-    var dataConfig = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<DataStorageConfig>>().Value;
-    var koboldConfig = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<KoboldLairConfiguration>>().Value;
-    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    dataConfig.ProjectsPath = koboldConfig.ProjectsPath ?? "./projects";
-
-    var dbPath = Path.IsPathRooted(dataConfig.SqLitePath)
-        ? dataConfig.SqLitePath
-        : Path.Combine(dataConfig.ProjectsPath, dataConfig.SqLitePath);
-
-    var projectsJsonPath = Path.Combine(dataConfig.ProjectsPath, "projects.json");
-    var migrationMarker = dbPath + ".migrated";
-
-    // Only migrate if projects.json exists and we haven't migrated yet
-    if (File.Exists(projectsJsonPath) && !File.Exists(migrationMarker))
+    var dataConfig = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<DataStorageConfig>>().Value;
+    var logger = app.Services.GetRequiredService<ILogger<Program>>();
+    try
     {
-        logger.LogInformation("Migrating projects.json into the database...");
-        try
-        {
-            var loggerFactory = scope.ServiceProvider.GetRequiredService<ILoggerFactory>();
-            var migration = await JsonToSqlMigration.CreateAsync(dataConfig, loggerFactory);
-            var result = await migration.MigrateAsync();
-
-            logger.LogInformation(
-                "Migration complete: {Projects} projects, {Tasks} tasks migrated. Errors: {Errors}",
-                result.ProjectsMigrated, result.TasksMigrated, result.Errors.Count);
-
-            foreach (var error in result.Errors)
-            {
-                logger.LogWarning("Migration error: {Error}", error);
-            }
-
-            // Write marker so we don't re-migrate on every restart
-            await File.WriteAllTextAsync(migrationMarker,
-                $"Migrated at {DateTime.UtcNow:O} — {result.ProjectsMigrated} projects, {result.TasksMigrated} tasks");
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Moving projects.json into the database failed; its projects are not loaded");
-        }
+        await new JsonToSqlMigration(dataConfig.ProjectsPath, app.Services.GetRequiredService<IProjectRepository>(),
+            app.Services.GetRequiredService<ITaskRepository>(), logger)
+            // Beside the SQLite file whatever the database, where earlier versions wrote it
+            .RunOnceAsync(RepositoryFactory.ResolveSqLitePath(dataConfig) + ".migrated");
     }
-    else if (File.Exists(migrationMarker))
+    catch (Exception ex)
     {
-        logger.LogDebug("projects.json was already moved into the database, skipping");
+        logger.LogError(ex, "Moving projects.json into the database failed; the next start tries again");
     }
 }
 
