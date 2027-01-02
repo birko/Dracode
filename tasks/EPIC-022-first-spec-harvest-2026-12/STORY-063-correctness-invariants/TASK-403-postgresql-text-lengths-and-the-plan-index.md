@@ -3,7 +3,7 @@ id: TASK-403
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-42, SH-44, SH-161]
-pr: null
+pr: 334
 github-issue: null
 jira-key: null
 ---
@@ -42,10 +42,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-42 no longer happens
-- [ ] SH-44 no longer happens
-- [ ] SH-161 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-42 no longer happens
+- [x] SH-44 no longer happens
+- [x] SH-161 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -53,8 +53,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests, the PostgreSQL ones with `BIRKO_PG_HOST` set.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-403` — leave empty until then._
+1. SH-42: the plan index is read, changed and written under one lock (`KoboldPlanService.UpdatePlanIndexAsync`), for a save and a deletion.
+2. SH-44: the plan row's texts are cut to their columns (`PlanEntity.Fit`), never inside a surrogate pair. Nothing is lost: a load reads the plan's JSON. An existing database needs no change.
+3. SH-161: `Tracking.WyvernId` is the project's id. A project linked before keeps its name there, which nothing looks up.

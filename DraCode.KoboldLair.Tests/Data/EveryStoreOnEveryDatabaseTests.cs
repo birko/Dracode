@@ -105,6 +105,34 @@ public class EveryStoreOnEveryDatabaseTests(ITestOutputHelper output) : IDisposa
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>TASK-403: PostgreSQL refuses a text longer than its column, and the plan was not stored at all.</summary>
+    [Theory]
+    [MemberData(nameof(Databases))]
+    public async Task A_plan_with_texts_longer_than_their_columns_is_stored_whole(string backend)
+    {
+        if (await FactoriesAsync(backend) is not var (write, read)) return;
+        // The cut falls inside the emoji: half of one is no text PostgreSQL takes either
+        var text = new string('d', 499) + "\U0001F409 and the rest of a long task";
+        var plan = new KoboldImplementationPlan
+        {
+            ProjectId = Guid.NewGuid().ToString(), TaskId = Guid.NewGuid().ToString(), TaskDescription = text,
+            FeatureName = new string('f', 300), PlanFilename = new string('p', 150)
+        };
+        var plans = new SqlPlanRepository(write);
+        await plans.InitializeAsync();
+
+        await plans.SavePlanAsync(plan);
+        plan.SpecificationVersion = 2;
+        await plans.SavePlanAsync(plan); // an update takes the same texts
+
+        var stored = (await new SqlPlanRepository(read).LoadPlanAsync(plan.ProjectId, plan.TaskId))!;
+        (stored.TaskDescription, stored.FeatureName, stored.PlanFilename, stored.SpecificationVersion)
+            .Should().Be((text, plan.FeatureName, plan.PlanFilename, 2));
+        var row = await new StoreRepository<PlanEntity>(read).ReadAsync(e => e.TaskId == plan.TaskId, CancellationToken.None);
+        row!.TaskDescription.Should().Be(new string('d', 499));
+        (row.FeatureName!.Length, row.PlanFilename!.Length).Should().Be((200, 100));
+    }
+
     [Theory]
     [MemberData(nameof(Databases))]
     public async Task Every_store_writes_and_reads_back(string backend)
