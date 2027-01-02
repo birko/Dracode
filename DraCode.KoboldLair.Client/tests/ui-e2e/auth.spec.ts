@@ -168,3 +168,62 @@ test('when the server needs no sign-in the app opens without a sign-in screen', 
   await expect(outlet(page, 'kobold-home-view')).toHaveCount(1);
   await expect(page).not.toHaveURL(/#\/login/);
 });
+
+// TASK-401: two tabs share the browser's storage but each keeps its own copy of the tokens. A refresh token works once; a
+// second use ends every session of the person.
+async function secondTab(page: Page): Promise<{ tab: Page; server: Server }> {
+  const tab = await page.context().newPage();
+  const server = await serve(tab);
+  await tab.goto('/#/');
+  await expect(outlet(tab, 'kobold-home-view')).toHaveCount(1);
+  return { tab, server };
+}
+
+test('two tabs due at the same moment refresh the token once, and both go on with the new one', async ({ page }) => {
+  const server = await serve(page);
+  await signedIn(page, jwt({ expIn: 66 })); // both due in ~6 s
+  const fresh = jwt({ expIn: 3600, name: 'Renewed' });
+  server.refreshAnswer = () => ({ status: 200, json: { token: fresh, refreshToken: 'r2' } });
+  await page.goto('/#/');
+  await expect(outlet(page, 'kobold-home-view')).toHaveCount(1);
+  const other = await secondTab(page);
+  other.server.refreshAnswer = server.refreshAnswer;
+
+  await expect.poll(() => store(page, 'token'), { timeout: 15_000 }).toBe(fresh);
+  await expect.poll(() => store(other.tab, 'token')).toBe(fresh);
+  await page.waitForTimeout(1500); // the other tab's own timer has passed too
+  expect([...server.refreshes, ...other.server.refreshes]).toEqual(['r1']);
+  expect(await store(other.tab, 'refreshToken')).toBe('r2');
+  await other.tab.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a tab that missed another\'s refresh takes the stored tokens rather than using its old one', async ({ page }) => {
+  const server = await serve(page);
+  await signedIn(page, jwt({ expIn: 64 }));
+  await page.goto('/#/');
+  await expect(outlet(page, 'kobold-home-view')).toHaveCount(1);
+  const fresh = jwt({ expIn: 3600, name: 'Renewed' });
+  // Written by this tab itself, so it gets no storage event: what a tab that slept through it sees
+  await page.evaluate((t) => localStorage.setItem('koboldlair_auth', JSON.stringify({ token: t, refreshToken: 'r9' })), fresh);
+
+  await expect.poll(() => store(page, 'token'), { timeout: 15_000 }).toBe(fresh);
+  expect(await store(page, 'refreshToken')).toBe('r9');
+  expect(server.refreshes).toEqual([]);
+});
+
+test('signing out in one tab signs the other out, without a refresh', async ({ page }) => {
+  const server = await serve(page);
+  await signedIn(page, jwt());
+  await page.goto('/#/');
+  await expect(outlet(page, 'kobold-home-view')).toHaveCount(1);
+  const other = await secondTab(page);
+
+  await userMenu(page).locator('.user-trigger').click();
+  await userMenu(page).locator('b-dropdown-menu').getByText('Sign out').click();
+
+  await expect(other.tab).toHaveURL(/#\/login$/);
+  expect(await store(other.tab, 'token')).toBeNull();
+  expect([...server.refreshes, ...other.server.refreshes]).toEqual([]);
+  expect([...server.logouts, ...other.server.logouts]).toEqual(['r1']);
+  await other.tab.unrouteAll({ behavior: 'ignoreErrors' });
+});

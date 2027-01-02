@@ -201,15 +201,16 @@ public class FederatedSessionsTests : IDisposable
 
         await sessions.RevokeAsync(phone.RefreshToken);
 
-        (await sessions.RefreshAsync(laptop.RefreshToken)).Should().NotBeNull();
-        // Presenting the logged-out token afterwards reads as reuse, which revokes the user's whole family (Birko).
+        // Another tab of the phone still holds the token and renews with it (TASK-401): refused, and nothing else ends
         (await sessions.RefreshAsync(phone.RefreshToken)).Should().BeNull();
+        (await sessions.RefreshAsync(laptop.RefreshToken)).Should().NotBeNull();
+        await sessions.RevokeAsync(phone.RefreshToken); // signing out again does nothing
     }
 
     [Fact]
     public async Task The_local_hash_matches_the_record_the_server_stored()
     {
-        // Logout hashes the token itself (Birko has no public single-token revoke); this pins that format.
+        // A renewal reads whose token it is by hashing it itself; this pins that format.
         var (sessions, refreshTokens) = FederatedSessionsHarness.Build();
         var login = await sessions.IssueAsync("github:42", "octocat", ["user"], null);
 

@@ -3,7 +3,7 @@ id: TASK-401
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P2
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -14,7 +14,7 @@ blocks: []
 # findings: ids this task remediates — from a review/audit/harvest/drill pass, or from ordinary
 # field use with no pass behind it at all. Prefixes: see /tasks intake
 findings: [SH-144, SH-151, SH-152]
-pr: null
+pr: 332
 github-issue: null
 jira-key: null
 ---
@@ -43,10 +43,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-144 no longer happens
-- [ ] SH-151 no longer happens
-- [ ] SH-152 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-144 no longer happens
+- [x] SH-151 no longer happens
+- [x] SH-152 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -54,8 +54,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests (the two tabs in the browser tests).
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-401` — leave empty until then._
+1. SH-144: `FederatedSessions.RevokeAsync` calls Birko's `RevokeRefreshTokenAsync`, which forgets the token instead of marking it used. In the web client the tabs share their tokens (`followOtherTabs`) and refresh one at a time under a browser lock, so no tab presents a used token.
+2. SH-151: a GitHub failure while reading the user is a 502 `github_unavailable`, as is one that does not answer in time.
+3. SH-152: the two `Authentication:Jwt` lifetimes are removed; a configuration still setting one is warned about at startup, naming the `Authentication:OAuth` ones.

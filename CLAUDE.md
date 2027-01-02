@@ -958,6 +958,12 @@ ASPNETCORE_ENVIRONMENT=Development|Production
 - **Renewing** (TASK-366). `/auth/refresh` follows today's configuration: a person taken off the allowlist, or any with GitHub
   sign-in off, is signed out of every session (an access token already out lives to its expiry), and changed roles
   apply. `/token`'s refresh grant does the same for a device or app they approved, and never renews a sign-in session. `DefaultRoles` replaces the built-in `user`; it used to add to it. Read it through `Roles()`.
+- **Signing out and several tabs** (TASK-401). A logout ends its one session (`FederatedSessions.RevokeAsync`, Birko's
+  `RevokeRefreshTokenAsync`): the token is forgotten, so a late renewal with it is only refused. A renewed (used) token
+  presented again still ends every session of the person, so the web client's tabs share their tokens
+  (`followOtherTabs`) and refresh one at a time under a browser lock: renew only through `authSession`. Token lifetimes are
+  `Authentication:OAuth`'s; `Authentication:Jwt:ExpirationMinutes` / `RefreshExpirationDays` are gone, with a startup warning.
+  GitHub failing after the code was exchanged is a 502 `github_unavailable`
 - **State.** A sign-in's state is tied to the browser that started it, through the `kl_github_signin` cookie (HttpOnly,
   Lax, path `/auth/github`), and lives five minutes.
 - **Scope.** The default scope is `read:user user:email`. A private public email falls back to the verified primary one.

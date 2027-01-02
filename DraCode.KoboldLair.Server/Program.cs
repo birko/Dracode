@@ -160,8 +160,6 @@ builder.Services.Configure<DaemonAuthOptions>(
         options.Jwt.Secret = securitySecret;
         options.Jwt.Issuer = jwtCfgForSecurity.Issuer;
         options.Jwt.Audience = jwtCfgForSecurity.Audience;
-        options.Jwt.ExpirationMinutes = jwtCfgForSecurity.ExpirationMinutes;
-        options.Jwt.RefreshExpirationDays = jwtCfgForSecurity.RefreshExpirationDays;
         // Service-account tokens carry their granted scopes in the "scope" claim; interactive login
         // tokens emit the same claim (AuthEndpoints). Read permissions from it so PermissionEndpointFilter
         // enforces both. With PermissionClaim = "scope", ClaimsCurrentUser also splits on spaces (Birko TASK-520), so a
@@ -181,9 +179,7 @@ builder.Services.Replace(ServiceDescriptor.Singleton<ITokenProvider>(sp =>
     {
         Secret = ResolveJwtSecret(config, sp.GetRequiredService<IHostEnvironment>()),
         Issuer = config.Issuer,
-        Audience = config.Audience,
-        ExpirationMinutes = config.ExpirationMinutes,
-        RefreshExpirationDays = config.RefreshExpirationDays
+        Audience = config.Audience
     });
 }));
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -239,9 +235,7 @@ builder.Services.AddSingleton<OAuthServer>(sp =>
     {
         Secret = secret,
         Issuer = jwt.Issuer,
-        Audience = jwt.Audience,
-        ExpirationMinutes = jwt.ExpirationMinutes,
-        RefreshExpirationDays = jwt.RefreshExpirationDays
+        Audience = jwt.Audience
     };
     var server = new OAuthServer(
         settings,
@@ -1156,6 +1150,8 @@ if (jwtRuntimeEnabled)
         app.Logger.LogWarning(
             "Authentication:Jwt:Secret is not set; tokens are signed with the public development secret. " +
             "Set KOBOLDLAIR_JWT_SECRET before exposing this server.");
+    if (JwtAuthenticationConfiguration.IgnoredLifetimes(app.Configuration) is { } ignoredLifetimes)
+        app.Logger.LogWarning("{IgnoredLifetimes}", ignoredLifetimes);
 
     // Daemon loopback bypass (TASK-111, Birko TASK-522): with Authentication:Daemon:LoopbackBypass on, a request with
     // no token runs as a "*"-permission principal while every address Kestrel bound is loopback, decided per request

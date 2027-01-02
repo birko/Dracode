@@ -154,7 +154,8 @@ public class GitHubFederationEndpointTests
     private const string Secret = "test-secret-key-at-least-32-characters-long-xyz";
     private const string RedirectBase = "https://app.local/";
 
-    private static WebApplicationFactory<Program> CreateFactory(TestClock? clock = null, IOAuthCodeExchanger? exchanger = null)
+    private static WebApplicationFactory<Program> CreateFactory(TestClock? clock = null, IOAuthCodeExchanger? exchanger = null,
+        IGitHubUserClient? gitHub = null)
     {
         var projectsPath = Path.Combine(Path.GetTempPath(), "kl-gh-tests", Guid.NewGuid().ToString("N"));
         var config = new Dictionary<string, string?>
@@ -181,7 +182,7 @@ public class GitHubFederationEndpointTests
                 services.RemoveAll<IHostedService>();
                 // Replace both GitHub HTTP seams so no request hits github.com.
                 services.RemoveAll<IGitHubUserClient>();
-                services.AddSingleton<IGitHubUserClient>(
+                services.AddSingleton(gitHub ??
                     new FakeUserClient(new GitHubUser(AllowedId, "octocat", "The Octocat", "octo@example.com")));
                 services.RemoveAll<IOAuthCodeExchanger>();
                 services.AddSingleton(exchanger ?? new FakeCodeExchanger("gh-access-token"));
@@ -307,6 +308,50 @@ public class GitHubFederationEndpointTests
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync()).Should().Contain("code_exchange_failed");
+    }
+
+    public static TheoryData<string, Exception> GitHubFailures() => new()
+    {
+        { "refused", new OAuthException("GitHub answered 403") },
+        { "unreachable", new HttpRequestException("no route to host") },
+        { "no answer in time", new TaskCanceledException("timed out") },
+    };
+
+    /// <summary>TASK-401: it used to be an unhandled 500.</summary>
+    [Theory]
+    [MemberData(nameof(GitHubFailures))]
+    public async Task A_github_failure_after_the_code_is_a_named_502(string what, Exception failure)
+    {
+        using var factory = CreateFactory(gitHub: new FailingUserClient(failure));
+        var browser = Browser(factory);
+        var (state, _) = await StartSignInAsync(browser);
+
+        var response = await browser.GetAsync(Callback(state));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadGateway, what);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("github_unavailable").And.NotContain(failure.Message);
+    }
+
+    private sealed class FailingUserClient(Exception failure) : IGitHubUserClient
+    {
+        public Task<GitHubUser> GetUserAsync(string accessToken, CancellationToken ct = default) => Task.FromException<GitHubUser>(failure);
+        public Task<string?> GetPrimaryEmailAsync(string accessToken, CancellationToken ct = default) => Task.FromException<string?>(failure);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Authentication:Jwt:ExpirationMinutes", "Authentication:Jwt:ExpirationMinutes has no effect")]
+    [InlineData("Authentication:Jwt:RefreshExpirationDays", "Authentication:OAuth:RefreshTokenLifetimeSeconds")]
+    public void A_lifetime_set_where_it_has_no_effect_is_named(string? key, string? said)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json")) // the shipped one sets neither
+            .AddInMemoryCollection(key == null ? [] : [new(key, "5")]).Build();
+
+        var warning = JwtAuthenticationConfiguration.IgnoredLifetimes(configuration);
+
+        if (said == null) warning.Should().BeNull();
+        else warning.Should().Contain(said);
     }
 
     private static string QueryParam(Uri uri, string key) =>

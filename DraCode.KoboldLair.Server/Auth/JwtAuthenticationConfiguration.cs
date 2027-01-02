@@ -28,14 +28,17 @@ public class JwtAuthenticationConfiguration
     public string Audience { get; set; } = "KoboldLair";
 
     /// <summary>
-    /// Access token expiration in minutes (default: 60)
+    /// What to say at startup when a configuration still sets the lifetimes that were here (TASK-401), which never had an
+    /// effect: the OAuth server issues every token, for its own lifetimes. Null when it sets neither.
     /// </summary>
-    public int ExpirationMinutes { get; set; } = 60;
-
-    /// <summary>
-    /// Refresh token expiration in days (default: 7)
-    /// </summary>
-    public int RefreshExpirationDays { get; set; } = 7;
+    public static string? IgnoredLifetimes(IConfiguration configuration)
+    {
+        var ignored = new[] { "Authentication:Jwt:ExpirationMinutes", "Authentication:Jwt:RefreshExpirationDays" }
+            .Where(key => configuration[key] != null).ToList();
+        return ignored.Count == 0 ? null
+            : $"{string.Join(" and ", ignored)} {(ignored.Count == 1 ? "has" : "have")} no effect. Set " +
+              "Authentication:OAuth:AccessTokenLifetimeSeconds and Authentication:OAuth:RefreshTokenLifetimeSeconds instead.";
+    }
 
     /// <summary>
     /// Resolves the secret, expanding environment variables if needed.

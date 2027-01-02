@@ -36,6 +36,34 @@ export const clearChallenge = auth.clearChallenge;
 /** Why a screen has nothing to show after the API answered 401 (TASK-380). */
 export const NOT_LET_IN = 'This server needs signing in, or shows its projects only on the computer it runs on.';
 
+/** What every tab of this browser shares: the stored tokens, or null when signed out. */
+export function storedTokens(): { accessToken: string; refreshToken?: string } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as { token?: string; refreshToken?: string };
+    return saved.token ? { accessToken: saved.token, refreshToken: saved.refreshToken || undefined } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Follow the other tabs (TASK-401): each tab keeps its own copy of the tokens, and one left holding a used refresh token
+ * would present it, which the server takes for a stolen one and ends every session of the person. `onSignedOut` runs when
+ * another tab signed out.
+ */
+export function followOtherTabs(onSignedOut: () => void): void {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY && event.key !== null) return; // null: the storage was cleared
+    const tokens = storedTokens();
+    if (tokens) {
+      if (tokens.accessToken !== getToken()) setAuth(tokens);
+    } else if (getToken()) {
+      clearAuth();
+      onSignedOut();
+    }
+  });
+}
+
 /** The current token, or null when signed out. */
 export function getToken(): string | null {
   return authStore.get('token') ?? null;
