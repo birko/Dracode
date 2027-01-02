@@ -50,12 +50,12 @@ namespace DraCode.KoboldLair.Orchestrators
             }
             catch (Exception ex)
             {
-                _drake._logger?.LogWarning(ex, "_drake.Acceptance check could not run for task {TaskId}", task.Id[..Math.Min(8, task.Id.Length)]);
+                _drake._logger?.LogWarning(ex, "Acceptance check could not run for task {TaskId}", task.Id[..Math.Min(8, task.Id.Length)]);
                 result = new AcceptanceResult([], [$"The acceptance check could not run: {ex.Message}"], []);
             }
 
             // Then the checkers, cheapest first (TASK-217, D8, D30), unless the task's own promises already failed it.
-            // _drake.Acceptance criteria the checkers did not settle go to a person, as before (FEATURE-031 D4, D6)
+            // Acceptance criteria the checkers did not settle go to a person, as before (FEATURE-031 D4, D6)
             // An advisory fix task only tidies comments (TASK-266): judged against the tidied task's description, the checkers
             // found "missing" what it was never meant to touch, so it is held to its own check alone
             if (result.Unmet.Count == 0 && _drake.TaskChecks.Checkers.Count > 0 && !string.IsNullOrEmpty(workspace) && _drake.LifecycleOn
@@ -71,11 +71,14 @@ namespace DraCode.KoboldLair.Orchestrators
 
             if (result.Passed)
             {
-                _drake._logger?.LogInformation("_drake.Acceptance check passed for task {TaskId} ({Count} checks)",
+                _drake._logger?.LogInformation("Acceptance check passed for task {TaskId} ({Count} checks)",
                     task.Id[..Math.Min(8, task.Id.Length)], result.Checked.Count);
                 await FileAdvisoryFindingsAsync(task, result.AdvisoryFindings);
                 return true;
             }
+
+            if (!await LeaveNoteForApprovalAsync(task, kobold, worktreePath, unmet: result.Unmet.Count > 0))
+                return false;
 
             _drake._completion.ReleaseFinishedKobold(task, kobold, "acceptance check did not pass");
             if (result.Unmet.Count > 0)
@@ -86,6 +89,28 @@ namespace DraCode.KoboldLair.Orchestrators
 
             await ParkForReviewAsync(task, kobold, worktreePath, result);
             return false;
+        }
+
+        /// <summary>
+        /// The configured reopen limit, whether or not the acceptance check is on: a failed verification step uses it too
+        /// (TASK-404).
+        /// </summary>
+        private int MaxReopens =>
+            (_drake._verification ?? new Models.Configuration.VerificationConfiguration()).MaxAcceptanceReopens;
+
+        /// <summary>
+        /// Writes the handoff note of a task about to wait on a person's card (TASK-404): its approval marks it Done with its
+        /// work long committed, so the diff the note reads is only there now. Done before the Kobold is let go, so a task taken
+        /// from it meanwhile is noticed: false then, and the caller leaves the task alone. A task sent back writes a new one.
+        /// </summary>
+        internal async Task<bool> LeaveNoteForApprovalAsync(TaskRecord task, Kobold? kobold, string? worktreePath, bool unmet)
+        {
+            var goesToPerson = _drake._pendingDecisions != null
+                && (!unmet || _drake.LifecycleOn && task.AcceptanceAttempts >= MaxReopens);
+            if (!goesToPerson)
+                return true;
+            await _drake._completion.WriteHandoffNoteAsync(task, kobold, worktreePath);
+            return !_drake._completion.WasTaken(task, kobold);
         }
 
         /// <summary>
@@ -177,7 +202,7 @@ namespace DraCode.KoboldLair.Orchestrators
         {
             if (advisory.Count == 0)
                 return;
-            if (task.FixKind == AdvisoryFixKind)
+            if (task.FixesTaskId != null)
             {
                 _drake._logger?.LogInformation("Advisory findings on fix task {TaskId}, not filed again: {Findings}",
                     task.Id[..Math.Min(8, task.Id.Length)], string.Join(" ", advisory));
@@ -203,7 +228,7 @@ namespace DraCode.KoboldLair.Orchestrators
             string? worktreePath = null, bool byPerson = false, IReadOnlyList<string>? advisory = null)
         {
             var summary = string.Join(" ", unmet);
-            var max = _drake.Acceptance?.MaxAcceptanceReopens ?? new Models.Configuration.VerificationConfiguration().MaxAcceptanceReopens;
+            var max = MaxReopens;
             if (task.AcceptanceAttempts >= max && !byPerson)
             {
                 await EscalateAcceptanceAsync(task, unmet, kobold, worktreePath, max);
@@ -247,7 +272,7 @@ namespace DraCode.KoboldLair.Orchestrators
                     () => _drake.UpdateTaskWithWalAsync(task, TaskStatus.Unassigned, task.AssignedAgent)))
                 return;
             await _drake.SaveTasksToFileAsync();
-            _drake.PublishStatusChange(task, previous, $"_drake.Acceptance check failed (attempt {task.AcceptanceAttempts}): {summary}");
+            _drake.PublishStatusChange(task, previous, $"Acceptance check failed (attempt {task.AcceptanceAttempts}): {summary}");
             _drake._logger?.LogWarning("Task {TaskId} reopened by the acceptance check (attempt {Attempt}/{Max}): {Summary}",
                 task.Id[..Math.Min(8, task.Id.Length)], task.AcceptanceAttempts, max, summary);
         }
@@ -443,7 +468,7 @@ namespace DraCode.KoboldLair.Orchestrators
             var answer = decision.Resolution ?? "";
             if (AcceptanceReview.IsEscalation(decision) && answer == PendingDecisionNotification.HandleAutomatically)
             {
-                var max = _drake.Acceptance?.MaxAcceptanceReopens ?? new Models.Configuration.VerificationConfiguration().MaxAcceptanceReopens;
+                var max = MaxReopens;
                 var summary = decision.Escalation!.Summary;
                 await FailAcceptanceAsync(task, $"{ErrorClassifier.AcceptanceFailurePrefix} after {max} reopen(s): {summary}", [summary]);
                 return;

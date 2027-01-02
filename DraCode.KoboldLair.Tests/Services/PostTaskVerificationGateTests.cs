@@ -68,13 +68,13 @@ public class PostTaskVerificationGateTests : IAsyncLifetime
     private const string BrokenBuild = "echo 'error TS2304: Cannot find name Foo' >&2; exit 2";
 
     /// <summary>A Drake whose project's Wyrm recommendation has one Critical step, <paramref name="command"/>.</summary>
-    private (Drake drake, TaskTracker tracker) NewDrake(string command, bool acceptance, int maxReopens = 2)
+    private (Drake drake, TaskTracker tracker) NewDrake(string command, bool acceptance, int maxReopens = 2, bool checkOn = true)
     {
         var tracker = new TaskTracker();
         var drake = new Drake(_kobolds, tracker, Path.Combine(_dir, "backend-tasks.md"), "ollama",
             projectId: ProjectId,
             pendingDecisions: _decisions,
-            acceptance: acceptance ? new VerificationConfiguration { TaskAcceptanceEnabled = true, MaxAcceptanceReopens = maxReopens } : null);
+            acceptance: acceptance ? new VerificationConfiguration { TaskAcceptanceEnabled = checkOn, MaxAcceptanceReopens = maxReopens } : null);
         var recommendation = new WyrmRecommendation
         {
             VerificationSteps =
@@ -139,6 +139,47 @@ public class PostTaskVerificationGateTests : IAsyncLifetime
         var card = await _decisions.GetUnresolvedForTaskAsync(task.Id);
         card.Should().NotBeNull();
         PendingDecisionNotification.QuestionText(card!).Should().Contain("Cannot find name Foo");
+    }
+
+    /// <summary>TASK-404: with the check off, the limit in the configuration was ignored and 2 used.</summary>
+    [Fact]
+    public async Task The_configured_reopen_cap_holds_with_the_acceptance_check_off()
+    {
+        if (!PosixShell) return;
+        var (drake, tracker) = NewDrake(BrokenBuild, acceptance: true, maxReopens: 3, checkOn: false);
+        var task = Working(tracker);
+        task.AcceptanceAttempts = 2;
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        (task.Status, task.AcceptanceAttempts).Should().Be((TaskStatus.Unassigned, 3));
+
+        tracker.UpdateTask(task, TaskStatus.Working, "typescript");
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        task.Status.Should().Be(TaskStatus.Verify, "the cap is reached");
+    }
+
+    /// <summary>TASK-404: a card raised for a failed step is approved like any other, and its dependents hear the note.</summary>
+    [Fact]
+    public async Task A_task_escalated_by_a_failing_step_leaves_its_handoff_note()
+    {
+        if (!PosixShell) return;
+        var (drake, tracker) = NewDrake(BrokenBuild, acceptance: false);
+        drake.HandoffNotes = new NoteOf("## Interface\n- GET /users");
+        var task = Working(tracker);
+        task.AcceptanceAttempts = 2;
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        task.Status.Should().Be(TaskStatus.Verify);
+        task.HandoffNote.Should().Contain("GET /users");
+    }
+
+    private sealed class NoteOf(string note) : DraCode.KoboldLair.Agents.IHandoffNoteWriter
+    {
+        public Task<string?> WriteAsync(DraCode.KoboldLair.Services.Checks.TaskCheckInput input, IReadOnlyList<string> stepOutputs,
+            CancellationToken cancellationToken = default) => Task.FromResult<string?>(note);
     }
 
     [Fact]

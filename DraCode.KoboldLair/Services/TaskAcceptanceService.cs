@@ -144,7 +144,7 @@ namespace DraCode.KoboldLair.Services
 
             var searchIn = presentTargets.Count > 0
                 ? presentTargets
-                : task.OutputFiles.Where(f => File.Exists(Path.Combine(workspacePath, f))).ToList();
+                : CommittedFiles(task, workspacePath);
             if (searchIn.Count == 0)
             {
                 toJudge.Add($"No file to check the exports in: \"{clause}\"");
@@ -166,6 +166,23 @@ namespace DraCode.KoboldLair.Services
                 else
                     unmet.Add($"Export {name} is not declared in {string.Join(", ", searchIn)}.");
             }
+        }
+
+        /// <summary>
+        /// The task's committed files that are in the workspace, relative to it. Git names them from the repository's root, and
+        /// the workspace is usually a folder below it (<c>workspace/</c>, an imported project's source folder; TASK-404).
+        /// </summary>
+        private static List<string> CommittedFiles(TaskRecord task, string workspacePath)
+        {
+            var root = new DirectoryInfo(workspacePath);
+            while (root != null && !Directory.Exists(Path.Combine(root.FullName, ".git")) && !File.Exists(Path.Combine(root.FullName, ".git")))
+                root = root.Parent;
+            var from = root?.FullName ?? workspacePath;
+            return task.OutputFiles
+                .Where(f => File.Exists(Path.Combine(from, f)))
+                .Select(f => Path.GetRelativePath(workspacePath, Path.Combine(from, f)).Replace('\\', '/'))
+                .Where(f => !f.StartsWith("../", StringComparison.Ordinal))
+                .ToList();
         }
 
         private static bool Declares(string content, string name)

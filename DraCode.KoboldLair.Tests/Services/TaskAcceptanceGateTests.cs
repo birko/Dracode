@@ -77,13 +77,15 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
 
     /// <param name="globallyOn">The global <c>TaskAcceptanceEnabled</c> of the configuration handed over (TASK-237);
     /// <paramref name="acceptance"/> false hands over none.</param>
-    private (Drake drake, TaskTracker tracker) NewDrake(bool acceptance = true, int maxReopens = 2, bool globallyOn = true)
+    private (Drake drake, TaskTracker tracker) NewDrake(bool acceptance = true, int maxReopens = 2, bool globallyOn = true,
+        Birko.EventBus.IEventBus? bus = null)
     {
         var tracker = new TaskTracker();
         var drake = new Drake(_kobolds, tracker, Path.Combine(_dir, "backend-tasks.md"), "ollama",
             projectId: ProjectId,
             pendingDecisions: _decisions,
             onDecisionRequired: (_, d) => _raised.Add(d),
+            eventBus: bus,
             acceptance: acceptance ? new VerificationConfiguration { TaskAcceptanceEnabled = globallyOn, MaxAcceptanceReopens = maxReopens } : null);
         return (drake, tracker);
     }
@@ -352,6 +354,149 @@ public class TaskAcceptanceGateTests : IAsyncLifetime
 
         fix.Status.Should().Be(TaskStatus.Done);
         tracker.GetAllTasks().Should().ContainSingle("no fix task of a fix task");
+    }
+
+    /// <summary>TASK-404: only an advisory fix task's were left unfiled, so a fix of another kind was given one of its own.</summary>
+    [Theory]
+    [InlineData("acceptance")]
+    [InlineData("failure")]
+    [InlineData("monitor-stalled")]
+    public async Task No_fix_task_gets_a_fix_task_for_its_advisory_findings(string kind)
+    {
+        var (drake, tracker) = CheckedDrake(new Finds("comments", true, Stale));
+        var fix = Working(tracker, "[fix-1] Fix what made task api-1 fail. src/services/AuthService.ts");
+        fix.FixesTaskId = "someone";
+        fix.FixKind = kind;
+        Complete();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(fix));
+
+        fix.Status.Should().Be(TaskStatus.Done);
+        tracker.GetAllTasks().Should().ContainSingle();
+    }
+
+    private sealed class Notes(Action? onWrite = null) : DraCode.KoboldLair.Agents.IHandoffNoteWriter
+    {
+        public int Written;
+        public Task<string?> WriteAsync(DraCode.KoboldLair.Services.Checks.TaskCheckInput input, IReadOnlyList<string> stepOutputs,
+            CancellationToken cancellationToken = default)
+        {
+            onWrite?.Invoke();
+            return Task.FromResult<string?>($"## Interface\n- note {++Written}");
+        }
+    }
+
+    /// <summary>TASK-404: the note was written only when a task became Done on its own; an approved one left none.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_task_a_person_approves_leaves_its_handoff_note(bool escalated)
+    {
+        var (drake, tracker) = NewDrake();
+        drake.HandoffNotes = new Notes();
+        var task = escalated ? ReopenedTwice(tracker) : Working(tracker, ProseTask);
+        if (escalated) MissingRefresh();
+        else Write("src/LoginForm.tsx", "export function LoginForm() { return null; }\n");
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+        task.Status.Should().Be(TaskStatus.Verify);
+        await drake.ResolvePendingDecisionAsync((await _decisions.GetUnresolvedForTaskAsync(task.Id))!.Id, "Approve");
+
+        task.Status.Should().Be(TaskStatus.Done);
+        var reloaded = new TaskTracker();
+        reloaded.LoadFromFile(Path.Combine(_dir, "backend-tasks.md"));
+        reloaded.GetAllTasks().Single().HandoffNote.Should().Be("## Interface\n- note 1");
+    }
+
+    [Fact]
+    public async Task A_task_sent_back_on_its_own_writes_no_handoff_note()
+    {
+        var (drake, tracker) = NewDrake();
+        var notes = new Notes();
+        drake.HandoffNotes = notes;
+        var task = Working(tracker, AuthTask);
+        MissingRefresh();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        task.Status.Should().Be(TaskStatus.Unassigned);
+        notes.Written.Should().Be(0, "it would cost a model call and nobody would read it");
+    }
+
+    [Fact]
+    public async Task A_task_cancelled_while_its_note_is_written_stays_cancelled_with_no_card()
+    {
+        var (drake, tracker) = NewDrake();
+        var task = Working(tracker, ProseTask);
+        drake.HandoffNotes = new Notes(() => tracker.UpdateTask(task, TaskStatus.Cancelled, "csharp"));
+        Write("src/LoginForm.tsx", "export function LoginForm() { return null; }\n");
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        task.Status.Should().Be(TaskStatus.Cancelled);
+        _raised.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_task_rewritten_while_its_note_is_written_is_left_to_its_next_run()
+    {
+        var (drake, tracker) = NewDrake();
+        var task = Working(tracker, ProseTask);
+        var kobold = Finished(task);
+        drake.HandoffNotes = new Notes(() =>
+        {
+            drake._settledKobolds[kobold.Id] = 0; // as a refinement takes a task from its run (TASK-257)
+            tracker.UpdateTask(task, TaskStatus.Unassigned, "csharp");
+        });
+        Write("src/LoginForm.tsx", "export function LoginForm() { return null; }\n");
+
+        await drake.SyncTaskFromKoboldAsync(kobold);
+
+        task.Status.Should().Be(TaskStatus.Unassigned, "the finished work is of the task as it was");
+        _raised.Should().BeEmpty();
+    }
+
+    private sealed class Bus : Birko.EventBus.IEventBus
+    {
+        public readonly List<object> Published = new();
+        public Task PublishAsync<TEvent>(TEvent @event, CancellationToken cancellationToken = default) where TEvent : Birko.EventBus.IEvent
+        {
+            lock (Published) Published.Add(@event!);
+            return Task.CompletedTask;
+        }
+        public Birko.EventBus.IEventSubscription Subscribe<TEvent>(Birko.EventBus.IEventHandler<TEvent> handler) where TEvent : Birko.EventBus.IEvent =>
+            throw new NotSupportedException();
+        public void Dispose() { }
+    }
+
+    /// <summary>TASK-404: the reason opened with a piece of code, "_drake.".</summary>
+    [Fact]
+    public async Task The_reason_published_for_a_reopened_task_is_plain_words()
+    {
+        var bus = new Bus();
+        var (drake, tracker) = NewDrake(bus: bus);
+        var task = Working(tracker, AuthTask);
+        MissingRefresh();
+
+        await drake.SyncTaskFromKoboldAsync(Finished(task));
+
+        bus.Published.OfType<DraCode.KoboldLair.Events.TaskStatusChangedEvent>().Should().Contain(e =>
+            e.ErrorMessage != null && e.ErrorMessage.StartsWith("Acceptance check failed (attempt 1): "));
+    }
+
+    /// <summary>TASK-404: "Rejected" lost only "Reject", and the note began "ed: …".</summary>
+    [Theory]
+    [InlineData("Rejected: the list crashes", false, "the list crashes")]
+    [InlineData("reject - the list crashes", false, "the list crashes")]
+    [InlineData("Rejecting this would be wrong", false, "Rejecting this would be wrong")]
+    [InlineData("Approved, but tidy the list", true, "but tidy the list")]
+    [InlineData(" approve", true, "")]
+    [InlineData("Approver is missing from the form", false, "Approver is missing from the form")]
+    [InlineData("the list crashes", false, "the list crashes")]
+    public void An_answers_verdict_is_read_as_a_whole_word(string answer, bool approves, string note)
+    {
+        AcceptanceReview.IsApproval(answer).Should().Be(approves);
+        AcceptanceReview.Note(answer).Should().Be(note);
     }
 
     [Fact]

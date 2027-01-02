@@ -154,6 +154,7 @@ public class HandoffNoteTests : IAsyncLifetime
         var tracker = new TaskTracker();
         var task = tracker.AddTask("[api-1] Users API");
         tracker.UpdateTask(task, TaskStatus.Working, "python");
+        task.HandoffNote = "## Interface\n- what an earlier run built"; // this run redid it (TASK-404)
         var drake = NewDrake(tracker);
         drake.HandoffNotes = new Writer(null, throws: true);
 
