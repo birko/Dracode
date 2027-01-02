@@ -41,6 +41,30 @@ public class ProjectChangelogTests
         text.IndexOf("### Added", StringComparison.Ordinal).Should().BeLessThan(text.IndexOf("### Fixed", StringComparison.Ordinal));
     }
 
+    /// <summary>TASK-405: with no "## " heading the entry went above the Unreleased one, and the next merge added it again.</summary>
+    [Theory]
+    [InlineData("# Changelog")]
+    [InlineData("# Changelog\n\nWhat changed.\n")]
+    public void A_changelog_with_no_section_gets_the_heading_and_the_entry_under_it_once(string own)
+    {
+        var feature = new Feature { Id = "f-1", Name = "Ordering" };
+        var tasks = new List<TaskRecord> { Task("[a-1] Order", "f-1") };
+
+        var once = ProjectChangelog.Add(own, feature, tasks);
+
+        once.Should().Be(own.TrimEnd('\n') + "\n\n## [Unreleased]\n\n### Added\n\n- **Ordering**\n  - Order\n");
+        ProjectChangelog.Add(once, feature, tasks).Should().Be(once);
+    }
+
+    [Theory]
+    [InlineData("# Changelog\n\n## [1.0.0]\n\n- First\n")]
+    [InlineData("# Changelog\n## [1.0.0]\n\n- First\n")]
+    public void A_changelog_with_only_releases_gets_the_heading_above_them(string own)
+    {
+        ProjectChangelog.Add(own, new Feature { Id = "f-1", Name = "Ordering" }, [Task("[a-1] Order", "f-1")])
+            .Should().Be("# Changelog\n\n## [Unreleased]\n\n### Added\n\n- **Ordering**\n  - Order\n\n## [1.0.0]\n\n- First\n");
+    }
+
     [Theory]
     [InlineData(TaskStatus.Failed)]
     [InlineData(TaskStatus.Unassigned)]

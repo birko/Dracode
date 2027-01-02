@@ -35,7 +35,7 @@ interface DiffView { branch: string; base: string; files: FileChange[]; truncate
 type ListState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
-  | { kind: 'loaded'; repository: boolean; base: string; branches: BranchView[] };
+  | { kind: 'loaded'; repository: boolean; gitInstalled: boolean; base: string; branches: BranchView[] };
 
 type MergeState =
   | { kind: 'idle' }
@@ -72,7 +72,8 @@ function patchHtml(patch: string): string {
 export class GitTab extends KoboldComponent {
   private _list: ListState = { kind: 'loading' };
   private _diff: DiffState = { kind: 'none' };
-  private _merge: MergeState = { kind: 'idle' };
+  /** Each branch's own merge (TASK-405): one answered after another branch was opened belongs to the branch it was for. */
+  private _merges = new Map<string, MergeState>();
   /** What the last merge did, shown above the list until the next one. */
   private _merged: string | null = null;
 
@@ -138,27 +139,33 @@ export class GitTab extends KoboldComponent {
     return this.attr('project-id') ?? '';
   }
 
+  /** The branch whose changes are open, or being loaded. */
+  private get chosen(): string | null {
+    return this._diff.kind === 'loaded' ? this._diff.diff.branch : this._diff.kind !== 'none' ? this._diff.branch : null;
+  }
+
   async load(): Promise<void> {
     this._list = { kind: 'loading' };
     this.update();
     try {
-      const response = await createRestClient().get<{ repository: boolean; baseBranch: string; branches: BranchView[] }>(
+      const response = await createRestClient().get<{ repository: boolean; gitInstalled?: boolean; baseBranch: string; branches: BranchView[] }>(
         `/projects/${encodeURIComponent(this.projectId)}/git/branches`);
       this._list = response.ok && response.data
-        ? { kind: 'loaded', repository: response.data.repository, base: response.data.baseBranch, branches: response.data.branches }
+        ? { kind: 'loaded', repository: response.data.repository, gitInstalled: response.data.gitInstalled !== false, base: response.data.baseBranch, branches: response.data.branches }
         : { kind: 'error', message: `The server answered ${response.status}.` };
     } catch (error) {
       this._list = { kind: 'error', message: error instanceof Error ? error.message : String(error) };
     }
     // Keep the chosen branch open when it is still there; read its diff again (it may have moved on)
-    const chosen = this._diff.kind === 'loaded' ? this._diff.diff.branch : this._diff.kind !== 'none' ? this._diff.branch : null;
+    const chosen = this.chosen;
     if (chosen && this._list.kind === 'loaded' && this._list.branches.some((b) => b.name === chosen)) void this.open(chosen);
     else this._diff = { kind: 'none' };
     if (this.isConnected) this.update();
   }
 
   private async open(branch: string): Promise<void> {
-    if (this._diff.kind !== 'loaded' || this._diff.diff.branch !== branch) this._merge = { kind: 'idle' };
+    // A question left unanswered on another branch is dropped; a merge under way and its answer are kept
+    for (const [name, state] of this._merges) if (name !== branch && state.kind === 'confirm') this._merges.delete(name);
     this._diff = { kind: 'loading', branch };
     this.update();
     try {
@@ -176,6 +183,7 @@ export class GitTab extends KoboldComponent {
 
   render() {
     const list = this._list;
+    if (list.kind === 'loaded' && !list.gitInstalled) return `<p class="message"><strong>Git is not installed on the server.</strong> Without it there are no branches to show.</p>`;
     if (list.kind === 'loading') return `<b-spinner></b-spinner>`;
     if (list.kind === 'error') return `<p class="message"><strong>Could not load the branches.</strong> ${escapeHtml(list.message)}</p>`;
     if (!list.repository) return `<p class="message"><strong>No git repository yet.</strong> The project's repository is made when its folder is.</p>`;
@@ -186,7 +194,7 @@ export class GitTab extends KoboldComponent {
       return `${bar}<p class="message"><strong>No branches besides ${escapeHtml(list.base)}.</strong> Each feature gets its branch when the
         agents start on it.</p>`;
     }
-    const chosen = this._diff.kind === 'loaded' ? this._diff.diff.branch : this._diff.kind !== 'none' ? this._diff.branch : null;
+    const chosen = this.chosen;
     return `${bar}<div class="grid">
       <ul class="branches" aria-label="Branches">${list.branches.map((b) => this.branchHtml(b, b.name === chosen)).join('')}</ul>
       <section class="detail" aria-live="polite">${this.detailHtml()}</section>
@@ -232,7 +240,7 @@ export class GitTab extends KoboldComponent {
 
   /** The merge control for the chosen branch: a button, the confirmation, or what the merge answered. */
   private mergeHtml(diff: DiffView): string {
-    const m = this._merge;
+    const m: MergeState = this._merges.get(diff.branch) ?? { kind: 'idle' };
     const branch = escapeHtml(diff.branch);
     const base = escapeHtml(diff.base);
     const summary = this._list.kind === 'loaded' ? this._list.branches.find((b) => b.name === diff.branch) : undefined;
@@ -261,28 +269,29 @@ export class GitTab extends KoboldComponent {
 
   private async merge(branch: string): Promise<void> {
     const base = this._list.kind === 'loaded' ? this._list.base : 'the main branch';
-    this._merge = { kind: 'merging' };
+    this._merges.set(branch, { kind: 'merging' });
     this.update();
     try {
-      const response = await createRestClient().post<{ mergeCommit?: string; deleted?: boolean; changelog?: boolean; message?: string; conflicts?: string[] }>(
+      const response = await createRestClient().post<{ mergeCommit?: string; deleted?: boolean; changelog?: boolean; error?: string; message?: string; conflicts?: string[] }>(
         `/projects/${encodeURIComponent(this.projectId)}/git/branches/${encodeURIComponent(branch)}/merge`);
       if (response.ok) {
         const commit = response.data?.mergeCommit ? ` (${response.data.mergeCommit.slice(0, 8)})` : '';
         this._merged = `Merged ${branch} into ${base}${commit}; ${response.data?.deleted === false ? 'the branch could not be deleted.' : 'the branch was deleted.'}`
           // The feature went into the project's changelog (TASK-216)
           + (response.data?.changelog ? ' Its feature is recorded in CHANGELOG.md.' : '');
-        this._merge = { kind: 'idle' };
-        this._diff = { kind: 'none' };
+        this._merges.delete(branch);
+        if (this.chosen === branch) this._diff = { kind: 'none' };
         void needsYouStore.refresh();
         void notificationStore.refresh();
         await this.load();
         return;
       }
-      this._merge = response.status === 409
+      // Git refuses a merge for other reasons too, a local change it would overwrite say: no conflict, and no files to list
+      this._merges.set(branch, response.data?.error === 'conflicts'
         ? { kind: 'conflict', files: response.data?.conflicts ?? [], message: response.data?.message ?? 'the branch does not merge cleanly.' }
-        : { kind: 'failed', message: response.data?.message ?? `the server answered ${response.status}.` };
+        : { kind: 'failed', message: response.data?.message ?? `the server answered ${response.status}.` });
     } catch (error) {
-      this._merge = { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
+      this._merges.set(branch, { kind: 'failed', message: error instanceof Error ? error.message : String(error) });
     }
     if (this.isConnected) this.update();
   }
@@ -293,9 +302,9 @@ export class GitTab extends KoboldComponent {
       const el = this.$(selector);
       if (el) this.listen(el, 'click', action);
     };
-    on('b-button.merge', () => { this._merge = { kind: 'confirm' }; this._merged = null; this.update(); });
-    on('b-button.merge-cancel', () => { this._merge = { kind: 'idle' }; this.update(); });
-    on('b-button.merge-dismiss', () => { this._merge = { kind: 'idle' }; this.update(); });
+    on('b-button.merge', () => { if (branchName) this._merges.set(branchName, { kind: 'confirm' }); this._merged = null; this.update(); });
+    on('b-button.merge-cancel', () => { if (branchName) this._merges.delete(branchName); this.update(); });
+    on('b-button.merge-dismiss', () => { if (branchName) this._merges.delete(branchName); this.update(); });
     on('b-button.merge-confirm', () => { if (branchName) void this.merge(branchName); });
     const refresh = this.$('b-button.refresh');
     if (refresh) this.listen(refresh, 'click', () => void this.load());

@@ -1238,6 +1238,10 @@ DraCode's callers act on:
   Sentinel's tools (`BaseBranchTool`, when a call names no target) use it; never write `main` for it. A project KoboldLair
   creates is on `main`.
 
+Commit a list of files only with `CommitFilesAsync`: what else is staged stays out of it. Delete a merged branch with
+`TryDeleteMergedBranchAsync`, which asks the base, not the branch checked out. A git route asks `IsGitInstalledAsync` first
+(TASK-405).
+
 Birko's merge normally refuses a working tree with local changes. A project's repository holds KoboldLair's own
 changing files, so the server turns on `MergeWithLocalChanges`: git judges the local changes, and a merge that would
 overwrite one is refused (409 `merge_failed`) with nothing changed.
