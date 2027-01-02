@@ -1077,9 +1077,10 @@ namespace DraCode.KoboldLair.Models.Agents
             }
 
             // A plan with work left never resumes past it (TASK-267): a saved position past the last step, or on a finished
-            // step, starts at the first unfinished one, where a reopen's revision put its new steps
-            var firstOpen = plan.Steps.FindIndex(s => s.Status is StepStatus.Pending or StepStatus.InProgress);
-            if (firstOpen >= 0 && (hooks.CurrentStepIndex >= plan.Steps.Count
+            // step, starts at the first unfinished one, where a reopen's revision put its new steps. A parallel batch starts
+            // at its own first one: the stored position is the whole plan's, often a sibling's step (TASK-402)
+            var firstOpen = plan.FirstOwnStep(KoboldImplementationPlan.IsOpen);
+            if (firstOpen >= 0 && (hooks.CurrentStepIndex >= plan.Steps.Count || !plan.IsOwnStep(hooks.CurrentStepIndex)
                                    || plan.Steps[hooks.CurrentStepIndex].Status is StepStatus.Completed or StepStatus.Skipped or StepStatus.Failed))
             {
                 hooks.CurrentStepIndex = firstOpen;

@@ -65,15 +65,32 @@ namespace DraCode.KoboldLair.Models.Agents
         /// <summary>
         /// Moves the plan on from the step just finished (TASK-391): to the next open step, else to an open one before it, else
         /// to one that failed or was not done because another failed, which the model may still do; past the end when every
-        /// step succeeded. Steps finished out of order are passed over: moving one position on restarted them.
+        /// step succeeded. Steps finished out of order are passed over: moving one position on restarted them. A parallel batch
+        /// moves among its own steps only, past the end once they are done (TASK-402).
         /// </summary>
         public void MoveToNextOpenStep()
         {
-            static bool Open(ImplementationStep s) => s.Status is StepStatus.Pending or StepStatus.InProgress;
-            var next = Steps.FindIndex(Math.Min(CurrentStepIndex + 1, Steps.Count), Open);
-            if (next < 0) next = Steps.FindIndex(Open);
-            if (next < 0) next = Steps.FindIndex(s => !RunOutcomePolicy.Succeeded(s));
+            var next = FirstOwnStep(IsOpen, CurrentStepIndex + 1);
+            if (next < 0) next = FirstOwnStep(IsOpen);
+            if (next < 0) next = FirstOwnStep(s => !RunOutcomePolicy.Succeeded(s));
             CurrentStepIndex = next < 0 ? Steps.Count : next;
+        }
+
+        /// <summary>Whether a step is still to be finished.</summary>
+        public static bool IsOpen(ImplementationStep step) => step.Status is StepStatus.Pending or StepStatus.InProgress;
+
+        /// <summary>
+        /// Whether the step at <paramref name="position"/> (0-based) is this copy's to work on: every step, or a parallel
+        /// batch's own. Its siblings' steps read as open in its copy, which is loaded before they run.
+        /// </summary>
+        public bool IsOwnStep(int position) => BatchSteps == null || BatchSteps.Contains(position);
+
+        /// <summary>The position of this copy's first own step that matches, or -1.</summary>
+        public int FirstOwnStep(Func<ImplementationStep, bool> matches, int from = 0)
+        {
+            for (var i = from; i < Steps.Count; i++)
+                if (IsOwnStep(i) && matches(Steps[i])) return i;
+            return -1;
         }
 
         /// <summary>
