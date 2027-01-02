@@ -1796,14 +1796,6 @@ namespace DraCode.KoboldLair.Orchestrators
                     plan = await _planService.LoadPlanAsync(plan.ProjectId!, plan.TaskId) ?? plan;
                 }
 
-                // A batch that did not run left its steps undone, which a later group may build on: the task is taken up
-                // again from its plan
-                if (batchResults.Any(r => r is null))
-                {
-                    messageCallback?.Invoke("info", "⏸️ Part of a group could not start - parallel execution ended");
-                    return allMessages;
-                }
-
                 // If any step failed, skip remaining groups
                 if (groupFailed)
                 {
@@ -1817,6 +1809,18 @@ namespace DraCode.KoboldLair.Orchestrators
                     messageCallback?.Invoke("info", IsTaskParked(task.Id)
                         ? "⏸️ Task waits on a person's decision - parallel execution stopped"
                         : "⏹️ Run stopped - parallel execution ended");
+                    return allMessages;
+                }
+
+                // A later group may build on any step of this one: one left open (its batch did not start, used up its turns
+                // or stopped early) ends the run, and the task is taken up again from its plan (TASK-402)
+                var left = plan.Steps.Where(s => KoboldImplementationPlan.IsOpen(s) && group.Any(g => g.Index == s.Index))
+                    .Select(s => s.Index).ToList();
+                if (left.Count > 0 || batchResults.Any(r => r is null))
+                {
+                    messageCallback?.Invoke("info", left.Count > 0
+                        ? $"⏸️ Step(s) {string.Join(", ", left)} are not finished - the next group does not start"
+                        : "⏸️ Part of a group could not start - parallel execution ended");
                     return allMessages;
                 }
             }

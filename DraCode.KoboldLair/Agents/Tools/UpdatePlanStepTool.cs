@@ -151,6 +151,13 @@ namespace DraCode.KoboldLair.Agents.Tools
                         return $"Error: Step {stepIndex} does not exist. Valid steps are 1 to {_currentPlan.Steps.Count}.";
                     }
 
+                    // Another batch of a parallel run works it, and only a batch's own steps are saved (TASK-402)
+                    if (!_currentPlan.IsOwnStep(arrayIndex))
+                    {
+                        return $"Error: Step {stepIndex} is worked by another batch of this plan. Yours: " +
+                               $"{string.Join(", ", _currentPlan.BatchSteps!.Select(i => i + 1))}.";
+                    }
+
                     var step = _currentPlan.Steps[arrayIndex];
                     var dependentStepsSkipped = 0;
 
@@ -389,8 +396,8 @@ Progress: {completedCount}/{totalSteps} steps ({progress}%)";
                     if (_currentPlan.HasMoreSteps)
                     {
                         // Find next executable step (skip already skipped/failed ones)
-                        var nextStep = _currentPlan.Steps
-                            .FirstOrDefault(s => s.Status == StepStatus.Pending || s.Status == StepStatus.InProgress);
+                        var own = _currentPlan.Steps.Where((_, i) => _currentPlan.IsOwnStep(i)).ToList();
+                        var nextStep = own.FirstOrDefault(KoboldImplementationPlan.IsOpen);
 
                         if (nextStep != null)
                         {
@@ -399,11 +406,11 @@ Progress: {completedCount}/{totalSteps} steps ({progress}%)";
                         else
                         {
                             // All remaining steps are either done or blocked
-                            var pendingCount = _currentPlan.Steps.Count(s => s.Status == StepStatus.Pending);
+                            var pendingCount = own.Count(s => s.Status == StepStatus.Pending);
                             if (pendingCount == 0)
                             {
                                 // A failed step fails the task (TASK-282): say so, rather than "complete"
-                                var unsucceeded = _currentPlan.Steps.Where(s => !RunOutcomePolicy.Succeeded(s)).Select(s => s.Index).ToList();
+                                var unsucceeded = own.Where(s => !RunOutcomePolicy.Succeeded(s)).Select(s => s.Index).ToList();
                                 nextStepInfo = unsucceeded.Count == 0
                                     ? "\n\nAll steps finished! Plan execution complete."
                                     : $"\n\nNo step is left to run, but step(s) {string.Join(", ", unsucceeded)} did not succeed, so the task will end as failed. " +

@@ -692,6 +692,55 @@ public class KoboldRunHooksTests : IDisposable
         Json(askersBatch.Requests[0]).Should().Contain("ask-1", "the asking batch resumes the conversation that asked");
     }
 
+    // --- a parallel batch tracks its own steps (TASK-402) ------------------------------------------
+
+    /// <summary>A batch holding steps 2 and 4 of four, its siblings' read as Pending in its copy.</summary>
+    private (Kobold Kobold, ScriptedProvider Provider) Batch(params LlmResponse[] replies)
+    {
+        var provider = new ScriptedProvider((call, _) => Task.FromResult(call <= replies.Length ? replies[call - 1] : EndTurn));
+        var (kobold, _, _) = CreateKobold(provider, Step(1, "s1.txt"), Step(2, "s2.txt"), Step(3, "s3.txt"), Step(4, "s4.txt"));
+        kobold.SetAssignedStepIndices([1, 3]);
+        return (kobold, provider);
+    }
+
+    [Fact]
+    public async Task A_batch_works_its_own_steps_and_stops_once_they_are_done()
+    {
+        var (kobold, provider) = Batch(CompleteStep(2), CompleteStep(4), Touch());
+
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 10);
+
+        provider.Requests.Should().HaveCount(2, "its own steps are done, whatever its copy says of its siblings'");
+        kobold.ImplementationPlan!.Steps.Select(s => s.Status).Should().Equal(
+            StepStatus.Pending, StepStatus.Completed, StepStatus.Pending, StepStatus.Completed);
+        kobold.ImplementationPlan.Steps[3].StartedAt.Should().NotBeNull("the batch moved on to its next own step");
+        Json(provider.Requests[1]).Should().Contain("Next step: Step 4");
+    }
+
+    [Fact]
+    public async Task A_batch_is_reminded_of_its_own_step()
+    {
+        var (kobold, provider) = Batch(Touch(), Touch(), Touch());
+        kobold.CheckpointInterval = 2;
+
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
+
+        Json(provider.Requests[2]).Should().Contain("iterations on step 2").And.NotContain("iterations on step 1");
+    }
+
+    [Fact]
+    public async Task A_batch_never_completes_a_siblings_step()
+    {
+        // The sibling writes its file meanwhile: the files of its step validate in this batch's copy too
+        var (kobold, provider) = Batch(
+            ToolUse("touch", new Dictionary<string, object> { ["path"] = "s1.txt" }), CompleteStep(1), Touch());
+
+        await kobold.StartWorkingWithPlanAsync(planService: null, maxIterations: 3);
+
+        kobold.ImplementationPlan!.Steps[0].Status.Should().Be(StepStatus.Pending);
+        Json(provider.Requests[2]).Should().Contain("Step 1 is worked by another batch of this plan. Yours: 2, 4.");
+    }
+
     // --- a resolved escalation's note (TASK-026, FEATURE-032 D2) ----------------------------------
 
     private static ResolutionNote Note(string id, string text = "your plan was revised") =>

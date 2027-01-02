@@ -123,6 +123,52 @@ public class ParallelBatchMergeTests : IAsyncLifetime
             string systemPrompt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
+    /// <summary>TASK-402: a later group may modify what the unfinished step was to create.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_group_with_a_step_left_open_ends_the_run_before_the_next_group(bool ranOut)
+    {
+        var projects = new SqlProjectRepository(Path.Combine(_dir, "koboldlair.db"));
+        await projects.InitializeAsync();
+        var kobolds = new KoboldFactory(projects, NullLoggerFactory.Instance, new KoboldLairConfiguration { ProjectsPath = _dir });
+        var plans = Plans();
+        var tracker = new TaskTracker();
+        var task = tracker.AddTask("[api-1] Build the storage layer");
+        tracker.UpdateTask(task, TaskStatus.Working, "coding");
+        var drake = new Drake(kobolds, tracker, Path.Combine(_dir, "backend-tasks.md"), "ollama",
+            projectId: ProjectId, planService: plans,
+            planningConfig: new PlanningConfiguration { ExecutionMode = "parallel", MaxParallelSteps = 2 });
+        // Steps 1 and 2 are one group; step 3 modifies what step 2 creates
+        var plan = Plan(task.Id);
+        plan.Steps =
+        [
+            new ImplementationStep { Index = 1, Title = "one", FilesToCreate = ["a.txt"] },
+            new ImplementationStep { Index = 2, Title = "two", FilesToCreate = ["b.txt"] },
+            new ImplementationStep { Index = 3, Title = "three", FilesToModify = ["b.txt"] }
+        ];
+        await plans.SavePlanAsync(plan);
+        var ran = new System.Collections.Concurrent.ConcurrentBag<int>();
+        drake.StepBatchRunner = async (t, batch, _) =>
+        {
+            var index = batch.Single().Index;
+            ran.Add(index);
+            if (index != 2 || !ranOut)
+            {
+                var copy = (await plans.LoadPlanAsync(ProjectId, t.Id))!;
+                Work(copy, index - 1, $"batch {index}");
+                await plans.SavePlanAsync(copy);
+            }
+            return (new List<Message>(), new Kobold(new CodingAgent(new NoProvider(), new AgentOptions()), "coding"));
+        };
+
+        await drake.ExecuteTaskParallelAsync(task, plan, new StepDependencyAnalyzer(), "coding", 10, null, null,
+            CancellationToken.None);
+
+        ran.Should().BeEquivalentTo(ranOut ? new[] { 1, 2 } : [1, 2, 3]);
+        task.Status.Should().Be(ranOut ? TaskStatus.Working : TaskStatus.Done, "an unfinished task is taken up again from its plan");
+    }
+
     [Fact]
     public async Task A_parallel_run_whose_batches_finish_every_step_leaves_its_task_done()
     {

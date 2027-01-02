@@ -615,6 +615,9 @@ Kobold (Automatic)       ← Executes plans step-by-step (per-project parallel l
     (`RunOutcomePolicy.FromPlan`) or the run threw. A task with no plan goes through `StartWorkingWithPlanAsync` too, with
     the run's cancellation and the person's answers (`StartWorkingAsync` is gone). A parallel run also takes up a step an
     earlier batch left in progress
+  - **A parallel batch's own steps** (TASK-402): a batch starts on, moves among and updates only its own steps
+    (`KoboldImplementationPlan.IsOwnStep`, `FirstOwnStep`), and its run stops once they are done; its siblings' read as open
+    in its copy. No group starts while a step of the one before is open: the run ends and the task is taken up again
   - **One plan run** (TASK-311): `Kobold.StartWorkingWithPlanAsync` works a plan with step detection, conversation
     checkpoints and resume; a task with no plan (planning off or gave nothing, an ad-hoc `/kobold` run) runs without one
     (`RunWithoutPlanAsync`). The basic plan path, which saved only the plan and detected no steps, was deleted, and

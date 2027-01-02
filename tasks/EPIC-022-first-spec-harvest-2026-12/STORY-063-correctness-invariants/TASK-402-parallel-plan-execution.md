@@ -3,7 +3,7 @@ id: TASK-402
 parent: STORY-063
 feature: null
 # status — one of: todo, in-progress, verify (code done, sign-off pending), done, cancelled
-status: todo
+status: verify
 priority: P3
 # assignee — one of: agent (default), unassigned, human, or an installed agent type's name; ai is read as agent, never written
 assignee: agent
@@ -43,10 +43,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Acceptance criteria
 
-- [ ] SH-3 no longer happens
-- [ ] SH-4 no longer happens
-- [ ] SH-79 no longer happens
-- [ ] Tests: each fixed case fails without its fix
+- [x] SH-3 no longer happens
+- [x] SH-4 no longer happens
+- [x] SH-79 no longer happens
+- [x] Tests: each fixed case fails without its fix
 
 ## Out of scope
 
@@ -54,8 +54,10 @@ Found by the first spec harvest and confirmed against the code at 433f1a4b (TASK
 
 ## Human test plan
 
-N/A — to be covered by automated tests; revise when the fix is planned.
+N/A — covered by automated tests.
 
 ## Implementation plan
 
-_Populated by `/tasks plan TASK-402` — leave empty until then._
+1. SH-3: a batch already waited for a free place (TASK-378). Left was a batch that ended with its steps open (out of turns, a model that stopped): the next group started on them anyway. Now no group starts while a step of the one before is open; the run ends and the task is taken up again from its plan.
+2. SH-4: already fixed by TASK-395 (one release for every exit, tested with a parallel plan in `ImportedProjectPipelineTests`).
+3. SH-79: a batch starts on its own first open step, moves among its own steps, stops once they are done, and `update_plan_step` refuses a step of another batch.
