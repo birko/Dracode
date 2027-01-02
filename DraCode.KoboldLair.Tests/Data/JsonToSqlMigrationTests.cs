@@ -220,4 +220,79 @@ public class JsonToSqlMigrationTests : IAsyncLifetime
 
         _projectRepo.Count().Should().Be(1);
     }
+
+    private static Project P(string id, string? taskFile = null) => new()
+    {
+        Id = id, Name = "Project " + id,
+        Paths = new ProjectPaths { TaskFiles = taskFile == null ? new() : new() { ["backend"] = taskFile } },
+        Timestamps = new ProjectTimestamps { CreatedAt = new DateTime(2026, 2, 4, 7, 0, 0, DateTimeKind.Utc) }
+    };
+
+    private string Marker => _dbPath + ".migrated";
+    private Task<MigrationResult?> Start() => new JsonToSqlMigration(_tempDir, _projectRepo, _taskRepo).RunOnceAsync(Marker);
+
+    /// <summary>TASK-406 (SH-160): a moved project showed the day of the upgrade as its creation date.</summary>
+    [Fact]
+    public async Task A_moved_project_keeps_its_creation_time_and_a_new_one_gets_the_time_it_is_added()
+    {
+        SetupJsonFiles([P("p1")]);
+        await Start();
+        await _projectRepo.AddAsync(new Project { Id = "new", Name = "New" });
+
+        var restarted = new SqlProjectRepository(_dbPath);
+        await restarted.InitializeAsync();
+        restarted.GetById("p1")!.Timestamps.CreatedAt.Should().Be(new DateTime(2026, 2, 4, 7, 0, 0, DateTimeKind.Utc));
+        restarted.GetById("new")!.Timestamps.CreatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+    }
+
+    /// <summary>TASK-406 (SH-159): a file that could not be read was marked as moved and never tried again.</summary>
+    [Fact]
+    public async Task A_file_that_does_not_parse_is_tried_again_at_the_next_start_and_a_moved_one_is_not()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "projects.json"), "[{ broken");
+        (await Start())!.Success.Should().BeFalse();
+        File.Exists(Marker).Should().BeFalse();
+
+        SetupJsonFiles([P("p1")]);
+        (await Start())!.ProjectsMigrated.Should().Be(1);
+        File.Exists(Marker).Should().BeTrue();
+
+        SetupJsonFiles([P("p1"), P("p2")]);
+        (await Start()).Should().BeNull();
+        _projectRepo.Count().Should().Be(1);
+    }
+
+    /// <summary>What was moved belongs to the database from then on: trying the rest again changes none of it back.</summary>
+    [Fact]
+    public async Task Trying_again_moves_only_the_rest()
+    {
+        TaskRecord T(string id) => new() { Id = id, Task = "Task " + id };
+        SetupJsonFiles([P("kept", "./kept/tasks/backend-tasks.md"), P("deleted"), P("broken", "./broken/tasks/backend-tasks.md")],
+            new() { ["kept/tasks/backend-tasks.json"] = [T("t1")], ["broken/tasks/backend-tasks.json"] = [T("t2")] });
+        var broken = Path.Combine(_tempDir, "broken", "tasks", "backend-tasks.json");
+        var good = File.ReadAllText(broken);
+        File.WriteAllText(broken, "{ not json");
+
+        var first = (await Start())!;
+        (first.ProjectsMigrated, first.TasksMigrated, first.Errors.Count).Should().Be((3, 1, 1));
+        File.Exists(Marker).Should().BeFalse();
+
+        // The person works on meanwhile
+        var kept = _projectRepo.GetById("kept")!;
+        kept.Name = "Renamed";
+        await _projectRepo.UpdateAsync(kept);
+        await _taskRepo.SetStatusAsync("t1", Models.Tasks.TaskStatus.Done);
+        await _projectRepo.DeleteAsync("deleted");
+        (await Start())!.Success.Should().BeFalse("still broken");
+        File.WriteAllText(broken, good);
+
+        var last = (await Start())!;
+
+        (last.ProjectsMigrated, last.TasksMigrated, last.Errors.Count).Should().Be((0, 1, 0));
+        _projectRepo.GetAll().Select(p => p.Name).Should().BeEquivalentTo("Renamed", "Project broken");
+        (await _taskRepo.GetByIdAsync("t1"))!.Status.Should().Be(Models.Tasks.TaskStatus.Done);
+        (await _taskRepo.GetByIdAsync("t2")).Should().NotBeNull();
+        File.Exists(Marker).Should().BeTrue();
+        File.Exists(Marker + ".partial").Should().BeFalse();
+    }
 }

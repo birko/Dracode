@@ -91,7 +91,7 @@ namespace DraCode.KoboldLair.Data.Repositories.Sql
 
         public async Task AddAsync(Project project)
         {
-            project.Timestamps.CreatedAt = DateTime.UtcNow;
+            project.Timestamps.CreatedAt ??= DateTime.UtcNow; // one moved from projects.json has its own (TASK-406)
             project.Timestamps.UpdatedAt = DateTime.UtcNow;
 
             var entity = EntityMapper.ToEntity(project);
